@@ -146,6 +146,10 @@ describe("A key pressed in the assistant panel never saves the form it opens", (
     expect(stubs.create).not.toHaveBeenCalled();
     const focused = document.activeElement as HTMLElement;
     expect(FORM_CONTROLS.has(focused.tagName)).toBe(false);
+    // The notice element itself, not the dialog that merely contains its text.
+    const notice = document.querySelector("[data-expense-assistant-notice]");
+    expect(notice).not.toBeNull();
+    expect(focused).toBe(notice);
     expect(focused.textContent).toContain(c.ExpenseAssistantNoticeTitle);
     expect(screen.getByRole("dialog", { name: c.RecordExpense })).toBeTruthy();
   });
