@@ -31,7 +31,8 @@ jobs:
        github.ref == 'refs/heads/main' &&
        github.repository == 'aalzriqat/Auto')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Two scans fit: SCRUM-1046 measured 12.6-14.5 min per scan, plus checkout, artifact and install.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout immutable trusted controller
@@ -181,7 +182,17 @@ jobs:
         working-directory: candidate
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # SCRUM-1046: scan attempt 1 of 2. continue-on-error keeps the job green here;
+      # `outcome` (not `conclusion`) is the pre-continue-on-error result, so the guard
+      # and the retry below see the real failure. If the retry also fails the job is red.
+      # Only this step is retried: admission, provenance and coverage validation above
+      # are verdicts and are never repeated.
+      # The 300 s timeouts replace the scanner's 60 s defaults (seconds; documented at
+      # https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui);
+      # the report upload took 53-54 s and run 46193007791 died in ReportPublisher.upload.
       - name: SonarCloud scan
+        id: sonar_scan
+        continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
@@ -194,3 +205,43 @@ jobs:
             -Dsonar.scm.revision=${{ steps.admission.outputs.target_sha }}
             -Dsonar.branch.name=main
             -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
+            -Dsonar.scanner.socketTimeout=300
+            -Dsonar.scanner.responseTimeout=300
+
+      # Same refusal as the admission step: a retry minutes later must not publish an
+      # analysis for a commit that is no longer main's tip. Failing here leaves the job
+      # red and skips the retry.
+      - name: Refuse a stale tip before the scan retry
+        if: steps.sonar_scan.outcome == 'failure'
+        env:
+          TARGET_SHA: ${{ steps.admission.outputs.target_sha }}
+          SONAR_WORKDIR: ${{ runner.temp }}/sonar-scannerwork
+        run: |
+          set -euo pipefail
+
+          echo "::warning::SonarCloud scan attempt 1 failed; checking the tip before the one retry."
+          git -C trusted fetch --no-tags origin "+refs/heads/main:refs/autoflow/sonar-main"
+          CURRENT_MAIN="$(git -C trusted rev-parse refs/autoflow/sonar-main)"
+          if [ "$TARGET_SHA" != "$CURRENT_MAIN" ]; then
+            echo "::error::Target SHA $TARGET_SHA is not the current tip of main ($CURRENT_MAIN); refusing the scan retry."
+            exit 1
+          fi
+          # Start attempt 2 from an empty scanner work directory.
+          rm -rf "$SONAR_WORKDIR"
+
+      - name: SonarCloud scan (retry once)
+        if: steps.sonar_scan.outcome == 'failure'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
+        with:
+          projectBaseDir: candidate
+          args: >-
+            -Dsonar.host.url=https://sonarcloud.io
+            -Dsonar.projectKey=aalzriqat_Auto
+            -Dsonar.organization=aalzriqat
+            -Dsonar.scm.revision=${{ steps.admission.outputs.target_sha }}
+            -Dsonar.branch.name=main
+            -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
+            -Dsonar.scanner.socketTimeout=300
+            -Dsonar.scanner.responseTimeout=300

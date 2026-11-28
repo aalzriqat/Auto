@@ -250,4 +250,106 @@ describe("Sonar coverage resource contract", () => {
     expect(idxValidate).toBeLessThan(idxInstall);
     expect(idxInstall).toBeLessThan(idxScan);
   });
+
+  // SCRUM-1046: run 46193007791 failed after 14:34 with HttpTimeoutException in
+  // ReportPublisher.upload (a 53-54 s upload against the scanner's 60 s default).
+  // https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui
+  describe("SCRUM-1046: scanner HTTP timeouts, one guarded scan retry, node_modules walk", () => {
+    type Step = {
+      name?: string;
+      id?: string;
+      if?: string;
+      run?: string;
+      uses?: string;
+      env?: Record<string, string>;
+      with?: { args?: string; projectBaseDir?: string };
+      "continue-on-error"?: unknown;
+    };
+    type Workflow = { jobs: Record<string, { "timeout-minutes"?: number; steps: Step[] }> };
+
+    const SONAR_PR_REPORT_WORKFLOW = path.join(ROOT, ".github", "workflows", "sonar-pr-report.yml");
+    const FIRST_SCAN = "SonarCloud scan";
+    const STALE_GUARD = "Refuse a stale tip before the scan retry";
+    const RETRY_SCAN = "SonarCloud scan (retry once)";
+    const normalizeArgs = (step?: Step): string => String(step?.with?.args ?? "").replace(/\s+/g, " ").trim();
+
+    const mainSteps = (): Step[] => (parseYaml(source(SONAR_MAIN_WORKFLOW)) as Workflow).jobs.scan.steps;
+
+    test("both workflows pass 300 s socket and response timeouts to the scanner", () => {
+      const main = mainSteps().find((s) => s.name === FIRST_SCAN);
+      const pr = (parseYaml(source(SONAR_PR_REPORT_WORKFLOW)) as Workflow).jobs["scan-report"].steps.find(
+        (s) => s.name === "Trusted SonarCloud scan",
+      );
+      for (const step of [main, pr]) {
+        const args = normalizeArgs(step);
+        expect(args).toContain("-Dsonar.scanner.socketTimeout=300");
+        expect(args).toContain("-Dsonar.scanner.responseTimeout=300");
+      }
+    });
+
+    test("Sonar Main retries the scan once, behind a stale-tip refusal, and nothing else", () => {
+      const steps = mainSteps();
+      const names = steps.map((s) => s.name);
+      const first = steps.find((s) => s.name === FIRST_SCAN);
+      const guard = steps.find((s) => s.name === STALE_GUARD);
+      const retry = steps.find((s) => s.name === RETRY_SCAN);
+
+      expect(first?.id).toBeTruthy();
+      expect(first?.["continue-on-error"]).toBe(true);
+      const failedFirst = `steps.${first?.id}.outcome == 'failure'`;
+
+      // The retry is the same scan: same action, env and arguments, and it may fail the job.
+      expect(retry?.if).toContain(failedFirst);
+      expect(retry?.uses).toBe(first?.uses);
+      expect(retry?.env).toEqual(first?.env);
+      expect(retry?.with?.projectBaseDir).toBe(first?.with?.projectBaseDir);
+      expect(normalizeArgs(retry)).toBe(normalizeArgs(first));
+      expect(retry?.["continue-on-error"]).toBeUndefined();
+
+      // A retry must never publish an analysis for a commit that is no longer main's tip.
+      expect(guard?.if).toContain(failedFirst);
+      expect(guard?.["continue-on-error"]).toBeUndefined();
+      expect(guard?.run).toContain("refs/heads/main");
+      expect(guard?.run).toContain("CURRENT_MAIN=");
+      expect(guard?.run).toContain("is not the current tip of main");
+      expect(guard?.env?.TARGET_SHA).toBe("${{ steps.admission.outputs.target_sha }}");
+      expect(names.indexOf(FIRST_SCAN)).toBeLessThan(names.indexOf(STALE_GUARD));
+      expect(names.indexOf(STALE_GUARD)).toBe(names.indexOf(RETRY_SCAN) - 1);
+
+      // Admission, provenance and coverage verdicts are never retried or tolerated.
+      expect(steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => s.name)).toEqual([FIRST_SCAN]);
+      expect(steps.filter((s) => /sonarqube-scan-action/.test(s.uses ?? "")).map((s) => s.name)).toEqual([
+        FIRST_SCAN,
+        RETRY_SCAN,
+      ]);
+      expect(steps.some((s) => /retry|nick-fields|wretry/i.test(s.uses ?? ""))).toBe(false);
+    });
+
+    test("the Sonar Main job budget fits two scans of about 15 minutes plus setup", () => {
+      const workflow = parseYaml(source(SONAR_MAIN_WORKFLOW)) as Workflow;
+      expect(workflow.jobs.scan["timeout-minutes"]).toBeGreaterThanOrEqual(60);
+    });
+
+    test("Sonar PR Report still scans exactly once", () => {
+      const pr = (parseYaml(source(SONAR_PR_REPORT_WORKFLOW)) as Workflow).jobs["scan-report"].steps;
+      const scans = pr.filter((s) => /sonarqube-scan-action/.test(s.uses ?? ""));
+      expect(scans).toHaveLength(1);
+      expect(scans[0]["continue-on-error"]).toBeUndefined();
+    });
+
+    test("sonar.exclusions skips node_modules and keeps every earlier entry", () => {
+      const line = source(path.join(ROOT, "sonar-project.properties")).match(/^sonar\.exclusions=(.*)$/m);
+      const entries = (line?.[1] ?? "").split(",");
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          "graphify-out/**",
+          ".scannerwork/**",
+          "sonar-output/**",
+          "coverage/**",
+          "load-tests/**",
+          "**/node_modules/**",
+        ]),
+      );
+    });
+  });
 });
