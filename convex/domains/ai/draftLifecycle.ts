@@ -19,8 +19,11 @@
  * - No code path sends a draft. A staff member edits and sends every reply.
  * - One provider call per pending row; a late job of a replaced or expired row
  *   calls nothing and writes nothing.
- * - The key plaintext exists only inside `runDraftJob` / `testProviderConnection`
- *   (both in this file; `openSealedKey` is the single place a stored key is opened).
+ * - A STORED key is opened in exactly three places, each through `openSealedKey` (the single function
+ *   that decrypts one): `runDraftJob` and `testProviderConnection` (both in this file) and
+ *   `runExpenseProposalJob` (`expenseProposalJob.ts`). Each hands the opened key to the adapter for
+ *   its one provider call and nowhere else. Sealing a newly typed key happens in `keyStore.ts`, where
+ *   the typed key is plaintext until it is encrypted.
  *
  * Error modes
  * - Typed refusals (AppErrorCode): AI_DRAFT_NOT_ENABLED, AI_DRAFT_NO_CONVERSATION,
@@ -60,7 +63,7 @@ import type { SealedProviderKey } from "./keyStore";
 import type { ConnectionTestResult, DraftProvider } from "./provider";
 
 /** The single place a stored key is opened. */
-async function openSealedKey(sealed: SealedProviderKey, masterKey: string | undefined): Promise<string> {
+export async function openSealedKey(sealed: SealedProviderKey, masterKey: string | undefined): Promise<string> {
   return await decryptProviderKey({
     provider: sealed.provider,
     ciphertext: sealed.ciphertext,
