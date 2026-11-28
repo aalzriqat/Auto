@@ -151,7 +151,7 @@ describe("gate (I5): refused before anything is stored or scheduled", () => {
     await t.run(async (ctx) => {
       const role = (await ctx.db.query("roles").take(50)).find((row) => row.orgId === d.orgId);
       if (!role) throw new Error("seed role missing");
-      await ctx.db.patch(role._id, { permissions: role.permissions.filter((permission) => permission !== "create:expenses") });
+      await ctx.db.patch(role._id, { permissions: role.permissions.filter((permission: string) => permission !== "create:expenses") });
     });
     await expectAppError(read(t, d, proposalId), "FORBIDDEN", "Forbidden: Missing required permissions: create:expenses");
     expect(await rows(t)).toHaveLength(1);
