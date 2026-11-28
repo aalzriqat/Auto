@@ -15,6 +15,7 @@ import {
 import type { AiTest, Dealership } from "../test-utils/aiDraftsFixture";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
+import { buildExpenseUserMessage, EXPENSE_SYSTEM_PROMPT } from "./domains/ai/expenseProposalPrompt";
 import type { Id } from "./_generated/dataModel";
 
 const NOT_ENABLED = "The assistant is not turned on for this dealership.";
@@ -344,15 +345,22 @@ describe("tenancy (I2)", () => {
 });
 
 describe("what the provider receives (I6)", () => {
-  test("only the message, today in the dealership zone and the category names", async () => {
+  test("the message, the dealership day, and the category and payment-method names, and nothing else", async () => {
     const { t, d } = await ready();
     const network = stubNetwork(() => expenseAnswer());
     await ask(t, d, "paid 120 for office rent today");
     await drain(t);
     expect(network.anthropic).toHaveLength(1);
     const body = network.anthropic[0]?.body ?? "";
-    expect(body).toContain("paid 120 for office rent today");
+    // The whole request: these keys only, the fixed rules, and exactly the built user message.
     // Amman is already on the 29th.
+    const sent = JSON.parse(body) as Record<string, unknown>;
+    expect(Object.keys(sent).sort()).toEqual(["max_tokens", "messages", "model", "output_config", "system"]);
+    expect(sent.system).toBe(EXPENSE_SYSTEM_PROMPT);
+    expect(sent.messages).toEqual([
+      { role: "user", content: buildExpenseUserMessage("paid 120 for office rent today", "2026-11-29") },
+    ]);
+    expect(body).toContain("paid 120 for office rent today");
     expect(body).toContain("2026-11-29");
     for (const category of ["REPAIR", "MAINTENANCE", "DETAILING", "TRANSPORT", "MARKETING", "OFFICE", "SALARIES", "RENT", "UTILITIES", "FEES", "OTHER"]) {
       expect(body).toContain(category);
