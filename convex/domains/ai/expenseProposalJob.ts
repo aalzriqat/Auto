@@ -16,8 +16,10 @@ import { isAiDraftEnabledForOrg } from "./settings";
 export type ExpenseJob = Infer<typeof expenseJobValidator>;
 
 /**
- * Everything the job needs, after re-checking every condition the request checked: a refusal
- * means the action makes no provider call. Returns the ENCRYPTED key; only an internal query
+ * Everything the job needs. It re-checks that the row is still pending, the organization's state,
+ * the AI switches and the stored key; a refusal means the action makes no provider call. It does NOT
+ * re-check the requester's membership or create:expenses: that permission is checked when the request
+ * is made and again when the result is read. Returns the ENCRYPTED key; only an internal query
  * may call this. Of the dealership it returns only today's date.
  */
 export async function loadExpenseJobData(ctx: QueryCtx, proposalId: Id<"aiAssistantProposals">): Promise<ExpenseJob> {
