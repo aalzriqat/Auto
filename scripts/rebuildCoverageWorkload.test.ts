@@ -106,9 +106,9 @@ describe("rebuildCoverageWorkload", () => {
     expect(next.$comment).toBe("keep");
   });
 
-  // The measured processes of the four main/PR Tests runs the weights were built
-  // from: 45731285773, 45718572071, 45710876966 and 45755726103 (8 slices, 2 lanes
-  // each), kept as fixtures. The weights must reproduce what each process really
+  // The measured processes of the Tests runs the weights were built from (see RUNS
+  // below; SCRUM-1046 moved them from 8-slice to 12-slice runs, 2 lanes each),
+  // kept as fixtures. The history in this comment is from the first fixtures. The weights must reproduce what each process really
   // took; the weights first pinned here priced the 8-file contractSkew batches at
   // 47 s that took 231 and 247 s, and a 32-file Sonar batch at 209 s that took
   // 638 s.
@@ -124,7 +124,12 @@ describe("rebuildCoverageWorkload", () => {
   // 1 of its 137 processes is over 100 s (clientPaths.test.ts's 8-file unit batch,
   // 231 s measured, priced 105 s low because the suite is now priced from its
   // isolated runs). Its total is +1.6%.
-  const RUNS = ["45731285773", "45718572071", "45710876966", "45755726103"];
+  //
+  // SCRUM-1046: the pin now reads the six 12-slice runs the committed weights were
+  // rebuilt from (main 46190906205, 46181295693, 46167767649 and the PR runs
+  // 46197251181, 46187089824, 46182591020). The 8-slice fixtures above this note
+  // were removed with the weights they described.
+  const RUNS = ["46197251181", "46187089824", "46182591020", "46190906205", "46181295693", "46167767649"];
   type Fixture = { files: string[]; rows: Array<["unit" | "sonar", number, number[]]> };
   type Workload = {
     isolateAtSeconds: number;
@@ -143,24 +148,7 @@ describe("rebuildCoverageWorkload", () => {
     return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   };
 
-  // Two processes of run 45731285773, each seen in that run only (file-set shifts
-  // from added tests moved the batch boundaries in the other runs), are named here
-  // instead of loosening the bound. Each is that run's measurement being off, not
-  // the weight: the same family of files measured much less everywhere else.
-  //  - Sonar, 16 files from scripts/contractSkew/baseline.test.ts: measured 358.7 s,
-  //    modelled 209 s (150 s off). Sibling Sonar batches of the same files in the
-  //    other runs took 207.7 s (run 45718572071), 234.8 s (45710876966) and
-  //    196.3 s (45755726103): 196-235 s.
-  //  - unit, 8 files from scripts/contractSkew/metadataGlobals.test.ts: measured
-  //    284 s, modelled 139 s (145 s off). Sibling unit batches took 194.2 s
-  //    (45710876966) and 220.3 s (45755726103): 194-220 s; the 8-file contractSkew
-  //    batch of run 45718572071 took only 10.5 s.
-  const KNOWN_OUTLIERS = [
-    { run: "45731285773", mode: "sonar", firstFile: "scripts/contractSkew/baseline.test.ts", fileCount: 16 },
-    { run: "45731285773", mode: "unit", firstFile: "scripts/contractSkew/metadataGlobals.test.ts", fileCount: 8 },
-  ] as const;
-
-  test("every measured process is priced within 100 s of its measured time, except two named outliers", () => {
+  test("every measured process is priced within 100 s of its measured time", () => {
     const workload = readWorkload();
     type Measured = { run: string; mode: "unit" | "sonar"; files: string[]; wall: number; key: string };
     const measured: Measured[] = [];
@@ -178,20 +166,8 @@ describe("rebuildCoverageWorkload", () => {
     for (const { key, wall } of measured) walls.set(key, [...(walls.get(key) ?? []), wall]);
     const errorOf = (process_: Measured) =>
       Math.abs(modelSeconds(workload, process_.mode, process_.files) - middle(walls.get(process_.key) ?? [process_.wall]));
-    const isListed = (process_: Measured) =>
-      KNOWN_OUTLIERS.some((o) => o.run === process_.run && o.mode === process_.mode && o.firstFile === process_.files[0] && o.fileCount === process_.files.length);
-
-    // The list cannot hide anything: it holds exactly these two ...
-    expect(KNOWN_OUTLIERS).toHaveLength(2);
-    // ... each still exists in its fixture, and is still over 100 s (else it is a stale exception) ...
-    for (const outlier of KNOWN_OUTLIERS) {
-      const found = measured.filter((p) => isListed(p) && p.run === outlier.run && p.mode === outlier.mode && p.files[0] === outlier.firstFile);
-      expect(found, `${outlier.run} ${outlier.mode} ${outlier.firstFile} is not in its fixture`).toHaveLength(1);
-      expect(errorOf(found[0]), `${outlier.firstFile} is within 100 s now: stale exception, remove it`).toBeGreaterThan(100);
-    }
-    // ... and every other process is within 100 s.
     const off = measured
-      .filter((p) => !isListed(p) && errorOf(p) > 100)
+      .filter((p) => errorOf(p) > 100)
       .map((p) => `${p.run} ${p.mode} ${p.files.length} files from ${p.files[0]}: off by ${Math.round(errorOf(p))} s, measured ${p.wall} s`);
     expect(off).toEqual([]);
   });
@@ -218,7 +194,7 @@ describe("rebuildCoverageWorkload", () => {
   // not be off by more than half of it for any suite heavy enough to be isolated.
   test("every suite that ran alone in the latest run is priced within half of its measured time", () => {
     const root = process.cwd();
-    const measured = JSON.parse(readFileSync(path.join(root, "scripts", "fixtures", "coverageTimingsRun45755726103.json"), "utf8")) as {
+    const measured = JSON.parse(readFileSync(path.join(root, "scripts", "fixtures", "coverageTimingsRun46197251181.json"), "utf8")) as {
       files: string[];
       rows: Array<["unit" | "sonar", number, number[]]>;
     };
