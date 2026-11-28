@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { check } from "./checkPrSkillEvidence.mjs";
-import { localReviewUrls } from "./prSkillEvidence.mjs";
+import { evaluate, localReviewUrls } from "./prSkillEvidence.mjs";
 import { refresh } from "./refreshPrSkillEvidence.mjs";
 import { fill } from "./skillEvidenceFixtures";
 
@@ -92,9 +92,64 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  // The registered Gemini-Seat-1 route is entered when the protected registry matched the PR (geminiEligible).
+  // Fable is not a Codex reviewer there, so its pairing refusal must stop the route before any report is read.
+  describe("on the registered Gemini Seat 1 route", () => {
+    const registeredBody = bodyOf({ "Seat 1 session": slack, "Seat 1 model": "Gemini 3.8 Flash" });
+    const evaluateRegistered = async (geminiEligible: boolean) => {
+      const reviewed: unknown[] = [];
+      const result = await evaluate({ body: registeredBody, files: ["convex/sales.ts", "convex/sales.test.ts"], head: sha, geminiEligible,
+        isPrCommit: async () => true, alternateReview: async (evidence: unknown) => { reviewed.push(evidence); return []; } });
+      return { result, reviewed };
+    };
+
+    test("refuses Fable as the second reviewer with the Codex pairing rule", async () => {
+      const { result, reviewed } = await evaluateRegistered(true);
+      expect(result.problems.join("\n")).toContain("The Codex reviewer must use gpt-6-sol or gpt-6.1-sol at low or medium effort");
+      expect(reviewed).toEqual([]);
+    });
+
+    test("an unregistered PR is refused earlier, so the registered route is the one under test", async () => {
+      expect((await evaluateRegistered(false)).result.problems.join("\n")).toContain("Opus 5.5 is required");
+    });
+  });
+
+  test.each([
+    ["Opus Seat 1 with gpt-6-luna", { "Seat 2 model": "gpt-6-luna" }, { }],
+    ["Opus Seat 1 with Gemini Seat 2", { "Seat 2 model": "Gemini 4 Hydrogen", "Seat 2 effort": "not applicable" }, { gemini: true }],
+    ["Opus Seat 1 with Fable Seat 2", {}, { }],
+  ])("accepts a CRLF body on the route: %s", async (_name, over, flags: { gemini?: boolean }) => {
+    const body = bodyOf(over).replace(`local:${fable}`, flags.gemini ? slack : `local:${fable}`).replaceAll("\n", "\r\n");
+    const geminiReport = `Gemini review source: ${slack}\nGemini model: Gemini 4 Hydrogen\nGemini SHA: ${sha}\nGemini verdict: CERTIFY\nSigned: Gemini reviewer`;
+    const result = await run({ body, ...(flags.gemini ? { fableBody: geminiReport } : {}) });
+    expect(result.lines.join("\n")).toContain("section present and consistent");
+  });
+
+  describe("the Seat 2 session appears once in the PR body and commit messages", () => {
+    const separate = async (options: Options) => {
+      const result = await run(options);
+      expect(result.exitCode).toBe(1);
+      expect(result.lines.join("\n")).toContain("Seat 2 session must be separate");
+    };
+    test("a commit-message line shaped like a Seat 2 session line does not hide the UUID", async () => {
+      await separate({ commitMessage: `Seat 2 session: implemented and reviewed by ${fable}` });
+    });
+    test("a body line outside the section shaped like a Seat 2 session line does not hide the UUID", async () => {
+      await separate({ body: bodyOf({}, `\n## Notes\nSeat 2 session: this is also the implementing session ${fable}\n`) });
+    });
+    test("a body line outside the section shaped like a Seat 1 session line does not hide the UUID", async () => {
+      await separate({ body: bodyOf({}, `\n## Notes\nSeat 1 session: implementer really was ${fable}\n`) });
+    });
+    test("a commit trailer naming the UUID is refused", async () => {
+      await separate({ commitMessage: `Implement the change\n\nSession: ${fable}` });
+    });
+    test("the UUID written in capitals elsewhere is refused", async () => {
+      await separate({ body: bodyOf({}, `\n## Notes\nSession ${fable.toUpperCase()}\n`) });
+    });
+  });
+
   test.each([
     ["a claude.ai session link as Seat 1", { "Seat 1 session": "https://claude.ai/code/session_SEAT1abc" }],
-    ["a Gemini Seat 1 (registered route)", { "Seat 1 model": "Gemini 3.8 Flash", "Seat 1 session": slack }],
     ["a Seat 1 that is not Opus 5.5", { "Seat 1 model": "claude-fable-5-2" }],
   ])("refuses Fable as Seat 2 with %s", async (_name, over) => {
     await refusedOnFableRoute({ body: bodyOf(over) });
