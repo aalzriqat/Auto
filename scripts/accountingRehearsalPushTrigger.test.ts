@@ -73,7 +73,8 @@ describe("no release instruction tells the operator to dispatch accounting-rehea
     const typed = dispatching.filter((step) => step.includes("autoflow-release-accounting-rehearsal"));
     expect(typed).toHaveLength(1);
     expect(typed[0]).toContain("client_payload[commit_sha]");
-    expect(dispatching.some((step) => /(?<!trusted-)accounting-rehearsal\.yml/.test(step))).toBe(false);
+    const withoutWarning = (step: string) => step.replace(/\*\*never dispatch `accounting-rehearsal\.yml`[^*]*\*\*/i, "");
+    expect(dispatching.some((step) => /(?<!trusted-)accounting-rehearsal\.yml/.test(withoutWarning(step)))).toBe(false);
   });
 
   test("it says the definition check runs by itself on the merge and a hand dispatch creates a second result the guard refuses", () => {

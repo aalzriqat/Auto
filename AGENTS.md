@@ -108,8 +108,9 @@ it never satisfies full-lifecycle certification.
 
 ### Exact-SHA rehearsal before a release
 
-`Accounting Cloud Rehearsal` validates case definitions. The release operator
-also dispatches the typed `autoflow-release-accounting-rehearsal` repository
+`Accounting Cloud Rehearsal` validates case definitions. It runs by itself on
+the push to `main` and produces the required `rehearsal` check at the tip. The
+release operator also dispatches the typed `autoflow-release-accounting-rehearsal` repository
 event with `client_payload.commit_sha` equal to main's full current SHA. GitHub
 loads `Trusted Accounting Cloud Rehearsal` from the default branch. That
 controller refuses if the requested SHA, live main, workflow SHA and event SHA
@@ -162,11 +163,16 @@ more than one result shares the same producer and name. So, in this order:
    `main` its job is also `github-actions/playwright`, so a hand dispatch makes a
    duplicate result. To retry a failed run, use Re-run on the push run.
 2. Wait for `Trusted Main E2E` to be green at the exact tip.
-3. Dispatch `accounting-rehearsal.yml` and the `autoflow-release-accounting-rehearsal`
-   repository event for the full tip SHA, and confirm both are green. The
-   repository event runs the rehearsal on a runner-local Convex backend, not a
-   cloud preview, so it uses no Convex quota. A red rehearsal, or a red `verify`
-   step, refuses the release (see above).
+3. Dispatch the `autoflow-release-accounting-rehearsal` repository event once,
+   with `client_payload[commit_sha]` set to the full tip SHA. Confirm it is
+   green, and confirm the definition check `rehearsal` is green on the push run
+   at the tip. That check runs by itself on the push to `main`.
+   **Never dispatch `accounting-rehearsal.yml` by hand**: a hand dispatch at the
+   tip adds a second `rehearsal` result, and the guard refuses that commit.
+   To retry a failed run, use Re-run on the push run. The repository event runs
+   the rehearsal on a runner-local Convex backend, not a cloud preview, so it
+   uses no Convex quota. A red rehearsal, or a red `verify` step, refuses the
+   release (see above).
 4. Wait for SonarCloud to report on the tip. `Sonar Main` does not run on the push
    itself: it starts when the `Tests` run for that push completes, reuses the
    coverage that `Tests` produced (it runs no tests of its own), then scans. It
