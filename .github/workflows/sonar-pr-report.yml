@@ -229,6 +229,8 @@ jobs:
             -Dsonar.pullrequest.base=${{ github.event.workflow_run.pull_requests[0].base.ref }}
             -Dsonar.scm.revision=${{ github.event.workflow_run.pull_requests[0].head.sha }}
             -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
+            -Dsonar.scanner.socketTimeout=300
+            -Dsonar.scanner.responseTimeout=300
 
       - name: Fetch Sonar issues and upsert PR report
         id: report
