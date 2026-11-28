@@ -4,8 +4,6 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { rateLimiter } from "../../rateLimit";
 import { AppErrorCode, throwAppError } from "../../utils/errors";
 import { calendarDateInTimeZone, getOrgTimeZone } from "../../utils/orgBusinessDay";
-import { PERMISSIONS } from "../../utils/permissions";
-import { requireTenantAuth } from "../../utils/tenancy";
 import { ANTHROPIC_DRAFT_MODEL } from "./anthropicAdapter";
 import { isValidProposal, MAX_ASSISTANT_MESSAGE_CHARS } from "./expenseProposal";
 import type { expenseProposalViewValidator, StoredExpenseOutcome } from "./expenseProposalValidators";
@@ -24,15 +22,16 @@ export async function dealershipToday(ctx: QueryCtx, orgId: Id<"organizations">,
 }
 
 /**
- * One staff request. Order: tenant access with create:expenses, the AI gate (platform switch,
+ * One staff request. The door has already required tenant access with create:expenses and passes the
+ * signed-in member in; this function does not authenticate. Order: the AI gate (platform switch,
  * dealership switch, stored key), the message, the two rate limits, then the row. A refusal
  * stores and schedules nothing. The door schedules the job and its expiry after this returns.
  */
 export async function requestExpenseProposalForStaff(
   ctx: MutationCtx,
-  args: { orgId: Id<"organizations">; message: string }
+  args: { orgId: Id<"organizations">; message: string },
+  userId: Id<"users">
 ): Promise<{ proposalId: Id<"aiAssistantProposals"> }> {
-  const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.CREATE_EXPENSES]);
   if (!(await isAiDraftEnabledForOrg(ctx, args.orgId))) {
     throwAppError(AppErrorCode.AI_ASSISTANT_NOT_ENABLED, "The assistant is not turned on for this dealership.");
   }
@@ -40,14 +39,14 @@ export async function requestExpenseProposalForStaff(
   if (message.length < 1 || message.length > MAX_ASSISTANT_MESSAGE_CHARS) {
     throwAppError(AppErrorCode.VALIDATION_FAILED, "Write a message of 1 to 1000 characters.");
   }
-  const userLimit = await rateLimiter.limit(ctx, "aiAssistantRequestUser", { key: `${args.orgId}:${user._id}` });
+  const userLimit = await rateLimiter.limit(ctx, "aiAssistantRequestUser", { key: `${args.orgId}:${userId}` });
   const orgLimit = await rateLimiter.limit(ctx, "aiAssistantRequest", { key: args.orgId });
   if (!userLimit.ok || !orgLimit.ok) {
     throwAppError(AppErrorCode.AI_ASSISTANT_RATE_LIMITED, "Too many assistant requests. Please wait and try again.");
   }
   const proposalId = await ctx.db.insert("aiAssistantProposals", {
     orgId: args.orgId,
-    requestedBy: user._id,
+    requestedBy: userId,
     requestedAt: Date.now(),
     status: "pending",
     message,
@@ -57,16 +56,17 @@ export async function requestExpenseProposalForStaff(
 }
 
 /**
- * What the requester may read. A row of another dealership, of another member, or no row at
+ * What the requester may read. The door has already required tenant access with create:expenses
+ * and passes the signed-in member in. A row of another dealership, of another member, or no row at
  * all reads the same way: null.
  */
 export async function readExpenseProposalForStaff(
   ctx: QueryCtx,
-  args: { orgId: Id<"organizations">; proposalId: Id<"aiAssistantProposals"> }
+  args: { orgId: Id<"organizations">; proposalId: Id<"aiAssistantProposals"> },
+  userId: Id<"users">
 ): Promise<ProposalView> {
-  const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.CREATE_EXPENSES]);
   const row = await ctx.db.get(args.proposalId);
-  if (!row || row.orgId !== args.orgId || row.requestedBy !== user._id) return null;
+  if (!row || row.orgId !== args.orgId || row.requestedBy !== userId) return null;
   const view: NonNullable<ProposalView> = { status: row.status };
   if (row.proposal !== undefined) view.proposal = row.proposal;
   return view;

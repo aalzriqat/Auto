@@ -38,7 +38,8 @@ export const requestExpenseProposal = mutation({
   args: { orgId: v.id("organizations"), message: v.string() },
   returns: v.object({ proposalId: v.id("aiAssistantProposals") }),
   handler: async (ctx, args) => {
-    const { proposalId } = await requestExpenseProposalForStaff(ctx, args);
+    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.CREATE_EXPENSES]);
+    const { proposalId } = await requestExpenseProposalForStaff(ctx, args, user._id);
     await ctx.scheduler.runAfter(0, internal.aiAssistant.generateExpenseProposal, { proposalId });
     await ctx.scheduler.runAfter(EXPENSE_PROPOSAL_EXPIRY_MS, internal.aiAssistant.expireExpenseProposal, { proposalId });
     return { proposalId };
@@ -48,7 +49,10 @@ export const requestExpenseProposal = mutation({
 export const getExpenseProposal = query({
   args: { orgId: v.id("organizations"), proposalId: v.id("aiAssistantProposals") },
   returns: expenseProposalViewValidator,
-  handler: async (ctx, args) => await readExpenseProposalForStaff(ctx, args),
+  handler: async (ctx, args) => {
+    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.CREATE_EXPENSES]);
+    return await readExpenseProposalForStaff(ctx, args, user._id);
+  },
 });
 
 export const loadExpenseJob = internalQuery({
