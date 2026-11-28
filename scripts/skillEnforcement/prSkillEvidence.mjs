@@ -84,9 +84,9 @@ function section(body) {
 const linePattern = (label, flags) =>
   new RegExp(String.raw`^[ \t]*[-*]?[ \t]*${label}[ \t]*:[ \t]*(.*)$`, flags);
 const line = (text, label) => text.match(linePattern(label, "im"))?.[1].trim();
-const withoutLines = (text, label) =>
-  String(text).split("\n").filter((l) => !linePattern(label, "i").test(l)).join("\n");
-const withoutSeat1Line = (body) => withoutLines(body, "Seat 1 session");
+// Prefix-only on purpose: a CRLF line (still ending in \r after the split) must be removed, as it was before Fable.
+const withoutSeat1Line = (body) =>
+  String(body).split("\n").filter((l) => !/^[ \t]*[-*]?[ \t]*Seat 1 session[ \t]*:/i.test(l)).join("\n");
 
 export function localReviewUrls(body) {
   const text = section(body ?? "")?.text;
@@ -95,7 +95,7 @@ export function localReviewUrls(body) {
   if (!alternate && !LOCAL_SESSION.test(line(text, "Seat 1 session") ?? "")) return [];
   const seat2Model = line(text, "Seat 2 model");
   const seat2Report = !alternate && (GEMINI_SEAT2_MODELS.includes(seat2Model) || seat2Model === FABLE_SEAT2_MODEL);
-  return (alternate || seat2Report ?["Seat 1", "Seat 2"] : ["Seat 1"])
+  return (alternate || seat2Report ? ["Seat 1", "Seat 2"] : ["Seat 1"])
     .map((seat) => line(text, `${seat} review`)).filter(Boolean);
 }
 
@@ -202,7 +202,7 @@ async function checkGeminiSeat2(t, { local, head, now, review }) {
 }
 
 /** Fable 5.2 as Seat 2 (SCRUM-1042): time-boxed, a separate local session, exact head, its own signed same-PR report. */
-async function checkFableSeat2(t, otherSessionText, { local, head, now, review }) {
+async function checkFableSeat2(t, rawSessionText, { local, head, now, review }) {
   if (!(now instanceof Date) || !(now.getTime() < FABLE_SEAT2_EXPIRES_AT)) {
     return [`Fable as Seat 2 expired on 2026-12-25T00:00:00Z (SCRUM-1042). Use ${SEAT2_RULE}.`];
   }
@@ -214,7 +214,9 @@ async function checkFableSeat2(t, otherSessionText, { local, head, now, review }
   const session = line(t, "Seat 2 session")?.match(LOCAL_SESSION)?.[1].toLowerCase();
   if (!session) return [`Fable Seat 2 session must be local:<UUID>. ${FABLE_SEAT2_HELP}`];
   const implementer = (line(t, "Implementer session") ?? "").toLowerCase();
-  if (session === local || session === implementer || withoutLines(otherSessionText, "Seat 2 session").toLowerCase().includes(session)) {
+  // The UUID occurs once in the raw body and commit messages: in the counted Seat 2 session line, and nowhere else.
+  const occurrences = rawSessionText.toLowerCase().split(session).length - 1;
+  if (session === local || session === implementer || occurrences !== 1) {
     return ["Seat 2 session must be separate from Seat 1, the implementer and every other line of the PR."];
   }
   if (!HIGH.test(line(t, "Seat 2 effort") ?? "")) return [`Fable Seat 2 effort must be high. ${FABLE_SEAT2_HELP}`];
@@ -241,7 +243,7 @@ async function checkSeats(t, otherSessionText, localReview, seat2) {
   if (!SEAT1_MODEL.test(line(t, "Seat 1 model") ?? "")) problems.push('"Seat 1 model" must be Opus 5.5.');
   const seat2Model = line(t, "Seat 2 model");
   if (GEMINI_SEAT2_MODELS.includes(seat2Model)) problems.push(...await checkGeminiSeat2(t, { local, ...seat2 }));
-  else if (seat2Model === FABLE_SEAT2_MODEL) problems.push(...await checkFableSeat2(t, otherSessionText, { local, ...seat2 }));
+  else if (seat2Model === FABLE_SEAT2_MODEL) problems.push(...await checkFableSeat2(t, seat2.rawSessionText, { local, ...seat2 }));
   else if (!isSeat2Model(seat2Model)) problems.push(`"Seat 2 model" must be gpt-6-sol, gpt-6.1-sol or gpt-6-luna (Codex), or until 2026-12-25 ${GEMINI_SEAT2_MODELS[0]} (SCRUM-1002) or ${FABLE_SEAT2_MODEL} (SCRUM-1042).`);
   else if (!seat2Pairing(seat2Model, line(t, "Seat 2 effort"))) problems.push(`"Seat 2 effort" does not fit "Seat 2 model": use ${SEAT2_RULE}.`);
   return problems;
@@ -320,7 +322,7 @@ export async function evaluate({ body, files, isPrCommit, commitText = "", local
     ? geminiEligible
       ? await checkAlternateSeats(sec.text, commitText, head, alternateReview)
       : ["Opus 5.5 is required for accounting, financial figures, shared or unclassified changes."]
-    : await checkSeats(sec.text, `${withoutSeat1Line(body)}\n${commitText}`, localReview, { head, now, review: geminiSeat2Review });
+    : await checkSeats(sec.text, `${withoutSeat1Line(body)}\n${commitText}`, localReview, { head, now, review: geminiSeat2Review, rawSessionText: `${body}\n${commitText}` });
   const problems = [
     ...checkSkills(sec.text, classes),
     ...checkOutputs(sec.text, files, classes),
