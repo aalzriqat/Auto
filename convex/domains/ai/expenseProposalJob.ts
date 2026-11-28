@@ -42,8 +42,9 @@ function logErrorClass(label: string, error: unknown): void {
 
 /**
  * Opens the sealed key, makes the one provider call and returns the outcome to store. The
- * provider is given the message, today's date and the category names; it has no tools. Its text
- * becomes a proposal only through `decideExpenseProposal`. Never throws.
+ * provider is given the typed message, the dealership's day, and the category and payment-method
+ * names; it has no tools. Its text becomes a proposal only through `decideExpenseProposal`.
+ * Never throws.
  */
 export async function runExpenseProposalJob(args: {
   job: Extract<ExpenseJob, { ok: true }>;

@@ -14,7 +14,7 @@
 
 ## Alternatives
 
-A separate assistant switch was not added: the existing switches already mean "this dealership allows our provider key to be used", this feature sends no customer conversation (only the message the person types, which can contain anything they type, plus today's date and the category names), and a new switch needs an admin screen. If the owner wants the two features switched apart, that is a new switch and a screen, not a change to this design.
+A separate assistant switch was not added: the existing switches already mean "this dealership allows our provider key to be used", this feature sends no customer conversation (only the message the person types, which can contain anything they type, plus the dealership's day, and the category and payment-method names), and a new switch needs an admin screen. If the owner wants the two features switched apart, that is a new switch and a screen, not a change to this design.
 
 Letting the assistant call the create door for a confident proposal was rejected: a wrong amount would reach the ledger without a person reading it.
 
