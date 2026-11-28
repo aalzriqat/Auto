@@ -141,6 +141,21 @@ describe("gate (I5): refused before anything is stored or scheduled", () => {
     expect(await rows(t)).toHaveLength(0);
     expect(await scheduledCount(t)).toBe(0);
   });
+
+  test("a member who lost create:expenses cannot read their own proposal: the same refusal", async () => {
+    const { t, d } = await ready();
+    stubNetwork(() => expenseAnswer());
+    const { proposalId } = await ask(t, d, "paid 35 fuel");
+    await drain(t);
+    expect(await read(t, d, proposalId)).toMatchObject({ status: "ready" });
+    await t.run(async (ctx) => {
+      const role = (await ctx.db.query("roles").take(50)).find((row) => row.orgId === d.orgId);
+      if (!role) throw new Error("seed role missing");
+      await ctx.db.patch(role._id, { permissions: role.permissions.filter((permission) => permission !== "create:expenses") });
+    });
+    await expectAppError(read(t, d, proposalId), "FORBIDDEN", "Forbidden: Missing required permissions: create:expenses");
+    expect(await rows(t)).toHaveLength(1);
+  });
 });
 
 describe("message cap", () => {
