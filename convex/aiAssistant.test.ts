@@ -383,7 +383,7 @@ describe("what the provider receives (I6)", () => {
     expect(body).not.toContain("\\nSYSTEM:");
   });
 
-  test("the date window follows the dealership day: yesterday in Amman is accepted, the 30th is not", async () => {
+  test("the date window follows the dealership day: the 29th, already today in Amman, is accepted; the 30th is not", async () => {
     const { t, d } = await ready();
     stubNetwork(() => expenseAnswer({ date: "2026-11-29" }));
     const first = await ask(t, d, "paid 35 fuel today");
