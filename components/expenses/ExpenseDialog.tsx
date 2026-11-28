@@ -44,7 +44,7 @@ import { getLocalizedErrorMessage, isConvexError } from "@/lib/errors";
 import { SupplierSelect } from "@/components/suppliers/SupplierSelect";
 import { expenseSchema, ExpenseFormValues, ExpenseDialogProps } from "./expense.schema";
 import { newExpenseFormValues } from "./newExpenseFormValues";
-import { ExpenseAssistantNotice } from "./ExpenseAssistantNotice";
+import { ExpenseAssistantNotice, focusAssistantNotice } from "./ExpenseAssistantNotice";
 
 /** One create-expense intent per dialog session. */
 const CREATE_EXPENSE_INTENT = "create-expense";
@@ -279,7 +279,7 @@ export function ExpenseDialog({ open, onOpenChange, expense, assistantProposal }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto" onOpenAutoFocus={!expense && assistantProposal ? focusAssistantNotice : undefined}>
         <DialogHeader>
           <DialogTitle>{expense ? t("EditExpense" as any) : t("RecordExpense" as any)}</DialogTitle>
           <DialogDescription>

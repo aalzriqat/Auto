@@ -179,13 +179,17 @@ export function ExpenseAssistant() {
           onCloseAutoFocus={(event) => {
             // There is no DialogTrigger, so Radix would leave focus on the page body.
             event.preventDefault();
-            if (returnFocusTo?.isConnected) returnFocusTo.focus();
             // The form opens only after this panel is gone, so it never fights
-            // this panel's focus trap.
+            // this panel's focus trap. Focus is not handed back to the opener in
+            // between: a key still held from the panel would land on it (and a
+            // button opens the assistant again on Enter). The form takes focus
+            // on its notice and returns it to the opener when it closes.
             if (queued) {
               setHandover(queued);
               setQueued(null);
               closeExpenseAssistant();
+            } else if (returnFocusTo?.isConnected) {
+              returnFocusTo.focus();
             }
           }}
         >
