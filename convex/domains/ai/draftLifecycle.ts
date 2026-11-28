@@ -19,8 +19,9 @@
  * - No code path sends a draft. A staff member edits and sends every reply.
  * - One provider call per pending row; a late job of a replaced or expired row
  *   calls nothing and writes nothing.
- * - The key plaintext exists only inside `runDraftJob` / `testProviderConnection`
- *   (both in this file; `openSealedKey` is the single place a stored key is opened).
+ * - The key plaintext exists only inside `runDraftJob` / `testProviderConnection` (both in this file)
+ *   and `runExpenseProposalJob` (`expenseProposalJob.ts`); `openSealedKey` is the single place a stored
+ *   key is opened.
  *
  * Error modes
  * - Typed refusals (AppErrorCode): AI_DRAFT_NOT_ENABLED, AI_DRAFT_NO_CONVERSATION,
