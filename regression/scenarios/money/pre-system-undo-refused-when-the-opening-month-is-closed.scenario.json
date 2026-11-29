@@ -1,6 +1,6 @@
 {
   "id": "pre-system-undo-refused-when-the-opening-month-is-closed",
-  "fingerprint": "c2b0464d13f83663d1964647aa6b40f8e80274b3b19e36d5f171f0079a75ca6a",
+  "fingerprint": "7b3e1b60b8659f4a5e37dab1c4e5fe82834c55321c2be8bdeeba26ace761929c",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -20,12 +20,13 @@
     },
     {
       "actor": {
-        "role": "owner",
+        "role": "test-harness",
         "org": "A"
       },
-      "action": "accountingPeriods.close",
+      "action": "accountingPeriods.row.patch",
       "input": {
-        "month": "opening"
+        "month": "opening",
+        "status": "CLOSED"
       }
     },
     {

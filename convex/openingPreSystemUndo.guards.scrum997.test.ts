@@ -45,5 +45,7 @@ test("an UNDONE recognition's journals still block an opening void, through the 
   const s = await seed();
   const { recognitionId } = await recogniseOnce(s);
   await undoOnce(s, recognitionId);
+  const counts = await ledgerCounts(s);
   expect(await codeOf(voidRequest(s))).toBe("OPENING_VOID_ACTIVITY");
+  expect(await ledgerCounts(s)).toEqual(counts);
 });

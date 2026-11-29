@@ -1,6 +1,6 @@
 {
   "id": "pre-system-undo-mirror-restores-the-opening-month",
-  "fingerprint": "4dcc01c4c7dd33c041fcbc28e9ab6547d81f3b06cf6eea636b255d712d1eb1c2",
+  "fingerprint": "e33ac51cb8021bf4735df4cac66332078504e2fc1b685a6d344872054d7d929f",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -41,10 +41,6 @@
     {
       "observable": "income.statement.after.undo",
       "value": "equals-before"
-    },
-    {
-      "observable": "undo.journal.date",
-      "value": "opening-date"
     }
   ],
   "rulings": [

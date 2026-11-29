@@ -1,6 +1,6 @@
 {
   "id": "pre-system-undo-frees-the-ceiling-for-a-new-recognition",
-  "fingerprint": "887318095895e6b3075763da1153bf575016f8d04038e660b6610eddb918edef",
+  "fingerprint": "d8d9dc0790b1e19de84a60905d0c553f2e6421d0d1f0f700c91bf7526d780231",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingPreSystemUndo.approve",

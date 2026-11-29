@@ -4,15 +4,15 @@ import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
   approveArgs, approveRecognition, approveUndo, codeOf, COST, dismissRecognition, dismissUndo, ledgerCounts, recogniseOnce, requestArgs,
-  requestRecognition, requestUndo, SALES, seedPreSystem, supportSession, undoArgs, type Seed,
+  requestRecognition, requestUndo, SALES, seedPreSystem, supportSession, undoArgs, type Seed, type SeedOptions,
 } from "../test-utils/preSystemRecognitionFixture";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 afterEach(() => { vi.useRealTimers(); });
-async function seed() {
+async function seed(options: SeedOptions = {}) {
   await import("./accountingOutbox");
-  return seedPreSystem(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")));
+  return seedPreSystem(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")), options);
 }
 const status = async (s: Seed, id: string) => (await s.t.run((ctx) => ctx.db.get(id as Id<"openingPreSystemRecognitions">)))?.status;
 
@@ -112,17 +112,22 @@ test("dismissUndo needs a pending undo, refuses a support session and a non-fina
   expect(await status(s, recognitionId)).toBe("APPROVED");
 });
 
-test("another organisation's admin can neither request, approve nor dismiss an undo of this organisation's row", async () => {
-  const s = await seed();
+const NOT_FOUND = "UNCODED:ConvexError: Record not found in this organization.";
+
+test("another organisation's admin can neither request, approve nor dismiss an undo of this organisation's row: the tenancy refusal, nothing changes", async () => {
+  const s = await seed({ otherOrgOpening: true });
   const { recognitionId } = await recogniseOnce(s);
   const foreign = { ...undoArgs(s, recognitionId), orgId: s.otherOrgId };
-  expect(await codeOf(s.crossOrgAdmin.mutation(requestUndo, foreign))).not.toBeUndefined();
+  const beforeRequest = await ledgerCounts(s);
+  expect(await codeOf(s.crossOrgAdmin.mutation(requestUndo, foreign))).toBe(NOT_FOUND);
   await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId));
-  expect(await codeOf(s.crossOrgAdmin.mutation(approveUndo, { ...approveArgs(s, recognitionId), orgId: s.otherOrgId }))).not.toBeUndefined();
-  expect(await codeOf(s.crossOrgAdmin.mutation(dismissUndo, { orgId: s.otherOrgId, recognitionId }))).not.toBeUndefined();
+  const beforeRefusals = await ledgerCounts(s);
+  expect(beforeRefusals.journals).toBe(beforeRequest.journals);
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveUndo, { ...approveArgs(s, recognitionId), orgId: s.otherOrgId }))).toBe(NOT_FOUND);
+  expect(await codeOf(s.crossOrgAdmin.mutation(dismissUndo, { orgId: s.otherOrgId, recognitionId }))).toBe(NOT_FOUND);
   expect(await status(s, recognitionId)).toBe("UNDO_PENDING");
+  expect(await ledgerCounts(s)).toEqual(beforeRefusals);
 });
-
 test("public approval takes the approver from the session: a support session, the requester and a non-finance user are refused", async () => {
   const s = await seed();
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
