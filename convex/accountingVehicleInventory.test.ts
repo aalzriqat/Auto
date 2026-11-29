@@ -9,8 +9,7 @@
  *  5. Manually created receivables originate a real DR AR / CR Other Income entry.
  * Plus the opening-balance backfill migration for pre-existing inventory.
  */
-import { convexTestWithComponents } from "../test-utils/convexTest";
-import { withCommissionMode } from "../test-utils/autoMemberCommission";
+import { convexTestWithComponents } from "../test-utils/convexTest"; import { withCommissionMode } from "../test-utils/autoMemberCommission";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
