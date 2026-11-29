@@ -18,7 +18,7 @@ import { assertPostingAllowed } from "../accountingPeriods";
 import { OPENING_DEPOSIT_REFUND_SOURCE } from "../utils/openingDepositRefundPosting";
 import { scaleForCurrency } from "../utils/money";
 import { simplePayloadHash, validateBalance, LineSpec } from "./postingRules";
-import { auditLog } from "../financialAudit";
+import { auditLog } from "../utils/financialAuditWriter";
 import { incrementAccountSnapshot } from "./accountSnapshots";
 import { requireTreasuryReversal, TREASURY_TRANSFER_EVENT } from "./treasuryTransfer";
 import { LATE_BANK_OPENING_EVENT, refuseLateBankOpening } from "./lateBankOpening";
