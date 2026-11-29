@@ -1,4 +1,5 @@
-import { convexTestWithComponents, withAutoMemberCommission } from "../test-utils/convexTest";
+import { convexTestWithComponents } from "../test-utils/convexTest";
+import { withAutoMemberCommission } from "../test-utils/autoMemberCommission";
 import { expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";

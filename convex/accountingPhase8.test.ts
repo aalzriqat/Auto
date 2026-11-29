@@ -2,7 +2,8 @@
  * Phase 8 tests: sale cancellation reversals, finance disbursement lifecycle,
  * and payment intent/webhook settlement.
  */
-import { convexTestWithComponents, withCommissionMode } from "../test-utils/convexTest";
+import { convexTestWithComponents } from "../test-utils/convexTest";
+import { withCommissionMode } from "../test-utils/autoMemberCommission";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
