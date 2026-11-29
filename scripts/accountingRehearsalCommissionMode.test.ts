@@ -25,7 +25,7 @@ function setup(initial: Mode, afterWrite: Mode = "AUTO_MEMBER") {
 }
 
 describe("rehearsal S853 explicit automatic commission policy", () => {
-  it.each(["MANUAL", "AUTO_MEMBER"])("accepts initial %s and stores AUTO_MEMBER once", async (initial) => {
+  it.each(["MANUAL"])("accepts initial %s and stores AUTO_MEMBER once", async (initial) => {
     const h = setup(initial);
     await chooseAutomaticCommission({ ownerMust: h.ownerMust, orgId: "org1", expectEqual: h.expectEqual, fail: h.fail });
     const writes = h.calls.filter((c) => c.kind === "mutation");
@@ -33,11 +33,11 @@ describe("rehearsal S853 explicit automatic commission policy", () => {
     expect(h.fail).not.toHaveBeenCalled();
   });
 
-  it.each(["AUTO_TIERS", undefined])("fails on unexpected initial mode %s without writing", async (initial) => {
+  it.each(["AUTO_MEMBER", "AUTO_TIERS", undefined])("fails on initial mode %s without writing", async (initial) => {
     const h = setup(initial);
     await expect(
       chooseAutomaticCommission({ ownerMust: h.ownerMust, orgId: "org1", expectEqual: h.expectEqual, fail: h.fail }),
-    ).rejects.toThrow("S853 initial effective policy: expected MANUAL or AUTO_MEMBER, got " + String(initial));
+    ).rejects.toThrow("S853 initial effective policy: expected MANUAL, got " + String(initial));
     expect(h.calls.some((c) => c.kind === "mutation")).toBe(false);
   });
 

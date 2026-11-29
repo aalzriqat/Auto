@@ -9,7 +9,7 @@
  *  5. Manually created receivables originate a real DR AR / CR Other Income entry.
  * Plus the opening-balance backfill migration for pre-existing inventory.
  */
-import { convexTestWithComponents } from "../test-utils/convexTest";
+import { convexTestWithComponents } from "../test-utils/convexTest"; import { withCommissionMode } from "../test-utils/autoMemberCommission";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
@@ -56,7 +56,7 @@ const PERMISSIONS = [
   "view:finance", "manage:finance", "view:reports",
 ];
 
-async function seedDealer(suffix: string) {
+async function seedDealer(suffix: string, commissionMode?: "AUTO_MEMBER") {
   const t = convexTestWithComponents(schema, MODULE_GLOB);
   const orgId = await t.run((ctx) =>
     ctx.db.insert("organizations", { name: `Inventory Dealer ${suffix}`, createdAt: Date.now() })
@@ -74,7 +74,7 @@ async function seedDealer(suffix: string) {
   );
   await t.run((ctx) => ctx.db.insert("memberships", { orgId, userId, roleId, commissionRate: 10 }));
   await t.run((ctx) =>
-    ctx.db.insert("orgSettings", { orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH"] })
+    ctx.db.insert("orgSettings", withCommissionMode({ orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH"] }, commissionMode))
   );
   const customerId = await t.run((ctx) =>
     ctx.db.insert("customers", { orgId, firstName: "Jane", lastName: "Doe", email: `${suffix}.cust@example.com` })
@@ -1859,7 +1859,7 @@ describe("Fix #3 — vehicle-prep expenses capitalize into inventory", () => {
 
 describe("Fix #4 — one authoritative cost basis for COGS and commission", () => {
   test("COGS at sale equals purchase price + landed costs + capitalized expenses", async () => {
-    const { t, orgId, asOwner, customerId, userId } = await seedDealer("f4a");
+    const { t, orgId, asOwner, customerId, userId } = await seedDealer("f4a", "AUTO_MEMBER");
     const vehicleId = await asOwner.mutation(api.vehicles.create, {
       idempotencyKey: crypto.randomUUID(),
       orgId, ...baseVehicle, purchasePrice: 10000, purchasePaymentMethod: "CASH",

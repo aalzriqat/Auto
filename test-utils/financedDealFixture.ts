@@ -37,6 +37,11 @@ interface SeedOptions<K extends string> {
   vinPrefix: string;
   /** A SOURCED (consigned) vehicle instead of a STOCK one. */
   sourced?: boolean;
+  /**
+   * Store an explicit automatic commission mode (SCRUM-778: an unset mode is MANUAL, so a suite whose premise is
+   * an automatically decided commission opts in; omitted = never chosen).
+   */
+  commissionMode?: "AUTO_MEMBER";
 }
 
 /** An organization with an owner, an approver, the requested actors, an open period and a finance company. */
@@ -63,7 +68,10 @@ export async function seedFinancedDealership<K extends string>(tag: string, opts
     actors[key] = await mkUser(key.toLowerCase(), opts.actors[key], false);
   }
   await t.run((ctx) =>
-    ctx.db.insert("orgSettings", { orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"] })
+    ctx.db.insert("orgSettings", {
+      orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"],
+      ...(opts.commissionMode ? { commissionMode: opts.commissionMode } : {}),
+    })
   );
   await owner.as.mutation(api.chartOfAccounts.initialize, { orgId });
   const fiscalYear = new Date().getUTCFullYear();
