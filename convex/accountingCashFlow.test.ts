@@ -15,7 +15,8 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
-import { CASH_FLOW_LINE_SCAN_CAP } from "./accountingCashFlow";
+import { CASH_FLOW_LINE_SCAN_CAP, STATEMENT_PERMISSIONS } from "./accountingCashFlow";
+import { STATEMENT_PERMISSIONS as STATEMENTS_RULE } from "./supplierStatement";
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const Y = new Date().getUTCFullYear();
@@ -457,6 +458,10 @@ describe("payroll and commission lines (F8)", () => {
 });
 
 describe("access and arguments", () => {
+  test("the permission set is exactly the statements' rule", () => {
+    expect([...STATEMENT_PERMISSIONS]).toEqual([...STATEMENTS_RULE]);
+  });
+
   const ARGS = (fx: Fx) => ({ orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO });
   test("refused without view:finance", async () => {
     const fx = await seed();
