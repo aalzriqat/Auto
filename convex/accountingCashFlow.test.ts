@@ -225,7 +225,7 @@ describe("bank accounts", () => {
       expect(b.closingMinor).toBeUndefined();
     }
     expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 9_000 });
-    expect(r.combined?.status).toBe("WITHHELD");
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
   });
 
   test("another currency is never summed in", async () => {

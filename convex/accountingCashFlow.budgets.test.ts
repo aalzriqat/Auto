@@ -38,7 +38,7 @@ describe("budgets and proofs", () => {
     expect(account(r, "cash")).toMatchObject({ status: "WITHHELD", reason: "PROOF_TOO_LARGE" });
     expect(account(r, "bank", a)).toMatchObject({ status: "WITHHELD", reason: "PROOF_TOO_LARGE" });
     expect(account(r, "cash").closingMinor).toBeUndefined();
-    expect(r.combined?.status).toBe("WITHHELD");
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
   });
 
   test("no read headroom left: entries are not read and the account is withheld OVER_LIMIT", async () => {
@@ -47,8 +47,9 @@ describe("budgets and proofs", () => {
     const spy = vi.spyOn(headroom, "hasReadHeadroom").mockResolvedValue(false);
     try {
       const cash = account(await report(fx), "cash");
-      expect(cash).toMatchObject({ status: "WITHHELD" });
+      expect(cash).toMatchObject({ status: "WITHHELD", reason: "OVER_LIMIT" });
       expect(cash.closingMinor).toBeUndefined();
+      expect(cash.lines).toEqual([]);
     } finally {
       spy.mockRestore();
     }
@@ -138,8 +139,8 @@ describe("control accounts and classification", () => {
     await put(fx, { acct: "bank", bankId: a, debit: 1_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
     await put(fx, { acct: "bank", debit: 2_000, date: day(5, 20), event: "COLLECTION_PAYMENT", raw: true });
     await put(fx, { acct: "bank", debit: 3_000, date: day(5, 12), event: "COLLECTION_PAYMENT", raw: true });
-    expect(account(await report(fx), "bank", a).unattributed).toMatchObject({ firstDate: day(5, 12) });
-    expect(account(await report(fx), "bank", a).unattributed!.count).toBeGreaterThanOrEqual(2);
+    // Exactly the two raw lines (2,000 on 20 June and 3,000 on 12 June); the attributed 1,000 is not one of them.
+    expect(account(await report(fx), "bank", a).unattributed).toEqual({ count: 2, firstDate: day(5, 12) });
   });
 
   test("a bank line of a foreign entry on this organisation's account is not counted", async () => {

@@ -4,22 +4,30 @@
  * Invariant, checked inside the query in integer minor units, per account:
  *   opening + money in - money out = closing
  * where closing is the ledger balance at `to` and opening the ledger balance at `from - 1 ms`, from the same
- * authority the Balance Sheet and bank book balance use (getControlAccountBalancesAsOf / computeBankBalances).
+ * snapshots and lines the Balance Sheet reads (cash: getControlAccountBalancesAsOf, the control-account variant of the
+ * Balance Sheet's getCumulativeBalancesAsOf; tests pin the two equal) and the bank book balance (computeBankBalances).
  * An account that cannot be proven inside the read budget is WITHHELD with a reason, never shown partially.
  *
- * Read budget (F1). Convex limits per function execution, https://docs.convex.dev/production/state/limits:
- * 32,000 documents scanned, 16 MiB read, 4,096 database calls (each query or get), 1 second of user code.
- * The binding limit is calls: a snapshot or line range is one call, a get is one call. Worst case here:
- *   fixed reads (org, membership, role, subscription, 2 control accounts, banks, outbox)        <=   120 calls
+ * Read budget (F1) - a DESIGN estimate, not a proof and not measured on a real backend. Convex's limits page
+ * (https://docs.convex.dev/production/state/limits) gives per query or mutation: 16 MiB read, 32,000 documents scanned,
+ * 4,096 index ranges ("the number of calls to db.get and db.query"), 1 second of user code. That page does not say
+ * whether reads made inside a component (the bank Aggregate) count toward the caller's 4,096, and the functions pages
+ * say nothing on it either. What the estimate COUNTS, in calls (each range or get is one):
+ *   fixed reads (org, membership, role, subscription, 2 control accounts, banks, outbox)        <=   120
  *   control proof, opening + closing, CONTROL_PROOF_READ_LIMIT 700 docs each (cash + bank)       <= 1,400
  *   bank proof, opening + closing, BANK_PROOF_READ_LIMIT 400 docs each                           <=   800
  *   lines: 2 ranges, LINE_SCAN_CAP 200 scanned lines per source -> <= 400 distinct entries, and
  *   per entry one entry get + one event get + one original-event get                             <= 1,200
- *                                                                                      total   <= 3,520 < 4,064
- * (4,064 = 4,096 minus the 32-call reserve of convex/utils/reportSettlementEvidence.ts). Documents stay below
- * 5,000, far under 32,000. Bytes are guarded by hasReadHeadroom before every entry batch. The bank aggregate
- * component ranges are checked inside computeBankBalances (MAX_AGGREGATE_BUCKET_RANGES). These numbers are
- * design values, not measured on a real deployment; the release rehearsal calibrates them.
+ *                                                                                      subtotal <= 3,520
+ * against 4,064 (4,096 minus the 32-call reserve of convex/utils/reportSettlementEvidence.ts).
+ * What it does NOT count: the Aggregate component reads inside computeBankBalances, which the helper bounds only by
+ * MAX_AGGREGATE_BUCKET_RANGES = 2,048 bucket ranges per call (this query makes two calls, so up to 4,096 ranges);
+ * if component ranges count toward the caller's limit, a worst-case organisation can exceed it, and the query then
+ * throws and the catch below returns WITHHELD/UNAVAILABLE - a refusal, never a figure.
+ * Guards: hasReadHeadroom (bytes, documents, queries with a reserve) is asked before the outbox reads, each line range,
+ * every entry read, and each of the two bank balance calls; the reserve it keeps (256 queries) is NOT the aggregate's
+ * worst case. A test with enforced transactionLimits runs the capped scan (200 lines each on cash and one bank) and
+ * stays OK; no larger or measured case exists. The release rehearsal must measure it.
  */
 import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
@@ -29,6 +37,7 @@ import { requirePlanFeature } from "./utils/subscriptionFeatures";
 import { PERMISSIONS, isSystemOwnerRole } from "./utils/permissions";
 import { supportedCurrencyScale } from "./utils/money";
 import { SYSTEM_KEYS } from "./utils/defaultChart";
+import { hasReadHeadroom } from "./utils/transactionReadHeadroom";
 import { getControlAccountBalancesAsOf } from "./accounting/accountSnapshots";
 import { computeBankBalances } from "./accounting/bankBookBalances";
 import { assemble, combine, loadCountedEntries, netOf, withheld } from "./accounting/cashFlowAssembly";
@@ -56,6 +65,8 @@ async function readLines(ctx: QueryCtx, orgId: Id<"organizations">, accountId: I
 async function countNotYetPosted(ctx: QueryCtx, orgId: Id<"organizations">, fromDate: number, toDate: number) {
   let count = 0, atLeast = false;
   for (const status of ["PENDING", "FAILED"] as const) {
+    // No room to read: the count is then a lower bound, flagged as such, never an error.
+    if (!(await hasReadHeadroom(ctx))) { atLeast = true; break; }
     const rows = await ctx.db.query("pendingAccountingEvents").withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", status))
       .take(OUTBOX_COUNT_CAP + 1);
     if (rows.length > OUTBOX_COUNT_CAP) atLeast = true;
@@ -140,22 +151,24 @@ async function buildAccounts(ctx: QueryCtx, orgId: Id<"organizations">, currency
   if (!cashChart) rows.push(withheld(cashBase, "CASH_ACCOUNT_AMBIGUOUS"));
   else if (failure) rows.push(withheld(cashBase, failure));
   else {
-    const read = await readLines(ctx, orgId, cashChart._id, currency, fromDate, toDate);
-    const counted = read.over ? null : await loadCountedEntries(ctx, orgId, read.lines);
-    if (read.over || !counted) rows.push(withheld(cashBase, "OVER_LIMIT"));
+    const read = (await hasReadHeadroom(ctx)) ? await readLines(ctx, orgId, cashChart._id, currency, fromDate, toDate) : null;
+    const counted = !read || read.over ? null : await loadCountedEntries(ctx, orgId, read.lines);
+    if (!read || !counted) rows.push(withheld(cashBase, "OVER_LIMIT"));
     else rows.push(assemble(cashBase, read.lines, counted, balancesOf(opening, cashChart._id), balancesOf(closing, cashChart._id), viewer));
   }
 
-  // Banks. The bank control total is kept even with no bank rows: banks must sum to it.
+  // Banks. The bank control total is kept even with no bank rows: banks must sum to it. When the bank side cannot be
+  // checked at all (too many bank rows to list, no single bank control account, or its total unproven) it is reported as
+  // a withheld row, never as nothing: the combined figure then cannot exist.
   const bankControl = bankChart && !failure && !bankTooMany
     ? { opening: balancesOf(opening, bankChart._id), closing: balancesOf(closing, bankChart._id) } : null;
-  if (bankRows.length > 0 || bankTooMany) {
-    if (bankTooMany) for (const b of bankRows) rows.push(withheld(bankBase(b), "PROOF_TOO_LARGE"));
-    else if (!bankChart) for (const b of bankRows) rows.push(withheld(bankBase(b), "BANK_ACCOUNT_AMBIGUOUS"));
-    else if (failure) for (const b of bankRows) rows.push(withheld(bankBase(b), failure));
-    else {
-      rows.push(...await buildBankRows(ctx, { orgId, currency, fromDate, toDate, viewer, bankChartId: bankChart._id, bankRows, bankBase }));
-    }
+  const bankSideReason: Reason | null = bankTooMany ? "PROOF_TOO_LARGE" : !bankChart ? "BANK_ACCOUNT_AMBIGUOUS" : failure;
+  if (bankSideReason && bankRows.length === 0) {
+    rows.push(withheld({ kind: "bank", name: "Bank accounts", active: true, deleted: false }, bankSideReason));
+  } else if (bankSideReason) {
+    for (const b of bankRows) rows.push(withheld(bankBase(b), bankSideReason));
+  } else if (bankRows.length > 0 && bankChart) {
+    rows.push(...await buildBankRows(ctx, { orgId, currency, fromDate, toDate, viewer, bankChartId: bankChart._id, bankRows, bankBase }));
   }
   return { rows, bankControl };
 }
@@ -166,15 +179,22 @@ async function buildBankRows(ctx: QueryCtx, o: {
   bankBase: (b: Doc<"bankAccounts">) => { kind: "bank"; bankAccountId: Id<"bankAccounts">; name: string; active: boolean; deleted: boolean };
 }): Promise<AccountResult[]> {
   const { orgId, currency, fromDate, toDate, viewer, bankChartId, bankRows, bankBase } = o;
+  const overLimit = () => bankRows.map((b) => withheld(bankBase(b), "OVER_LIMIT"));
+  if (!(await hasReadHeadroom(ctx))) return overLimit();
   const read = await readLines(ctx, orgId, bankChartId, currency, fromDate, toDate);
-  if (read.over) return bankRows.map((b) => withheld(bankBase(b), "OVER_LIMIT"));
+  if (read.over) return overLimit();
   const counted = await loadCountedEntries(ctx, orgId, read.lines);
-  if (!counted) return bankRows.map((b) => withheld(bankBase(b), "OVER_LIMIT"));
-  const [openRows, closeRows] = [
-    await computeBankBalances(ctx, orgId, fromDate - 1, BANK_PROOF_READ_LIMIT),
-    await computeBankBalances(ctx, orgId, toDate, BANK_PROOF_READ_LIMIT),
-  ];
-  const unattributedLines = read.lines.filter((l) => l.bankAccountId === undefined && counted.has(String(l.journalEntryId)));
+  if (!counted) return overLimit();
+  // Each balance read is asked for headroom first; the helper's reserve is not the aggregate's worst case (see the header).
+  if (!(await hasReadHeadroom(ctx))) return overLimit();
+  const openRows = await computeBankBalances(ctx, orgId, fromDate - 1, BANK_PROOF_READ_LIMIT);
+  if (!(await hasReadHeadroom(ctx))) return overLimit();
+  const closeRows = await computeBankBalances(ctx, orgId, toDate, BANK_PROOF_READ_LIMIT);
+  // A line the listed banks cannot own: no attribution, or attribution to a bank that is not one of this currency's banks
+  // here (another currency, another organisation). The engine withholds on those too, so the date and count cover them.
+  const owned = new Set<string>(bankRows.map((b) => String(b._id)));
+  const unattributedLines = read.lines.filter((l) => (l.bankAccountId === undefined || !owned.has(String(l.bankAccountId))) &&
+    counted.has(String(l.journalEntryId)));
   const firstDate = unattributedLines.length ? Math.min(...unattributedLines.map((l) => l.accountingDate)) : null;
   return bankRows.map((b) => {
     const base = bankBase(b);

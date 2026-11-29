@@ -107,11 +107,11 @@ export function assemble(base: Pick<AccountResult, "kind" | "name" | "active" | 
 export function combine(accounts: AccountResult[], bankControl: { opening: number; closing: number } | null) {
   if (accounts.some((a) => a.status !== "OK")) return { status: "WITHHELD" as const, reason: "ACCOUNT_WITHHELD" as const, groups: [] };
   const banks = accounts.filter((a) => a.kind === "bank");
-  if (bankControl) {
-    const sum = (key: "openingMinor" | "closingMinor") => banks.reduce((s, b) => addBalanceMinor(s, b[key] ?? 0), 0);
-    if (sum("openingMinor") !== bankControl.opening || sum("closingMinor") !== bankControl.closing) {
-      return { status: "WITHHELD" as const, reason: "NOT_RECONCILED" as const, groups: [] };
-    }
+  // The combined figure exists only when the banks sum to the bank control total; an unknown total is never "equal".
+  if (!bankControl) return { status: "WITHHELD" as const, reason: "NOT_RECONCILED" as const, groups: [] };
+  const sum = (key: "openingMinor" | "closingMinor") => banks.reduce((s, b) => addBalanceMinor(s, b[key] ?? 0), 0);
+  if (sum("openingMinor") !== bankControl.opening || sum("closingMinor") !== bankControl.closing) {
+    return { status: "WITHHELD" as const, reason: "NOT_RECONCILED" as const, groups: [] };
   }
   let opening = 0, closing = 0, inMinor = 0, outMinor = 0, tIn = 0, tOut = 0;
   const groups = new Map<string, Group>();

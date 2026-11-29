@@ -11,8 +11,8 @@ export const day = (month: number, d: number, hour = 12) => Date.UTC(Y, month, d
 export const FROM = Date.UTC(Y, 5, 5, 0, 0, 0, 0); // 5 June, 00:00:00.000 UTC
 export const TO = Date.UTC(Y, 5, 30, 23, 59, 59, 999); // 30 June, end of day UTC
 
-export async function seed(moduleGlob: ModuleGlob) {
-  const t = convexTestWithComponents(schema, moduleGlob);
+export async function seed(moduleGlob: ModuleGlob, options: { transactionLimits?: boolean } = {}) {
+  const t = convexTestWithComponents(schema, moduleGlob, options.transactionLimits ? { transactionLimits: true } : {});
   const orgId = await t.run((ctx) => ctx.db.insert("organizations", { name: "CashFlow Dealer", createdAt: Date.now() }));
   await t.run((ctx) => ctx.db.insert("subscriptions", {
     orgId, plan: "professional", status: "active", createdAt: Date.now(), updatedAt: Date.now(),
@@ -103,6 +103,44 @@ export async function put(fx: Fx, p: Put) {
       await incrementAccountSnapshot(ctx, { orgId: fx.orgId, accountId: account._id, currency, periodId: period._id, debitMinor: debit, creditMinor: credit });
     }
     return { journalEntryId, eventId, lineId };
+  });
+}
+
+/**
+ * The real shape of an own-account transfer (convex/accounting/treasuryTransfer.ts): ONE posted entry with a debit line on the
+ * destination and a credit line on the source, both on the same event. Cash-to-bank and bank-to-cash are both seeded this way.
+ */
+export async function putTransfer(fx: Fx, p: {
+  from: "cash" | "bank"; bankId: Id<"bankAccounts">; amount: number; date: number; event?: string;
+}) {
+  const tag = `${++seq}`;
+  const currency = "JOD";
+  const dest = p.from === "cash" ? fx.bank : fx.cash;
+  const src = p.from === "cash" ? fx.cash : fx.bank;
+  return await fx.t.run(async (ctx) => {
+    const eventId = await ctx.db.insert("accountingEvents", {
+      orgId: fx.orgId, eventType: p.event ?? "TREASURY_TRANSFER", sourceType: "test", sourceId: `t-${tag}`, eventVersion: 1,
+      idempotencyKey: `kt-${tag}`, occurredAt: p.date, accountingDate: p.date, currency, payload: {},
+      status: "POSTED", createdBy: fx.userId, createdAt: p.date,
+    });
+    const journalEntryId = await ctx.db.insert("journalEntries", {
+      orgId: fx.orgId, periodId: fx.current._id, journalNumber: `CT-${tag}`, accountingDate: p.date,
+      sourceType: "test", sourceId: `t-${tag}`, category: "SYSTEM", memo: `transfer ${tag}`, status: "POSTED", currency,
+      postedBy: fx.userId, postedAt: p.date, createdAt: p.date, accountingEventId: eventId,
+    });
+    const base = { orgId: fx.orgId, journalEntryId, currency, scale: 3, accountingDate: p.date };
+    const attr = { bankAccountId: p.bankId };
+    const destLine = await ctx.db.insert("journalLines", {
+      ...base, lineNumber: 1, accountId: dest._id, debitMinor: p.amount, creditMinor: 0, description: "Transfer in",
+      ...(dest._id === fx.bank._id ? attr : {}),
+    });
+    const srcLine = await ctx.db.insert("journalLines", {
+      ...base, lineNumber: 2, accountId: src._id, debitMinor: 0, creditMinor: p.amount, description: "Transfer out",
+      ...(src._id === fx.bank._id ? attr : {}),
+    });
+    await incrementAccountSnapshot(ctx, { orgId: fx.orgId, accountId: dest._id, currency, periodId: fx.current._id, debitMinor: p.amount, creditMinor: 0 });
+    await incrementAccountSnapshot(ctx, { orgId: fx.orgId, accountId: src._id, currency, periodId: fx.current._id, debitMinor: 0, creditMinor: p.amount });
+    return { journalEntryId, destLine, srcLine };
   });
 }
 
