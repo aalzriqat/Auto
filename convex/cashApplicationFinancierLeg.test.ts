@@ -1,6 +1,6 @@
 import { TestConvex as ConvexTestInstance } from "convex-test";
 import { describe, expect, test, vi } from "vitest";
-import { convexTestWithComponents, recordReconciledZeroCost, registerHandover, registerRateLimiter, legacyFinancingMinor } from "../test-utils/convexTest";
+import { convexTestWithComponents, withCommissionMode, recordReconciledZeroCost, registerHandover, registerRateLimiter, legacyFinancingMinor } from "../test-utils/convexTest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -67,10 +67,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     );
     await t.run((ctx) => ctx.db.insert("memberships", { orgId, userId, roleId }));
     await t.run((ctx) =>
-      ctx.db.insert("orgSettings", {
-        orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"],
-        ...(opts.commissionMode ? { commissionMode: opts.commissionMode } : {}),
-      })
+      ctx.db.insert("orgSettings", withCommissionMode({ orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"] }, opts.commissionMode))
     );
     const asOwner = t.withIdentity({ subject: `cf_${tag}`, clerkId: `cf_${tag}` });
     // A live chart and an open period, so a posting that WOULD happen is observable.

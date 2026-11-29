@@ -2,7 +2,7 @@
  * Phase 8 tests: sale cancellation reversals, finance disbursement lifecycle,
  * and payment intent/webhook settlement.
  */
-import { convexTestWithComponents } from "../test-utils/convexTest";
+import { convexTestWithComponents, withCommissionMode } from "../test-utils/convexTest";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
@@ -68,10 +68,9 @@ async function seedDealer(tag = "p8", commissionMode?: "AUTO_MEMBER") {
   );
   await t.run((ctx) => ctx.db.insert("memberships", { orgId, userId, roleId }));
   await t.run((ctx) =>
-    ctx.db.insert("orgSettings", {
+    ctx.db.insert("orgSettings", withCommissionMode({
       orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH"],
-      ...(commissionMode ? { commissionMode } : {}),
-    })
+    }, commissionMode))
   );
 
   const asUser = t.withIdentity({ subject: `${tag}_user`, clerkId: `${tag}_user` });

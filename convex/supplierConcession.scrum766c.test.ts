@@ -25,7 +25,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { registerHandover, legacyFinancingMinor } from "../test-utils/convexTest";
+import { registerHandover, legacyFinancingMinor, setOwnerAutomaticCommission } from "../test-utils/convexTest";
 import { recordFirstPaymentForHandover } from "../test-utils/firstPaymentEvidenceFixture";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { supplierIdFor } from "../test-utils/supplierFixture";
@@ -155,15 +155,7 @@ async function refusalOf(promise: Promise<unknown>): Promise<{ message: string }
 }
 
 async function setAutomaticCommissionRate(s: Seeded, percent: number) {
-  // SCRUM-778 c23819: a member rate alone does not opt an unset org into AUTO.
-  await s.owner.as.mutation(api.orgSettings.setCommissionMode, {
-    orgId: s.orgId,
-    commissionMode: "AUTO_MEMBER",
-  });
-  await s.t.run(async (ctx) => {
-    const membership = (await ctx.db.query("memberships").collect()).find((m) => m.orgId === s.orgId && m.userId === s.owner.userId)!;
-    await ctx.db.patch(membership._id, { commissionRate: percent });
-  });
+  await setOwnerAutomaticCommission(s, percent); // SCRUM-778 c23819: a member rate alone does not opt an unset org into AUTO.
 }
 
 /** Quoted 12,500, first payment 500, approved 11,500 -> net shortfall 850, contribution 1,225. Route chosen after APPROVED. */
