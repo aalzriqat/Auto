@@ -21,7 +21,7 @@
  * component ranges are checked inside computeBankBalances (MAX_AGGREGATE_BUCKET_RANGES). These numbers are
  * design values, not measured on a real deployment; the release rehearsal calibrates them.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireTenantAuth } from "./utils/tenancy";
@@ -79,7 +79,7 @@ function validateArgs(args: { currency: string; fromDate: number; toDate: number
 export const cashReceiptsAndPayments = query({
   args: { orgId: v.id("organizations"), currency: v.string(), fromDate: v.number(), toDate: v.number() },
   returns: reportValidator,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Infer<typeof reportValidator>> => {
     const auth = await requireTenantAuth(ctx, args.orgId, STATEMENT_PERMISSIONS);
     await requirePlanFeature(ctx, args.orgId, "accounting");
     validateArgs(args);
