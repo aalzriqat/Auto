@@ -1,0 +1,61 @@
+{
+  "id": "pre-system-undo-second-approval-posts-nothing",
+  "fingerprint": "91cd79952fc43badbd727a1b4bfb3e33782ba898390696589e90e0829909aed5",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {
+        "again": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "second.approve.result",
+      "value": "stored-result"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.scrum997.test.ts",
+    "testName": "a second undo approval returns the stored result and posts nothing"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

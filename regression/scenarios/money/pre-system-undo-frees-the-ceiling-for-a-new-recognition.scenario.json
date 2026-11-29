@@ -1,0 +1,61 @@
+{
+  "id": "pre-system-undo-frees-the-ceiling-for-a-new-recognition",
+  "fingerprint": "d8d9dc0790b1e19de84a60905d0c553f2e6421d0d1f0f700c91bf7526d780231",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "amount": "different"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "ceiling.counts.undone",
+      "value": false
+    },
+    {
+      "observable": "income.statement.revenue",
+      "value": "new-only"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.scrum997.test.ts",
+    "testName": "after the undo the margin no longer counts toward the ceiling, and a new recognition for a different amount reports alone"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

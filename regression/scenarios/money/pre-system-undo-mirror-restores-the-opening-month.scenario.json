@@ -1,0 +1,57 @@
+{
+  "id": "pre-system-undo-mirror-restores-the-opening-month",
+  "fingerprint": "e33ac51cb8021bf4735df4cac66332078504e2fc1b685a6d344872054d7d929f",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {
+        "reason": "given"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "income.statement.after.undo",
+      "value": "equals-before"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+    "testName": "an approved recognition is undone by a different approver and the opening month returns to its figures before"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

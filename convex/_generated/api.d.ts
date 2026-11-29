@@ -19,6 +19,7 @@ import type * as accounting_chartLegacyAccounts from "../accounting/chartLegacyA
 import type * as accounting_custodyAdjustmentRules from "../accounting/custodyAdjustmentRules.js";
 import type * as accounting_custodyRuleGuards from "../accounting/custodyRuleGuards.js";
 import type * as accounting_depositReturnRules from "../accounting/depositReturnRules.js";
+import type * as accounting_expenseAccountKey from "../accounting/expenseAccountKey.js";
 import type * as accounting_invoiceReceiptActivation from "../accounting/invoiceReceiptActivation.js";
 import type * as accounting_invoiceReceiptDisposition from "../accounting/invoiceReceiptDisposition.js";
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
@@ -36,6 +37,7 @@ import type * as accounting_postingEngine from "../accounting/postingEngine.js";
 import type * as accounting_postingHooks from "../accounting/postingHooks.js";
 import type * as accounting_postingRules from "../accounting/postingRules.js";
 import type * as accounting_preSystemRecognition from "../accounting/preSystemRecognition.js";
+import type * as accounting_preSystemUndo from "../accounting/preSystemUndo.js";
 import type * as accounting_prepaidReclassification from "../accounting/prepaidReclassification.js";
 import type * as accounting_receiptMovement from "../accounting/receiptMovement.js";
 import type * as accounting_receiptOccurrence from "../accounting/receiptOccurrence.js";
@@ -249,6 +251,7 @@ import type * as openingCommissionLiabilities from "../openingCommissionLiabilit
 import type * as openingDepositRefunds from "../openingDepositRefunds.js";
 import type * as openingManagementSettlement from "../openingManagementSettlement.js";
 import type * as openingPreSystemRecognition from "../openingPreSystemRecognition.js";
+import type * as openingPreSystemUndo from "../openingPreSystemUndo.js";
 import type * as openingPrepaidReclassification from "../openingPrepaidReclassification.js";
 import type * as openingRefundCustody from "../openingRefundCustody.js";
 import type * as openingRefundReturns from "../openingRefundReturns.js";
@@ -635,6 +638,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/custodyAdjustmentRules": typeof accounting_custodyAdjustmentRules;
   "accounting/custodyRuleGuards": typeof accounting_custodyRuleGuards;
   "accounting/depositReturnRules": typeof accounting_depositReturnRules;
+  "accounting/expenseAccountKey": typeof accounting_expenseAccountKey;
   "accounting/invoiceReceiptActivation": typeof accounting_invoiceReceiptActivation;
   "accounting/invoiceReceiptDisposition": typeof accounting_invoiceReceiptDisposition;
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
@@ -652,6 +656,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/postingHooks": typeof accounting_postingHooks;
   "accounting/postingRules": typeof accounting_postingRules;
   "accounting/preSystemRecognition": typeof accounting_preSystemRecognition;
+  "accounting/preSystemUndo": typeof accounting_preSystemUndo;
   "accounting/prepaidReclassification": typeof accounting_prepaidReclassification;
   "accounting/receiptMovement": typeof accounting_receiptMovement;
   "accounting/receiptOccurrence": typeof accounting_receiptOccurrence;
@@ -865,6 +870,7 @@ declare const fullApi: ApiFromModules<{
   openingDepositRefunds: typeof openingDepositRefunds;
   openingManagementSettlement: typeof openingManagementSettlement;
   openingPreSystemRecognition: typeof openingPreSystemRecognition;
+  openingPreSystemUndo: typeof openingPreSystemUndo;
   openingPrepaidReclassification: typeof openingPrepaidReclassification;
   openingRefundCustody: typeof openingRefundCustody;
   openingRefundReturns: typeof openingRefundReturns;

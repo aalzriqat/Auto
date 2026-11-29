@@ -15,6 +15,7 @@ const messages = defineBilingualMessages({
   ServerError_PRE_SYSTEM_CODE_CLASH: ["Account code 4190 or 5190 is already used by another account. Move that account to a different code first.", "رمز الحساب 4190 أو 5190 مستخدم لحساب آخر. انقل ذلك الحساب إلى رمز آخر أولاً."],
   ServerError_PRE_SYSTEM_STATE: ["This request is no longer waiting for a decision.", "لم يعد هذا الطلب بانتظار القرار."],
   ServerError_PRE_SYSTEM_NOT_REVERSIBLE: ["This entry cannot be reversed here. Ask finance to review a correction.", "لا يمكن عكس هذا القيد من هنا. اطلب من المسؤول المالي مراجعة تصحيح."],
+  ServerError_PRE_SYSTEM_UNDO_STATE: ["This recognition cannot be undone in its current state.", "لا يمكن التراجع عن هذا الاعتراف في حالته الحالية."],
   ServerError_PRE_SYSTEM_UNAVAILABLE: ["The request could not be completed. Please try again later.", "تعذّر إكمال الطلب. حاول مجدداً لاحقاً."],
 });
 
