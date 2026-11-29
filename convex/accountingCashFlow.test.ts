@@ -500,6 +500,7 @@ describe("access and arguments", () => {
     ["fractional date", { fromDate: FROM + 0.5 }],
     ["negative date", { fromDate: -5 }],
     ["NaN date", { toDate: Number.NaN }],
+    ["fractional end date", { toDate: TO + 0.5 }],
     ["empty currency", { currency: "" }],
     ["unsupported currency", { currency: "ZZZ9" }],
   ])("argument validation: %s", async (_name, over) => {
@@ -691,7 +692,59 @@ describe("control accounts and classification", () => {
       });
     });
     const cash = account(await report(fx), "cash");
-    expect(cash.inMinor ?? 0).toBeLessThanOrEqual(1_000);
+    expect(cash).toMatchObject({ status: "OK", inMinor: 1_000, closingMinor: 1_000 });
     expect(cash.lines.map((l) => l.inMinor)).not.toContain(9_000);
+  });
+
+  test("on the line-sum path a foreign entry makes the balance unprovable, never a number", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 1_000, date: day(8, 1), event: "DEPOSIT_RECEIVED" }); // an entry after `to` forces the line-sum path
+    const otherOrg = await fx.t.run((ctx) => ctx.db.insert("organizations", { name: "Other3", createdAt: Date.now() }));
+    await fx.t.runUnwrapped(async (ctx) => {
+      const journalEntryId = await ctx.db.insert("journalEntries", {
+        orgId: otherOrg, journalNumber: "F-2", accountingDate: day(5, 9), sourceType: "test", sourceId: "f2", category: "SYSTEM",
+        memo: "foreign", status: "POSTED", currency: "JOD", postedBy: fx.userId, postedAt: 1, createdAt: 1,
+      });
+      await ctx.db.insert("journalLines", {
+        orgId: fx.orgId, journalEntryId, lineNumber: 1, accountId: fx.cash._id, debitMinor: 9_000, creditMinor: 0,
+        currency: "JOD", scale: 3, accountingDate: day(5, 9),
+      });
+    });
+    const cash = account(await report(fx), "cash");
+    expect(cash).toMatchObject({ status: "WITHHELD", reason: "BALANCE_HISTORY_INCOMPLETE" });
+    expect(cash.closingMinor).toBeUndefined();
+  });
+
+  test("banks that cannot sum to the bank control account withhold the combined figure (opening only, then closing only)", async () => {
+    const fx = await seed();
+    const usd = await bank(fx, "Dollar", "USD");
+    // JOD lines attributed to a USD bank: no JOD bank row exists, so the control account holds money no JOD bank explains.
+    await put(fx, { acct: "bank", bankId: usd, debit: 1_000, date: day(4, 1), event: "COLLECTION_PAYMENT", raw: true });
+    await put(fx, { acct: "bank", bankId: usd, credit: 1_000, date: day(5, 10), event: "SUPPLIER_PAYMENT_SETTLED", raw: true });
+    expect((await report(fx)).combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" }); // opening differs, closing equals
+    await put(fx, { acct: "bank", bankId: usd, debit: 500, date: day(5, 11), event: "COLLECTION_PAYMENT", raw: true });
+    expect((await report(fx, { fromDate: day(5, 11, 0) - 0, toDate: TO })).combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+  });
+
+  test("bank boundary instants: from and to inside, from-1 and to+1 outside", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "bank", bankId: a, debit: 1_000, date: FROM - 1, event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", bankId: a, debit: 2_000, date: FROM, event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", bankId: a, debit: 4_000, date: TO, event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", bankId: a, debit: 8_000, date: TO + 1, event: "COLLECTION_PAYMENT" });
+    expect(account(await report(fx), "bank", a)).toMatchObject({ openingMinor: 1_000, inMinor: 6_000, closingMinor: 7_000 });
+  });
+
+  test("a manual entry that carries an event of an unknown type is unclassified, not a manual journal", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 1_000, date: day(5, 9), event: "SOME_FUTURE_EVENT", category: "MANUAL" });
+    expect(account(await report(fx), "cash").groups.map((g) => g.family)).toEqual(["UNCLASSIFIED"]);
+  });
+
+  test("a reversal that cannot be traced to its original is unclassified", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 1_000, date: day(5, 9), event: "JOURNAL_REVERSAL", category: "REVERSAL" });
+    expect(account(await report(fx), "cash").groups.map((g) => g.family)).toEqual(["UNCLASSIFIED"]);
   });
 });
