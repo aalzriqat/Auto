@@ -1,0 +1,40 @@
+# Sales made before the system started are recognised in the opening month's Profit & Loss
+
+A dealership whose opening entry is dated mid-month has already sold cars in that month's earlier days. Their margin sits inside the opening entry's credit to Retained Earnings (3100), where the Profit & Loss report cannot see it, so the opening month reads worse than it was. [SCRUM-997](https://autoflowdealer.atlassian.net/browse/SCRUM-997). The command described here moves that margin from Retained Earnings into the month's result as sales and cost of sales. The figures, the organisation and the opening are inputs; nothing in the code depends on one organisation.
+
+Decision. The owner put "November profit from before the system in the P&L" on the month-end list (work order of 2026-11-29, SCRUM-1006 comment 26332). The shape below was decided by the coordinating agent inside that order after a design attack (SCRUM-997 comment 26340); the owner has not yet supplied figures or named the second approver, and no recognition can be posted until two people act.
+
+Invariant. Sales and cost of sales that the owner attests belong to the opening month's days before the system started, and whose margin sits inside the posted opening entry's Retained Earnings credit, are recognised in that month's Profit & Loss by exactly one posted, balanced journal per approved recognition: debit Retained Earnings for the margin, debit "Cost of sales before system start" (5190), credit "Sales before system start" (4190), dated at the opening entry's accounting date. The posted opening entry is never changed. Total equity (retained earnings plus net income) is unchanged. Live recognised margin never exceeds the opening entry's net credit to Retained Earnings. An approved recognition is undone only through the same two-person door, by a mirror journal at the same date.
+
+What the system does not prove. The ceiling is only a ceiling: the opening credit may also hold profit of earlier months, and the system cannot tell which part belongs to the opening month. The attestation of the two people, not the system, carries the correctness of the two figures.
+
+Role policy.
+
+- Request, dismiss, approve, request undo, approve undo, dismiss undo: finance management (`MANAGE_FINANCE`). A support (impersonation) session is refused on every one of them.
+- Approval is by a different person than the requester; approval of an undo is by a different person than the undo's requester. The same person may approve a recognition and later request or approve its undo, as long as the undo's two people differ.
+- The approver sends the figures and the window they were shown; a mismatch with the stored request is refused.
+- A pending request, or a pending undo, can be dismissed by its requester or by any other authorised person.
+- Readers (preview and status) need what the income statement needs to show cost rows: `VIEW_FINANCE` and `VIEW_COST_PRICE`.
+
+Rules.
+
+- The covered window is fixed by the server and stored: from the first day of the opening date's month up to, not including, the opening date. An opening dated on the first of a month has no such days and is refused.
+- Sales and cost are whole positive minor units in the organisation's currency, with sales above cost. A loss is out of scope and refused.
+- One pending request per organisation. The request's opening must still be the organisation's current posted opening at approval. The opening date's period must be open, for approval and for undo; if it was closed in between, the exits are dismissing the request or reopening the period.
+- The posting goes through the accounting engine. A proof hook re-derives the accounts, the three lines, the amounts, the date, the request's state, the opening and the ceiling from stored data, so no internal caller can post other figures. The generic reversal refuses both events.
+- The two accounts are system accounts that refuse manual posting and refuse use as opening lines. They are created for an organisation at its first approval and are not required chart keys. A clash with an existing account code is refused at preview and request.
+- An opening void is refused while a request is pending. Once a recognition is approved its journal is ledger activity, and the existing rule then refuses the opening void for good, also after an undo.
+
+Why two accounts and not the ordinary sales accounts. The operational sales and profit reports read sale rows, not the ledger, and must keep agreeing with accounts 4100 and 5100. Sales before the system started have no sale rows. Separate accounts keep that agreement and still give the right gross profit. A single "other income" line was rejected in the design attack as a dishonest presentation of what are sales and cost of sales.
+
+Accepted differences.
+
+- The operational sales and profit reports and the dashboard do not show a recognition; the ledger Profit & Loss is the basis. The screen will say so.
+- The management settlement report's official net income includes a recognition. Distribution is off in the pilot and production has no settlement plan (read-only check, 2026-11-29).
+- Other writers to Retained Earnings exist outside the opening and are not part of the ceiling.
+
+Delivery. Part A: table, accounts, request, dismiss, preview, status, posting rule and hook, with approval not callable by clients. Part B: public approval together with the undo pair, so no approved recognition exists without a way to undo it. Then one backend release. Part C: the screen, after the backend is deployed.
+
+Known limits. convex-test serialises transactions, so nothing is claimed about two approvals at once; that rests on Convex's serialisable transactions and the state guard. The accounting basis (a mid-period conversion shows period-to-date sales and cost of sales rather than one net line) is the design reviewer's statement of recognised practice; IAS 1 paragraph 97 was confirmed only through an IFRS Interpretations Committee agenda paper, not the standard's text.
+
+To roll back before approval, dismiss the request. After approval, undo it through the two-person door while the opening month is open.
