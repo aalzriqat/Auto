@@ -21,7 +21,7 @@ const seedDealer = makeSeedDealer(import.meta.glob("./**/*.*s"));
  * automatic mode flags it for recalculation, MANUAL lists it as undecided work.
  */
 describe("SCRUM-778: the commission listings read an unset mode as MANUAL", () => {
-  async function uncomputedSale(suffix: string, mode?: "MANUAL") {
+  async function uncomputedSale(suffix: string, mode?: "MANUAL" | "AUTO_MEMBER") {
     const d = await seedDealer(suffix, mode);
     const saleId = await d.completeSale();
     // Strip any computed commission: a COMPLETED sale whose commission was never computed.
@@ -55,5 +55,10 @@ describe("SCRUM-778: the commission listings read an unset mode as MANUAL", () =
     const { d: m, saleId: mSale } = await uncomputedSale("list_legacy_manual", "MANUAL");
     const mRows = await m.as.query(api.sales.listCommissions, { orgId: m.orgId });
     expect(mRows.find((r) => r._id === mSale)).toBeUndefined();
+
+    // Control: an organisation that stored AUTO_MEMBER explicitly still lists the uncomputed completed sale.
+    const { d: a, saleId: aSale } = await uncomputedSale("list_legacy_auto", "AUTO_MEMBER");
+    const aRows = await a.as.query(api.sales.listCommissions, { orgId: a.orgId });
+    expect(aRows.find((r) => r._id === aSale)).toBeDefined();
   });
 });

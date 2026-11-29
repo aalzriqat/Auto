@@ -187,7 +187,16 @@ describe("SCRUM-853: commission policy changes preserve existing accrual locks",
  * mode choice may, through `setCommissionMode`.
  */
 describe("SCRUM-778: an automatic mode needs a deliberate choice", () => {
+  // The RAW stored field (null = nothing stored; convex-test t.run cannot return undefined); the effective mode is read with `effectiveMode`.
   const storedMode = (d: Awaited<ReturnType<typeof seedDealer>>) =>
+    d.t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("orgSettings")
+        .withIndex("by_org", (q) => q.eq("orgId", d.orgId))
+        .unique();
+      return row?.commissionMode ?? null;
+    });
+  const effectiveMode = (d: Awaited<ReturnType<typeof seedDealer>>) =>
     d.t.run(async (ctx) => {
       const row = await ctx.db
         .query("orgSettings")
@@ -203,7 +212,8 @@ describe("SCRUM-778: an automatic mode needs a deliberate choice", () => {
         orgId: d.orgId, dealershipPhone: "+962790000000", commissionMode: "AUTO_MEMBER",
       })
     ).rejects.toThrow(/commission mode/i);
-    expect(await storedMode(d)).toBe("MANUAL");
+    expect(await storedMode(d)).toBeNull();
+    expect(await effectiveMode(d)).toBe("MANUAL");
 
     await d.completeSale();
     expect(await d.commissionPayableMinor()).toBe(0);
@@ -236,7 +246,8 @@ describe("SCRUM-778: an automatic mode needs a deliberate choice", () => {
     await expect(
       d.as.mutation(api.orgSettings.upsert, { orgId: d.orgId, dealershipPhone: "+962790000001", commissionMode: "AUTO_MEMBER" })
     ).rejects.toThrow(/commission mode/i);
-    expect(await storedMode(d)).toBe("MANUAL");
+    expect(await storedMode(d)).toBeNull();
+    expect(await effectiveMode(d)).toBe("MANUAL");
   });
 
   // Control: resending the mode already in force is not a change and still saves.
@@ -252,6 +263,7 @@ describe("SCRUM-778: an automatic mode needs a deliberate choice", () => {
 
   test("choosing MANUAL is an explicit owner action: it is stored, audited, and stops automatic accrual", async () => {
     const d = await seedDealer("choose_manual");
+    expect(await storedMode(d)).toBeNull();
     await d.as.mutation(api.orgSettings.setCommissionMode, { orgId: d.orgId, commissionMode: "MANUAL" });
     expect(await storedMode(d)).toBe("MANUAL");
     const rows = await d.t.run((ctx) => ctx.db.query("adminAuditLog").collect());
@@ -280,12 +292,14 @@ describe("SCRUM-778: an automatic mode needs a deliberate choice", () => {
     await d.t.run((ctx) => ctx.db.insert("memberships", { orgId: d.orgId, userId: managerId, roleId }));
     const asManager = d.t.withIdentity({ subject: "s778_mgr", clerkId: "s778_mgr" });
 
-    const refusal = await asManager
-      .mutation(api.orgSettings.setCommissionMode, { orgId: d.orgId, commissionMode: "MANUAL" })
-      .then(() => null, (e: unknown) => e as { data?: { code?: string } });
-    expect(refusal?.data?.code).toBe("FORBIDDEN");
-    expect(await storedMode(d)).toBe("MANUAL");
-    expect(await d.t.run((ctx) => ctx.db.query("adminAuditLog").collect())).toHaveLength(0);
+    for (const requested of ["MANUAL", "AUTO_MEMBER"] as const) {
+      const refusal = await asManager
+        .mutation(api.orgSettings.setCommissionMode, { orgId: d.orgId, commissionMode: requested })
+        .then(() => null, (e: unknown) => e as { data?: { code?: string } });
+      expect(refusal?.data?.code, requested).toBe("FORBIDDEN");
+      expect(await storedMode(d), requested).toBeNull();
+      expect(await d.t.run((ctx) => ctx.db.query("adminAuditLog").collect()), requested).toHaveLength(0);
+    }
   });
 
   test("setting the mode already stored writes no audit row, and an unset org explicitly opting into AUTO pins it", async () => {
