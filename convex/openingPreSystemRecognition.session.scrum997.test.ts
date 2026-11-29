@@ -69,12 +69,12 @@ test("no door takes the acting person from its arguments: an actorId is rejected
   const s = await seed();
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
   const counts = await ledgerCounts(s);
-  const smuggled = { actorId: s.ownerId } as never;
-  expect(await codeOf(s.reviewer.mutation(approveRecognition, { ...approveArgs(s, recognitionId), ...smuggled }))).toMatch(/Unexpected field `actorId`/);
+  const smuggled: Record<string, unknown> = { actorId: s.ownerId };
+  expect(await codeOf(s.reviewer.mutation(approveRecognition, { ...approveArgs(s, recognitionId), ...smuggled } as never))).toMatch(/Unexpected field `actorId`/);
   expect(await ledgerCounts(s)).toEqual(counts);
   await s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId));
-  expect(await codeOf(s.reviewer.mutation(requestUndo, { ...undoArgs(s, recognitionId), ...smuggled }))).toMatch(/Unexpected field `actorId`/);
+  expect(await codeOf(s.reviewer.mutation(requestUndo, { ...undoArgs(s, recognitionId), ...smuggled } as never))).toMatch(/Unexpected field `actorId`/);
   await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId));
-  expect(await codeOf(s.preparer.mutation(approveUndo, { ...approveArgs(s, recognitionId), ...smuggled }))).toMatch(/Unexpected field `actorId`/);
-  expect(await codeOf(s.preparer.mutation(dismissUndo, { orgId: s.orgId, recognitionId, ...smuggled }))).toMatch(/Unexpected field `actorId`/);
+  expect(await codeOf(s.preparer.mutation(approveUndo, { ...approveArgs(s, recognitionId), ...smuggled } as never))).toMatch(/Unexpected field `actorId`/);
+  expect(await codeOf(s.preparer.mutation(dismissUndo, { orgId: s.orgId, recognitionId, ...smuggled } as never))).toMatch(/Unexpected field `actorId`/);
 });
