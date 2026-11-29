@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { registrySelfCheck } from "./scrum1019PostCutoverCorrection";
 import {
-  SCRUM1019_B_DATE_MS, SCRUM1019_CURRENCY, SCRUM1019_ITEMS, SCRUM1019_OPENING_DATE_MS, SCRUM1019_ORG_ID, SCRUM1019_OWNER_IDS,
+  SCRUM1019_CURRENCY, SCRUM1019_ITEMS, SCRUM1019_OPENING_DATE_MS, SCRUM1019_ORG_ID, SCRUM1019_OWNER_IDS,
 } from "./utils/scrum1019Items";
 
 /**
@@ -20,10 +20,10 @@ const TABLE: Row[] = [
   ["A6", "A", "CREDIT", 2_100_000, "OPENING_SUSPENSE", "JE-SAX18JZNWQ", 1_795_694_955_326],
   ["A7", "A", "DEBIT", 170_000, "OPENING_SUSPENSE", "JE-TWM58JZTXB", 1_795_689_801_288],
   ["A8", "A", "CREDIT", 50_000, "OPENING_SUSPENSE", "JE-47HH8JCZ6K", 1_794_928_658_018],
-  ["B1", "B", "DEBIT", 9_100_000, "THIRD_PARTY_FUNDS_HELD", null, SCRUM1019_B_DATE_MS],
-  ["B2", "B", "CREDIT", 9_053_000, "THIRD_PARTY_FUNDS_HELD", null, SCRUM1019_B_DATE_MS],
-  ["B3", "B", "DEBIT", 1_900_000, "LOANS_FROM_INDIVIDUALS", null, SCRUM1019_B_DATE_MS],
-  ["B4", "B", "DEBIT", 250_000, "LOANS_FROM_INDIVIDUALS", null, SCRUM1019_B_DATE_MS],
+  ["B1", "B", "DEBIT", 9_100_000, "THIRD_PARTY_FUNDS_HELD", null, 1_794_614_400_000],
+  ["B2", "B", "CREDIT", 9_053_000, "THIRD_PARTY_FUNDS_HELD", null, 1_794_700_800_000],
+  ["B3", "B", "DEBIT", 1_900_000, "LOANS_FROM_INDIVIDUALS", null, 1_795_305_600_000],
+  ["B4", "B", "DEBIT", 250_000, "LOANS_FROM_INDIVIDUALS", null, 1_795_046_400_000],
   ["C1", "C", "DEBIT", 100_000, "SALES_CONSIDERATION_REDUCTIONS", "JE-N8CS8JYFAW", 1_795_651_200_000],
   ["C2", "C", "CREDIT", 200_000, "SALES_CONSIDERATION_REDUCTIONS", "JE-N8CS8JYFAW", 1_795_651_200_000],
 ];
@@ -35,7 +35,6 @@ describe("the production registry is the owner-approved table", () => {
     expect(SCRUM1019_OPENING_DATE_MS).toBe(1_794_268_800_000);
     expect(new Date(SCRUM1019_OPENING_DATE_MS).toISOString()).toBe("2026-11-10T00:00:00.000Z");
     expect(SCRUM1019_CURRENCY).toBe("JOD");
-    expect(new Date(SCRUM1019_B_DATE_MS).toISOString()).toBe("2026-11-29T00:00:00.000Z");
   });
 
   test("fourteen items with the pinned figures, accounts, sides, dates and journal numbers", () => {
@@ -58,6 +57,14 @@ describe("the production registry is the owner-approved table", () => {
         expect(date, id).toBeGreaterThanOrEqual(SCRUM1019_OPENING_DATE_MS);
       }
     }
+  });
+
+  test("each B item carries its own owner-supplied date (SCRUM-1019 comments 26376-26379), fixed in code", () => {
+    const iso = (id: string) => new Date(SCRUM1019_ITEMS.find((item) => item.id === id)!.accountingDateMs).toISOString();
+    expect(iso("B1")).toBe("2026-11-14T00:00:00.000Z");
+    expect(iso("B2")).toBe("2026-11-15T00:00:00.000Z");
+    expect(iso("B3")).toBe("2026-11-22T00:00:00.000Z");
+    expect(iso("B4")).toBe("2026-11-19T00:00:00.000Z");
   });
 
   test("A7 offsets 170 of the 870 custody cash line; B2 requires B1; only C carries a finance company", () => {

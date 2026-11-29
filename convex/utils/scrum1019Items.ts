@@ -92,11 +92,13 @@ const A7 = original("JE-TWM58JZTXB", "sh7f6qby2ttcnxg2rnavaatwm58jztxb", "jd7f9k
 const A8 = original("JE-47HH8JCZ6K", "sh75w1r484457q4kngvxv947hh8jcz6k", "jd76z4r1hqpk6w1ep49aq3fcqx8jck0h", "DEPOSIT_RECEIVED", "deposits", "p172vdx9md29nmmsa7ca2vjqvd8jcp0g", "deposit_received_p172vdx9md29nmmsa7ca2vjqvd8jcp0g", 1_794_928_658_018, "sn7b5605et7m5y0bax09k48tss8jdn7y", "DEBIT", 50_000);
 
 /**
- * ASSUMPTION, not read from the backup: items B1-B4 carry no date in the ADR or the pinned facts. They are dated on the
- * day of the backup, inside the open November period. The owner confirms the dates on SCRUM-1019 before approval; a
- * different date is a change to this constant and to its pinned test.
+ * B items are dated by the owner (SCRUM-1019 comments 26376-26379), not by the day of the backup. Each is UTC midnight of
+ * its own day, pinned in this reviewed file; the caller never supplies a date.
  */
-export const SCRUM1019_B_DATE_MS = Date.UTC(2026, 10, 29);
+const B1_DATE_MS = 1_794_614_400_000; // 2026-11-14
+const B2_DATE_MS = 1_794_700_800_000; // 2026-11-15
+const B4_DATE_MS = 1_795_046_400_000; // 2026-11-19
+const B3_DATE_MS = 1_795_305_600_000; // 2026-11-22
 
 const MOUSA_FORWARD = original("JE-N8CS8JYFAW", "sh7d39stxm88eqkp31927zn8cs8jyfaw", "jd7erkesxjh7xepax7srpkv9258jycv3", "FINANCE_COMPANY_FORWARD_PAID", "financeCompanyForwards", "q17kn8mm23y1nme144hwk4gb6n8jz3hz", "finance_company_forward_qs772sq1zm8z7tv06sjbvp25yh8jzy2s_v1", 1_795_651_200_000, "sn745dm0wnyraz6z6g6zrxsq6h8jyx64", "CREDIT", 310_000);
 const MOUSA = {
@@ -105,10 +107,12 @@ const MOUSA = {
   financeCompanyId: "r174ep5k9jw7mfbwxem7dc9h2s8hj0kj",
 };
 
-function plain(id: string, group: "B" | "C", party: string, debit: CorrectionLine["account"], credit: CorrectionLine["account"], amountMinor: number, text: string, extra: Partial<Scrum1019Item> = {}, dims: Partial<CorrectionLine> = {}): Scrum1019Item {
-  const dateMs = extra.accountingDateMs ?? SCRUM1019_B_DATE_MS;
+interface PlainEntry { debit: CorrectionLine["account"]; credit: CorrectionLine["account"]; amountMinor: number; text: string }
+
+function plain(id: string, group: "B" | "C", party: string, entry: PlainEntry, extra: Pick<Scrum1019Item, "accountingDateMs"> & Partial<Scrum1019Item>, dims: Partial<CorrectionLine> = {}): Scrum1019Item {
+  const { debit, credit, amountMinor, text } = entry;
   return {
-    id, group, party, ...extra, accountingDateMs: dateMs,
+    id, group, party, ...extra,
     lines: [
       { account: debit, side: "DEBIT", amountMinor, description: text, ...(debit === "SALES_CONSIDERATION_REDUCTIONS" ? dims : {}) },
       { account: credit, side: "CREDIT", amountMinor, description: text, ...(credit === "SALES_CONSIDERATION_REDUCTIONS" ? dims : {}) },
@@ -128,10 +132,10 @@ export const SCRUM1019_ITEMS: ReadonlyArray<Scrum1019Item> = [
   offset("A6", "الاء", "deposit received from", A6, 2_100_000),
   offset("A7", "الاء", "custody cash issued to (part, 170 of 870):", A7, 170_000),
   offset("A8", "فرح", "deposit received from", A8, 50_000),
-  plain("B1", "B", "رامي", "CASH_ON_HAND", "THIRD_PARTY_FUNDS_HELD", 9_100_000, "Cash handed over by رامي to buy the car اي ستار ميد on his behalf (held for a third party)"),
-  plain("B2", "B", "رامي", "THIRD_PARTY_FUNDS_HELD", "CASH_ON_HAND", 9_053_000, "Paid on behalf of رامي for the car اي ستار ميد (released from funds held for a third party)", { requires: "B1" }),
-  plain("B3", "B", "مؤمن", "CASH_ON_HAND", "LOANS_FROM_INDIVIDUALS", 1_900_000, "Cash borrowed from مؤمن"),
-  plain("B4", "B", "مؤمن", "CASH_ON_HAND", "LOANS_FROM_INDIVIDUALS", 250_000, "Borrowed from مؤمن (cash book transfer, posted to cash)"),
-  plain("C1", "C", "موسى ابو ديه", "CASH_ON_HAND", "SALES_CONSIDERATION_REDUCTIONS", 100_000, "100 received from the customer موسى ابو ديه, kept by the showroom (finance deal, forward JE-N8CS8JYFAW)", mousaCommon, mousaDims),
-  plain("C2", "C", "موسى ابو ديه", "SALES_CONSIDERATION_REDUCTIONS", "CASH_ON_HAND", 200_000, "A further 200 paid to the finance company on موسى ابو ديه's deal (forward JE-N8CS8JYFAW)", mousaCommon, mousaDims),
+  plain("B1", "B", "رامي", { debit: "CASH_ON_HAND", credit: "THIRD_PARTY_FUNDS_HELD", amountMinor: 9_100_000, text: "Cash handed over by رامي to buy the car اي ستار ميد on his behalf (held for a third party)" }, { accountingDateMs: B1_DATE_MS }),
+  plain("B2", "B", "رامي", { debit: "THIRD_PARTY_FUNDS_HELD", credit: "CASH_ON_HAND", amountMinor: 9_053_000, text: "Paid on behalf of رامي for the car اي ستار ميد (released from funds held for a third party)" }, { accountingDateMs: B2_DATE_MS, requires: "B1" }),
+  plain("B3", "B", "مؤمن", { debit: "CASH_ON_HAND", credit: "LOANS_FROM_INDIVIDUALS", amountMinor: 1_900_000, text: "Cash borrowed from مؤمن" }, { accountingDateMs: B3_DATE_MS }),
+  plain("B4", "B", "مؤمن", { debit: "CASH_ON_HAND", credit: "LOANS_FROM_INDIVIDUALS", amountMinor: 250_000, text: "Borrowed from مؤمن (cash book transfer, posted to cash)" }, { accountingDateMs: B4_DATE_MS }),
+  plain("C1", "C", "موسى ابو ديه", { debit: "CASH_ON_HAND", credit: "SALES_CONSIDERATION_REDUCTIONS", amountMinor: 100_000, text: "100 received from the customer موسى ابو ديه, kept by the showroom (finance deal, forward JE-N8CS8JYFAW)" }, mousaCommon, mousaDims),
+  plain("C2", "C", "موسى ابو ديه", { debit: "SALES_CONSIDERATION_REDUCTIONS", credit: "CASH_ON_HAND", amountMinor: 200_000, text: "A further 200 paid to the finance company on موسى ابو ديه's deal (forward JE-N8CS8JYFAW)" }, mousaCommon, mousaDims),
 ];

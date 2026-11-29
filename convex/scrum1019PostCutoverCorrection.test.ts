@@ -93,6 +93,8 @@ describe("all fourteen together", () => {
     const plan = await w.t.run((ctx) => planScrum1019Core(ctx, { now: Date.now() }));
     // B2's prerequisite B1 is READY earlier in the same plan, so B2 reads READY and the "after" carries its cash.
     expect(plan.items.map((row) => row.state)).toEqual(ALL_IDS.map(() => "READY"));
+    // Plan order is registry order, not date order: B1 (14 Nov) is planned before B2 (15 Nov), and each row reports its own pinned date.
+    expect(plan.items.filter((row) => row.itemId === "B1" || row.itemId === "B2").map((row) => [row.itemId, new Date(row.accountingDateMs).toISOString()])).toEqual([["B1", "2026-11-14T00:00:00.000Z"], ["B2", "2026-11-15T00:00:00.000Z"]]);
     expect(plan.balances.afterReadyItems[CASH] - plan.balances.now[CASH]).toBe(8_507_000);
     expect(plan.registryCheck).toMatchObject({ ok: true, netCashMinor: 8_507_000 });
     expect(plan.report).toHaveLength(ALL_IDS.length);

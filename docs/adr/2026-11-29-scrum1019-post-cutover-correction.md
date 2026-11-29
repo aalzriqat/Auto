@@ -54,12 +54,14 @@ Net effect on cash +6,410; account 1900 moves from +139.600 to −6,270.400.
 
 **B. Non-deal cash.** Two new system liability accounts, created for the organisation by `ensureSystemAccount`: 2690 `THIRD_PARTY_FUNDS_HELD` ("Funds Held for Third Parties") and 2695 `LOANS_FROM_INDIVIDUALS` ("Loans from Individuals"). Money held for someone and money borrowed are different liabilities. The party is named in the line description; no per-party record exists, so "47 still owed to رامي" is recoverable only from that text.
 
-| Item | Journal | Needs |
-| --- | --- | --- |
-| B1 | رامي hands over 9,100 for the اي ستار ميد: Dr 1100 9,100 / Cr 2690 | |
-| B2 | Paid on his behalf 9,053: Dr 2690 9,053 / Cr 1100 | B1 applied |
-| B3 | مؤمن, cash 1,900: Dr 1100 1,900 / Cr 2695 | |
-| B4 | مؤمن, 250: Dr 1100 250 / Cr 2695 | |
+| Item | Journal | Needs | Dated |
+| --- | --- | --- | --- |
+| B1 | رامي hands over 9,100 for the اي ستار ميد: Dr 1100 9,100 / Cr 2690 | | 14 Nov 2026 |
+| B2 | Paid on his behalf 9,053: Dr 2690 9,053 / Cr 1100 | B1 applied | 15 Nov 2026 |
+| B3 | مؤمن, cash 1,900: Dr 1100 1,900 / Cr 2695 | | 22 Nov 2026 |
+| B4 | مؤمن, 250: Dr 1100 250 / Cr 2695 | | 19 Nov 2026 |
+
+The B dates are the owner's, pinned per item in the registry at UTC midnight (SCRUM-1019 comments 26376 and 26377 for the dates, 26379 for the approval of every item, "موافق على كل البنود"). An earlier draft dated all four at the backup day, 29 Nov, as an assumption; that assumption is withdrawn.
 
 B4 is written in the cash book as a transfer. It is posted to cash because the owner has not named a bank; the approval request asks.
 
