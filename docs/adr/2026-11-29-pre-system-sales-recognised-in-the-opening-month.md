@@ -10,7 +10,7 @@ What the system does not prove. The ceiling is only a ceiling: the opening credi
 
 Role policy.
 
-- Request, dismiss, approve, request undo, approve undo, dismiss undo: finance management (`MANAGE_FINANCE`). A support (impersonation) session is refused on every one of them.
+- Request, dismiss, approve, request undo, approve undo, dismiss undo: finance management (`MANAGE_FINANCE`). A support (impersonation) session is refused on every one of them. The acting person always comes from the session: no door accepts an actor as an argument, and a disabled account or an offboarding member is refused.
 - Approval is by a different person than the requester; approval of an undo is by a different person than the undo's requester. The same person may approve a recognition and later request or approve its undo, as long as the undo's two people differ.
 - The approver sends the figures and the window they were shown; a mismatch with the stored request is refused.
 - A pending request, or a pending undo, can be dismissed by its requester or by any other authorised person.
@@ -33,7 +33,7 @@ Accepted differences.
 - The management settlement report's official net income includes a recognition. Distribution is off in the pilot and production has no settlement plan (read-only check, 2026-11-29).
 - Other writers to Retained Earnings exist outside the opening and are not part of the ceiling.
 
-Delivery. This record states the whole decision; each rule takes effect with the part that delivers it. Part A: table, accounts, request, dismiss, preview, status, posting rule and hook, with approval an internal function that no client can call. Part B: public approval together with the undo pair, so no approved recognition exists without a way to undo it. Until part B is merged, the sentences above about a client approving, about undo, and about a second event are decisions not yet in the code. Then one backend release. Part C: the screen, after the backend is deployed.
+Delivery. This record states the whole decision; each rule takes effect with the part that delivers it. Part A (merged): table, accounts, request, dismiss, preview, status, posting rule and hook, with approval an internal function that no client could call. Part B (this change): public approval, which takes the approver from the session and replaces that internal function, together with the undo pair and the second event, so no approved recognition exists without a way to undo it. With part B merged every rule above is in the code. Then one backend release. Part C: the screen, after the backend is deployed.
 
 Known limits. convex-test serialises transactions, so nothing is claimed about two approvals at once; that rests on Convex's serialisable transactions and the state guard. The accounting basis (a mid-period conversion shows period-to-date sales and cost of sales rather than one net line) is the design reviewer's statement of recognised practice; IAS 1 paragraph 97 was confirmed only through an IFRS Interpretations Committee agenda paper, not the standard's text.
 

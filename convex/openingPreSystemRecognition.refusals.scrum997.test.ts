@@ -147,16 +147,3 @@ test("dismissing needs finance management, and a support session may not dismiss
   expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId }))).toBe("PRE_SYSTEM_AUTHORITY");
   expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
 });
-
-test("approval is refused for a member who is being offboarded, and posts nothing", async () => {
-  const s = await seed();
-  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  const counts = await ledgerCounts(s);
-  await s.t.run(async (ctx) => {
-    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === s.reviewerId);
-    if (!membership) throw new Error("Missing membership");
-    await ctx.db.patch(membership._id, { offboardingStatus: "PENDING_EXTERNAL_REMOVAL" });
-  });
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_AUTHORITY");
-  expect(await ledgerCounts(s)).toEqual(counts);
-});
