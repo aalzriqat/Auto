@@ -27,7 +27,7 @@ export type PreSystemCode =
   | typeof AppErrorCode.PRE_SYSTEM_AUTHORITY | typeof AppErrorCode.PRE_SYSTEM_WINDOW | typeof AppErrorCode.PRE_SYSTEM_PENDING
   | typeof AppErrorCode.PRE_SYSTEM_SECOND_PERSON | typeof AppErrorCode.PRE_SYSTEM_FIGURES_CHANGED | typeof AppErrorCode.PRE_SYSTEM_PERIOD
   | typeof AppErrorCode.PRE_SYSTEM_NO_OPENING | typeof AppErrorCode.PRE_SYSTEM_CODE_CLASH | typeof AppErrorCode.PRE_SYSTEM_STATE
-  | typeof AppErrorCode.PRE_SYSTEM_NOT_REVERSIBLE | typeof AppErrorCode.PRE_SYSTEM_UNAVAILABLE;
+  | typeof AppErrorCode.PRE_SYSTEM_NOT_REVERSIBLE | typeof AppErrorCode.PRE_SYSTEM_UNDO_STATE | typeof AppErrorCode.PRE_SYSTEM_UNAVAILABLE;
 
 /** English text of every refusal; `ServerError_<code>` in lib/i18n/domains/preSystemRecognitionErrors.ts carries the Arabic and must match. */
 export const PRE_SYSTEM_MESSAGES: Record<PreSystemCode, string> = {
@@ -44,11 +44,29 @@ export const PRE_SYSTEM_MESSAGES: Record<PreSystemCode, string> = {
   PRE_SYSTEM_CODE_CLASH: "Account code 4190 or 5190 is already used by another account. Move that account to a different code first.",
   PRE_SYSTEM_STATE: "This request is no longer waiting for a decision.",
   PRE_SYSTEM_NOT_REVERSIBLE: "This entry cannot be reversed here. Ask finance to review a correction.",
+  PRE_SYSTEM_UNDO_STATE: "This recognition cannot be undone in its current state.",
   PRE_SYSTEM_UNAVAILABLE: "The request could not be completed. Please try again later.",
 };
 
 export function refusePreSystem(code: PreSystemCode): never {
   return throwAppError(code, PRE_SYSTEM_MESSAGES[code]);
+}
+
+/** Domain refusals stay coded; anything else is logged and returned as one generic refusal, never as a caught partial write. */
+export async function preSystemBoundary<T>(operation: () => Promise<T>): Promise<T> {
+  try { return await operation(); }
+  catch (error) {
+    if (error instanceof ConvexError) throw error;
+    console.error("Pre-system recognition failed", error);
+    return refusePreSystem(AppErrorCode.PRE_SYSTEM_UNAVAILABLE);
+  }
+}
+
+/** The figures and window an approver reviewed, compared with what the stored request says. */
+export function sameReviewedFigures(row: Doc<"openingPreSystemRecognitions">,
+  sent: { expectedSalesMinor: number; expectedCostMinor: number; expectedWindowStart: number; expectedWindowEnd: number }): boolean {
+  return sent.expectedSalesMinor === row.salesMinor && sent.expectedCostMinor === row.costMinor &&
+    sent.expectedWindowStart === row.windowStart && sent.expectedWindowEnd === row.windowEnd;
 }
 
 export function rulePreSystemRecognised(value: unknown): RuleResult {

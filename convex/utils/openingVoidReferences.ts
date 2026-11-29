@@ -45,8 +45,8 @@ export async function assertNoOpeningVoidReferences(ctx: QueryCtx, orgId: Id<"or
     for (const row of rows) {
       bytes += new TextEncoder().encode(JSON.stringify(convexToJson(row))).byteLength;
       if (bytes > 2 * 1024 * 1024 || row.orgId !== orgId) refuseOpeningChange("OPENING_VOID_CONFLICT");
-      // SCRUM-997: a recognition still waiting for a decision is a claim on this opening, whatever it points at.
-      if (table === "openingPreSystemRecognitions" && (row as { status?: string }).status === "PENDING") refuseOpeningChange("OPENING_VOID_CONFLICT");
+      // SCRUM-997: a recognition, or an undo, still waiting for a decision is a claim on this opening, whatever it points at.
+      if (table === "openingPreSystemRecognitions" && ["PENDING", "UNDO_PENDING"].includes((row as { status?: string }).status ?? "")) refuseOpeningChange("OPENING_VOID_CONFLICT");
       // Opening-created rows may refer to each other. Their complete identities
       // have already been checked; anything outside that set is later history.
       if (!targetIds.has(row._id) && referencesTarget(row, targetIds)) refuseOpeningChange("OPENING_VOID_CONFLICT");

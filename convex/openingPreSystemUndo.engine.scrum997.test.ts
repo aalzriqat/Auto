@@ -43,6 +43,14 @@ test("control: the exact command an honest caller would send posts one mirror jo
   expect(posted.journalEntryId).toBeTruthy();
 });
 
+test("an undo sent under the recognition's own key is the stored recognition replayed and posts nothing", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  const counts = await ledgerCounts(s);
+  const replay = await post(s, command(s, recognitionId, { idempotencyKey: `opening_pre_system_recognition_${recognitionId}` }));
+  expect(replay.alreadyPosted).toBe(true);
+  expect(await ledgerCounts(s)).toEqual(counts);
+});
+
 test("the engine refuses an undo command with another date, whoever sends it", async () => {
   const { s, recognitionId } = await undoWaiting();
   await refused(s, command(s, recognitionId, { accountingDate: s.asOfDate + 86_400_000 }));
@@ -76,7 +84,6 @@ test("the engine refuses an undo command that names no stored request", async ()
 
 test("the engine refuses an undo with another key, version or source", async () => {
   const { s, recognitionId } = await undoWaiting();
-  await refused(s, command(s, recognitionId, { idempotencyKey: `opening_pre_system_recognition_${recognitionId}` }));
   await refused(s, command(s, recognitionId, { eventVersion: 2 }));
   await refused(s, command(s, recognitionId, { sourceType: "journalEntries" }));
 });

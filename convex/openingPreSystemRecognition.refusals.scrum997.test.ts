@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
   approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recogniseOnce,
-  requestArgs, requestRecognition, SALES, seedPreSystem, supportSession, type Seed,
+  requestArgs, requestRecognition, SALES, seedPreSystem, supportSession,
 } from "../test-utils/preSystemRecognitionFixture";
 import schema from "./schema";
 
@@ -78,7 +78,7 @@ test("approval is refused for the requester, a support session, a stranger, and 
   const counts = await ledgerCounts(s);
   expect(await codeOf(s.preparer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_SECOND_PERSON");
   expect(await codeOf(s.viewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("FORBIDDEN");
-  expect(await codeOf(s.crossOrgAdmin.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("FORBIDDEN");
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("UNAUTHORIZED");
   for (const overrides of [{ expectedSalesMinor: SALES + 1 }, { expectedCostMinor: COST - 1 }, { expectedWindowStart: s.windowStart + 1 }, { expectedWindowEnd: s.windowEnd - 1 }]) {
     expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId, overrides)))).toBe("PRE_SYSTEM_FIGURES_CHANGED");
   }

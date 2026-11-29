@@ -1,0 +1,45 @@
+{
+  "id": "pre-system-undone-journals-still-block-an-opening-void",
+  "fingerprint": "799010da6a6b2f931897c0bd18b8f16a810970a695a89adeb4ea3e2c1254f1dd",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingBalances.void",
+      "input": {
+        "after": "undo"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "void.refusal",
+      "value": "OPENING_VOID_ACTIVITY"
+    },
+    {
+      "observable": "ledger.changed",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.guards.scrum997.test.ts",
+    "testName": "an UNDONE recognition's journals still block an opening void, through the existing ledger-activity rule rather than a status check"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

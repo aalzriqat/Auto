@@ -1,17 +1,17 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
-import { internalMutation, mutation } from "./functions";
+import { mutation } from "./functions";
 import { ensureSystemAccount } from "./accounting/chartAccountsProvision";
 import { postAccountingEvent } from "./accounting/postingEngine";
 import {
-  blockingCode, loadPreSystemBasis, PRE_SYSTEM_EVENT, PRE_SYSTEM_SOURCE, PRE_SYSTEM_VERSION, preSystemKey, refusePreSystem, sameRecognitionRequest,
-  withinCeiling, type PreSystemBasis,
+  blockingCode, loadPreSystemBasis, PRE_SYSTEM_EVENT, PRE_SYSTEM_SOURCE, PRE_SYSTEM_VERSION, preSystemBoundary, preSystemKey, refusePreSystem,
+  sameRecognitionRequest, sameReviewedFigures, withinCeiling, type PreSystemBasis,
 } from "./accounting/preSystemRecognition";
 import { SYSTEM_KEYS } from "./utils/defaultChart";
 import { AppErrorCode } from "./utils/errors";
 import { auditLog } from "./utils/financialAuditWriter";
-import { isSystemOwnerRole, PERMISSIONS } from "./utils/permissions";
+import { PERMISSIONS } from "./utils/permissions";
 import { PRE_SYSTEM_COST_CODE, PRE_SYSTEM_SALES_CODE } from "./utils/preSystemChart";
 import { PRE_SYSTEM_READ_BOUND, PRE_SYSTEM_REASON_MAX, validPreSystemMargin } from "./utils/preSystemRecognitionProof";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
@@ -20,16 +20,16 @@ import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
 const STATEMENT_PERMISSIONS = [PERMISSIONS.VIEW_FINANCE, PERMISSIONS.VIEW_COST_PRICE];
 
 /**
- * SCRUM-997 (PR A, backend only): request, dismiss and approve recognising the sales and cost of sales of the days before
- * the system started, plus the readers the screen will need. Writers need finance management; readers need what the
- * income statement needs for its cost rows. Approval is INTERNAL in this PR (clients cannot call it); PR B makes it public
- * together with the undo pair. A caught failure would still COMMIT in Convex, so every refusal throws uncaught and the
- * boundary below only translates unexpected errors.
+ * SCRUM-997: request, dismiss and approve recognising the sales and cost of sales of the days before the system started,
+ * plus the readers the screen needs. Writers need finance management and never a support session; readers need what the
+ * income statement needs for its cost rows. The undo pair lives in openingPreSystemUndo.ts. A caught failure would still
+ * COMMIT in Convex, so every refusal throws uncaught and the boundary only translates unexpected errors.
  */
 const statusValidator = v.union(v.literal("PENDING"), v.literal("APPROVED"), v.literal("DISMISSED"), v.literal("UNDO_PENDING"), v.literal("UNDONE"));
 const viewValidator = v.object({
   recognitionId: v.id("openingPreSystemRecognitions"), status: statusValidator, salesMinor: v.number(), costMinor: v.number(),
   windowStart: v.number(), windowEnd: v.number(), reason: v.string(), requestedByMe: v.boolean(), journalEntryId: v.union(v.id("journalEntries"), v.null()),
+  undoRequestedByMe: v.boolean(), undoReason: v.union(v.string(), v.null()), undoJournalEntryId: v.union(v.id("journalEntries"), v.null()),
 });
 const previewValidator = v.object({
   available: v.boolean(), blockedReason: v.union(v.string(), v.null()), openingDate: v.union(v.number(), v.null()),
@@ -40,19 +40,10 @@ const previewValidator = v.object({
 export type PreSystemPreview = Infer<typeof previewValidator>;
 export type PreSystemView = Infer<typeof viewValidator>;
 
-/** Domain refusals stay coded; anything else is logged and returned as one generic refusal, never as a caught partial write. */
-async function boundary<T>(operation: () => Promise<T>): Promise<T> {
-  try { return await operation(); }
-  catch (error) {
-    if (error instanceof ConvexError) throw error;
-    console.error("Pre-system recognition failed", error);
-    return refusePreSystem(AppErrorCode.PRE_SYSTEM_UNAVAILABLE);
-  }
-}
-
 function toView(row: Doc<"openingPreSystemRecognitions">, viewer: Id<"users">): PreSystemView {
   return { recognitionId: row._id, status: row.status, salesMinor: row.salesMinor, costMinor: row.costMinor, windowStart: row.windowStart,
-    windowEnd: row.windowEnd, reason: row.reason, requestedByMe: row.requestedBy === viewer, journalEntryId: row.journalEntryId ?? null };
+    windowEnd: row.windowEnd, reason: row.reason, requestedByMe: row.requestedBy === viewer, journalEntryId: row.journalEntryId ?? null,
+    undoRequestedByMe: row.undoRequestedBy === viewer, undoReason: row.undoReason ?? null, undoJournalEntryId: row.undoJournalEntryId ?? null };
 }
 
 function previewOf(basis: PreSystemBasis): PreSystemPreview {
@@ -65,7 +56,7 @@ function previewOf(basis: PreSystemBasis): PreSystemPreview {
 export const requestRecognition = mutation({
   args: { orgId: v.id("organizations"), salesMinor: v.number(), costMinor: v.number(), reason: v.string() },
   returns: v.object({ recognitionId: v.id("openingPreSystemRecognitions") }),
-  handler: async (ctx, args) => boundary(async () => {
+  handler: async (ctx, args) => preSystemBoundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
     if (auth.membership.impersonationGrantId) refusePreSystem(AppErrorCode.PRE_SYSTEM_AUTHORITY);
     const reason = args.reason.trim();
@@ -97,7 +88,7 @@ export const requestRecognition = mutation({
 export const dismissRecognition = mutation({
   args: { orgId: v.id("organizations"), recognitionId: v.id("openingPreSystemRecognitions") },
   returns: v.null(),
-  handler: async (ctx, args) => boundary(async () => {
+  handler: async (ctx, args) => preSystemBoundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
     const row = await requireOwnedRow(ctx, args.orgId, "openingPreSystemRecognitions", args.recognitionId);
     if (auth.membership.impersonationGrantId) refusePreSystem(AppErrorCode.PRE_SYSTEM_AUTHORITY);
@@ -112,27 +103,25 @@ export const dismissRecognition = mutation({
 });
 
 /**
- * INTERNAL in this PR. A client cannot call it, so the approver is carried as an argument by the one trusted caller
- * and is re-proved here against the stored membership: finance management, not a support session, not the requester.
+ * Public since PR B. The approver is the authenticated session: finance management, never a support session, never the
+ * requester. The caller sends the figures and window it reviewed; everything else is re-derived from the stored request,
+ * the opening entry and the ledger, and the posting engine proves it again. One approval path: nothing else posts this event.
  */
-export const approveRecognition = internalMutation({
+export const approveRecognition = mutation({
   args: {
-    orgId: v.id("organizations"), recognitionId: v.id("openingPreSystemRecognitions"), actorId: v.id("users"),
+    orgId: v.id("organizations"), recognitionId: v.id("openingPreSystemRecognitions"),
     expectedSalesMinor: v.number(), expectedCostMinor: v.number(), expectedWindowStart: v.number(), expectedWindowEnd: v.number(),
   },
   returns: v.object({ eventId: v.id("accountingEvents"), journalEntryId: v.id("journalEntries") }),
-  handler: async (ctx, args) => boundary(async () => {
+  handler: async (ctx, args) => preSystemBoundary(async () => {
+    const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
     const row = await requireOwnedRow(ctx, args.orgId, "openingPreSystemRecognitions", args.recognitionId);
+    if (auth.membership.impersonationGrantId) refusePreSystem(AppErrorCode.PRE_SYSTEM_AUTHORITY);
+    if (row.requestedBy === auth.user._id) refusePreSystem(AppErrorCode.PRE_SYSTEM_SECOND_PERSON);
     // A second approval of a posted request returns the stored result and posts nothing.
-    if (row.status === "APPROVED" && row.eventId && row.journalEntryId) return { eventId: row.eventId, journalEntryId: row.journalEntryId };
+    if (row.eventId && row.journalEntryId && ["APPROVED", "UNDO_PENDING", "UNDONE"].includes(row.status)) return { eventId: row.eventId, journalEntryId: row.journalEntryId };
     if (row.status !== "PENDING") refusePreSystem(AppErrorCode.PRE_SYSTEM_STATE);
-    const membership = await ctx.db.query("memberships").withIndex("by_org_user", (q) => q.eq("orgId", args.orgId).eq("userId", args.actorId)).unique();
-    const role = membership ? await ctx.db.get(membership.roleId) : null;
-    if (!membership || !role || membership.offboardingStatus || membership.impersonationGrantId ||
-        !(isSystemOwnerRole(role) || role.permissions.includes(PERMISSIONS.MANAGE_FINANCE))) refusePreSystem(AppErrorCode.PRE_SYSTEM_AUTHORITY);
-    if (row.requestedBy === args.actorId) refusePreSystem(AppErrorCode.PRE_SYSTEM_SECOND_PERSON);
-    if (args.expectedSalesMinor !== row.salesMinor || args.expectedCostMinor !== row.costMinor ||
-        args.expectedWindowStart !== row.windowStart || args.expectedWindowEnd !== row.windowEnd) refusePreSystem(AppErrorCode.PRE_SYSTEM_FIGURES_CHANGED);
+    if (!sameReviewedFigures(row, args)) refusePreSystem(AppErrorCode.PRE_SYSTEM_FIGURES_CHANGED);
     const loaded = await loadPreSystemBasis(ctx, args.orgId, row._id);
     if (!loaded.ok) refusePreSystem(loaded.code);
     const { basis } = loaded;
@@ -143,25 +132,24 @@ export const approveRecognition = internalMutation({
     if (blocked) refusePreSystem(blocked);
     if (basis.windowStart !== row.windowStart || basis.windowEnd !== row.windowEnd) refusePreSystem(AppErrorCode.PRE_SYSTEM_FIGURES_CHANGED);
     if (!withinCeiling(basis, margin)) refusePreSystem(AppErrorCode.PRE_SYSTEM_CEILING);
-    await ensureSystemAccount(ctx, args.orgId, args.actorId, SYSTEM_KEYS.PRE_SYSTEM_SALES, PRE_SYSTEM_SALES_CODE);
-    await ensureSystemAccount(ctx, args.orgId, args.actorId, SYSTEM_KEYS.PRE_SYSTEM_COST_OF_SALES, PRE_SYSTEM_COST_CODE);
+    await ensureSystemAccount(ctx, args.orgId, auth.user._id, SYSTEM_KEYS.PRE_SYSTEM_SALES, PRE_SYSTEM_SALES_CODE);
+    await ensureSystemAccount(ctx, args.orgId, auth.user._id, SYSTEM_KEYS.PRE_SYSTEM_COST_OF_SALES, PRE_SYSTEM_COST_CODE);
     const now = Date.now();
     const posted = await postAccountingEvent(ctx, {
       orgId: args.orgId, eventType: PRE_SYSTEM_EVENT, sourceType: PRE_SYSTEM_SOURCE, sourceId: String(row._id), eventVersion: PRE_SYSTEM_VERSION,
       accountingDate: basis.openingDate, occurredAt: now, currency: basis.currency,
       payload: { recognitionId: String(row._id), openingDraftId: String(row.openingDraftId), salesMinor: row.salesMinor, costMinor: row.costMinor },
-      actorId: args.actorId, idempotencyKey: preSystemKey(String(row._id)),
+      actorId: auth.user._id, idempotencyKey: preSystemKey(String(row._id)),
     });
     if (!posted.eventId || !posted.journalEntryId) throw new ConvexError("The recognition was not posted.");
-    await ctx.db.patch(row._id, { status: "APPROVED", decidedBy: args.actorId, decidedAt: now, eventId: posted.eventId, journalEntryId: posted.journalEntryId });
-    await auditLog(ctx, { orgId: args.orgId, actorId: args.actorId, actionType: "APPROVE_PRE_SYSTEM_RECOGNITION",
+    await ctx.db.patch(row._id, { status: "APPROVED", decidedBy: auth.user._id, decidedAt: now, eventId: posted.eventId, journalEntryId: posted.journalEntryId });
+    await auditLog(ctx, { orgId: args.orgId, actorId: auth.user._id, actionType: "APPROVE_PRE_SYSTEM_RECOGNITION",
       resourceType: PRE_SYSTEM_SOURCE, resourceId: String(row._id),
       description: "Approved recognising sales and cost of sales for the days before the system started",
       after: { salesMinor: row.salesMinor, costMinor: row.costMinor, eventId: posted.eventId, journalEntryId: posted.journalEntryId } });
     return { eventId: posted.eventId, journalEntryId: posted.journalEntryId };
   }),
 });
-
 /** What a request could recognise today: the opening's own figures, the server-fixed window and the ceiling. */
 export const previewRecognition = query({
   args: { orgId: v.id("organizations") },
@@ -184,8 +172,8 @@ export const recognitionStatus = query({
     const auth = await requireTenantAuth(ctx, args.orgId, STATEMENT_PERMISSIONS);
     const read = (status: Doc<"openingPreSystemRecognitions">["status"]) => ctx.db.query("openingPreSystemRecognitions")
       .withIndex("by_org_status", (q) => q.eq("orgId", args.orgId).eq("status", status)).take(PRE_SYSTEM_READ_BOUND);
-    const [pending, approved, undoing] = await Promise.all([read("PENDING"), read("APPROVED"), read("UNDO_PENDING")]);
+    const [pending, approved, undoing, undone] = await Promise.all([read("PENDING"), read("APPROVED"), read("UNDO_PENDING"), read("UNDONE")]);
     const [first] = pending;
-    return { pending: first ? toView(first, auth.user._id) : null, recognised: [...approved, ...undoing].map((row) => toView(row, auth.user._id)) };
+    return { pending: first ? toView(first, auth.user._id) : null, recognised: [...approved, ...undoing, ...undone].map((row) => toView(row, auth.user._id)) };
   },
 });

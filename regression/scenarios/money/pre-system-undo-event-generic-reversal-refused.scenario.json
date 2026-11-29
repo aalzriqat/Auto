@@ -1,0 +1,45 @@
+{
+  "id": "pre-system-undo-event-generic-reversal-refused",
+  "fingerprint": "d4deb52bfa00bf25d5b1bdea05369d39f1515a478fc601dcea8337371b8fb05e",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingReversals.reverse",
+      "input": {
+        "event": "preSystemUndone"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reverse.refusal",
+      "value": "PRE_SYSTEM_NOT_REVERSIBLE"
+    },
+    {
+      "observable": "ledger.changed",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.guards.scrum997.test.ts",
+    "testName": "the generic reversal refuses the undo event, and still refuses the recognition's own event, and changes nothing"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

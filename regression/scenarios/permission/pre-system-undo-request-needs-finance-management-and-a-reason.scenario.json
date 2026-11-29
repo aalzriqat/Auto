@@ -1,0 +1,61 @@
+{
+  "id": "pre-system-undo-request-needs-finance-management-and-a-reason",
+  "fingerprint": "d27310240b18f9dcaf5c296b144ebb0e06548af96f401e29c211212aebb78438",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "supportSession",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {
+        "reason": "empty"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal",
+      "value": "refused"
+    },
+    {
+      "observable": "undo.row.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.refusals.scrum997.test.ts",
+    "testName": "requestUndo needs finance management, a reason, and refuses a support session"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

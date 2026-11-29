@@ -23,7 +23,7 @@ export const NOW = Date.UTC(2026, 10, 20, 12);
 
 export type RequestArgs = { orgId: Id<"organizations">; salesMinor: number; costMinor: number; reason: string };
 export type ApproveArgs = {
-  orgId: Id<"organizations">; recognitionId: string; actorId: Id<"users">;
+  orgId: Id<"organizations">; recognitionId: string;
   expectedSalesMinor: number; expectedCostMinor: number; expectedWindowStart: number; expectedWindowEnd: number;
 };
 export type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
@@ -39,8 +39,13 @@ export type Preview = {
 const PATH = "openingPreSystemRecognition";
 export const requestRecognition = makeFunctionReference<"mutation", RequestArgs, { recognitionId: string }>(`${PATH}:requestRecognition`);
 export const dismissRecognition = makeFunctionReference<"mutation", { orgId: Id<"organizations">; recognitionId: string }, null>(`${PATH}:dismissRecognition`);
-export const approveRecognition = makeFunctionReference<"mutation", ApproveArgs, { eventId: Id<"accountingEvents">; journalEntryId: Id<"journalEntries"> }>(
-  `${PATH}:approveRecognition`);
+type Posted = { eventId: Id<"accountingEvents">; journalEntryId: Id<"journalEntries"> };
+export const approveRecognition = makeFunctionReference<"mutation", ApproveArgs, Posted>(`${PATH}:approveRecognition`);
+const UNDO_PATH = "openingPreSystemUndo";
+export type UndoRequestArgs = { orgId: Id<"organizations">; recognitionId: string; reason: string };
+export const requestUndo = makeFunctionReference<"mutation", UndoRequestArgs, { recognitionId: string }>(`${UNDO_PATH}:requestUndo`);
+export const approveUndo = makeFunctionReference<"mutation", ApproveArgs, Posted>(`${UNDO_PATH}:approveUndo`);
+export const dismissUndo = makeFunctionReference<"mutation", { orgId: Id<"organizations">; recognitionId: string }, null>(`${UNDO_PATH}:dismissUndo`);
 export const previewRecognition = makeFunctionReference<"query", { orgId: Id<"organizations"> }, Preview>(`${PATH}:previewRecognition`);
 export const recognitionStatus = makeFunctionReference<"query", { orgId: Id<"organizations"> }, { pending: View | null; recognised: View[] }>(
   `${PATH}:recognitionStatus`);
@@ -128,8 +133,8 @@ export function requestArgs(s: Seed, overrides: Partial<RequestArgs> = {}): Requ
   return { orgId: s.orgId, salesMinor: SALES, costMinor: COST, reason: "Sales of 1-9 November, before the system started", ...overrides };
 }
 
-export function approveArgs(s: Seed, recognitionId: string, actorId: Id<"users">, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
-  return { orgId: s.orgId, recognitionId, actorId, expectedSalesMinor: SALES, expectedCostMinor: COST,
+export function approveArgs(s: Seed, recognitionId: string, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
+  return { orgId: s.orgId, recognitionId, expectedSalesMinor: SALES, expectedCostMinor: COST,
     expectedWindowStart: s.windowStart, expectedWindowEnd: s.windowEnd, ...overrides };
 }
 

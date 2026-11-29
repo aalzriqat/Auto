@@ -50,7 +50,7 @@ test("approveUndo refuses the undo requester, a support session, a non-finance u
   const counts = await ledgerCounts(s);
   expect(await codeOf(s.reviewer.mutation(approveUndo, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_SECOND_PERSON");
   expect(await codeOf(s.viewer.mutation(approveUndo, approveArgs(s, recognitionId)))).toBe("FORBIDDEN");
-  expect(await codeOf(s.crossOrgAdmin.mutation(approveUndo, approveArgs(s, recognitionId)))).toBe("FORBIDDEN");
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveUndo, approveArgs(s, recognitionId)))).toBe("UNAUTHORIZED");
   for (const overrides of [{ expectedSalesMinor: SALES + 1 }, { expectedCostMinor: COST - 1 }, { expectedWindowStart: s.windowStart + 1 }, { expectedWindowEnd: s.windowEnd - 1 }]) {
     expect(await codeOf(s.preparer.mutation(approveUndo, approveArgs(s, recognitionId, overrides)))).toBe("PRE_SYSTEM_FIGURES_CHANGED");
   }

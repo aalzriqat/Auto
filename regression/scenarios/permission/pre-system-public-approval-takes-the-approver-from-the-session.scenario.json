@@ -1,0 +1,69 @@
+{
+  "id": "pre-system-public-approval-takes-the-approver-from-the-session",
+  "fingerprint": "b8f35f329f7b7123504c3b01f2a2cebb5095212f85fbe9a18399be603ec512eb",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "supportSession",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {
+        "self": true
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "PRE_SYSTEM_SECOND_PERSON"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.refusals.scrum997.test.ts",
+    "testName": "public approval takes the approver from the session: a support session, the requester and a non-finance user are refused"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

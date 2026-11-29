@@ -1,0 +1,46 @@
+{
+  "id": "pre-system-undo-engine-proves-the-original-journal",
+  "fingerprint": "4b8efd96ac161ff49f0ba2788c727fa5c1bd4bf71d504d13187abf57b25e6b6d",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "accounting.postEvent",
+      "input": {
+        "event": "undo",
+        "row": "altered"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "post.refusal",
+      "value": "not-verified"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.engine.scrum997.test.ts",
+    "testName": "the engine refuses an undo whose stored request no longer equals the recognition's own journal"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}
