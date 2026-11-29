@@ -22,7 +22,9 @@
  * against 4,064 (4,096 minus the 32-call reserve of convex/utils/reportSettlementEvidence.ts).
  * What it does NOT count: the Aggregate component reads inside computeBankBalances, which the helper bounds only by
  * MAX_AGGREGATE_BUCKET_RANGES = 2,048 bucket ranges per call (this query makes two calls, so up to 4,096 ranges), the
- * inactive-duplicate probes (at most 2 reads) and the no-bank-row line range (1 range plus its entries, instead of the
+ * inactive-duplicate probes (at most 4 reads: singleActive takes 3 rows, so one active row leaves up to 2 inactive per key,
+ * for cash and for bank) and the no-bank-row line range (1 range plus its entries, each with up to 2 event reads while
+ * classifying, instead of the
  * bank line range). If component ranges count toward the caller's limit, a worst-case organisation could exceed it; what
  * then happens on the platform is not established here (the catch below returns WITHHELD/UNAVAILABLE only if the platform
  * lets the error be caught). Either way the report never returns a figure from a read that did not complete.
@@ -46,7 +48,7 @@ import { hasReadHeadroom } from "./utils/transactionReadHeadroom";
 import { getControlAccountBalancesAsOf } from "./accounting/accountSnapshots";
 import { computeBankBalances } from "./accounting/bankBookBalances";
 import { CASH_FLOW_LINE_SCAN_CAP, assemble, combine, loadCountedEntries, netOf, readLines, withheld } from "./accounting/cashFlowAssembly";
-import { reportValidator, type AccountResult, type Line, type Reason, type Viewer } from "./accounting/cashFlowShapes";
+import { reportValidator, type AccountResult, type Reason, type Viewer } from "./accounting/cashFlowShapes";
 
 /** The statements' rule (convex/supplierStatement.ts STATEMENT_PERMISSIONS); a test pins the two together. */
 export const STATEMENT_PERMISSIONS = [PERMISSIONS.VIEW_FINANCE, PERMISSIONS.VIEW_COST_PRICE];
