@@ -26,17 +26,35 @@ vi.mock("@clerk/nextjs", () => ({ UserButton: () => <span>User menu</span> }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ orgId: "org-a" }),
   usePathname: () => "/org-a/accounting", useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+const broken = vi.hoisted(() => ({ assistant: true, whatsNew: false }));
 vi.mock("@/components/assistant/ExpenseAssistantButton", () => ({
   ExpenseAssistantButton: () => {
-    throw new Error("Could not find public function aiAssistant:getAvailability");
+    if (broken.assistant) throw new Error("Could not find public function aiAssistant:getAvailability");
+    return null;
+  },
+}));
+vi.mock("@/components/layout/WhatsNewButton", () => ({
+  WhatsNewButton: () => {
+    if (broken.whatsNew) throw new Error("Could not find public function changelog:getLatestPublishedAt");
+    return null;
   },
 }));
 
 beforeEach(() => {
+  broken.assistant = true;
+  broken.whatsNew = false;
   vi.stubGlobal("localStorage", { getItem: () => "en", setItem: () => {} });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+test("a throwing what's-new button does not unmount the top bar", () => {
+  broken.assistant = false;
+  broken.whatsNew = true;
+  render(<OrgProvider><LanguageProvider><MessengerProvider><TopNav /></MessengerProvider></LanguageProvider></OrgProvider>);
+  expect(screen.getByText("User menu")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Toggle navigation menu" })).toBeTruthy();
+});
 
 test("a throwing expense assistant button does not unmount the top bar", () => {
   render(<OrgProvider><LanguageProvider><MessengerProvider><TopNav /></MessengerProvider></LanguageProvider></OrgProvider>);
