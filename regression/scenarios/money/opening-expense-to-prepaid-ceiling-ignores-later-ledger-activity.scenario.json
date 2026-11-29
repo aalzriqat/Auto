@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-ceiling-ignores-later-ledger-activity",
-  "fingerprint": "e1478dfaaca0da55bd6bea0117cf92b3f33c3897c56cd5ecbf3aac7edb4c15c2",
+  "fingerprint": "5177ead4c4fcb7b3b57d7c72d359fad3bb1855151c79cc924191cb769a23dde0",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,9 +15,34 @@
         "role": "accountant",
         "org": "A"
       },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
       "action": "expenses.create",
       "input": {
-        "later": true
+        "amount": 500,
+        "date": "2026-11-12",
+        "category": "OTHER",
+        "status": "PAID"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_+_1"
       }
     },
     {
@@ -27,18 +52,39 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "over": "1"
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_+_1"
       }
     }
   ],
   "expected": [
     {
-      "observable": "request.refusal",
+      "observable": "firstPreview.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "ledger.accountDebit",
+      "value": "above_the_opening_debit"
+    },
+    {
+      "observable": "preview.available",
+      "value": false
+    },
+    {
+      "observable": "preview.blockedReason",
       "value": "EXP_PREPAID_CEILING"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "preview.openingDebitMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "preview.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "request.refusal",
+      "value": "EXP_PREPAID_CEILING"
     }
   ],
   "rulings": [

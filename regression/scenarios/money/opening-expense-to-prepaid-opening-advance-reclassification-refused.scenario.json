@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-opening-advance-reclassification-refused",
-  "fingerprint": "37231328d7849d7d15f6b34552901abcab78bb6de9bbd34e11be147f4f21c515",
+  "fingerprint": "a6d81adf34ec818f1ce49f4fbe3e016813843452c63f80286d89e06cb1e16ccd",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,33 +16,59 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
         "role": "owner",
         "org": "A"
       },
-      "action": "openingPrepaidReclassification.preview",
+      "action": "openingPrepaidReclassification.previewPrepaidReclassificatio",
+      "input": {
+        "totalMinor": 1000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingPrepaidReclassification.prepaidReclassificationStatus",
       "input": {}
     }
   ],
   "expected": [
     {
-      "observable": "preview.refusal",
+      "observable": "preview.ok",
+      "value": false
+    },
+    {
+      "observable": "preview.code",
       "value": "PREPAID_RECLASS_INELIGIBLE"
     },
     {
       "observable": "status.eligible",
       "value": false
+    },
+    {
+      "observable": "status.blockedReason",
+      "value": "PREPAID_RECLASS_INELIGIBLE"
     }
   ],
   "rulings": [

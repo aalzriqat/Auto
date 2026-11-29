@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-ceiling-is-net-of-opening-credits-to-the-account",
-  "fingerprint": "b66a97dec85dc3400fc24bfe2a2d747c2d8818946ceefcb12fdf64f6924a59b6",
+  "fingerprint": "2f597922bc8a23f112626f331f082eb4380f34b404a8f7214df40c9ab555ef8a",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -12,32 +12,38 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "viewer",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.preview",
       "input": {
-        "credit": "1000"
+        "amountMinor": 1000,
+        "opening": "credits_1000_to_the_same_account_and_debits_1000_more"
       }
     },
     {
       "actor": {
-        "role": "accountant",
+        "role": "viewer",
         "org": "A"
       },
-      "action": "openingExpenseToPrepaid.request",
+      "action": "openingExpenseToPrepaid.preview",
       "input": {
-        "over": "1"
+        "amountMinor": "GENERAL_DEBIT_+_1",
+        "opening": "same"
       }
     }
   ],
   "expected": [
     {
-      "observable": "preview.openingDebit",
-      "value": "netOfCredit"
+      "observable": "first.openingDebitMinor",
+      "value": "GENERAL_DEBIT"
     },
     {
-      "observable": "request.refusal",
+      "observable": "first.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "second.blockedReason",
       "value": "EXP_PREPAID_CEILING"
     }
   ],

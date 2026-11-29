@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-second-approval-posts-nothing-more",
-  "fingerprint": "08fa6bbd9e6475213fd3cf18ef019d5789154ba79106f7dbfd61a7a34929bf2d",
+  "fingerprint": "6a1dcd1a451e7a5e1a3d3908b774e78fe084d77517cc42ca874b451cb25a550d",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,15 +16,20 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
@@ -39,12 +44,12 @@
   ],
   "expected": [
     {
-      "observable": "approve.result",
-      "value": "stored"
+      "observable": "second.result",
+      "value": "equals_the_first_result"
     },
     {
-      "observable": "event.count",
-      "value": 1
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

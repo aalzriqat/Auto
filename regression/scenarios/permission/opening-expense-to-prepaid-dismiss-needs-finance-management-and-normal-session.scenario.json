@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-dismiss-needs-finance-management-and-normal-session",
-  "fingerprint": "5768f80c0de417cc13e8602fad5cb42b31eb0aa764bb1937bfdc5edd82e29c7f",
+  "fingerprint": "079afee3afa2d3f0727350747a1ce43ff7c793ec2147a28fbd84b16ec50d53a4",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -16,7 +16,9 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
@@ -28,20 +30,23 @@
     },
     {
       "actor": {
-        "role": "supportSession",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.dismiss",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "session": "support"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "dismiss.refusal",
+      "observable": "viewer.refusal",
       "value": "FORBIDDEN"
     },
     {
-      "observable": "supportSession.refusal",
+      "observable": "support.refusal",
       "value": "EXP_PREPAID_AUTHORITY"
     },
     {

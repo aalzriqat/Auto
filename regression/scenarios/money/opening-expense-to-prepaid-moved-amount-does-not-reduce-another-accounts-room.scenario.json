@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-moved-amount-does-not-reduce-another-accounts-room",
-  "fingerprint": "c6b96d194c444abccf6dd5e226cb7ab2319b4be021324272f4d65bd7d14f2aa2",
+  "fingerprint": "9936eee2bb5596124bd64263277c9c180fbdaa0240d17ded1a01144ccd3c99be",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,16 +17,22 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "218200"
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
@@ -35,18 +41,46 @@
       },
       "action": "openingExpenseToPrepaid.preview",
       "input": {
-        "key": "RENT_EXPENSE"
+        "key": "RENT_EXPENSE",
+        "amountMinor": 1000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": 1000
       }
     }
   ],
   "expected": [
     {
-      "observable": "preview.approvedMinor",
+      "observable": "rent.available",
+      "value": true
+    },
+    {
+      "observable": "rent.approvedMinor",
       "value": 0
     },
     {
-      "observable": "preview.remainingCeiling",
-      "value": "openingDebit"
+      "observable": "rent.openingDebitMinor",
+      "value": "RENT_DEBIT"
+    },
+    {
+      "observable": "rent.remainingCeilingMinor",
+      "value": "RENT_DEBIT"
+    },
+    {
+      "observable": "general.approvedMinor",
+      "value": "FIRST_ITEM"
+    },
+    {
+      "observable": "general.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT_-_FIRST_ITEM"
     }
   ],
   "rulings": [

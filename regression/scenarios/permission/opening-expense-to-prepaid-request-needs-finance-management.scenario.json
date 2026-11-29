@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-request-needs-finance-management",
-  "fingerprint": "d7883f97d03bc975c997fc84a78b13b77f137f9fe6d829fc0ca9acfc4b37bbf4",
+  "fingerprint": "c2d3d0f51e3a060f8089882b830dd2df7a8edb8653cb6ebffa76ea4f2f8d14ea",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -20,33 +20,43 @@
     },
     {
       "actor": {
-        "role": "disabledUser",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "account": "disabled"
+      }
     },
     {
       "actor": {
-        "role": "supportSession",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "session": "support"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "request.refusal",
+      "observable": "viewer.refusal",
       "value": "FORBIDDEN"
     },
     {
-      "observable": "supportSession.refusal",
+      "observable": "disabled.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "support.refusal",
       "value": "EXP_PREPAID_AUTHORITY"
     },
     {
-      "observable": "row.written",
-      "value": false
+      "observable": "rows.count",
+      "value": 0
     }
   ],
   "rulings": [

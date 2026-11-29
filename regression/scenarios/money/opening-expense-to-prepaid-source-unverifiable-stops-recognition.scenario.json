@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-source-unverifiable-stops-recognition",
-  "fingerprint": "f1b2ec8dc9157567aee66066ceb2a4f5af8bb577ca26392928a742898726e81c",
+  "fingerprint": "a77cc4411d43c1fc5fe9e65009da83e9bd047bddf32cd9a4e98963b25704c78d",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,24 +16,22 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
-    },
-    {
-      "actor": {
-        "role": "system",
-        "org": "A"
-      },
-      "action": "rows.tamper",
       "input": {
-        "field": "status"
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
       }
     },
     {
@@ -41,18 +39,30 @@
         "role": "system",
         "org": "A"
       },
-      "action": "prepaidExpenses.catchUp",
-      "input": {}
+      "action": "rows.patch",
+      "input": {
+        "correction": "status_PENDING"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.catchUpScheduleMutation",
+      "input": {
+        "through": "2026-11"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "catchUp.stopped",
-      "value": "source_unavailable"
+      "observable": "catchUp.monthsPosted",
+      "value": 0
     },
     {
-      "observable": "months.posted",
-      "value": 0
+      "observable": "catchUp.stoppedReason",
+      "value": "source_unavailable"
     }
   ],
   "rulings": [

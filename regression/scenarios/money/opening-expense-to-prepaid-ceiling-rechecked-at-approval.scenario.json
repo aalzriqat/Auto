@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-ceiling-rechecked-at-approval",
-  "fingerprint": "67381dcfb99529b1491736bbe5741644d938b286962920779711fac148e3a035",
+  "fingerprint": "e8004bf7c77aca5c5b7ec12d848d16276dfb05ec2c2aaa12617fd8c9cdea3825",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,7 +17,9 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "1000000"
+        "person": "preparer",
+        "amountMinor": 1000000,
+        "title": "Big_item"
       }
     },
     {
@@ -25,18 +27,22 @@
         "role": "system",
         "org": "A"
       },
-      "action": "rows.approveBehindBack",
+      "action": "rows.insertApprovedBehindBack",
       "input": {
-        "amount": "900000"
+        "amountMinor": 900000,
+        "key": "GENERAL_EXPENSE"
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "1000000_/_Big_item"
+      }
     }
   ],
   "expected": [
@@ -45,8 +51,8 @@
       "value": "EXP_PREPAID_CEILING"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

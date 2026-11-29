@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-two-approvals-cannot-pass-the-opening-debit",
-  "fingerprint": "dd05a6ea4590205e1ac055269ec4a40bcaded9188df7b974e4162995c4d3cac0",
+  "fingerprint": "d746b042f530756ec98fc9d8160f4f914263ade0cd441c1be230826d57c8b6db",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,16 +17,21 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "1000000"
+        "person": "preparer",
+        "amountMinor": 1000000,
+        "title": "Big_item"
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
@@ -35,18 +40,34 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "over": "1"
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_-_1000000_+_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_-_1000000"
       }
     }
   ],
   "expected": [
     {
-      "observable": "request.refusal",
+      "observable": "overCeiling.refusal",
       "value": "EXP_PREPAID_CEILING"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "overCeiling.ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "exactRemainder.refusal",
+      "value": null
     }
   ],
   "rulings": [

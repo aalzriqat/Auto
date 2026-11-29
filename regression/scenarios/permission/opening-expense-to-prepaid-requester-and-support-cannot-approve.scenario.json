@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-requester-and-support-cannot-approve",
-  "fingerprint": "b63c2296e5293064df5a09aebc1468d4f0752bd355de25729d20277e1738379b",
+  "fingerprint": "5d252c4fe043a9c139781f8e0811e7bd3c44e295c41dc81b07f821069a95b4a6",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -16,7 +16,9 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
@@ -25,6 +27,7 @@
       },
       "action": "openingExpenseToPrepaid.approve",
       "input": {
+        "person": "preparer",
         "self": true
       }
     },
@@ -38,29 +41,51 @@
     },
     {
       "actor": {
-        "role": "supportSession",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "account": "disabled"
+      }
     },
     {
       "actor": {
-        "role": "disabledUser",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "session": "support"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "approve.refusal",
+      "observable": "requester.refusal",
       "value": "EXP_PREPAID_SECOND_PERSON"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "viewer.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "disabled.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "support.refusal",
+      "value": "EXP_PREPAID_AUTHORITY"
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "row.status",
+      "value": "PENDING"
     }
   ],
   "rulings": [
@@ -71,7 +96,7 @@
   ],
   "impl": {
     "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
-    "testName": "approval is refused for the requester, a viewer, a support session, a disabled user and an offboarding member; nothing is posted"
+    "testName": "approval is refused for the requester, a viewer, a disabled user and a support session; nothing is posted"
   },
   "matrixRow": "SCRUM1054-expense-to-prepaid"
 }

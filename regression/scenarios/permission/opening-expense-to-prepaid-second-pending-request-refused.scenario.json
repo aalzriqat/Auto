@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-second-pending-request-refused",
-  "fingerprint": "3ce860049c36ef2c42f603dbaa9f1d21e461010a07c444775f0d5c3b675e302f",
+  "fingerprint": "7860550c6911f8e77244b0f0b833d4803618ebf868a36ab21b1146cfff3349aa",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -16,7 +16,9 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
@@ -25,25 +27,33 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "other"
+        "person": "preparer",
+        "amountMinor": "FIRST_ITEM_+_1"
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "figures": "identical"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "request.refusal",
+      "observable": "samePerson.otherFigures.refusal",
       "value": "EXP_PREPAID_PENDING"
     },
     {
-      "observable": "row.count",
+      "observable": "otherPerson.identicalFigures.refusal",
+      "value": "EXP_PREPAID_PENDING"
+    },
+    {
+      "observable": "rows.count",
       "value": 1
     }
   ],

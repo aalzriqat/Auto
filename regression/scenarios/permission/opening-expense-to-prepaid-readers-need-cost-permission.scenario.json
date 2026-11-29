@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-readers-need-cost-permission",
-  "fingerprint": "427b7fbd21715f229facd71c50e3c4974ba9d22ac3fc37d281a570ea423eaca2",
+  "fingerprint": "a81ffd7575815ea2620eeaf903c61cf755a5bfe11a4fa4c161b03fae9aa74c75",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -15,9 +15,29 @@
         "role": "viewer",
         "org": "A"
       },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "finance_and_cost"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
       "action": "openingExpenseToPrepaid.preview",
       "input": {
-        "permissions": "financeOnly"
+        "permissions": "finance_and_cost"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "finance_only"
       }
     },
     {
@@ -27,13 +47,61 @@
       },
       "action": "openingExpenseToPrepaid.status",
       "input": {
-        "permissions": "costOnly"
+        "permissions": "finance_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "cost_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "cost_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "none"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "none"
       }
     }
   ],
   "expected": [
     {
-      "observable": "reader.refusal",
+      "observable": "control.status",
+      "value": "pending_null_approved_empty"
+    },
+    {
+      "observable": "control.preview.available",
+      "value": true
+    },
+    {
+      "observable": "restricted.refusal",
       "value": "FORBIDDEN"
     }
   ],

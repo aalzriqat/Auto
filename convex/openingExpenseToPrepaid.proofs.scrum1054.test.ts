@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
   approveArgs, approveCorrection, codeOf, correctionStatus, correctOnce, dismissCorrection, FIRST_ITEM, GENERAL_DEBIT, ledgerCounts, previewCorrection,
-  RENT_DEBIT, requestArgs, SECOND_ITEM, requestCorrection, seedExpenseToPrepaid, type Seed,
+  RENT_DEBIT, requestArgs, requestCorrection, seedExpenseToPrepaid, type Seed,
 } from "../test-utils/openingExpensePrepaidFixture";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -26,11 +26,11 @@ const resolve = (s: Seed, scheduleId: Id<"prepaidExpenseSchedules">) => s.t.run(
 const UNVERIFIED = /could not be verified/;
 const DAY = 86_400_000;
 
-async function anotherDraft(s: Seed) {
+async function anotherDraft(s: Seed, status: "VOIDED" | "POSTED" = "VOIDED") {
   return s.t.run(async (ctx) => {
     const { _id, _creationTime, ...copy } = s.opening;
     void _id; void _creationTime;
-    return ctx.db.insert("openingBalanceDrafts", { ...copy, status: "VOIDED" });
+    return ctx.db.insert("openingBalanceDrafts", { ...copy, status });
   });
 }
 async function makeFree(s: Seed) {
@@ -66,7 +66,9 @@ test.each<[string, (s: Seed, ids: Ids) => Promise<unknown>]>([
   ["the correction's title differs from the schedule's", (s, ids) => patch(s, ids.correctionId, { title: "Another title" })],
   ["the correction's currency differs from the schedule's", (s, ids) => patch(s, ids.correctionId, { currency: "USD" })],
   ["the correction names another opening draft", async (s, ids) => patch(s, ids.correctionId, { openingDraftId: await anotherDraft(s) })],
-  ["the correction's opening date differs from the schedule's", (s, ids) => patch(s, ids.correctionId, { openingDate: s.asOfDate + DAY })],
+  ["the schedule names another posted opening draft than the correction", async (s, ids) => patch(s, ids.scheduleId, { openingBalanceDraftId: await anotherDraft(s, "POSTED") })],
+  ["the schedule's opening date differs from the correction's", (s, ids) => patch(s, ids.scheduleId, { openingBalanceDate: s.asOfDate + DAY })],
+  ["the correction's opening date differs from the opening draft's", (s, ids) => patch(s, ids.correctionId, { openingDate: s.asOfDate + DAY })],
   ["the opening draft is no longer posted", (s) => patch(s, String(s.opening._id), { status: "VOIDED" })],
   ["the opening draft belongs to another organisation", (s) => patch(s, String(s.opening._id), { orgId: s.otherOrgId })],
   ["the opening draft's date differs from the correction's", (s) => patch(s, String(s.opening._id), { asOfDate: s.asOfDate + DAY })],
@@ -262,22 +264,23 @@ test("approval refuses a request that names another opening draft, with its own 
 test("an event that already exists under the correction's key is never taken as this approval's posting", async () => {
   const s = await seed();
   const first = await correctOnce(s);
-  const { correctionId } = await s.preparer.mutation(requestCorrection, requestArgs(s, { amountMinor: SECOND_ITEM }));
-  await s.t.run(async (ctx) => {
-    const base = (await ctx.db.get(first.eventId))!;
-    const { _id, _creationTime, ...copy } = base;
-    void _id; void _creationTime;
-    await ctx.db.insert("accountingEvents", { ...copy, eventType: EXPENSE_PREPAID_EVENT, sourceType: EXPENSE_PREPAID_SOURCE, sourceId: correctionId,
-      eventVersion: EXPENSE_PREPAID_VERSION, idempotencyKey: expensePrepaidKey(correctionId), status: "POSTED" });
-  });
-  const before = await ledgerCounts(s);
-  await expect(s.reviewer.mutation(approveCorrection, approveArgs(s, correctionId))).rejects.toThrow();
-  const after = await ledgerCounts(s);
-  expect(after.schedules).toBe(before.schedules);
-  expect(after.journals).toBe(before.journals);
-  expect((await s.t.run((ctx) => ctx.db.get(correctionId as Id<"openingExpensePrepaidCorrections">)))?.status).toBe("PENDING");
+  const schedulesBefore = (await ledgerCounts(s)).schedules;
+  // A correction row that went back to PENDING while its event and journal stay posted: the engine reports alreadyPosted.
+  await patch(s, first.correctionId, { status: "PENDING", decidedBy: undefined, decidedAt: undefined });
+  const counts = await ledgerCounts(s);
+  expect(await codeOf(s.owner.mutation(approveCorrection, approveArgs(s, first.correctionId)))).toContain("The correction was not posted.");
+  expect(await ledgerCounts(s)).toEqual(counts);
+  expect(counts.schedules).toBe(schedulesBefore);
+  expect((await s.t.run((ctx) => ctx.db.get(first.correctionId as Id<"openingExpensePrepaidCorrections">)))?.status).toBe("PENDING");
 });
-
+test("a second approval after the organisation's purge began is refused, not answered from the stored result", async () => {
+  const s = await seed();
+  const { correctionId } = await correctOnce(s);
+  const counts = await ledgerCounts(s);
+  await s.t.run((ctx) => ctx.db.patch(s.orgId, { destructivePurgeStartedAt: Date.now() }));
+  expect(await codeOf(s.owner.mutation(approveCorrection, approveArgs(s, correctionId)))).toBe("ORG_PURGE_HISTORY");
+  expect(await ledgerCounts(s)).toEqual(counts);
+});
 // ---- the engine hook and the rule -----------------------------------------------------------------------------------
 
 function command(s: Seed, correctionId: string, overrides: Record<string, unknown> = {}, payloadOverrides: Record<string, unknown> = {}) {

@@ -134,7 +134,7 @@ test("a second pending request is refused; a different person's identical figure
   expect((await ledgerCounts(s)).rows).toBe(1);
 });
 
-test("approval is refused for the requester, a viewer, a support session, a disabled user and an offboarding member; nothing is posted", async () => {
+test("approval is refused for the requester, a viewer, a disabled user and a support session; nothing is posted", async () => {
   const s = await seed();
   const { correctionId } = await s.preparer.mutation(requestCorrection, requestArgs(s));
   const counts = await ledgerCounts(s);

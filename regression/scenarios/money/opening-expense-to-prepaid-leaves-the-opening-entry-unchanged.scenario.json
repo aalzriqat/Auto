@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-leaves-the-opening-entry-unchanged",
-  "fingerprint": "213425060c68db361d87aeee2984e3754f32eef571a92b1c31e95d4c83b9dbbd",
+  "fingerprint": "1096c3e9418a39c0fc5c682d44681dbebe258446a57fa8792ec6bb2e8d004eb7",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,21 +16,37 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "opening.changed",
-      "value": false
+      "observable": "opening.journal",
+      "value": "unchanged"
+    },
+    {
+      "observable": "opening.draft",
+      "value": "unchanged"
+    },
+    {
+      "observable": "opening.lines",
+      "value": "unchanged"
     }
   ],
   "rulings": [

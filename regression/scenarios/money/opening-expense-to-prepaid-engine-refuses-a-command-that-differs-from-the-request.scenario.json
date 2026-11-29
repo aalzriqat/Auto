@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-engine-refuses-a-command-that-differs-from-the-request",
-  "fingerprint": "800d0c1731754544794621ae89c6a9e52683db3e230541f9fb598199684bf34c",
+  "fingerprint": "4c541279740664cef9be90a4f93c272b9fc7933829aee7072f6c64f8191b6518",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,16 +16,8 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
-    },
-    {
-      "actor": {
-        "role": "system",
-        "org": "A"
-      },
-      "action": "postingEngine.post",
       "input": {
-        "tampered": "date"
+        "person": "preparer"
       }
     },
     {
@@ -33,30 +25,20 @@
         "role": "system",
         "org": "A"
       },
-      "action": "postingEngine.post",
+      "action": "postingEngine.postAccountingEvent",
       "input": {
-        "tampered": "amount"
-      }
-    },
-    {
-      "actor": {
-        "role": "system",
-        "org": "A"
-      },
-      "action": "postingEngine.post",
-      "input": {
-        "tampered": "key"
+        "mismatchCount": 13
       }
     }
   ],
   "expected": [
     {
-      "observable": "post.refusal",
-      "value": "couldNotBeVerified"
+      "observable": "each.refusal",
+      "value": "could_not_be_verified"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

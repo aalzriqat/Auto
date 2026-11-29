@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-closed-period-refuses-approval-not-dismissal",
-  "fingerprint": "6540f2a7efcbc7e56cd548498b8f1682bfc32370db7935bfec13df5dbf2696f0",
+  "fingerprint": "16a2bd04c47d9effa116a4f7d3f3cb154cc76089c44a5ae151a80b22acd3cd94",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,7 +16,20 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "again": "identical"
+      }
     },
     {
       "actor": {
@@ -24,37 +37,102 @@
         "org": "A"
       },
       "action": "accountingPeriods.close",
-      "input": {}
+      "input": {
+        "period": "2026-11"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.dismiss",
-      "input": {}
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "again": "identical"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "openingBalanceDrafts.void",
+      "input": {
+        "fixture": "second_organisation"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "fixture": "second_organisation"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "fixture": "second_organisation"
+      }
     }
   ],
   "expected": [
+    {
+      "observable": "identicalRequestBeforeClose.refusal",
+      "value": null
+    },
     {
       "observable": "approve.refusal",
       "value": "EXP_PREPAID_PERIOD"
     },
     {
       "observable": "dismiss.refusal",
-      "value": "none"
+      "value": null
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "request.refusal",
+      "value": "EXP_PREPAID_PERIOD"
+    },
+    {
+      "observable": "journals.count",
+      "value": 1
+    },
+    {
+      "observable": "voidedOpening.approve.refusal",
+      "value": "EXP_PREPAID_NO_OPENING"
+    },
+    {
+      "observable": "voidedOpening.request.refusal",
+      "value": "EXP_PREPAID_NO_OPENING"
     }
   ],
   "rulings": [

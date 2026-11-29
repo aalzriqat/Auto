@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-schedule-correction-doors-refuse",
-  "fingerprint": "e2088ef0db370afbff4eabd4156e9c1f519abd6b83482a2853e5019ddb77380a",
+  "fingerprint": "81bac6b7590b803359ddc1999b742146c221dde898dfc6605251d734ab7a7d78",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,55 +16,67 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
-    },
-    {
-      "actor": {
-        "role": "reviewer",
-        "org": "A"
-      },
-      "action": "prepaidExpenses.correctSchedule",
       "input": {
-        "change": "term"
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "prepaidExpenses.correctSchedule",
       "input": {
-        "change": "writeOff"
+        "person": "reviewer",
+        "newTermMonths": 3
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "prepaidExpenses.correctSchedule",
       "input": {
-        "change": "refund"
+        "person": "reviewer",
+        "writeOffMinor": 1000
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.correctSchedule",
+      "input": {
+        "person": "reviewer",
+        "refundMinor": 1000,
+        "refundPaymentMethod": "CASH"
       }
     }
   ],
   "expected": [
     {
-      "observable": "correct.refusal",
+      "observable": "each.refusal",
       "value": "separateFinanceReview"
     },
     {
-      "observable": "ledger.changed",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

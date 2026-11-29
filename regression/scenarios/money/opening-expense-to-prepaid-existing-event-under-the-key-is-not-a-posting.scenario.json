@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-existing-event-under-the-key-is-not-a-posting",
-  "fingerprint": "6051d57ee71523aba5ab4ece0de5f254ccc4d83ef43a861a11ec9fe098c95106",
+  "fingerprint": "28d23ff110d5c6daa5c6acc6929911f57e11826be12b065aa03da07641f23857",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,25 +17,21 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "218200"
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
       }
-    },
-    {
-      "actor": {
-        "role": "reviewer",
-        "org": "A"
-      },
-      "action": "openingExpenseToPrepaid.approve",
-      "input": {}
     },
     {
       "actor": {
         "role": "accountant",
         "org": "A"
       },
-      "action": "openingExpenseToPrepaid.request",
+      "action": "openingExpenseToPrepaid.approve",
       "input": {
-        "amount": "182500"
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
       }
     },
     {
@@ -43,26 +39,34 @@
         "role": "system",
         "org": "A"
       },
-      "action": "accountingEvents.insertUnderKey",
-      "input": {}
+      "action": "rows.patch",
+      "input": {
+        "correction": "status_PENDING_decidedBy_and_decidedAt_cleared_event_and_jou"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "owner",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "confirms": "the_stored_figures"
+      }
     }
   ],
   "expected": [
     {
       "observable": "approve.refusal",
-      "value": "notPosted"
+      "value": "The_correction_was_not_posted."
     },
     {
-      "observable": "schedule.created",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "schedules.added",
+      "value": 0
     },
     {
       "observable": "row.status",

@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-creates-linked-opening-schedule",
-  "fingerprint": "5d48ff477b96643a93467c096b9f109136dc273f649fa81c5d1a02f3be620b09",
+  "fingerprint": "a893649ac945227e521d0fca4dd5d1843f4a9a37848709a1f9e1f413fc08a6b4",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,24 +17,32 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "218200"
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "prepaidExpenses.listSchedules",
-      "input": {}
+      "input": {
+        "person": "reviewer"
+      }
     }
   ],
   "expected": [
@@ -43,12 +51,48 @@
       "value": 1
     },
     {
-      "observable": "schedule.sourceKind",
+      "observable": "schedule.kind",
       "value": "OPENING"
     },
     {
-      "observable": "schedule.correctionAllowed",
+      "observable": "schedule.termMonths",
+      "value": 6
+    },
+    {
+      "observable": "schedule.startYearMonth",
+      "value": "2026-11"
+    },
+    {
+      "observable": "schedule.recognizedMinor",
+      "value": 0
+    },
+    {
+      "observable": "schedule.status",
+      "value": "ACTIVE"
+    },
+    {
+      "observable": "schedule.correctionId",
+      "value": "the_correction"
+    },
+    {
+      "observable": "correction.status",
+      "value": "APPROVED"
+    },
+    {
+      "observable": "correction.scheduleId",
+      "value": "the_schedule"
+    },
+    {
+      "observable": "list.sourceKind",
+      "value": "OPENING"
+    },
+    {
+      "observable": "list.correctionAllowed",
       "value": false
+    },
+    {
+      "observable": "list.sourceUnavailableReason",
+      "value": null
     }
   ],
   "rulings": [

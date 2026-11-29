@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-approver-must-confirm-the-stored-figures",
-  "fingerprint": "8b18e77439eb44755bb69eec5485b3c974440009b31977ecfd15534c32c8587e",
+  "fingerprint": "4c21209c5c618506de95be0aace13cb9f07c8f613cd8bf68adc6c46f25d11558",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -16,27 +16,63 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
       "input": {
-        "figures": "wrong"
+        "person": "reviewer",
+        "confirms": "another_title"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "amount_+_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "another_expense_key"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "term_7"
       }
     }
   ],
   "expected": [
     {
-      "observable": "approve.refusal",
+      "observable": "each.refusal",
       "value": "EXP_PREPAID_FIGURES_CHANGED"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

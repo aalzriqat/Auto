@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-other-organisation-cannot-approve-or-dismiss",
-  "fingerprint": "41e25785b5d013a6c14f8d2dcdadb95373439177cae9ecad206e9af6ab97769d",
+  "fingerprint": "9e9eea5d9598ea0153e5d0cdde6021c56a8edf1dca9cf7a8db26ab9eb1dedaa5",
   "domain": "tenancy",
   "level": "backend",
   "status": "active",
@@ -16,33 +16,47 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
-        "role": "owner",
+        "role": "accountant",
         "org": "B"
       },
       "action": "openingExpenseToPrepaid.dismiss",
-      "input": {}
+      "input": {
+        "orgId": "B",
+        "correction": "the_row_of_A",
+        "ownOpening": "posted"
+      }
     },
     {
       "actor": {
-        "role": "owner",
+        "role": "accountant",
         "org": "B"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "orgId": "B",
+        "correction": "the_row_of_A",
+        "ownOpening": "posted"
+      }
     }
   ],
   "expected": [
     {
       "observable": "dismiss.refusal",
-      "value": "recordNotFound"
+      "value": "Record_not_found_in_this_organization."
     },
     {
       "observable": "approve.refusal",
-      "value": "recordNotFound"
+      "value": "Record_not_found_in_this_organization."
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
     },
     {
       "observable": "row.status",

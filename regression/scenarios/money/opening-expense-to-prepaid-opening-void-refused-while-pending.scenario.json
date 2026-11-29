@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-opening-void-refused-while-pending",
-  "fingerprint": "9053bbcdd0d779f4322a79866965f3a050678dc1fd5cfedb1aaea9e6669f9421",
+  "fingerprint": "4f97cba63fdf5cced1c4a760f7c319af6139693129c09053d8bc310a81a78c85",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,8 +15,22 @@
         "role": "accountant",
         "org": "A"
       },
+      "action": "openingBalanceMaintenance.requestVoid",
+      "input": {
+        "person": "preparer",
+        "control": "no_correction_exists"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "fixture": "second_organisation"
+      }
     },
     {
       "actor": {
@@ -24,10 +38,17 @@
         "org": "A"
       },
       "action": "openingBalanceMaintenance.requestVoid",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "fixture": "second_organisation"
+      }
     }
   ],
   "expected": [
+    {
+      "observable": "control.refusal",
+      "value": null
+    },
     {
       "observable": "void.refusal",
       "value": "OPENING_VOID_CONFLICT"

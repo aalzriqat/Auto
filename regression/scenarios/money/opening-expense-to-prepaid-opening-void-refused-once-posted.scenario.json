@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-opening-void-refused-once-posted",
-  "fingerprint": "74593c1dcb72c1038b377f4ae6a63fc19bdc6ffac18678a4f34c19258db993a6",
+  "fingerprint": "e1bbd35fba82066d9579748b4b9b3b3e31336e273717787827017e9d2a350953",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,15 +16,23 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
@@ -32,7 +40,9 @@
         "org": "A"
       },
       "action": "openingBalanceMaintenance.requestVoid",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     }
   ],
   "expected": [

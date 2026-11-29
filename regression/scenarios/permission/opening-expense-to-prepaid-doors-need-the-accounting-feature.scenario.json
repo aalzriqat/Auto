@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-doors-need-the-accounting-feature",
-  "fingerprint": "8ce43edd0c3c7fa7c93d1d5d96b9d2099d1655e99709bd5ffbca53d6c98b7ef4",
+  "fingerprint": "26fbf97faeb9d2baf15d6b89b7517bcaf25c2892f0d0f035377c90e5578d6419",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -16,26 +16,38 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "system",
         "org": "A"
       },
-      "action": "openingExpenseToPrepaid.approve",
+      "action": "subscriptions.patch",
       "input": {
         "plan": "free"
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.dismiss",
       "input": {
-        "plan": "free"
+        "person": "reviewer"
       }
     },
     {
@@ -44,9 +56,7 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.preview",
-      "input": {
-        "plan": "free"
-      }
+      "input": {}
     },
     {
       "actor": {
@@ -54,19 +64,17 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.status",
-      "input": {
-        "plan": "free"
-      }
+      "input": {}
     }
   ],
   "expected": [
     {
-      "observable": "refusal",
-      "value": "upgradeRequired"
+      "observable": "each.refusal",
+      "value": "Upgrade_required"
     },
     {
-      "observable": "ledger.written",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

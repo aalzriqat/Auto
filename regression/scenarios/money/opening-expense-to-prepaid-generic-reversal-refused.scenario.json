@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-generic-reversal-refused",
-  "fingerprint": "3b02efd1d7349dc0cf500da9caa296c9fb6d9570857cb201772371e685f0ffe9",
+  "fingerprint": "a6bf3ea5eab2d08e3bb0d73fe86773dc3d4eb8487702cd89883ea2c786a0ccee",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,15 +16,23 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
@@ -33,7 +41,9 @@
       },
       "action": "accountingLedger.reverse",
       "input": {
-        "event": "expenseMovedToPrepaid"
+        "person": "preparer",
+        "originalEvent": "the_correction_event",
+        "internal": true
       }
     }
   ],
@@ -43,8 +53,8 @@
       "value": "EXP_PREPAID_NOT_REVERSIBLE"
     },
     {
-      "observable": "ledger.changed",
-      "value": false
+      "observable": "ledger.counts",
+      "value": "unchanged"
     }
   ],
   "rulings": [

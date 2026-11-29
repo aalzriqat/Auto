@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-approval-posts-one-two-line-journal-at-opening-date",
-  "fingerprint": "b844fa4a92bedda9d371dce02c66625955bb46acb487cb0124e7ecfe9aaeab9c",
+  "fingerprint": "ea0b825d79898fe0d2f2bfedca64d6b89cdd8dcdca02fe52348c281479db7160",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -17,31 +17,64 @@
       },
       "action": "openingExpenseToPrepaid.request",
       "input": {
-        "amount": "218200",
-        "months": 6
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
       }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "journal.lines",
+      "observable": "journals.added",
+      "value": 1
+    },
+    {
+      "observable": "journal.lines.added",
       "value": 2
+    },
+    {
+      "observable": "events.added",
+      "value": 1
+    },
+    {
+      "observable": "journal.status",
+      "value": "POSTED"
+    },
+    {
+      "observable": "journal.category",
+      "value": "ADJUSTMENT"
     },
     {
       "observable": "journal.date",
       "value": "openingDate"
     },
     {
-      "observable": "event.count",
-      "value": 1
+      "observable": "journal.line1",
+      "value": "1450_debit_FIRST_ITEM"
+    },
+    {
+      "observable": "journal.line2",
+      "value": "6300_credit_FIRST_ITEM"
+    },
+    {
+      "observable": "event.type",
+      "value": "OPENING_EXPENSE_MOVED_TO_PREPAID"
+    },
+    {
+      "observable": "event.idempotencyKey",
+      "value": "opening_expense_prepaid__correctionId"
     }
   ],
   "rulings": [

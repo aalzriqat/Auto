@@ -1,6 +1,6 @@
 {
   "id": "opening-expense-to-prepaid-org-wide-readers-do-not-throw-and-reconcile",
-  "fingerprint": "75ef4e6c01c50c0f4196c1a0d1878769b1f710db94ca9a5b9a4b6839033c7687",
+  "fingerprint": "240185e271c06248100e55392c7dba9f1461744bbd60b2551a56c9c28d29a4e8",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -16,41 +16,93 @@
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.request",
-      "input": {}
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingExpenseToPrepaid.approve",
-      "input": {}
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingReports.prepaidExpensesReconciliation",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
         "org": "A"
       },
       "action": "accountingPeriods.closeChecklist",
-      "input": {}
+      "input": {
+        "person": "reviewer"
+      }
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "reports.getExpensesReport",
-      "input": {}
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "person": "reviewer"
+      }
     }
   ],
   "expected": [
     {
-      "observable": "reader.throws",
+      "observable": "reconciliation.glBalanceMinor",
+      "value": "FIRST_ITEM"
+    },
+    {
+      "observable": "reconciliation.subledgerBalanceMinor",
+      "value": "FIRST_ITEM"
+    },
+    {
+      "observable": "reconciliation.discrepancyMinor",
+      "value": 0
+    },
+    {
+      "observable": "reconciliation.isReconciled",
+      "value": true
+    },
+    {
+      "observable": "checklist.prepaidRecognitionShortfallScheduleCount",
+      "value": 1
+    },
+    {
+      "observable": "expensesReport.isNull",
       "value": false
     },
     {
-      "observable": "prepaid.reconciled",
-      "value": true
+      "observable": "salesReport.isNull",
+      "value": false
     }
   ],
   "rulings": [
