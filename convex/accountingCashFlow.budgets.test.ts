@@ -181,17 +181,17 @@ describe("control accounts and classification", () => {
     expect(cash.closingMinor).toBeUndefined();
   });
 
-  test("banks that cannot sum to the bank control account withhold the combined figure (opening only, then closing only)", async () => {
+  test("bank control money that no JOD bank owns: inside the period the bank side is withheld; before it, the combined figure is NOT_RECONCILED", async () => {
     const fx = await seed();
     const usd = await bank(fx, "Dollar", "USD");
     // JOD lines attributed to a USD bank: no JOD bank row exists, so the control account holds money no JOD bank explains.
     await put(fx, { acct: "bank", bankId: usd, debit: 1_000, date: day(4, 1), event: "COLLECTION_PAYMENT", raw: true });
+    expect((await report(fx)).combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" }); // opening and closing differ, no movement in June
     await put(fx, { acct: "bank", bankId: usd, credit: 1_000, date: day(5, 10), event: "SUPPLIER_PAYMENT_SETTLED", raw: true });
-    expect((await report(fx)).combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" }); // opening differs, closing equals
-    await put(fx, { acct: "bank", bankId: usd, debit: 500, date: day(5, 11), event: "COLLECTION_PAYMENT", raw: true });
-    expect((await report(fx, { fromDate: day(5, 11, 0) - 0, toDate: TO })).combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+    const r = await report(fx); // movement inside the period: the bank side is withheld before any sum is compared
+    expect(r.accounts.filter((x) => x.kind === "bank")).toEqual([expect.objectContaining({ status: "WITHHELD", reason: "UNATTRIBUTED_GL_ACTIVITY" })]);
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
   });
-
   test("bank boundary instants: from and to inside, from-1 and to+1 outside", async () => {
     const fx = await seed();
     const a = await bank(fx, "Bank A");

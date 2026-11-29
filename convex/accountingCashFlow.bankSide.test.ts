@@ -7,8 +7,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as headroom from "./utils/transactionReadHeadroom";
 import * as bankBook from "./accounting/bankBookBalances";
+import * as assembly from "./accounting/cashFlowAssembly";
 import { CASH_FLOW_LINE_SCAN_CAP } from "./accountingCashFlow";
-import { FROM, TO, account, bank, day, put, putTransfer, report, seed as seedFixture } from "../test-utils/cashFlowFixture";
+import type { Doc, Id } from "./_generated/dataModel";
+import { FROM, TO, Y, account, bank, day, put, putTransfer, report, seed as seedFixture } from "../test-utils/cashFlowFixture";
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const seed = () => seedFixture(MODULE_GLOB);
@@ -65,6 +67,84 @@ describe("the combined figure needs a checkable bank side", () => {
   });
 });
 
+describe("bank control movement that no listed row owns", () => {
+  test("no bank row in the currency, control lines +5,000 and -5,000 inside the period: bank side withheld, combined withheld", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 4_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "bank", debit: 5_000, date: day(5, 10), event: "COLLECTION_PAYMENT", raw: true });
+    await put(fx, { acct: "bank", credit: 5_000, date: day(5, 20), event: "SUPPLIER_PAYMENT_SETTLED", raw: true });
+    const r = await report(fx);
+    expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 4_000 });
+    const banks = r.accounts.filter((x) => x.kind === "bank");
+    expect(banks).toHaveLength(1);
+    expect(banks[0]).toMatchObject({ status: "WITHHELD", reason: "UNATTRIBUTED_GL_ACTIVITY", unattributed: { count: 2, firstDate: day(5, 10) } });
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
+  });
+
+  test("a DRAFT bank control line in the period is not movement: the combined figure stays OK", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 4_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "bank", debit: 5_000, date: day(5, 10), event: "COLLECTION_PAYMENT", status: "DRAFT" });
+    const r = await report(fx);
+    expect(r.accounts.filter((x) => x.kind === "bank")).toHaveLength(0);
+    expect(r.combined).toMatchObject({ status: "OK", closingMinor: 4_000 });
+  });
+
+  test("only a bank of another currency exists, control lines +1,000 on 1 May and -1,000 on 10 June, period 1 May to 30 June: withheld", async () => {
+    const fx = await seed();
+    const usd = await bank(fx, "Dollar", "USD");
+    await put(fx, { acct: "bank", bankId: usd, debit: 1_000, date: day(4, 1), event: "COLLECTION_PAYMENT", raw: true });
+    await put(fx, { acct: "bank", bankId: usd, credit: 1_000, date: day(5, 10), event: "SUPPLIER_PAYMENT_SETTLED", raw: true });
+    const r = await report(fx, { fromDate: Date.UTC(Y, 4, 1), toDate: TO });
+    const banks = r.accounts.filter((x) => x.kind === "bank");
+    expect(banks).toHaveLength(1);
+    expect(banks[0]).toMatchObject({ status: "WITHHELD", reason: "UNATTRIBUTED_GL_ACTIVITY", unattributed: { count: 2, firstDate: day(4, 1) } });
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
+  });
+
+  test("a bank of the currency exists and unattributed control lines net to zero inside the period: that bank is withheld", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "bank", bankId: a, debit: 1_000, date: day(5, 8), event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", debit: 5_000, date: day(5, 10), event: "COLLECTION_PAYMENT", raw: true, aggregate: true });
+    await put(fx, { acct: "bank", credit: 5_000, date: day(5, 20), event: "SUPPLIER_PAYMENT_SETTLED", raw: true, aggregate: true });
+    const r = await report(fx);
+    expect(account(r, "bank", a)).toMatchObject({ status: "WITHHELD", reason: "UNATTRIBUTED_GL_ACTIVITY", unattributed: { count: 2, firstDate: day(5, 10) } });
+    expect(r.combined).toMatchObject({ status: "WITHHELD" });
+  });
+
+  async function strayEntry(fx: Awaited<ReturnType<typeof seed>>, accountId: Id<"chartOfAccounts">) {
+    await fx.t.runUnwrapped(async (ctx) => {
+      const journalEntryId = await ctx.db.insert("journalEntries", {
+        orgId: fx.orgId, periodId: fx.current._id, journalNumber: "STRAY-1", accountingDate: day(5, 12), sourceType: "test", sourceId: "stray",
+        category: "SYSTEM", memo: "stray", status: "POSTED", currency: "JOD", postedBy: fx.userId, postedAt: day(5, 12), createdAt: day(5, 12),
+      });
+      await ctx.db.insert("journalLines", {
+        orgId: fx.orgId, journalEntryId, lineNumber: 1, accountId, debitMinor: 700, creditMinor: 0, currency: "JOD", scale: 3, accountingDate: day(5, 12),
+      });
+    });
+  }
+  const duplicate = (fx: Awaited<ReturnType<typeof seed>>, source: Doc<"chartOfAccounts">, code: string) =>
+    fx.t.run((ctx) => ctx.db.insert("chartOfAccounts", { ...(({ _id, _creationTime, ...rest }) => rest)(source), code, active: false }));
+
+  test("an inactive duplicate cash control account that moved in the period withholds cash and the combined figure", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 4_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await strayEntry(fx, await duplicate(fx, fx.cash, "1198"));
+    const r = await report(fx);
+    expect(account(r, "cash")).toMatchObject({ status: "WITHHELD", reason: "CASH_ACCOUNT_AMBIGUOUS" });
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
+  });
+
+  test("an inactive duplicate bank control account that moved in the period withholds the bank side and the combined figure", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 4_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await strayEntry(fx, await duplicate(fx, fx.bank, "1119"));
+    const r = await report(fx);
+    expect(r.accounts.filter((x) => x.kind === "bank")[0]).toMatchObject({ status: "WITHHELD", reason: "BANK_ACCOUNT_AMBIGUOUS" });
+    expect(r.combined).toMatchObject({ status: "WITHHELD" });
+  });
+});
 describe("unattributed bank lines (F: date and count cover every line the bank cannot own)", () => {
   async function foreignBank(fx: Awaited<ReturnType<typeof seed>>) {
     return await fx.t.run(async (ctx) => {
@@ -143,11 +223,27 @@ describe("failure and headroom", () => {
     expect(balances).toHaveBeenCalledTimes(1);
   });
 
+  test("no headroom before the bank line range: no bank line is read, banks are withheld OVER_LIMIT", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "bank", bankId: a, debit: 1_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
+    const spy = vi.spyOn(headroom, "hasReadHeadroom");
+    // outbox x2 and the cash line range answer yes; the bank line range is the fourth question.
+    spy.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValue(false);
+    const lineReads = vi.spyOn(assembly, "readLines");
+    const r = await report(fx);
+    expect(account(r, "bank", a)).toMatchObject({ status: "WITHHELD", reason: "OVER_LIMIT" });
+    expect(lineReads).toHaveBeenCalledTimes(1); // the cash range only
+  });
+
   test("no headroom before the cash line range: cash is withheld OVER_LIMIT before any line is read", async () => {
     const fx = await seed();
     const spy = vi.spyOn(headroom, "hasReadHeadroom");
     spy.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValue(false);
+    const lineReads = vi.spyOn(assembly, "readLines");
     const r = await report(fx);
+    expect(lineReads).not.toHaveBeenCalled(); // neither the cash range nor the bank control range of the no-bank-row check
+    expect(r.accounts.filter((x) => x.kind === "bank")).toEqual([expect.objectContaining({ status: "WITHHELD", reason: "OVER_LIMIT" })]);
     expect(account(r, "cash")).toMatchObject({ status: "WITHHELD", reason: "OVER_LIMIT" });
     expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
   });
@@ -202,4 +298,24 @@ describe("read budget under enforced Convex ceilings (transactionLimits)", () =>
     expect(account(r, "bank", a)).toMatchObject({ status: "OK", inMinor: CASH_FLOW_LINE_SCAN_CAP });
     expect(r.combined).toMatchObject({ status: "OK", closingMinor: 2 * CASH_FLOW_LINE_SCAN_CAP });
   }, 300_000);
+});
+
+describe("combine, called directly: the banks must sum to the bank control total at each bound", () => {
+  const ok = (kind: "cash" | "bank", opening: number, closing: number) => ({
+    kind, name: kind, active: true, deleted: false, status: "OK" as const, openingMinor: opening, closingMinor: closing,
+    inMinor: Math.max(closing - opening, 0), outMinor: Math.max(opening - closing, 0), transfersInMinor: 0, transfersOutMinor: 0, groups: [], lines: [],
+  });
+  const accounts = [ok("cash", 0, 0), ok("bank", 100, 200)];
+  test("equal totals: OK", () => {
+    expect(assembly.combine(accounts, { opening: 100, closing: 200 })).toMatchObject({ status: "OK", closingMinor: 200 });
+  });
+  test("opening differs only: NOT_RECONCILED", () => {
+    expect(assembly.combine(accounts, { opening: 150, closing: 200 })).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+  });
+  test("closing differs only: NOT_RECONCILED", () => {
+    expect(assembly.combine(accounts, { opening: 100, closing: 250 })).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+  });
+  test("an unknown control total is never equal: NOT_RECONCILED", () => {
+    expect(assembly.combine(accounts, null)).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+  });
 });

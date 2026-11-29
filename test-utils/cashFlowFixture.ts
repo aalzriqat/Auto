@@ -4,6 +4,7 @@ import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { incrementAccountSnapshot } from "../convex/accounting/accountSnapshots";
+import { addBankControlLine, bankAggregateNamespace } from "../convex/accounting/bankLineAggregate";
 
 type ModuleGlob = Parameters<typeof convexTestWithComponents>[1];
 export const Y = new Date().getUTCFullYear();
@@ -57,6 +58,8 @@ export type Put = {
   moneyLineSecond?: boolean;
   /** Seed malformed pre-trigger history without live-write validation (as bankAccounts.test.ts does). */
   raw?: boolean;
+  /** With `raw`: also project the line into the bank balance aggregate, as the certified backfill does for legacy lines. */
+  aggregate?: boolean;
 };
 
 export async function priorPeriod(fx: Fx) {
@@ -101,6 +104,10 @@ export async function put(fx: Fx, p: Put) {
     });
     if (p.snapshot ?? (status === "POSTED" || status === "REVERSED")) {
       await incrementAccountSnapshot(ctx, { orgId: fx.orgId, accountId: account._id, currency, periodId: period._id, debitMinor: debit, creditMinor: credit });
+    }
+    if (p.aggregate) {
+      await addBankControlLine(ctx, { id: lineId, accountId: account._id, currency, accountingDate: p.date, bankAccountId: p.bankId, netMinor: debit - credit },
+        bankAggregateNamespace(fx.orgId, 0, 0));
     }
     return { journalEntryId, eventId, lineId };
   });

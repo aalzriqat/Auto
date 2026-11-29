@@ -5,6 +5,8 @@ import { addBalanceMinor } from "../utils/money";
 import { hasReadHeadroom } from "../utils/transactionReadHeadroom";
 import { SOURCE_FAMILY_BY_EVENT_TYPE, isKnownEventType } from "./journalDisplay";
 import type { AccountResult, Classified, Group, Line, Reason, ShownLine, Viewer } from "./cashFlowShapes";
+/** Scanned journal lines allowed per source (the cash account, and the bank control account), counted before filtering. */
+export const CASH_FLOW_LINE_SCAN_CAP = 200;
 const OWN_TRANSFER_EVENTS = new Set<string>(["TREASURY_TRANSFER", "CASH_DRAWER_DEPOSITED"]);
 
 export function withheld(base: Pick<AccountResult, "kind" | "name" | "active" | "deleted" | "bankAccountId">, reason: Reason,
@@ -140,4 +142,15 @@ export function combine(accounts: AccountResult[], bankControl: { opening: numbe
     transfersInMinor: tIn, transfersOutMinor: tOut, transfersNetMinor,
     groups: [...groups.values()].sort((a, b) => a.family.localeCompare(b.family)),
   };
+}
+
+export type LineRead = { lines: Line[]; over: boolean };
+
+/** One capped range of an account's lines in the period and currency: at most CASH_FLOW_LINE_SCAN_CAP + 1 scanned. */
+export async function readLines(ctx: QueryCtx, orgId: Id<"organizations">, accountId: Id<"chartOfAccounts">, currency: string,
+  fromDate: number, toDate: number): Promise<LineRead> {
+  const rows = await ctx.db.query("journalLines").withIndex("by_org_account_currency_date", (q) =>
+    q.eq("orgId", orgId).eq("accountId", accountId).eq("currency", currency).gte("accountingDate", fromDate).lte("accountingDate", toDate),
+  ).take(CASH_FLOW_LINE_SCAN_CAP + 1);
+  return { lines: rows.slice(0, CASH_FLOW_LINE_SCAN_CAP), over: rows.length > CASH_FLOW_LINE_SCAN_CAP };
 }

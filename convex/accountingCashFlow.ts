@@ -21,14 +21,19 @@
  *                                                                                      subtotal <= 3,520
  * against 4,064 (4,096 minus the 32-call reserve of convex/utils/reportSettlementEvidence.ts).
  * What it does NOT count: the Aggregate component reads inside computeBankBalances, which the helper bounds only by
- * MAX_AGGREGATE_BUCKET_RANGES = 2,048 bucket ranges per call (this query makes two calls, so up to 4,096 ranges);
- * if component ranges count toward the caller's limit, a worst-case organisation can exceed it, and the query then
- * throws and the catch below returns WITHHELD/UNAVAILABLE - a refusal, never a figure.
- * Guards: hasReadHeadroom (bytes, documents, queries with a reserve) is asked before the outbox reads, each line range,
- * every entry read, and each of the two bank balance calls; the reserve it keeps (256 queries) is NOT the aggregate's
- * worst case. A test with enforced transactionLimits runs the capped scan (200 lines each on cash and one bank) and
- * stays OK; no larger or measured case exists. The release rehearsal must measure it.
- */
+ * MAX_AGGREGATE_BUCKET_RANGES = 2,048 bucket ranges per call (this query makes two calls, so up to 4,096 ranges), the
+ * inactive-duplicate probes (at most 2 reads) and the no-bank-row line range (1 range plus its entries, instead of the
+ * bank line range). If component ranges count toward the caller's limit, a worst-case organisation could exceed it; what
+ * then happens on the platform is not established here (the catch below returns WITHHELD/UNAVAILABLE only if the platform
+ * lets the error be caught). Either way the report never returns a figure from a read that did not complete.
+ * Reads WITH a headroom check (hasReadHeadroom: bytes, documents and queries, with a reserve) before them: the two outbox
+ * reads, the cash line range, every journal-entry read (cash and bank), the bank line range, the no-bank-row line range,
+ * each inactive-duplicate probe and each of the two bank balance calls. Reads WITHOUT one: the tenancy and plan reads, the
+ * chart control-account reads, the bank-account list, the two control proofs (own 700-document budget), the event reads
+ * inside classification (they follow the checked entry read), and everything inside computeBankBalances beyond its own
+ * 400-document budget. The reserve the check keeps (256 queries) is not the aggregate's worst case. A test with enforced
+ * transactionLimits runs the capped scan (200 lines each on cash and one bank) and stays OK; no larger or measured case
+ * exists. The release rehearsal must measure it. */
 import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -40,27 +45,16 @@ import { SYSTEM_KEYS } from "./utils/defaultChart";
 import { hasReadHeadroom } from "./utils/transactionReadHeadroom";
 import { getControlAccountBalancesAsOf } from "./accounting/accountSnapshots";
 import { computeBankBalances } from "./accounting/bankBookBalances";
-import { assemble, combine, loadCountedEntries, netOf, withheld } from "./accounting/cashFlowAssembly";
+import { CASH_FLOW_LINE_SCAN_CAP, assemble, combine, loadCountedEntries, netOf, readLines, withheld } from "./accounting/cashFlowAssembly";
 import { reportValidator, type AccountResult, type Line, type Reason, type Viewer } from "./accounting/cashFlowShapes";
 
 /** The statements' rule (convex/supplierStatement.ts STATEMENT_PERMISSIONS); a test pins the two together. */
 export const STATEMENT_PERMISSIONS = [PERMISSIONS.VIEW_FINANCE, PERMISSIONS.VIEW_COST_PRICE];
-/** Scanned journal lines allowed per source (the cash account, and the bank control account), counted before filtering. */
-export const CASH_FLOW_LINE_SCAN_CAP = 200;
+export { CASH_FLOW_LINE_SCAN_CAP };
 const CONTROL_PROOF_READ_LIMIT = 700;
 const BANK_PROOF_READ_LIMIT = 400;
 const MAX_BANK_ROWS = 50;
 const OUTBOX_COUNT_CAP = 200;
-
-type LineRead = { lines: Line[]; over: boolean };
-
-async function readLines(ctx: QueryCtx, orgId: Id<"organizations">, accountId: Id<"chartOfAccounts">, currency: string,
-  fromDate: number, toDate: number): Promise<LineRead> {
-  const rows = await ctx.db.query("journalLines").withIndex("by_org_account_currency_date", (q) =>
-    q.eq("orgId", orgId).eq("accountId", accountId).eq("currency", currency).gte("accountingDate", fromDate).lte("accountingDate", toDate),
-  ).take(CASH_FLOW_LINE_SCAN_CAP + 1);
-  return { lines: rows.slice(0, CASH_FLOW_LINE_SCAN_CAP), over: rows.length > CASH_FLOW_LINE_SCAN_CAP };
-}
 
 async function countNotYetPosted(ctx: QueryCtx, orgId: Id<"organizations">, fromDate: number, toDate: number) {
   let count = 0, atLeast = false;
@@ -78,7 +72,39 @@ async function countNotYetPosted(ctx: QueryCtx, orgId: Id<"organizations">, from
 async function singleActive(ctx: QueryCtx, orgId: Id<"organizations">, key: typeof SYSTEM_KEYS.CASH_ON_HAND | typeof SYSTEM_KEYS.BANK_ACCOUNT) {
   const rows = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", orgId).eq("systemKey", key)).take(3);
   const active = rows.filter((r) => r.active);
-  return active.length === 1 ? active[0] : null;
+  return active.length === 1 ? { chart: active[0], inactive: rows.filter((r) => !r.active) } : { chart: null, inactive: [] };
+}
+
+/** True when any of these (inactive) control accounts has a line dated inside the period: money no listed row would own. */
+async function movedInPeriod(ctx: QueryCtx, orgId: Id<"organizations">, accounts: Doc<"chartOfAccounts">[], currency: string,
+  fromDate: number, toDate: number): Promise<boolean | null> {
+  for (const account of accounts) {
+    if (!(await hasReadHeadroom(ctx))) return null;
+    const first = await ctx.db.query("journalLines").withIndex("by_org_account_currency_date", (q) =>
+      q.eq("orgId", orgId).eq("accountId", account._id).eq("currency", currency).gte("accountingDate", fromDate).lte("accountingDate", toDate),
+    ).first();
+    if (first) return true;
+  }
+  return false;
+}
+
+const BANK_SIDE_BASE = { kind: "bank" as const, name: "Bank accounts", active: true, deleted: false };
+
+/**
+ * No bank row owns this currency but the bank control account is checkable: any POSTED or REVERSED line it carries inside the
+ * period is money in or out that no listed row represents (legacy unattributed lines), so the bank side is withheld.
+ */
+async function unownedBankMovement(ctx: QueryCtx, orgId: Id<"organizations">, bankChartId: Id<"chartOfAccounts">, currency: string,
+  fromDate: number, toDate: number): Promise<AccountResult[]> {
+  if (!(await hasReadHeadroom(ctx))) return [withheld(BANK_SIDE_BASE, "OVER_LIMIT")];
+  const read = await readLines(ctx, orgId, bankChartId, currency, fromDate, toDate);
+  if (read.over) return [withheld(BANK_SIDE_BASE, "OVER_LIMIT")];
+  const counted = await loadCountedEntries(ctx, orgId, read.lines);
+  if (!counted) return [withheld(BANK_SIDE_BASE, "OVER_LIMIT")];
+  const moved = read.lines.filter((l) => counted.has(String(l.journalEntryId)));
+  if (moved.length === 0) return [];
+  return [withheld(BANK_SIDE_BASE, "UNATTRIBUTED_GL_ACTIVITY",
+    { unattributed: { count: moved.length, firstDate: Math.min(...moved.map((l) => l.accountingDate)) } })];
 }
 
 function validateArgs(args: { currency: string; fromDate: number; toDate: number }) {
@@ -121,8 +147,13 @@ export const cashReceiptsAndPayments = query({
 
 async function buildAccounts(ctx: QueryCtx, orgId: Id<"organizations">, currency: string, fromDate: number, toDate: number, viewer: Viewer) {
   const rows: AccountResult[] = [];
-  const cashChart = await singleActive(ctx, orgId, SYSTEM_KEYS.CASH_ON_HAND);
-  const bankChart = await singleActive(ctx, orgId, SYSTEM_KEYS.BANK_ACCOUNT);
+  const cashPick = await singleActive(ctx, orgId, SYSTEM_KEYS.CASH_ON_HAND);
+  const bankPick = await singleActive(ctx, orgId, SYSTEM_KEYS.BANK_ACCOUNT);
+  // An inactive duplicate control account that moved money in the period is money no listed row owns: same as not unique.
+  const cashStray = await movedInPeriod(ctx, orgId, cashPick.inactive, currency, fromDate, toDate);
+  const bankStray = await movedInPeriod(ctx, orgId, bankPick.inactive, currency, fromDate, toDate);
+  const cashChart = cashStray === false ? cashPick.chart : null;
+  const bankChart = bankStray === false ? bankPick.chart : null;
   const banks = (await ctx.db.query("bankAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)).take(MAX_BANK_ROWS + 1));
   const bankTooMany = banks.length > MAX_BANK_ROWS;
   const bankRows = banks.slice(0, MAX_BANK_ROWS).filter((b) => b.currency === currency);
@@ -164,11 +195,13 @@ async function buildAccounts(ctx: QueryCtx, orgId: Id<"organizations">, currency
     ? { opening: balancesOf(opening, bankChart._id), closing: balancesOf(closing, bankChart._id) } : null;
   const bankSideReason: Reason | null = bankTooMany ? "PROOF_TOO_LARGE" : !bankChart ? "BANK_ACCOUNT_AMBIGUOUS" : failure;
   if (bankSideReason && bankRows.length === 0) {
-    rows.push(withheld({ kind: "bank", name: "Bank accounts", active: true, deleted: false }, bankSideReason));
+    rows.push(withheld(BANK_SIDE_BASE, bankSideReason));
   } else if (bankSideReason) {
     for (const b of bankRows) rows.push(withheld(bankBase(b), bankSideReason));
   } else if (bankRows.length > 0 && bankChart) {
     rows.push(...await buildBankRows(ctx, { orgId, currency, fromDate, toDate, viewer, bankChartId: bankChart._id, bankRows, bankBase }));
+  } else if (bankChart) {
+    rows.push(...await unownedBankMovement(ctx, orgId, bankChart._id, currency, fromDate, toDate));
   }
   return { rows, bankControl };
 }

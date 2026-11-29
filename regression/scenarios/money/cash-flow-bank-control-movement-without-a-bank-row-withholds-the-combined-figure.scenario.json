@@ -1,0 +1,100 @@
+{
+  "id": "cash-flow-bank-control-movement-without-a-bank-row-withholds-the-combined-figure",
+  "fingerprint": "be0198914d36737c1207aa57dc5b6690ab03ec8ad26d05f8b94c539574fa9e58",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      },
+      "input": {
+        "amountMinor": 4000,
+        "dated": "inPeriod"
+      },
+      "action": "database.postCashDeposit"
+    },
+    {
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      },
+      "input": {
+        "amountMinor": 5000,
+        "direction": "in",
+        "attributed": false,
+        "dated": "inPeriod"
+      },
+      "action": "database.postBankControlLegacyLine"
+    },
+    {
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      },
+      "input": {
+        "amountMinor": 5000,
+        "direction": "out",
+        "attributed": false,
+        "dated": "laterInPeriod"
+      },
+      "action": "database.postBankControlLegacyLine"
+    },
+    {
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      },
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "action": "accountingCashFlow.cashReceiptsAndPayments"
+    }
+  ],
+  "expected": [
+    {
+      "observable": "cash.closingMinor",
+      "value": 4000
+    },
+    {
+      "observable": "bank.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "bank.reason",
+      "value": "UNATTRIBUTED_GL_ACTIVITY"
+    },
+    {
+      "observable": "bank.unattributedCount",
+      "value": 2
+    },
+    {
+      "observable": "combined.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "combined.reason",
+      "value": "ACCOUNT_WITHHELD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.bankSide.test.ts",
+    "testName": "no bank row in the currency, control lines +5,000 and -5,000 inside the period: bank side withheld, combined withheld"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+
