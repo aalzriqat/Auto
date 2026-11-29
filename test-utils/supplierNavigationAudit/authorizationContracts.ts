@@ -163,7 +163,9 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // Superseded 4a4f8b1c...: re-measured from the analyser at this commit.
       // SCRUM-997 PR A adds the PRE_SYSTEM_* refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
       // Superseded a6b9694d...: re-measured from the analyser at this commit.
-      "f02dc2a5fbfaed12b14d16178007185b3fcaf36c706ba5565f8de6d007ad412c"
+      // SCRUM-1019 adds POST_CUTOVER_NOT_REVERSIBLE and POST_CUTOVER_OFFSET_ACTIVE refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
+      // Superseded f02dc2a5...: re-measured from the analyser at this commit.
+      "3ba4783d9979e3a48c17815f375e6effdcc0e16b51cd3bf27ccab51a93cb8a99"
     ]
   },
   {
