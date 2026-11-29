@@ -55,6 +55,8 @@ const messages = defineBilingualMessages({
   JournalEvent_PREPAID_EXPENSE_WRITTEN_OFF: ["Prepaid expense written off", "شطب رصيد مصروف مدفوع مقدماً"],
   JournalEvent_PREPAID_RECLASSIFIED_TO_ADVANCES: ["Opening prepaid moved to employee advances", "نقل جزء من المدفوع مقدماً الافتتاحي إلى سلف الموظفين"],
   JournalEvent_OPENING_EXPENSE_MOVED_TO_PREPAID: ["Opening expense moved to prepaid expenses", "مصروف من قيد الافتتاح نُقل إلى المصروفات المدفوعة مقدماً"],
+  JournalEvent_OPENING_PRE_SYSTEM_RESULT_UNDONE: ["Undo of sales and cost of sales before the system started", "التراجع عن مبيعات وتكلفة مبيعات الأيام السابقة لبدء النظام"],
+  JournalEvent_POST_CUTOVER_CORRECTION: ["Post-cutover correction", "تصحيح ما بعد الإطلاق"],
   JournalEvent_OPENING_PRE_SYSTEM_RESULT_RECOGNISED: ["Sales and cost of sales before the system started", "مبيعات وتكلفة مبيعات الأيام السابقة لبدء النظام"],
   JournalEvent_CHEQUE_RECEIVED: ["Cheque received", "استلام شيك"],
   JournalEvent_CHEQUE_DEPOSITED: ["Cheque deposited to bank", "إيداع شيك في البنك"],

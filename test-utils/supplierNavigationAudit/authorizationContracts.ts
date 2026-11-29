@@ -161,9 +161,12 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // Superseded ee00d417...: re-measured from the analyser at this commit.
       // SCRUM-1039 adds AI_ASSISTANT_NOT_ENABLED and AI_ASSISTANT_RATE_LIMITED (refusal codes only; no authorization helper or decision changes).
       // Superseded 4a4f8b1c...: re-measured from the analyser at this commit.
+      // SCRUM-997 PR B adds PRE_SYSTEM_UNDO_STATE (refusal code only; no authorization helper or decision changes). Superseded 3ba4783d...: re-measured from the analyser at the PR B merge of SCRUM-1019.
       // SCRUM-997 PR A adds the PRE_SYSTEM_* refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
       // Superseded a6b9694d...: re-measured from the analyser at this commit.
-      "f02dc2a5fbfaed12b14d16178007185b3fcaf36c706ba5565f8de6d007ad412c"
+      // SCRUM-1019 adds POST_CUTOVER_NOT_REVERSIBLE and POST_CUTOVER_OFFSET_ACTIVE refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
+      // Superseded f02dc2a5...: re-measured from the analyser at this commit.
+      "c1fe1d89356a1d172c93b709cb492f70e9942c12443ca6bc8ace937b4103b19f"
     ]
   },
   {

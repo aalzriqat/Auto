@@ -523,15 +523,75 @@
  },
  {
   "door": "openingPreSystemRecognition.requestRecognition",
-  "class": "UNCLASSIFIED",
-  "effect": "SCRUM-997: records a request row only and posts nothing; the internal approval is the only door that posts and is not public in this change. Public approval and certification come in the next change",
-  "ruling": "owner ruling needed"
+  "class": "ENABLED_CERTIFIED",
+  "effect": "records a request to recognise pre-system sales and cost in the opening month; posts nothing",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "Needs finance management; refused for a support session. Stores the figures and reason; the approval re-derives everything.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "recognises 8,000.000 of pre-system margin in the opening month through a request and a different approver",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
+ },
+ {
+  "door": "openingPreSystemRecognition.approveRecognition",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "posts Dr Equity (3100) margin, Dr Pre-system cost of sales, Cr Pre-system sales, dated at the opening date",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "A second person with finance management, never a support session. The caller sends the figures and window the screen showed; refused if they changed or the ceiling would be passed.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "recognises 8,000.000 of pre-system margin in the opening month through a request and a different approver",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
  },
  {
   "door": "openingPreSystemRecognition.dismissRecognition",
-  "class": "UNCLASSIFIED",
-  "effect": "SCRUM-997: closes a pending request row and posts nothing; certified together with the public approval in the next change",
-  "ruling": "owner ruling needed"
+  "class": "ENABLED_CERTIFIED",
+  "effect": "dismisses a pending request; no event or journal",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "Finance management; only a PENDING request can be dismissed.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "a pending recognition request can be dismissed and writes no journal",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
+ },
+ {
+  "door": "openingPreSystemUndo.requestUndo",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "records a request to undo an approved recognition; posts nothing",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "Needs finance management and a reason; refused for a support session or a row that is not APPROVED.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "an approved recognition is undone by a different approver and the opening month returns to its figures before",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
+ },
+ {
+  "door": "openingPreSystemUndo.approveUndo",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "posts the exact mirror of the recognition journal at the same date: Cr Equity (3100) margin, Cr Pre-system cost of sales, Dr Pre-system sales",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "A different person than the undo requester, never a support session; the opening date period must be open; the engine proves the mirror against the original journal. Undone in whole, not in part.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "an approved recognition is undone by a different approver and the opening month returns to its figures before",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
+ },
+ {
+  "door": "openingPreSystemUndo.dismissUndo",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "dismisses a pending undo request and returns the row to APPROVED; no journal",
+  "ruling": "SCRUM-997: owner work order 2026-11-29 (SCRUM-1006 comment 26332); design SCRUM-997 comment 26340, pre-system margin is recognised in the opening month by a second person and can be undone by a second person",
+  "note": "The undo requester or another authorised person.",
+  "certification": {
+   "test": "convex/openingPreSystemRecognition.certification.scrum997.test.ts",
+   "row": "a pending undo request can be dismissed and writes no journal",
+   "oracleSection": "SCRUM-997 pre-system margin recognition and undo evidence"
+  }
  },
  {
   "door": "openingExpenseToPrepaid.requestCorrection",

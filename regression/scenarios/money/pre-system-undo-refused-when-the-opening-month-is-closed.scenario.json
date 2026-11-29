@@ -1,0 +1,62 @@
+{
+  "id": "pre-system-undo-refused-when-the-opening-month-is-closed",
+  "fingerprint": "7b3e1b60b8659f4a5e37dab1c4e5fe82834c55321c2be8bdeeba26ace761929c",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "test-harness",
+        "org": "A"
+      },
+      "action": "accountingPeriods.row.patch",
+      "input": {
+        "month": "opening",
+        "status": "CLOSED"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "PRE_SYSTEM_PERIOD"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.refusals.scrum997.test.ts",
+    "testName": "an undo is refused, with its own code and nothing posted, when the opening's month is closed"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

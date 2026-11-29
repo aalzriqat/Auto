@@ -60,8 +60,8 @@ export const accountingOpeningTables = {
     .index("by_org_status", ["orgId", "status"]),
 
   // SCRUM-997: sales and cost of sales the owner attests for the days before the system started. PENDING writes nothing
-  // to the books; APPROVED links the posted event and journal. Rows are never deleted (audit proof). The undo states
-  // are reserved for the undo pair (PR B); nothing in this PR moves a row into them.
+  // to the books; APPROVED links the posted event and journal. Rows are never deleted (audit proof). UNDO_PENDING and
+  // UNDONE belong to the undo pair: an undone row keeps both journals.
   openingPreSystemRecognitions: defineTable({
     orgId: v.id("organizations"),
     openingDraftId: v.id("openingBalanceDrafts"),
@@ -78,6 +78,14 @@ export const accountingOpeningTables = {
     decidedAt: v.optional(v.number()),
     eventId: v.optional(v.id("accountingEvents")),
     journalEntryId: v.optional(v.id("journalEntries")),
+    // PR B: the undo of an approved recognition (same two-person door, mirror journal). Cleared when an undo request is dismissed.
+    undoReason: v.optional(v.string()),
+    undoRequestedBy: v.optional(v.id("users")),
+    undoRequestedAt: v.optional(v.number()),
+    undoDecidedBy: v.optional(v.id("users")),
+    undoDecidedAt: v.optional(v.number()),
+    undoEventId: v.optional(v.id("accountingEvents")),
+    undoJournalEntryId: v.optional(v.id("journalEntries")),
   }).index("by_org", ["orgId"])
     .index("by_org_status", ["orgId", "status"]),
 

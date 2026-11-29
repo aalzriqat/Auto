@@ -1,0 +1,63 @@
+{
+  "id": "pre-system-undo-pending-still-counts-toward-the-ceiling",
+  "fingerprint": "473da86cec19188c205fbfb677aee2ad62e6c136b51e88d0fa9b06bf00ffb68a",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "amount": "over-remainder"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "amount": "within-remainder"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "over.remainder.refusal",
+      "value": "PRE_SYSTEM_CEILING"
+    },
+    {
+      "observable": "within.remainder.request",
+      "value": "allowed"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemUndo.scrum997.test.ts",
+    "testName": "while an undo is waiting the recognition still counts as live: a new request is bounded by it, and one within the remainder is allowed"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

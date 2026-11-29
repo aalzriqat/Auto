@@ -24,9 +24,9 @@ test that calls the public door and asserts a coded refusal with nothing written
 - **No policy is decided here.** A door classed UNCLASSIFIED is one that no ruling places. It stays as it is and
   needs an owner ruling, whatever it looks like.
 
-## Inventory: 447 public mutations
+## Inventory: 451 public mutations
 
-EXCLUDED_GUARDED 32 · ENABLED_CERTIFIED 57 · UNCLASSIFIED 183 · NON_FINANCIAL 175.
+EXCLUDED_GUARDED 32 · ENABLED_CERTIFIED 63 · UNCLASSIFIED 181 · NON_FINANCIAL 175.
 
 SCRUM-635 records the first-payment confirmation and void commands against the named handover test in the
 SCRUM-486 oracle. The test exercises posted dealership receipts, independent finance-company evidence and closing
@@ -430,3 +430,7 @@ seats, CI/SonarCloud, real-backend, browser and production verification are not 
 ## SCRUM-850 local implementation inventory update
 
 The three new opening-maintenance commands are recorded as UNCLASSIFIED for pilot activation. SCRUM-850 c24748/c24749 supply their feature rules, but this local, unpushed implementation is not independent pilot certification. The existing opening doors retain their inventory classification. No class, threshold, block, or release gate is relaxed. The inventory now contains 408 public mutations; the measured delta is three new org-owned commands.
+
+## SCRUM-997 pre-system recognition and undo doors
+
+`requestRecognition`, `approveRecognition`, `dismissRecognition`, `requestUndo`, `approveUndo` and `dismissUndo` are ENABLED_CERTIFIED against `convex/openingPreSystemRecognition.certification.scrum997.test.ts` and the oracle section "SCRUM-997 pre-system margin recognition and undo evidence". Ruling: owner work order 2026-11-29 (SCRUM-1006 comment 26332) and design SCRUM-997 comment 26340. The earlier internal approval was removed; `approveRecognition` is the only door that posts a recognition. The inventory now contains 448 public mutations; the measured delta is four new org-owned commands and two reclassified rows.

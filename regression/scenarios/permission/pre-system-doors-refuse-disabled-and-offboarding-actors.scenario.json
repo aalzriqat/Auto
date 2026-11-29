@@ -1,0 +1,159 @@
+{
+  "id": "pre-system-doors-refuse-disabled-and-offboarding-actors",
+  "fingerprint": "599ef07519189db0de05be7e7a57b4070787662be06e028c3e23f3616a89c38b",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-b-round2",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "accountState": "offboarding"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.dismiss",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.dismiss",
+      "input": {
+        "accountState": "offboarding"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {
+        "accountState": "offboarding"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.request",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.request",
+      "input": {
+        "accountState": "offboarding"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.approve",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.approve",
+      "input": {
+        "accountState": "offboarding"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.dismiss",
+      "input": {
+        "accountState": "disabled"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.undo.dismiss",
+      "input": {
+        "accountState": "offboarding"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "disabled.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "offboarding.refusal",
+      "value": "UNAUTHORIZED"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.session.scrum997.test.ts",
+    "testName": "every state-changing door refuses a disabled account and an offboarding member, and writes nothing"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
   approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recognitionStatus, recogniseOnce,
-  requestArgs, requestRecognition, SALES, seedPreSystem, type Seed,
+  requestArgs, requestRecognition, SALES, seedPreSystem, supportSession,
 } from "../test-utils/preSystemRecognitionFixture";
 import schema from "./schema";
 
@@ -12,15 +12,6 @@ afterEach(() => { vi.useRealTimers(); });
 async function seed(options: { openingDay?: number; otherOrgOpening?: boolean } = {}) {
   await import("./accountingOutbox");
   return seedPreSystem(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")), options);
-}
-async function supportSession(s: Seed, userId: Seed["reviewerId"]) {
-  await s.t.run(async (ctx) => {
-    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === userId);
-    if (!membership) throw new Error("Missing membership");
-    const grantId = await ctx.db.insert("impersonationGrants", { actorUserId: userId, targetUserId: s.ownerId, orgId: s.orgId,
-      membershipId: membership._id, reason: "Synthetic support session", grantedAt: Date.now(), expiresAt: Date.now() + 60_000 });
-    await ctx.db.patch(membership._id, { impersonationGrantId: grantId });
-  });
 }
 
 test.each([
@@ -94,14 +85,14 @@ test("approval is refused for the requester, a support session, a stranger, and 
   const s = await seed();
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
   const counts = await ledgerCounts(s);
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.preparerId)))).toBe("PRE_SYSTEM_SECOND_PERSON");
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.viewerId)))).toBe("PRE_SYSTEM_AUTHORITY");
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.crossOrgAdminId)))).toBe("PRE_SYSTEM_AUTHORITY");
+  expect(await codeOf(s.preparer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_SECOND_PERSON");
+  expect(await codeOf(s.viewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("FORBIDDEN");
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("UNAUTHORIZED");
   for (const overrides of [{ expectedSalesMinor: SALES + 1 }, { expectedCostMinor: COST - 1 }, { expectedWindowStart: s.windowStart + 1 }, { expectedWindowEnd: s.windowEnd - 1 }]) {
-    expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId, overrides)))).toBe("PRE_SYSTEM_FIGURES_CHANGED");
+    expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId, overrides)))).toBe("PRE_SYSTEM_FIGURES_CHANGED");
   }
   await supportSession(s, s.reviewerId);
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_AUTHORITY");
+  expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_AUTHORITY");
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
@@ -111,7 +102,7 @@ test("another organisation's row can be neither approved nor dismissed, even by 
   const s = await seed({ otherOrgOpening: true });
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
   expect(await codeOf(s.crossOrgAdmin.mutation(dismissRecognition, { orgId: s.otherOrgId, recognitionId }))).toBe(NOT_FOUND);
-  expect(await codeOf(s.t.mutation(approveRecognition, { ...approveArgs(s, recognitionId, s.crossOrgAdminId), orgId: s.otherOrgId }))).toBe(NOT_FOUND);
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveRecognition, { ...approveArgs(s, recognitionId), orgId: s.otherOrgId }))).toBe(NOT_FOUND);
   expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
 });
 
@@ -119,13 +110,13 @@ test("approval is refused when the opening's period is closed, and when the open
   const closed = await seed();
   const first = await closed.preparer.mutation(requestRecognition, requestArgs(closed));
   await closed.t.run((ctx) => ctx.db.patch(closed.novemberPeriod._id, { status: "CLOSED" }));
-  expect(await codeOf(closed.t.mutation(approveRecognition, approveArgs(closed, first.recognitionId, closed.reviewerId)))).toBe("PRE_SYSTEM_PERIOD");
+  expect(await codeOf(closed.reviewer.mutation(approveRecognition, approveArgs(closed, first.recognitionId)))).toBe("PRE_SYSTEM_PERIOD");
   expect((await ledgerCounts(closed)).journals).toBe(1);
   vi.useRealTimers();
   const stale = await seed();
   const second = await stale.preparer.mutation(requestRecognition, requestArgs(stale));
   await stale.t.run((ctx) => ctx.db.patch(stale.opening._id, { status: "VOIDED" }));
-  expect(await codeOf(stale.t.mutation(approveRecognition, approveArgs(stale, second.recognitionId, stale.reviewerId)))).toBe("PRE_SYSTEM_NO_OPENING");
+  expect(await codeOf(stale.reviewer.mutation(approveRecognition, approveArgs(stale, second.recognitionId)))).toBe("PRE_SYSTEM_NO_OPENING");
   expect(await codeOf(stale.preparer.mutation(requestRecognition, requestArgs(stale)))).toBe("PRE_SYSTEM_NO_OPENING");
 });
 
@@ -143,7 +134,7 @@ test("only a pending request can be approved or dismissed", async () => {
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
   await s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId });
   expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId }))).toBe("PRE_SYSTEM_STATE");
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_STATE");
+  expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_STATE");
   const done = await recogniseOnce(s);
   expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId: done.recognitionId }))).toBe("PRE_SYSTEM_STATE");
 });
@@ -155,17 +146,4 @@ test("dismissing needs finance management, and a support session may not dismiss
   await supportSession(s, s.reviewerId);
   expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId }))).toBe("PRE_SYSTEM_AUTHORITY");
   expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
-});
-
-test("approval is refused for a member who is being offboarded, and posts nothing", async () => {
-  const s = await seed();
-  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  const counts = await ledgerCounts(s);
-  await s.t.run(async (ctx) => {
-    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === s.reviewerId);
-    if (!membership) throw new Error("Missing membership");
-    await ctx.db.patch(membership._id, { offboardingStatus: "PENDING_EXTERNAL_REMOVAL" });
-  });
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_AUTHORITY");
-  expect(await ledgerCounts(s)).toEqual(counts);
 });
