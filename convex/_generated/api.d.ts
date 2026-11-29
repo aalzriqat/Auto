@@ -23,6 +23,7 @@ import type * as accounting_invoiceReceiptActivation from "../accounting/invoice
 import type * as accounting_invoiceReceiptDisposition from "../accounting/invoiceReceiptDisposition.js";
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
 import type * as accounting_journalDisplay from "../accounting/journalDisplay.js";
+import type * as accounting_payrollBankDimension from "../accounting/payrollBankDimension.js";
 import type * as accounting_postCutoverCorrection from "../accounting/postCutoverCorrection.js";
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
@@ -637,6 +638,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/invoiceReceiptDisposition": typeof accounting_invoiceReceiptDisposition;
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
   "accounting/journalDisplay": typeof accounting_journalDisplay;
+  "accounting/payrollBankDimension": typeof accounting_payrollBankDimension;
   "accounting/postCutoverCorrection": typeof accounting_postCutoverCorrection;
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
   "accounting/openingAllocations": typeof accounting_openingAllocations;

@@ -91,7 +91,9 @@ describe("all fourteen together", () => {
     const bank = await bankSnapshot(w);
     const before = await journalNet(w);
     const plan = await w.t.run((ctx) => planScrum1019Core(ctx, { now: Date.now() }));
-    expect(plan.items.map((row) => row.state)).toEqual(ALL_IDS.map((id) => (id === "B2" ? "REFUSED" : "READY")));
+    // B2's prerequisite B1 is READY earlier in the same plan, so B2 reads READY and the "after" carries its cash.
+    expect(plan.items.map((row) => row.state)).toEqual(ALL_IDS.map(() => "READY"));
+    expect(plan.balances.afterReadyItems[CASH] - plan.balances.now[CASH]).toBe(8_507_000);
     expect(plan.registryCheck).toMatchObject({ ok: true, netCashMinor: 8_507_000 });
     expect(plan.report).toHaveLength(ALL_IDS.length);
     expect(plan.balances.now[CASH]).toBe(nz(before, CASH));

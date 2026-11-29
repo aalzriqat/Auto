@@ -96,7 +96,14 @@ const lineReport = (item: Scrum1019Item) => item.lines.map((line) => ({
 export async function planScrum1019Core(ctx: QueryCtx, args: { now: number }) {
   const org = await loadOrg(ctx);
   const inspections: ItemInspection[] = [];
-  for (const item of items()) inspections.push(await inspectItem(ctx, org._id, item));
+  // Items that are READY or APPLIED so far in registry order: a dependant (B2 on B1) reads READY when its prerequisite is
+  // READY earlier in this plan, and stays REFUSED when the prerequisite is REFUSED.
+  const plannedEarlier = new Set<string>();
+  for (const item of items()) {
+    const inspection = await inspectItem(ctx, org._id, item, plannedEarlier);
+    inspections.push(inspection);
+    if (inspection.state === "READY" || inspection.state === "APPLIED") plannedEarlier.add(item.id);
+  }
   const before = await balances(ctx, org._id, args.now);
   const after = { ...before };
   for (const inspection of inspections) {

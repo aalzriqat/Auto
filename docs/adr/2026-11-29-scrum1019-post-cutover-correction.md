@@ -101,12 +101,21 @@ No public function is added and no role gains a permission. The doors are intern
 ## Consequences
 
 - After the fourteen items cash + bank is 16,438.500; with the owner's list A entered in the app, 17,849.000. That is 2,229.126 above the cash book: عمار's 2,505 not yet recorded, less 275.874 still unexplained (الاء 100.000, opening 70.724, the السماحة group 71.000, فرح / العون 34.150).
-- Cash 1100 alone stays negative: several receipts and payments were recorded as cash that went through a bank. The owner has not given the split.
+- Cash 1100 ends at +402.100 and bank 1110 stays at 16,036.400. The split between the two is not corrected: several receipts and payments were recorded as cash that went through a bank, and the owner has not given the split.
 - Account 1900 ends at −6,270.400 and no door can clear it. `assertClassificationAccountUntouched` refuses once any line other than a late bank opening has touched 1900, so the opening-suspense classification is closed for Bloom Cars after the first offset, and period close will warn that suspense is open. Admitting these lines would change the SCRUM-1022 ruling; that is the owner's decision and is not made here.
 - The offsets correct cash only. On the backup, the opening balance holds a 470 advance for one of the two employees and a 1,900 claim on رامي. If the 120 advance (A5) is part of that 470, the advance itself is recorded twice and the right correction is different; the approval request asks before A5 is approved. A partial offset (A7) cannot say which part of a later custody return is the pre-count part.
 - Profit timing is not corrected: revenue and cost of the pre-count sales stay in November.
 
-## Verification planned (none has run)
+## Rehearsal on a copy of production, 2026-11-29
+
+Run on a separate backend with no route to the internet, holding backup `autoflow-2026-11-29_0900Z.zip`. Production was not touched.
+
+- Dry run: thirteen items READY against the real rows; B2 read REFUSED because the plan did not count B1 as planned before it (fixed afterwards).
+- Rehearse mode posted all fourteen and rolled back; the journal count stayed 171.
+- Apply posted fourteen journals. Cash 1100 402.100, bank 1110 16,036.400, together 16,438.500; trial balance 0.000; account snapshots equal journal sums for all 29 accounts; the bank aggregate tables and both bank components are identical to before; fourteen audit rows.
+- A second apply returned the same journals. Undo of B1 while B2 stood was refused; A8 was undone, a second undo and a re-apply were refused.
+
+## Verification planned at design time
 
 - Failing-first backend tests through the functions-wrapped doors, asserting journal ids per item: each item posts the pinned journal; a second apply returns the same journal; rehearse leaves the database identical; apply → undo → apply refuses; an altered, reversed or missing original refuses; B2 before B1 refuses; a foreign dimension id refuses; a closed period refuses apply and still allows undo; the reversal guard refuses on both the direct and the deferred path with the registry emptied; trial balance, report eligibility, account snapshots and bank aggregates agree with the journal after every case.
 - A rehearsal on a restored copy of the production backup, on a separate backend with no route to the internet. Every item must read READY there; an item the registry cannot match blocks the release.

@@ -5,6 +5,7 @@ import {
 } from "../test-utils/scrum1019Fixture";
 import { bankTables, expectLedgerSound } from "../test-utils/scrum1019Invariants";
 import { postAccountingEvent } from "./accounting/postingEngine";
+import { planScrum1019Core } from "./scrum1019PostCutoverCorrection";
 import type { Id } from "./_generated/dataModel";
 
 /**
@@ -133,6 +134,17 @@ describe("dimensions belong to the organization", () => {
 });
 
 describe("the period", () => {
+  test("the plan: a REFUSED B1 keeps B2 REFUSED, and B2's 9,053 stays out of the 'after' balances", async () => {
+    const w = await seedWorld("plan-b1-refused");
+    await w.t.run((ctx) => ctx.db.patch(w.novPeriodId, { status: "CLOSED" }));
+    const plan = await w.t.run((ctx) => planScrum1019Core(ctx, { now: Date.now() }));
+    const row = (id: string) => plan.items.find((item) => item.itemId === id)!;
+    expect(row("B1").state).toBe("REFUSED");
+    expect(row("B2").state).toBe("REFUSED");
+    expect(row("B2").reasons.join(";")).toMatch(/B1 must be applied first/);
+    expect(plan.balances.afterReadyItems).toEqual(plan.balances.now);
+  });
+
   test("a closed period refuses apply, and an undo still works, dated now in the open period", async () => {
     const w = await seedWorld("closed");
     await run(w, "apply", ["A1", "B1"]);
