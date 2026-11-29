@@ -1,5 +1,6 @@
 import type { MutationCtx } from "../_generated/server";
 import { LATE_BANK_OPENING_EVENT, requireLateBankOpeningPosting } from "./lateBankOpening";
+import { POST_CUTOVER_EVENT, requirePostCutoverCorrectionPosting } from "./postCutoverCorrection";
 import { PREPAID_RECLASS_EVENT, requirePrepaidReclassPosting } from "./prepaidReclassification";
 import { PRE_SYSTEM_EVENT, requirePreSystemPosting } from "./preSystemRecognition";
 import { requireTreasuryPosting, TREASURY_TRANSFER_EVENT } from "./treasuryTransfer";
@@ -9,6 +10,7 @@ type HookCommand =
   & Parameters<typeof requireTreasuryPosting>[1]
   & Parameters<typeof requireLateBankOpeningPosting>[1]
   & Parameters<typeof requirePrepaidReclassPosting>[1]
+  & Parameters<typeof requirePostCutoverCorrectionPosting>[1]
   & { eventType: string };
 
 /**
@@ -20,4 +22,5 @@ export async function requireEventPosting(ctx: MutationCtx, cmd: HookCommand): P
   if (cmd.eventType === LATE_BANK_OPENING_EVENT) await requireLateBankOpeningPosting(ctx, cmd);
   if (cmd.eventType === PREPAID_RECLASS_EVENT) await requirePrepaidReclassPosting(ctx, cmd);
   if (cmd.eventType === PRE_SYSTEM_EVENT) await requirePreSystemPosting(ctx, cmd);
+  if (cmd.eventType === POST_CUTOVER_EVENT) await requirePostCutoverCorrectionPosting(ctx, cmd);
 }

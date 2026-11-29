@@ -23,6 +23,7 @@ import type * as accounting_invoiceReceiptActivation from "../accounting/invoice
 import type * as accounting_invoiceReceiptDisposition from "../accounting/invoiceReceiptDisposition.js";
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
 import type * as accounting_journalDisplay from "../accounting/journalDisplay.js";
+import type * as accounting_postCutoverCorrection from "../accounting/postCutoverCorrection.js";
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
@@ -273,6 +274,7 @@ import type * as reports from "../reports.js";
 import type * as retainedCreditRefunds from "../retainedCreditRefunds.js";
 import type * as roles from "../roles.js";
 import type * as sales from "../sales.js";
+import type * as scrum1019PostCutoverCorrection from "../scrum1019PostCutoverCorrection.js";
 import type * as scrum987CancelledDealReversal from "../scrum987CancelledDealReversal.js";
 import type * as search from "../search.js";
 import type * as seedDocuments from "../seedDocuments.js";
@@ -486,6 +488,8 @@ import type * as utils_permissions from "../utils/permissions.js";
 import type * as utils_pilotSwitches from "../utils/pilotSwitches.js";
 import type * as utils_postDeliveryDoorContainment from "../utils/postDeliveryDoorContainment.js";
 import type * as utils_postingPeriod from "../utils/postingPeriod.js";
+import type * as utils_correctionChart from "../utils/correctionChart.js";
+import type * as utils_postCutoverCorrectionPayload from "../utils/postCutoverCorrectionPayload.js";
 import type * as utils_preSystemChart from "../utils/preSystemChart.js";
 import type * as utils_preSystemRecognitionProof from "../utils/preSystemRecognitionProof.js";
 import type * as utils_prepaidReclassificationProof from "../utils/prepaidReclassificationProof.js";
@@ -522,6 +526,8 @@ import type * as utils_saleDebtContainment from "../utils/saleDebtContainment.js
 import type * as utils_saleDetail from "../utils/saleDetail.js";
 import type * as utils_saleHelpers from "../utils/saleHelpers.js";
 import type * as utils_saleRowProjection from "../utils/saleRowProjection.js";
+import type * as utils_scrum1019Inspection from "../utils/scrum1019Inspection.js";
+import type * as utils_scrum1019Items from "../utils/scrum1019Items.js";
 import type * as utils_scrum987Inspection from "../utils/scrum987Inspection.js";
 import type * as utils_scrum987LedgerProof from "../utils/scrum987LedgerProof.js";
 import type * as utils_scrum987Targets from "../utils/scrum987Targets.js";
@@ -631,6 +637,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/invoiceReceiptDisposition": typeof accounting_invoiceReceiptDisposition;
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
   "accounting/journalDisplay": typeof accounting_journalDisplay;
+  "accounting/postCutoverCorrection": typeof accounting_postCutoverCorrection;
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;
@@ -881,6 +888,7 @@ declare const fullApi: ApiFromModules<{
   retainedCreditRefunds: typeof retainedCreditRefunds;
   roles: typeof roles;
   sales: typeof sales;
+  scrum1019PostCutoverCorrection: typeof scrum1019PostCutoverCorrection;
   scrum987CancelledDealReversal: typeof scrum987CancelledDealReversal;
   search: typeof search;
   seedDocuments: typeof seedDocuments;
@@ -1094,6 +1102,8 @@ declare const fullApi: ApiFromModules<{
   "utils/pilotSwitches": typeof utils_pilotSwitches;
   "utils/postDeliveryDoorContainment": typeof utils_postDeliveryDoorContainment;
   "utils/postingPeriod": typeof utils_postingPeriod;
+  "utils/correctionChart": typeof utils_correctionChart;
+  "utils/postCutoverCorrectionPayload": typeof utils_postCutoverCorrectionPayload;
   "utils/preSystemChart": typeof utils_preSystemChart;
   "utils/preSystemRecognitionProof": typeof utils_preSystemRecognitionProof;
   "utils/prepaidReclassificationProof": typeof utils_prepaidReclassificationProof;
@@ -1130,6 +1140,8 @@ declare const fullApi: ApiFromModules<{
   "utils/saleDetail": typeof utils_saleDetail;
   "utils/saleHelpers": typeof utils_saleHelpers;
   "utils/saleRowProjection": typeof utils_saleRowProjection;
+  "utils/scrum1019Inspection": typeof utils_scrum1019Inspection;
+  "utils/scrum1019Items": typeof utils_scrum1019Items;
   "utils/scrum987Inspection": typeof utils_scrum987Inspection;
   "utils/scrum987LedgerProof": typeof utils_scrum987LedgerProof;
   "utils/scrum987Targets": typeof utils_scrum987Targets;

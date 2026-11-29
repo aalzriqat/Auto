@@ -1,8 +1,8 @@
 import type { DefaultAccountDef } from "./chartTypes";
-import { PRE_SYSTEM_CHART_ROWS, PRE_SYSTEM_KEYS } from "./preSystemChart";
+import { CHART_ADDITION_KEYS, CHART_ADDITION_ROWS } from "./correctionChart";
 
 export const SYSTEM_KEYS = {
-  ...PRE_SYSTEM_KEYS,
+  ...CHART_ADDITION_KEYS,
   CASH_ON_HAND: "CASH_ON_HAND",
   BANK_ACCOUNT: "BANK_ACCOUNT",
   PAYMENT_CLEARING: "PAYMENT_CLEARING",
@@ -633,7 +633,7 @@ export const DEFAULT_CHART: DefaultAccountDef[] = [
     allowManualPosting: false,
     systemKey: SYSTEM_KEYS.COST_OF_VEHICLES_SOLD,
   },
-  ...PRE_SYSTEM_CHART_ROWS,
+  ...CHART_ADDITION_ROWS,
 
   // ── Expenses ─────────────────────────────────────────────────────────────
   {
