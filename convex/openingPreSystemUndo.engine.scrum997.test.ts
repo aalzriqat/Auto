@@ -6,7 +6,8 @@ import { convexTestWithComponents } from "../test-utils/convexTest";
 import { ledgerCounts, MARGIN, recogniseOnce, requestUndo, COST, SALES, seedPreSystem, undoArgs, type Seed } from "../test-utils/preSystemRecognitionFixture";
 import { PRE_SYSTEM_SOURCE, PRE_SYSTEM_VERSION } from "./accounting/preSystemRecognition";
 import { postAccountingEvent } from "./accounting/postingEngine";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { PRE_SYSTEM_UNDO_EVENT, preSystemUndoKey } from "./utils/preSystemRecognitionProof";
 import schema from "./schema";
 
@@ -86,4 +87,62 @@ test("the engine refuses an undo with another key, version or source", async () 
   const { s, recognitionId } = await undoWaiting();
   await refused(s, command(s, recognitionId, { eventVersion: 2 }));
   await refused(s, command(s, recognitionId, { sourceType: "journalEntries" }));
+});
+
+// Defence in depth: the engine's checks overlap on purpose, so each test below changes exactly one thing the engine reads
+// (the recognition's own journal or row) while the command stays the one an honest caller would send.
+async function tamper(s: Seed, recognitionId: string, edit: (ctx: MutationCtx, row: Doc<"openingPreSystemRecognitions">, lines: Doc<"journalLines">[]) => Promise<void>) {
+  await s.t.run(async (ctx) => {
+    const row = await ctx.db.get(rowId(recognitionId));
+    if (!row?.journalEntryId) throw new Error("Missing recognition journal");
+    const journalId = row.journalEntryId;
+    const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalId)).collect();
+    await edit(ctx, row, lines);
+  });
+}
+
+test.each([
+  ["margin", (line: Doc<"journalLines">) => line.debitMinor === MARGIN, { debitMinor: MARGIN + 1_000 }],
+  ["cost", (line: Doc<"journalLines">) => line.debitMinor === COST, { debitMinor: COST + 1_000 }],
+  ["sales", (line: Doc<"journalLines">) => line.creditMinor === SALES, { creditMinor: SALES + 1_000 }],
+])("the engine refuses an undo when the recognition's own %s line carries another amount", async (_name, pick, change) => {
+  const { s, recognitionId } = await undoWaiting();
+  await tamper(s, recognitionId, async (ctx, _row, lines) => {
+    const line = lines.find(pick);
+    if (!line) throw new Error("Missing line");
+    await ctx.db.patch(line._id, change);
+  });
+  await refused(s, command(s, recognitionId));
+});
+
+test("the engine refuses an undo when the recognition's journal has a fourth, empty line", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  await tamper(s, recognitionId, async (ctx, _row, lines) => {
+    const { _id, _creationTime, ...copy } = lines[0];
+    await ctx.db.insert("journalLines", { ...copy, lineNumber: 4, debitMinor: 0, creditMinor: 0 });
+  });
+  await refused(s, command(s, recognitionId));
+});
+
+test("the engine refuses an undo when the recognition's journal is no longer POSTED", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  await tamper(s, recognitionId, async (ctx, row) => { await ctx.db.patch(row.journalEntryId!, { status: "DRAFT" }); });
+  await refused(s, command(s, recognitionId));
+});
+
+test("the engine refuses an undo when the recognition's journal is dated differently from the command", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  await tamper(s, recognitionId, async (ctx, row) => { await ctx.db.patch(row.journalEntryId!, { accountingDate: s.asOfDate + 86_400_000 }); });
+  await refused(s, command(s, recognitionId));
+});
+
+test("the engine refuses an undo whose date is the journal's date but not the stored window's end", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  await tamper(s, recognitionId, async (ctx, row) => { await ctx.db.patch(row._id, { windowEnd: row.windowEnd + 86_400_000 }); });
+  await refused(s, command(s, recognitionId));
+});
+
+test("the engine refuses an undo under any key other than the undo key of that recognition", async () => {
+  const { s, recognitionId } = await undoWaiting();
+  await refused(s, command(s, recognitionId, { idempotencyKey: `opening_pre_system_recognition_undo_other_${recognitionId}` }));
 });
