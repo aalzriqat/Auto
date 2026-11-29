@@ -323,4 +323,15 @@ describe("SCRUM-778: an unset commission mode means MANUAL", () => {
     expect(await d.as.query(api.orgSettings.getCommissionMode, { orgId: d.orgId })).toBe("MANUAL");
     expect(await dbSnapshot(d.t, Object.keys(schema.tables))).toEqual(before);
   });
+
+  test("an explicit MANUAL accrues nothing at completion; the manager enters the amount and it accrues then", async () => {
+    const d = await seedDealer("manual", "MANUAL");
+    const saleId = await d.completeSale();
+    const sale = await d.t.run((ctx) => ctx.db.get(saleId));
+    expect(sale?.commissionAmount ?? null).toBeNull();
+    expect(await d.commissionPayableMinor()).toBe(0);
+
+    await d.as.mutation(api.sales.setCommissionAmount, { orgId: d.orgId, saleId, commissionAmount: 250 });
+    expect(await d.commissionPayableMinor()).toBe(25_000);
+  });
 });
