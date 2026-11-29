@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-fixture-opening-receipts-payments-closing",
-  "fingerprint": "dd20e65dfa948d89226fb96ed7e1120cc2dcaab477aba82cee22d2aa38050d18",
+  "fingerprint": "7c60d4125f49b3e85840af160494c74f68efa52dfd3795e2d53b90dd041de910",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -11,59 +11,59 @@
   },
   "steps": [
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 500000,
         "dated": "beforePeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 100000,
         "dated": "inPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postCashExpense",
       "input": {
         "amountMinor": 30000,
         "dated": "inPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashExpense"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 7000,
         "dated": "afterPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "owner"
+      }
     }
   ],
   "expected": [

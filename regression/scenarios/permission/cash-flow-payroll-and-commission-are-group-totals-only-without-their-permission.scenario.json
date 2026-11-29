@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-payroll-and-commission-are-group-totals-only-without-their-permission",
-  "fingerprint": "3a5227e44f1f4f8ad68bfcc0f78dd9ca80f42f86936356418215014e3b10866c",
+  "fingerprint": "13e62fff051a3d4429c501525987bc252efc200786f5d6f19f778b9982afbda5",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -11,21 +11,62 @@
   },
   "steps": [
     {
+      "action": "database.postCashPayroll",
+      "input": {
+        "amountMinor": 12000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postCashCommission",
+      "input": {
+        "amountMinor": 3000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postCashDeposit",
+      "input": {
+        "amountMinor": 40000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "custom-finance-only",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "finance-with-cost"
+      }
     }
   ],
   "expected": [
     {
+      "observable": "payrollGroup.outMinor",
+      "value": 12000
+    },
+    {
       "observable": "payrollGroup.restricted",
       "value": true
+    },
+    {
+      "observable": "commissionGroup.outMinor",
+      "value": 3000
     },
     {
       "observable": "commissionGroup.restricted",

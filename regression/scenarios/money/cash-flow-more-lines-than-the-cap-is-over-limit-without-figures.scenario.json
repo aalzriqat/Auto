@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-more-lines-than-the-cap-is-over-limit-without-figures",
-  "fingerprint": "59a4279796d0b2184e27e5761aa89c293704758a71ec5c49d428529c45acee53",
+  "fingerprint": "85c17ef09b4aae312408d4f2bff47877fdaf387867bc8921611f8e0298a39a95",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -11,27 +11,27 @@
   },
   "steps": [
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 1,
         "count": "capPlusOne",
         "dated": "inPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "owner"
+      }
     }
   ],
   "expected": [

@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-refused-without-cost-price",
-  "fingerprint": "d5d8489fec651cdb40404f7d5d94699868b2d6b549bb6887ee3b7c3ade9a3bf4",
+  "fingerprint": "e981aa4efecbf0d82c5ddc5ce4f3acbf52393015a3f12aefd0d3aecaa81769c5",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -11,15 +11,15 @@
   },
   "steps": [
     {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "custom-finance-only",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "custom-finance-only"
+      }
     }
   ],
   "expected": [

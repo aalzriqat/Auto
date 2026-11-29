@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-bank-line-without-attribution-withholds-banks",
-  "fingerprint": "1da7ee73b946a9d7bb7415e3fc2c0f469c706070e16ae22501c1fa96c86cf267",
+  "fingerprint": "fd09d19d78a3e78737ebc09d89b168386d2edee1a78351a96efab33f0d5e005a",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -11,48 +11,48 @@
   },
   "steps": [
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 9000,
         "dated": "inPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postBankReceipt",
       "input": {
         "amountMinor": 1000,
         "attributed": true
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postBankReceipt"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postBankReceipt",
       "input": {
         "amountMinor": 2000,
         "attributed": false
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postBankReceipt"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "owner"
+      }
     }
   ],
   "expected": [
@@ -75,6 +75,10 @@
     {
       "observable": "combined.status",
       "value": "WITHHELD"
+    },
+    {
+      "observable": "combined.reason",
+      "value": "ACCOUNT_WITHHELD"
     }
   ],
   "rulings": [

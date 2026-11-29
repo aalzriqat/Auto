@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-own-transfer-is-excluded-from-the-combined-figure",
-  "fingerprint": "ea36f1f6196a6dfeb40bbd5eb5b2f0e023b32148f31e5dc5fdfa31d450114b4d",
+  "fingerprint": "af6e6e8e542e51301220ab0c27c3e594afd2d33f17c623e266a4bf48ca856106",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -11,38 +11,39 @@
   },
   "steps": [
     {
+      "action": "database.postCashDeposit",
       "input": {
         "amountMinor": 200000,
         "dated": "inPeriod"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postCashDeposit"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "database.postTreasuryTransferEntry",
       "input": {
         "amountMinor": 50000,
         "from": "cash",
-        "to": "bank"
+        "to": "bank",
+        "lines": "oneEntryCashAndBankLine"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "accounting.postTreasuryTransfer"
+        "org": "A",
+        "role": "owner"
+      }
     },
     {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
       "input": {
         "currency": "JOD",
         "period": "june"
       },
       "actor": {
-        "role": "owner",
-        "org": "A"
-      },
-      "action": "cashFlow.cashReceiptsAndPayments"
+        "org": "A",
+        "role": "owner"
+      }
     }
   ],
   "expected": [
@@ -55,8 +56,16 @@
       "value": 150000
     },
     {
+      "observable": "bank.transfersInMinor",
+      "value": 50000
+    },
+    {
       "observable": "bank.closingMinor",
       "value": 50000
+    },
+    {
+      "observable": "combined.inMinor",
+      "value": 200000
     },
     {
       "observable": "combined.outMinor",
@@ -78,8 +87,8 @@
     }
   ],
   "impl": {
-    "file": "convex/accountingCashFlow.test.ts",
-    "testName": "direction comes from the debit/credit side, not line order; combined excludes them"
+    "file": "convex/accountingCashFlow.bankSide.test.ts",
+    "testName": "cash to bank in one entry: both legs are transfers and the combined figure excludes them"
   },
   "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
 }
