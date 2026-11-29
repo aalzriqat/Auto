@@ -36,6 +36,7 @@ import type * as accounting_periodLifecycle from "../accounting/periodLifecycle.
 import type * as accounting_postCutoverCorrection from "../accounting/postCutoverCorrection.js";
 import type * as accounting_postingEngine from "../accounting/postingEngine.js";
 import type * as accounting_postingHooks from "../accounting/postingHooks.js";
+import type * as accounting_postingPayloadTypes from "../accounting/postingPayloadTypes.js";
 import type * as accounting_postingRules from "../accounting/postingRules.js";
 import type * as accounting_preSystemRecognition from "../accounting/preSystemRecognition.js";
 import type * as accounting_preSystemUndo from "../accounting/preSystemUndo.js";
@@ -481,6 +482,7 @@ import type * as utils_openingVoidProof from "../utils/openingVoidProof.js";
 import type * as utils_openingVoidReferences from "../utils/openingVoidReferences.js";
 import type * as utils_orgBusinessDay from "../utils/orgBusinessDay.js";
 import type * as utils_orgDeletionCounts from "../utils/orgDeletionCounts.js";
+import type * as utils_orgDeletionStatus from "../utils/orgDeletionStatus.js";
 import type * as utils_orgLifecycle from "../utils/orgLifecycle.js";
 import type * as utils_orgOwner from "../utils/orgOwner.js";
 import type * as utils_orgResetGeneration from "../utils/orgResetGeneration.js";
@@ -658,6 +660,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/postCutoverCorrection": typeof accounting_postCutoverCorrection;
   "accounting/postingEngine": typeof accounting_postingEngine;
   "accounting/postingHooks": typeof accounting_postingHooks;
+  "accounting/postingPayloadTypes": typeof accounting_postingPayloadTypes;
   "accounting/postingRules": typeof accounting_postingRules;
   "accounting/preSystemRecognition": typeof accounting_preSystemRecognition;
   "accounting/preSystemUndo": typeof accounting_preSystemUndo;
@@ -1103,6 +1106,7 @@ declare const fullApi: ApiFromModules<{
   "utils/openingVoidReferences": typeof utils_openingVoidReferences;
   "utils/orgBusinessDay": typeof utils_orgBusinessDay;
   "utils/orgDeletionCounts": typeof utils_orgDeletionCounts;
+  "utils/orgDeletionStatus": typeof utils_orgDeletionStatus;
   "utils/orgLifecycle": typeof utils_orgLifecycle;
   "utils/orgOwner": typeof utils_orgOwner;
   "utils/orgResetGeneration": typeof utils_orgResetGeneration;

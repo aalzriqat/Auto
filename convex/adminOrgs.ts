@@ -14,18 +14,10 @@ import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
 import { ensureRegistryState } from "./utils/supplierRegistry";
 import { detachQuoteDealBatch } from "./utils/quotedCommercialDeal";
 import { FINANCE_EVIDENCE_DELETION_STEPS, PRE_DRAIN_TABLES } from "./utils/orgResetReferences";
+import { deletionRequestStatusValidator } from "./utils/orgDeletionStatus";
 import { countDeletedRows, type DeletedCounts, mergeDeletedCounts } from "./utils/orgDeletionCounts";
 
 const ORG_DELETION_BATCH_SIZE = 50;
-
-const deletionRequestStatusValidator = v.union(
-  v.literal("PENDING_REVIEW"),
-  v.literal("REJECTED"),
-  v.literal("APPROVED"),
-  v.literal("RUNNING"),
-  v.literal("COMPLETED"),
-  v.literal("FAILED")
-);
 
 type DeletionRequestStatus = Doc<"organizationDeletionRequests">["status"];
 type OrgScopedDeletionStep = { kind: "orgRows"; table: TableNames; index: string };

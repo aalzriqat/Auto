@@ -14,7 +14,7 @@ import { activeSystemAccount, EXPENSE_PREPAID_READ_BOUND, expensePrepaidRowKey, 
 import { assertOrgEconomicallyActive } from "./utils/orgLifecycle";
 import { PERMISSIONS } from "./utils/permissions";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
-import { requireFeature } from "./subscriptions";
+import { requirePlanFeature } from "./utils/subscriptionFeatures";
 
 /** The readers see the same figures a statement shows, so they need the same two permissions. */
 const STATEMENT_PERMISSIONS = [PERMISSIONS.VIEW_FINANCE, PERMISSIONS.VIEW_COST_PRICE];
@@ -64,7 +64,7 @@ export const requestCorrection = mutation({
   returns: v.object({ correctionId: v.id("openingExpensePrepaidCorrections") }),
   handler: async (ctx, args) => boundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    await requireFeature(ctx, args.orgId, "accounting");
+    await requirePlanFeature(ctx, args.orgId, "accounting");
     await assertOrgEconomicallyActive(ctx, args.orgId);
     if (auth.membership.impersonationGrantId) refuseExpensePrepaid(AppErrorCode.EXP_PREPAID_AUTHORITY);
     const title = args.title.trim();
@@ -97,7 +97,7 @@ export const dismissCorrection = mutation({
   returns: v.null(),
   handler: async (ctx, args) => boundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    await requireFeature(ctx, args.orgId, "accounting");
+    await requirePlanFeature(ctx, args.orgId, "accounting");
     await assertOrgEconomicallyActive(ctx, args.orgId);
     const row = await requireOwnedRow(ctx, args.orgId, "openingExpensePrepaidCorrections", args.correctionId);
     if (auth.membership.impersonationGrantId) refuseExpensePrepaid(AppErrorCode.EXP_PREPAID_AUTHORITY);
@@ -119,7 +119,7 @@ export const approveCorrection = mutation({
   returns: v.object({ eventId: v.id("accountingEvents"), journalEntryId: v.id("journalEntries"), scheduleId: v.id("prepaidExpenseSchedules") }),
   handler: async (ctx, args) => boundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    await requireFeature(ctx, args.orgId, "accounting");
+    await requirePlanFeature(ctx, args.orgId, "accounting");
     await assertOrgEconomicallyActive(ctx, args.orgId);
     const row = await requireOwnedRow(ctx, args.orgId, "openingExpensePrepaidCorrections", args.correctionId);
     if (auth.membership.impersonationGrantId) refuseExpensePrepaid(AppErrorCode.EXP_PREPAID_AUTHORITY);
@@ -180,7 +180,7 @@ export const previewCorrection = query({
   returns: previewValidator,
   handler: async (ctx, args) => {
     await requireTenantAuth(ctx, args.orgId, STATEMENT_PERMISSIONS);
-    await requireFeature(ctx, args.orgId, "accounting");
+    await requirePlanFeature(ctx, args.orgId, "accounting");
     if (!validExpensePrepaidFigures("-", args.amountMinor, args.termMonths)) return emptyPreview(AppErrorCode.EXP_PREPAID_FIGURES);
     const loaded = await loadCorrectionBasis(ctx, args.orgId, args.expenseSystemKey);
     if (!loaded.ok) return emptyPreview(loaded.code);
@@ -195,7 +195,7 @@ export const correctionStatus = query({
   returns: v.object({ pending: v.union(viewValidator, v.null()), approved: v.array(viewValidator) }),
   handler: async (ctx, args) => {
     const auth = await requireTenantAuth(ctx, args.orgId, STATEMENT_PERMISSIONS);
-    await requireFeature(ctx, args.orgId, "accounting");
+    await requirePlanFeature(ctx, args.orgId, "accounting");
     const read = (status: Doc<"openingExpensePrepaidCorrections">["status"]) => ctx.db.query("openingExpensePrepaidCorrections")
       .withIndex("by_org_status", (q) => q.eq("orgId", args.orgId).eq("status", status)).take(EXPENSE_PREPAID_READ_BOUND);
     const [pending, approved] = await Promise.all([read("PENDING"), read("APPROVED")]);

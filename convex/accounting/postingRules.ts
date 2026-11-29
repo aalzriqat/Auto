@@ -20,6 +20,8 @@ import { ruleOpeningExpenseMovedToPrepaid } from "./openingExpenseCorrection";
 import { rulePreSystemRecognised } from "./preSystemRecognition";
 import { rulePreSystemUndone } from "./preSystemUndo";
 import { expenseAccountKeyForCategory } from "./expenseAccountKey";
+import type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
+export type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
 import {
   ruleCustodyPayableReclassified, ruleCustodyWrittenOff, type CustodyPayableReclassifiedPayload, type CustodyWrittenOffPayload,
 } from "./custodyAdjustmentRules";
@@ -2916,19 +2918,6 @@ export function ruleAssetDisposed(p: AssetDisposedPayload): RuleResult {
 
 // ─── GL Phase 12: partner equity movements ────────────────────────────────────
 
-/**
- * partnerId is optional metadata: journal lines carry no partner dimension,
- * and Phase 6 legacy-transaction migration posts these events for old
- * PARTNER_DRAW/CAPITAL_INJECTION rows that never recorded which partner.
- */
-export interface PartnerEquityMovementPayload {
-  partnerId?: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-}
-
 function partnerEquityBankDims(
   type: "CONTRIBUTION" | "DRAW",
   p: PartnerEquityMovementPayload
@@ -2991,20 +2980,7 @@ export function ruleProfitDistributed(p: PartnerEquityMovementPayload): RuleResu
   };
 }
 
-// ─── GL Phase 13: claim receivables ───────────────────────────────────────────
-
-export interface ClaimSettledPayload {
-  claimId: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-}
-
-export interface ClaimWrittenOffPayload {
-  claimId: string;
-  amountMinor: number;
-  currency: string;
-}
+// ─── GL Phase 13: claim receivables (payload types in ./postingPayloadTypes) ───
 
 export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
   // Finance companies settle by transfer unless told otherwise, so the
