@@ -3396,7 +3396,7 @@ export async function runRehearsalCases(ctx) {
     const membership = members.page.find((row) => row.userId === me?._id);
     if (!me?._id || !membership?._id || !Number.isFinite(membership.commissionRate)) fail("S853 owner membership/rate is unavailable");
     const originalRate = membership.commissionRate;
-    expectEqual(await ownerMust("query", "orgSettings:getCommissionMode", { orgId }), "AUTO_MEMBER", "S853 initial effective policy");
+    await (await import("./accountingRehearsalCommissionMode.mjs")).chooseAutomaticCommission({ ownerMust, orgId, expectEqual, fail });
     const denom = await orgDenomination({ orgId, ownerMust });
     expectEqual(denom.currency, "JOD", "S853 certified denomination");
     const chart = await ownerMust("query", "chartOfAccounts:list", { orgId });
