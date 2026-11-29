@@ -1,4 +1,4 @@
-import { convexTestWithComponents } from "../test-utils/convexTest";
+import { convexTestWithComponents } from "../test-utils/convexTest"; import { withAutoMemberCommission } from "../test-utils/autoMemberCommission";
 import { expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -360,9 +360,9 @@ describe("Sales Mutations", () => {
     });
   });
 
-  test("completed sale financial fields and commission amounts are locked", async () => {
+  test("explicit AUTO keeps completed sale financial fields and commission amounts locked", async () => {
     const t = convexTestWithComponents(schema, import.meta.glob("./**/*.ts"));
-    const { orgId, userId, vehicleId, customerId, asAdmin } = await seedSalesOrg(t, "locked_1");
+    const { orgId, userId, vehicleId, customerId, asAdmin } = await withAutoMemberCommission(t, seedSalesOrg(t, "locked_1"));
 
     const saleId = await asAdmin.mutation(api.sales.create, { idempotencyKey: crypto.randomUUID(),
       orgId,

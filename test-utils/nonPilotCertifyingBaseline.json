@@ -31,7 +31,6 @@
     "convex/collections.test.ts",
     "convex/collectionsIndexReads.test.ts",
     "convex/commissionAccrualTiming.test.ts",
-    "convex/commissionDefaultMode.scrum778.test.ts",
     "convex/commissionMarginBase.test.ts",
     "convex/commitmentFinalization.test.ts",
     "convex/commitmentRestorationSpine.test.ts",
