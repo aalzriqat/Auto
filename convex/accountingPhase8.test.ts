@@ -2,7 +2,7 @@
  * Phase 8 tests: sale cancellation reversals, finance disbursement lifecycle,
  * and payment intent/webhook settlement.
  */
-import { convexTestWithComponents } from "../test-utils/convexTest";
+import { convexTestWithComponents } from "../test-utils/convexTest"; import { withCommissionMode } from "../test-utils/autoMemberCommission";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
@@ -26,7 +26,7 @@ vi.mock("./rateLimit", () => ({
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 
-async function seedDealer(tag = "p8") {
+async function seedDealer(tag = "p8", commissionMode?: "AUTO_MEMBER") {
   const t = convexTestWithComponents(schema, MODULE_GLOB);
   const orgId = await t.run((ctx) =>
     ctx.db.insert("organizations", { name: `Phase8 Dealer ${tag}`, createdAt: Date.now() })
@@ -68,9 +68,9 @@ async function seedDealer(tag = "p8") {
   );
   await t.run((ctx) => ctx.db.insert("memberships", { orgId, userId, roleId }));
   await t.run((ctx) =>
-    ctx.db.insert("orgSettings", {
+    ctx.db.insert("orgSettings", withCommissionMode({
       orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH"],
-    })
+    }, commissionMode))
   );
 
   const asUser = t.withIdentity({ subject: `${tag}_user`, clerkId: `${tag}_user` });
@@ -164,7 +164,7 @@ describe("Phase 8 — sale cancellation reversal", () => {
   });
 
   test("cancelling a sale closes its receivable and reverses unpaid commission accrual", async () => {
-    const { t, orgId, asUser, userId, customerId } = await seedDealer("cancel_commission");
+    const { t, orgId, asUser, userId, customerId } = await seedDealer("cancel_commission", "AUTO_MEMBER");
     await t.run(async (ctx) => {
       const membership = await ctx.db
         .query("memberships")
@@ -251,7 +251,7 @@ describe("Phase 8 — sale cancellation reversal", () => {
   });
 
   test("cancelling a sale is blocked after commission has been paid", async () => {
-    const { t, orgId, asUser, userId, customerId } = await seedDealer("cancel_paid_commission");
+    const { t, orgId, asUser, userId, customerId } = await seedDealer("cancel_paid_commission", "AUTO_MEMBER");
     await t.run(async (ctx) => {
       const membership = await ctx.db
         .query("memberships")

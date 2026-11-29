@@ -56,7 +56,7 @@ const DAY = 24 * 60 * 60 * 1000;
 async function seed(tag: string, sourced = false) {
   const dealership = await seedFinancedDealership(tag, {
     modules: MODULES, ownerPerms: ALL_PERMS, label: "S411R", vinPrefix: "VIN411R",
-    actors: {}, sourced,
+    actors: {}, sourced, commissionMode: "AUTO_MEMBER",
   });
   return { ...dealership, sourced };
 }
