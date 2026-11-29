@@ -23,12 +23,13 @@ export const NOW = Date.UTC(2026, 10, 20, 12);
 
 export type RequestArgs = { orgId: Id<"organizations">; salesMinor: number; costMinor: number; reason: string };
 export type ApproveArgs = {
-  orgId: Id<"organizations">; recognitionId: string; actorId: Id<"users">;
+  orgId: Id<"organizations">; recognitionId: string;
   expectedSalesMinor: number; expectedCostMinor: number; expectedWindowStart: number; expectedWindowEnd: number;
 };
-type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
+export type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
 export type View = { recognitionId: string; status: Status; salesMinor: number; costMinor: number; windowStart: number; windowEnd: number;
-  reason: string; requestedByMe: boolean; journalEntryId: string | null };
+  reason: string; requestedByMe: boolean; journalEntryId: string | null;
+  undoRequestedByMe: boolean; undoReason: string | null; undoJournalEntryId: string | null };
 export type Preview = {
   available: boolean; blockedReason: string | null; openingDate: number | null; windowStart: number | null; windowEnd: number | null;
   openingNetRetainedMinor: number | null; openingExpenseMinor: number | null; recognisedMarginMinor: number | null;
@@ -38,8 +39,13 @@ export type Preview = {
 const PATH = "openingPreSystemRecognition";
 export const requestRecognition = makeFunctionReference<"mutation", RequestArgs, { recognitionId: string }>(`${PATH}:requestRecognition`);
 export const dismissRecognition = makeFunctionReference<"mutation", { orgId: Id<"organizations">; recognitionId: string }, null>(`${PATH}:dismissRecognition`);
-export const approveRecognition = makeFunctionReference<"mutation", ApproveArgs, { eventId: Id<"accountingEvents">; journalEntryId: Id<"journalEntries"> }>(
-  `${PATH}:approveRecognition`);
+type Posted = { eventId: Id<"accountingEvents">; journalEntryId: Id<"journalEntries"> };
+export const approveRecognition = makeFunctionReference<"mutation", ApproveArgs, Posted>(`${PATH}:approveRecognition`);
+const UNDO_PATH = "openingPreSystemUndo";
+export type UndoRequestArgs = { orgId: Id<"organizations">; recognitionId: string; reason: string };
+export const requestUndo = makeFunctionReference<"mutation", UndoRequestArgs, { recognitionId: string }>(`${UNDO_PATH}:requestUndo`);
+export const approveUndo = makeFunctionReference<"mutation", ApproveArgs, Posted>(`${UNDO_PATH}:approveUndo`);
+export const dismissUndo = makeFunctionReference<"mutation", { orgId: Id<"organizations">; recognitionId: string }, null>(`${UNDO_PATH}:dismissUndo`);
 export const previewRecognition = makeFunctionReference<"query", { orgId: Id<"organizations"> }, Preview>(`${PATH}:previewRecognition`);
 export const recognitionStatus = makeFunctionReference<"query", { orgId: Id<"organizations"> }, { pending: View | null; recognised: View[] }>(
   `${PATH}:recognitionStatus`);
@@ -147,16 +153,37 @@ export function requestArgs(s: Seed, overrides: Partial<RequestArgs> = {}): Requ
   return { orgId: s.orgId, salesMinor: SALES, costMinor: COST, reason: "Sales of 1-9 November, before the system started", ...overrides };
 }
 
-export function approveArgs(s: Seed, recognitionId: string, actorId: Id<"users">, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
-  return { orgId: s.orgId, recognitionId, actorId, expectedSalesMinor: SALES, expectedCostMinor: COST,
+export function approveArgs(s: Seed, recognitionId: string, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
+  return { orgId: s.orgId, recognitionId, expectedSalesMinor: SALES, expectedCostMinor: COST,
     expectedWindowStart: s.windowStart, expectedWindowEnd: s.windowEnd, ...overrides };
 }
 
-/** Request as the preparer, approve (internally) as the reviewer. */
+/** Request as the preparer, approve as the reviewer. */
 export async function recogniseOnce(s: Seed) {
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  const approved = await s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId));
+  const approved = await s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId));
   return { recognitionId, ...approved };
+}
+
+/** Puts the user in a support (impersonation) session on this organisation: every writer must refuse them. */
+export async function supportSession(s: Seed, userId: Id<"users">) {
+  await s.t.run(async (ctx) => {
+    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === userId);
+    if (!membership) throw new Error("Missing membership");
+    const grantId = await ctx.db.insert("impersonationGrants", { actorUserId: userId, targetUserId: s.ownerId, orgId: s.orgId,
+      membershipId: membership._id, reason: "Synthetic support session", grantedAt: Date.now(), expiresAt: Date.now() + 60_000 });
+    await ctx.db.patch(membership._id, { impersonationGrantId: grantId });
+  });
+}
+
+export function undoArgs(s: Seed, recognitionId: string, reason = "Synthetic undo"): UndoRequestArgs {
+  return { orgId: s.orgId, recognitionId, reason };
+}
+
+/** Recognise (preparer requests, reviewer approves), then request the undo as the reviewer and approve it as the preparer. */
+export async function undoOnce(s: Seed, recognitionId: string) {
+  await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId));
+  return s.preparer.mutation(approveUndo, approveArgs(s, recognitionId));
 }
 
 export async function ledgerCounts(s: Seed) {

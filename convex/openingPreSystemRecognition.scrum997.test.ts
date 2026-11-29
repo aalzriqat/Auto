@@ -75,7 +75,7 @@ test("the status shows the pending request to the approver and the posted record
   const pending = await s.reviewer.query(recognitionStatus, { orgId: s.orgId });
   expect(pending.pending).toMatchObject({ recognitionId, status: "PENDING", salesMinor: SALES, costMinor: COST, windowStart: s.windowStart, windowEnd: s.windowEnd, requestedByMe: false });
   expect((await s.preparer.query(recognitionStatus, { orgId: s.orgId })).pending?.requestedByMe).toBe(true);
-  const { journalEntryId } = await s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId));
+  const { journalEntryId } = await s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId));
   const done = await s.reviewer.query(recognitionStatus, { orgId: s.orgId });
   expect(done.pending).toBeNull();
   expect(done.recognised).toMatchObject([{ recognitionId, status: "APPROVED", journalEntryId }]);
@@ -86,9 +86,9 @@ test("a repeated identical request returns the same row; a second approval retur
   const first = await s.preparer.mutation(requestRecognition, requestArgs(s));
   expect(await s.preparer.mutation(requestRecognition, requestArgs(s))).toEqual(first);
   expect((await ledgerCounts(s)).rows).toBe(1);
-  const approved = await s.t.mutation(approveRecognition, approveArgs(s, first.recognitionId, s.reviewerId));
+  const approved = await s.reviewer.mutation(approveRecognition, approveArgs(s, first.recognitionId));
   const counts = await ledgerCounts(s);
-  expect(await s.t.mutation(approveRecognition, approveArgs(s, first.recognitionId, s.reviewerId))).toEqual(approved);
+  expect(await s.reviewer.mutation(approveRecognition, approveArgs(s, first.recognitionId))).toEqual(approved);
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 

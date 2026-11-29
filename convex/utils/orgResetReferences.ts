@@ -97,6 +97,8 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   // SCRUM-997: same survivor rule as the reclassification above; the recognition's event and journal go with the ledger.
   "openingPreSystemRecognitions.eventId->accountingEvents": { required: false },
   "openingPreSystemRecognitions.journalEntryId->journalEntries": { required: false },
+  "openingPreSystemRecognitions.undoEventId->accountingEvents": { required: false },
+  "openingPreSystemRecognitions.undoJournalEntryId->journalEntries": { required: false },
   "partnerEquityTransactions.accountingEventId->accountingEvents": { required: false },
   "paymentIntents.canonicalPaymentId->canonicalPayments": { required: false },
   "paymentIntents.collectionPaymentId->collectionPayments": { required: false },

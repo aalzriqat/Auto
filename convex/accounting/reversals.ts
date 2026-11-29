@@ -24,6 +24,7 @@ import { requireTreasuryReversal, TREASURY_TRANSFER_EVENT } from "./treasuryTran
 import { LATE_BANK_OPENING_EVENT, refuseLateBankOpening } from "./lateBankOpening";
 import { PREPAID_RECLASS_EVENT, refusePrepaidReclass } from "./prepaidReclassification";
 import { PRE_SYSTEM_EVENT, refusePreSystem } from "./preSystemRecognition";
+import { PRE_SYSTEM_UNDO_EVENT } from "./preSystemUndo";
 import { assertNoActiveCorrectionOn, POST_CUTOVER_EVENT, refusePostCutover } from "./postCutoverCorrection";
 import { AppErrorCode } from "../utils/errors";
 import { resolvePrepaidScheduleSource } from "../utils/openingPrepaidBasis";
@@ -216,7 +217,7 @@ export async function reverseAccountingEvent(
   if (original.eventType === LATE_BANK_OPENING_EVENT) refuseLateBankOpening(AppErrorCode.LATE_BANK_OPENING_NOT_REVERSIBLE);
   // SCRUM-961: no reversal door in v1. A journal-only reversal would leave the advance rows and the reduced schedule in place.
   if (original.eventType === PREPAID_RECLASS_EVENT) refusePrepaidReclass(AppErrorCode.PREPAID_RECLASS_REVERSAL);
-  if (original.eventType === PRE_SYSTEM_EVENT) refusePreSystem(AppErrorCode.PRE_SYSTEM_NOT_REVERSIBLE);
+  if (original.eventType === PRE_SYSTEM_EVENT || original.eventType === PRE_SYSTEM_UNDO_EVENT) refusePreSystem(AppErrorCode.PRE_SYSTEM_NOT_REVERSIBLE);
   // SCRUM-1019: a correction is undone through itself; an original a live correction offsets cannot be reversed under it.
   if (original.eventType === POST_CUTOVER_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
   await assertNoActiveCorrectionOn(ctx, original.orgId, original._id);
