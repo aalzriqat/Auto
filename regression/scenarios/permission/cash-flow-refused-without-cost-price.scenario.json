@@ -1,0 +1,43 @@
+{
+  "id": "cash-flow-refused-without-cost-price",
+  "fingerprint": "d5d8489fec651cdb40404f7d5d94699868b2d6b549bb6887ee3b7c3ade9a3bf4",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "role": "custom-finance-only",
+        "org": "A"
+      },
+      "action": "cashFlow.cashReceiptsAndPayments"
+    }
+  ],
+  "expected": [
+    {
+      "observable": "result",
+      "value": "FORBIDDEN"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "refused without view:cost_price"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

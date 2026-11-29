@@ -1,0 +1,86 @@
+{
+  "id": "cash-flow-own-transfer-is-excluded-from-the-combined-figure",
+  "fingerprint": "ea36f1f6196a6dfeb40bbd5eb5b2f0e023b32148f31e5dc5fdfa31d450114b4d",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "input": {
+        "amountMinor": 200000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accounting.postCashDeposit"
+    },
+    {
+      "input": {
+        "amountMinor": 50000,
+        "from": "cash",
+        "to": "bank"
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accounting.postTreasuryTransfer"
+    },
+    {
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "cashFlow.cashReceiptsAndPayments"
+    }
+  ],
+  "expected": [
+    {
+      "observable": "cash.transfersOutMinor",
+      "value": 50000
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 150000
+    },
+    {
+      "observable": "bank.closingMinor",
+      "value": 50000
+    },
+    {
+      "observable": "combined.outMinor",
+      "value": 0
+    },
+    {
+      "observable": "combined.transfersNetMinor",
+      "value": 0
+    },
+    {
+      "observable": "combined.closingMinor",
+      "value": 200000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "direction comes from the debit/credit side, not line order; combined excludes them"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

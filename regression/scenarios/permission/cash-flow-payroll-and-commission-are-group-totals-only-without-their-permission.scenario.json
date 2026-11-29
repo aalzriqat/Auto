@@ -1,0 +1,55 @@
+{
+  "id": "cash-flow-payroll-and-commission-are-group-totals-only-without-their-permission",
+  "fingerprint": "3a5227e44f1f4f8ad68bfcc0f78dd9ca80f42f86936356418215014e3b10866c",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "role": "custom-finance-only",
+        "org": "A"
+      },
+      "action": "cashFlow.cashReceiptsAndPayments"
+    }
+  ],
+  "expected": [
+    {
+      "observable": "payrollGroup.restricted",
+      "value": true
+    },
+    {
+      "observable": "commissionGroup.restricted",
+      "value": true
+    },
+    {
+      "observable": "lines.families",
+      "value": "DEPOSIT"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 25000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "a statement reader without payroll/commission permission gets group totals only"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

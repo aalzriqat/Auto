@@ -1,0 +1,92 @@
+{
+  "id": "cash-flow-bank-line-without-attribution-withholds-banks",
+  "fingerprint": "1da7ee73b946a9d7bb7415e3fc2c0f469c706070e16ae22501c1fa96c86cf267",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "input": {
+        "amountMinor": 9000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accounting.postCashDeposit"
+    },
+    {
+      "input": {
+        "amountMinor": 1000,
+        "attributed": true
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accounting.postBankReceipt"
+    },
+    {
+      "input": {
+        "amountMinor": 2000,
+        "attributed": false
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accounting.postBankReceipt"
+    },
+    {
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "cashFlow.cashReceiptsAndPayments"
+    }
+  ],
+  "expected": [
+    {
+      "observable": "bank.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "bank.reason",
+      "value": "UNATTRIBUTED_GL_ACTIVITY"
+    },
+    {
+      "observable": "cash.status",
+      "value": "OK"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 9000
+    },
+    {
+      "observable": "combined.status",
+      "value": "WITHHELD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "one bank line without attribution withholds every bank of that currency; cash stays"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

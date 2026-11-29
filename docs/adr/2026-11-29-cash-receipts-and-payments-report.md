@@ -36,3 +36,7 @@ Treasury transfers and cash drawer deposits appear on each account as "Transfers
 ## Limits
 
 Every query is inside Convex's documented limits (32,000 documents scanned, 16 MiB read, 4,096 database calls, 1 second; https://docs.convex.dev/production/state/limits). The module holds a written budget with sub-budgets, counts scanned lines, and checks transaction headroom before reading entries. The budget numbers are design values, not measured on a real deployment; calibration belongs to the release rehearsal.
+
+## Regression records
+
+The report is read-only and posts nothing, so no certification-oracle row is added. Its four money and two permission scenarios are recorded under regression/scenarios/ against matrix row SCRUM-1045-cash-receipts-and-payments and the owner ruling SCRUM-1006#c26383.
