@@ -46,6 +46,7 @@ export function itemPayload(item: Scrum1019Item, direction: CorrectionDirection)
       originalEventId: item.original.accountingEventId, originalCashSide: item.original.cashSide,
       originalCashAmountMinor: item.original.cashAmountMinor,
     }),
+    ...(item.forward === undefined ? {} : { standsOnEventId: item.forward.accountingEventId }),
   };
 }
 
@@ -55,7 +56,7 @@ const sameLine = (a: CorrectionLine, b: CorrectionLine): boolean =>
 const samePayload = (a: CorrectionPayload, b: CorrectionPayload): boolean =>
   a.itemId === b.itemId && a.direction === b.direction && sameLine(a.lines[0], b.lines[0]) && sameLine(a.lines[1], b.lines[1]) &&
   a.originalEventId === b.originalEventId && a.originalCashSide === b.originalCashSide &&
-  a.originalCashAmountMinor === b.originalCashAmountMinor;
+  a.originalCashAmountMinor === b.originalCashAmountMinor && a.standsOnEventId === b.standsOnEventId;
 
 export async function itemEvents(ctx: Ctx, orgId: Id<"organizations">, item: Scrum1019Item) {
   const rows = await ctx.db

@@ -50,6 +50,10 @@ export function registrySelfCheck(registry: ReadonlyArray<Scrum1019Item>): { ok:
   for (const item of registry) {
     if (ids.has(item.id)) problems.push(`${item.id}: duplicate item id`);
     ids.add(item.id);
+    const original = item.original?.accountingEventId;
+    if (original !== undefined && registry.some((other) => other !== item && other.original?.accountingEventId === original)) {
+      problems.push(`${item.id}: shares an original event with another item`);
+    }
     const debit = item.lines.filter((line) => line.side === "DEBIT").reduce((sum, line) => sum + line.amountMinor, 0);
     const credit = item.lines.filter((line) => line.side === "CREDIT").reduce((sum, line) => sum + line.amountMinor, 0);
     if (debit !== credit) problems.push(`${item.id}: debits ${debit} differ from credits ${credit}`);

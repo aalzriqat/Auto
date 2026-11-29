@@ -57,6 +57,8 @@ export const correctionPayloadSchema = z.object({
   originalEventId: z.string().min(1).optional(),
   originalCashSide: z.enum(["DEBIT", "CREDIT"]).optional(),
   originalCashAmountMinor: amount.optional(),
+  /** An item that stands on an already-posted event (a C item on its finance-company forward) names it, so that event cannot be reversed while the item is applied. */
+  standsOnEventId: z.string().min(1).optional(),
 }).strict().refine(
   (p) => (p.originalEventId === undefined) === (p.originalCashSide === undefined) &&
     (p.originalEventId === undefined) === (p.originalCashAmountMinor === undefined),

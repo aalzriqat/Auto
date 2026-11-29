@@ -91,4 +91,11 @@ describe("the production registry is the owner-approved table", () => {
     expect(registrySelfCheck([first, first]).problems.join()).toMatch(/duplicate/);
     expect(registrySelfCheck([{ ...first, requires: "ZZ" }]).problems.join()).toMatch(/unknown/);
   });
+
+  test("the self-check refuses two items that share one original event id", () => {
+    const [first, second] = SCRUM1019_ITEMS;
+    const sharing = { ...second, original: { ...second.original!, accountingEventId: first.original!.accountingEventId } };
+    expect(registrySelfCheck([first, sharing]).problems.join()).toMatch(/shares an original event/);
+    expect(registrySelfCheck([first, second]).ok).toBe(true);
+  });
 });

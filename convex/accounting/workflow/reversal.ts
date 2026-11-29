@@ -3,7 +3,7 @@ import { type Id } from "../../_generated/dataModel";
 import { type EventType } from "../postingRules";
 import { getOpenPeriodForDate } from "../../utils/postingPeriod";
 import { reverseAccountingEvent } from "../reversals";
-import { assertNoActiveOpeningOffset } from "../postCutoverCorrection";
+import { assertNoActiveCorrectionOn } from "../postCutoverCorrection";
 import { enqueuePendingReversal, cancelPendingPostByKey } from "../outboxIngress";
 
 /**
@@ -116,7 +116,7 @@ export async function reverseEventIfPosted(
 
   if (originalEvent) {
     // SCRUM-1019: refuse before the period branch so a deferred (outbox) reversal cannot be queued under a live offset.
-    await assertNoActiveOpeningOffset(ctx, args.orgId, originalEvent._id);
+    await assertNoActiveCorrectionOn(ctx, args.orgId, originalEvent._id);
     const period = await getOpenPeriodForDate(ctx, args.orgId, args.reversalDate);
     if (period) {
       await reverseAccountingEvent(ctx, {

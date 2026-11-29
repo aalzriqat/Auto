@@ -108,6 +108,9 @@ No public function is added and no role gains a permission. The doors are intern
 - C1 and C2 carry the finance company but no deal or customer id. The deal economics frozen on موسى's sale keep showing a contribution of 310 while the ledger shows 410.
 - The audit row names the item and "SCRUM-1019 owner approval", not the individual Jira comment; the per-item approval is the comment on SCRUM-1019.
 - An item is refused while a reversal of its original waits in the accounting outbox (Seat 1 finding M1): applying over it would leave that reversal unable to finish.
+- C1 and C2 stand on موسى's forward JE-N8CS8JYFAW. The same guard therefore refuses reversing that forward (void, reported-returned, unwind, outbox) while C1 or C2 is applied; the C events store the forward's event id for this. If السماحة ever returns the money, C1 and C2 are undone first, and after the registry is removed that needs an owner ruling (Seat 2 finding B2).
+- The guard sees reversals only. A later cash-refund cost correction on the A1 vehicle is a new event and posts cash normally.
+- 2690 and 2695 become reserved codes for every organisation. An organisation that already has a custom account on either code sees it leave the opening-allocation choices; check before onboarding a second tenant.
 - Profit timing is not corrected: revenue and cost of the pre-count sales stay in November.
 
 ## Rehearsal on a copy of production, 2026-11-29

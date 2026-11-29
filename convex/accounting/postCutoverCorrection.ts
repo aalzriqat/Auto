@@ -31,7 +31,7 @@ type CorrectionCode = typeof AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE | typeof A
 export const POST_CUTOVER_MESSAGES: Record<CorrectionCode, string> = {
   POST_CUTOVER_NOT_REVERSIBLE: "A post-cutover correction cannot be reversed here. It is undone through the correction itself. Nothing was changed.",
   POST_CUTOVER_OFFSET_ACTIVE:
-    "A post-cutover correction offsets this entry. Undo that correction first, then reverse this entry. Nothing was changed.",
+    "A post-cutover correction offsets or stands on this entry. Undo that correction first, then reverse this entry. Nothing was changed.",
 };
 
 export function refusePostCutover(code: CorrectionCode): never {
@@ -105,8 +105,31 @@ export async function requirePostCutoverCorrectionPosting(
  * the stored correction events (by the original event id, through `by_org_event_source_version`), never from the item
  * registry, so it keeps working after the registry is removed. Refuses while an apply (version 1) is POSTED and no
  * undo (version 2) is POSTED.
+ *
+ * It also refuses when an applied, not-undone correction STANDS ON the event (a C item names its finance-company
+ * forward in `payload.standsOnEventId`; its own sourceId is the item id, so the fast path above cannot see it). There
+ * is no index by payload field, so the organisation's correction events are read through the same index prefix,
+ * bounded, and a full read that cannot be shown complete refuses (fail closed). Apply and undo are paired by sourceId.
  */
-export async function assertNoActiveOpeningOffset(
+export async function assertNoActiveCorrectionOn(
+  ctx: QueryCtx | MutationCtx, orgId: Id<"organizations">, originalEventId: Id<"accountingEvents">,
+): Promise<void> {
+  await assertNoActiveOffset(ctx, orgId, originalEventId);
+  const all = await ctx.db
+    .query("accountingEvents")
+    .withIndex("by_org_event_source_version", (q) => q.eq("orgId", orgId).eq("eventType", POST_CUTOVER_EVENT).eq("sourceType", POST_CUTOVER_SOURCE))
+    .take(STANDS_ON_READ_LIMIT);
+  if (all.length === STANDS_ON_READ_LIMIT) refusePostCutover(AppErrorCode.POST_CUTOVER_OFFSET_ACTIVE);
+  const undone = new Set(all.filter((row) => row.eventVersion === POST_CUTOVER_UNDO_VERSION && row.status === "POSTED").map((row) => row.sourceId));
+  const standsOn = (row: { payload: unknown }) => (row.payload as { standsOnEventId?: unknown } | null)?.standsOnEventId === String(originalEventId);
+  if (all.some((row) => row.eventVersion === POST_CUTOVER_APPLY_VERSION && row.status === "POSTED" && standsOn(row) && !undone.has(row.sourceId))) {
+    refusePostCutover(AppErrorCode.POST_CUTOVER_OFFSET_ACTIVE);
+  }
+}
+
+const STANDS_ON_READ_LIMIT = 200;
+
+async function assertNoActiveOffset(
   ctx: QueryCtx | MutationCtx, orgId: Id<"organizations">, originalEventId: Id<"accountingEvents">,
 ): Promise<void> {
   const rows = await ctx.db

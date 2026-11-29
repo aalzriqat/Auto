@@ -7,8 +7,8 @@ const messages = defineBilingualMessages({
     "لا يمكن عكس تصحيح ما بعد الإطلاق من هنا. يُلغى عبر التصحيح نفسه. لم يتغيّر أي شيء.",
   ],
   ServerError_POST_CUTOVER_OFFSET_ACTIVE: [
-    "A post-cutover correction offsets this entry. Undo that correction first, then reverse this entry. Nothing was changed.",
-    "يوجد تصحيح ما بعد الإطلاق يقابل هذا القيد. ألغِ ذلك التصحيح أولاً ثم اعكس هذا القيد. لم يتغيّر أي شيء.",
+    "A post-cutover correction offsets or stands on this entry. Undo that correction first, then reverse this entry. Nothing was changed.",
+    "يوجد تصحيح ما بعد الإطلاق يقابل هذا القيد أو يقوم عليه. ألغِ ذلك التصحيح أولاً ثم اعكس هذا القيد. لم يتغيّر أي شيء.",
   ],
 });
 
