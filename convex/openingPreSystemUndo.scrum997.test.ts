@@ -134,3 +134,20 @@ test("while an undo is waiting the recognition still counts as live: a new reque
   await s.preparer.mutation(approveUndo, approveArgs(s, recognitionId));
   expect(await s.preparer.query(previewRecognition, { orgId: s.orgId })).toMatchObject({ recognisedMarginMinor: 0 });
 });
+
+test("each door writes one audit row with its action, its actor and the recognition as the resource", async () => {
+  const s = await seed(false);
+  const { recognitionId } = await recogniseOnce(s);
+  await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId));
+  await s.preparer.mutation(dismissUndo, { orgId: s.orgId, recognitionId });
+  await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId, "A second, corrected request"));
+  await s.preparer.mutation(approveUndo, approveArgs(s, recognitionId));
+  const rows = await s.t.run((ctx) => ctx.db.query("financialAuditLog").collect());
+  const mine = rows.filter((entry) => entry.resourceId === recognitionId).sort((a, b) => a._creationTime - b._creationTime);
+  expect(mine.map((entry) => [entry.actionType, entry.actorId])).toEqual([
+    ["REQUEST_PRE_SYSTEM_RECOGNITION", s.preparerId], ["APPROVE_PRE_SYSTEM_RECOGNITION", s.reviewerId],
+    ["REQUEST_PRE_SYSTEM_UNDO", s.reviewerId], ["DISMISS_PRE_SYSTEM_UNDO", s.preparerId],
+    ["REQUEST_PRE_SYSTEM_UNDO", s.reviewerId], ["APPROVE_PRE_SYSTEM_UNDO", s.preparerId],
+  ]);
+  expect(mine.every((entry) => entry.orgId === s.orgId && entry.resourceType === "openingPreSystemRecognitions")).toBe(true);
+});
