@@ -3,7 +3,13 @@ name: Accounting Cloud Rehearsal
 # Direct pull-request workflows are untrusted. This lane validates the
 # rehearsal harness itself with no repository secrets; the real cloud rehearsal
 # is executed by Trusted Accounting Cloud Rehearsal via workflow_run.
+#
+# The push to main produces the `rehearsal` check at main's tip, which the
+# release guard requires exactly once. Do not dispatch this workflow by hand at
+# a release commit: a second result makes the guard refuse that commit.
 on:
+  push:
+    branches: ["main"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -11,9 +17,11 @@ on:
 permissions:
   contents: read
 
+# Only a newer pull-request run cancels an older one. A push run is keyed by its
+# own commit and is never cancelled, so the tip's result cannot be a cancelled run.
 concurrency:
-  group: accounting-rehearsal-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: accounting-rehearsal-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rehearsal:

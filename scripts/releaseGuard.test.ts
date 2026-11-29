@@ -385,13 +385,11 @@ describe("CI must be green at the exact commit, and waivers expire", () => {
   // waiver (2026-09-11 09:51). Asserted against the REAL policy, like
   // SCRUM-127 below, so that removing the entry — or excusing it — fails here.
   //
-  // ⚠️ accounting-rehearsal.yml has `pull_request` and `workflow_dispatch`
-  // triggers and NO `push`. A merge to main does not run it, so at main's tip
-  // this check is ABSENT until someone dispatches the workflow against that
-  // exact tip — and an absent required check is a refusal here, by design.
-  // The release procedure therefore includes that dispatch and verifies the
-  // run's recorded `REHEARSAL_TESTED_SHA` is main's tip. Inheriting the PR
-  // badge is exactly what this entry forbids.
+  // accounting-rehearsal.yml runs on `push` to main (SCRUM-1047), so the merge
+  // itself produces this check at main's tip. An absent required check is a
+  // refusal here, by design, and so is a second result at the same commit: the
+  // release procedure must NOT dispatch the workflow by hand at the tip.
+  // Inheriting the PR badge is exactly what this entry forbids.
   describe("the cloud rehearsal is a required deploy check with no waiver (SCRUM-313 F1a)", () => {
     const loadPolicy = async () => (await import("../.github/release-waivers.json")).default;
     const id = (c: { producer: string; name: string }) => `${c.producer}/${c.name}`;
