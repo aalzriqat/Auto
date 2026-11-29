@@ -45,7 +45,8 @@ export const recognitionStatus = makeFunctionReference<"query", { orgId: Id<"org
   `${PATH}:recognitionStatus`);
 
 const ACCOUNTANT = ["view:finance", "manage:finance", "view:cost_price", "view:reports"];
-export interface SeedOptions { openingDay?: number; ready?: boolean; provisioned?: boolean }
+/** otherOrgOpening: the other organisation also gets its own posted opening (its admin becomes that organisation's owner), so a cross-organisation call cannot be refused merely for having no opening. */
+export interface SeedOptions { openingDay?: number; ready?: boolean; provisioned?: boolean; otherOrgOpening?: boolean }
 
 export async function seedPreSystem(t: Harness, options: SeedOptions = {}) {
   vi.useFakeTimers();
@@ -116,7 +117,26 @@ export async function seedPreSystem(t: Harness, options: SeedOptions = {}) {
   ] });
   const opening = await t.run((ctx) => ctx.db.query("openingBalanceDrafts").unique());
   if (!opening) throw new Error("Missing synthetic posted opening");
-  const novemberPeriod = periods.find((period) => period.startDate === Date.UTC(2026, 10, 1));
+  if (options.otherOrgOpening) {
+    await t.run(async (ctx) => {
+      const role = (await ctx.db.query("roles").collect()).find((row) => row.orgId === ids.otherOrgId);
+      if (role) await ctx.db.patch(role._id, { isSystemOwnerRole: true });
+    });
+    await crossOrgAdmin.mutation(api.chartOfAccounts.initialize, { orgId: ids.otherOrgId });
+    const otherPeriod = await crossOrgAdmin.mutation(api.accountingPeriods.create, { orgId: ids.otherOrgId, startDate: Date.UTC(2026, 10, 1),
+      endDate: Date.UTC(2027, 11, 31, 23, 59, 59, 999), fiscalYear: 2026, periodNumber: 1 });
+    await crossOrgAdmin.mutation(api.accountingPeriods.open, { orgId: ids.otherOrgId, periodId: otherPeriod });
+    const otherAccounts = await crossOrgAdmin.query(api.chartOfAccounts.list, { orgId: ids.otherOrgId, activeOnly: true });
+    const otherAccount = (key: string) => {
+      const row = otherAccounts.find((candidate) => candidate.systemKey === key);
+      if (!row) throw new Error(`Missing other-organisation system account ${key}`);
+      return row._id;
+    };
+    await crossOrgAdmin.mutation(api.accountingCutover.postOpeningBalanceDirect, { orgId: ids.otherOrgId, expectedCurrency: "JOD", asOfDate, lines: [
+      { accountId: otherAccount("CASH_ON_HAND"), debitMinor: 20_000_000, creditMinor: 0 },
+      { accountId: otherAccount("RETAINED_EARNINGS"), debitMinor: 0, creditMinor: 20_000_000 },
+    ] });
+  }  const novemberPeriod = periods.find((period) => period.startDate === Date.UTC(2026, 10, 1));
   if (!novemberPeriod) throw new Error("Missing synthetic November period");
   return { t, ...ids, owner, preparer, reviewer, viewer, crossOrgAdmin, account, asOfDate, opening, novemberPeriod,
     windowStart: Date.UTC(2026, 10, 1), windowEnd: Date.UTC(2026, 10, options.openingDay ?? 10) };

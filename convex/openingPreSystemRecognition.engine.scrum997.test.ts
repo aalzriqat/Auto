@@ -75,3 +75,33 @@ test("the posting engine refuses a recognition command that names no stored requ
   await expect(s.t.run((ctx) => postAccountingEvent(ctx, command(s, recognitionId)))).rejects.toThrow(UNVERIFIED);
   expect(await ledgerCounts(s)).toEqual(counts);
 });
+
+test("the posting engine refuses a recognition command that does not match the stored request, whoever sends it", async () => {
+  const s = await seed();
+  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
+  const payload = { recognitionId, openingDraftId: String(s.opening._id), salesMinor: SALES, costMinor: COST };
+  const mismatches: Array<[string, Record<string, unknown>]> = [
+    ["a source id that is not the request's", { sourceId: "not-the-request" }],
+    ["an idempotency key that is not the request's", { idempotencyKey: "s997-wrong-key" }],
+    ["another currency", { currency: "USD" }],
+    ["another organisation than the one that owns the row", { orgId: s.otherOrgId }],
+    ["a sales figure that differs from the stored one", { payload: { ...payload, salesMinor: SALES + 1 } }],
+    ["a cost figure that differs from the stored one", { payload: { ...payload, costMinor: COST - 1 } }],
+  ];
+  const counts = await ledgerCounts(s);
+  for (const [label, overrides] of mismatches) {
+    await expect(s.t.run((ctx) => postAccountingEvent(ctx, command(s, recognitionId, overrides))), label).rejects.toThrow(UNVERIFIED);
+  }
+  expect(await ledgerCounts(s)).toEqual(counts);
+});
+
+test("the posting engine checks the command's currency against both the stored request and the opening", async () => {
+  const s = await seed();
+  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
+  await s.t.run((ctx) => ctx.db.patch(recognitionId as Id<"openingPreSystemRecognitions">, { currency: "USD" }));
+  const counts = await ledgerCounts(s);
+  // The command agrees with the opening (JOD) but not with the stored request (USD), and the other way round.
+  await expect(s.t.run((ctx) => postAccountingEvent(ctx, command(s, recognitionId, { currency: "JOD" })))).rejects.toThrow(UNVERIFIED);
+  await expect(s.t.run((ctx) => postAccountingEvent(ctx, command(s, recognitionId, { currency: "USD" })))).rejects.toThrow(UNVERIFIED);
+  expect(await ledgerCounts(s)).toEqual(counts);
+});
