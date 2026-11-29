@@ -19,6 +19,7 @@ import type * as accounting_chartLegacyAccounts from "../accounting/chartLegacyA
 import type * as accounting_custodyAdjustmentRules from "../accounting/custodyAdjustmentRules.js";
 import type * as accounting_custodyRuleGuards from "../accounting/custodyRuleGuards.js";
 import type * as accounting_depositReturnRules from "../accounting/depositReturnRules.js";
+import type * as accounting_expenseAccountKey from "../accounting/expenseAccountKey.js";
 import type * as accounting_invoiceReceiptActivation from "../accounting/invoiceReceiptActivation.js";
 import type * as accounting_invoiceReceiptDisposition from "../accounting/invoiceReceiptDisposition.js";
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
@@ -636,6 +637,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/custodyAdjustmentRules": typeof accounting_custodyAdjustmentRules;
   "accounting/custodyRuleGuards": typeof accounting_custodyRuleGuards;
   "accounting/depositReturnRules": typeof accounting_depositReturnRules;
+  "accounting/expenseAccountKey": typeof accounting_expenseAccountKey;
   "accounting/invoiceReceiptActivation": typeof accounting_invoiceReceiptActivation;
   "accounting/invoiceReceiptDisposition": typeof accounting_invoiceReceiptDisposition;
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
