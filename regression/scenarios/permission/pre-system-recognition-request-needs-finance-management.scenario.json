@@ -1,6 +1,6 @@
 {
   "id": "pre-system-recognition-request-needs-finance-management",
-  "fingerprint": "eb2b465a5c97b91878734d132cc6db4c23740e86a669728663a797c0e69b7df6",
+  "fingerprint": "1e4c1f194eaac45e473b3f6e66bdc9104581e6a478abeee467aef567426f6c42",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -29,7 +29,11 @@
   ],
   "expected": [
     {
-      "observable": "request.refusal",
+      "observable": "request.refusal.viewer",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "request.refusal.supportSession",
       "value": "PRE_SYSTEM_AUTHORITY"
     },
     {

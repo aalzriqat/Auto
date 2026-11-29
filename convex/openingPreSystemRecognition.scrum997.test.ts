@@ -97,7 +97,10 @@ test("approval provisions the two system accounts once, and works when the organ
   const accountCodes = async (s: Seed) => (await s.t.run((ctx) => ctx.db.query("chartOfAccounts").collect()))
     .filter((row) => row.systemKey?.startsWith("PRE_SYSTEM_")).map((row) => `${row.systemKey}:${row.code}:${row.type}:${row.allowManualPosting}`).sort();
   expect(await accountCodes(bare)).toEqual([]);
-  await recogniseOnce(bare);
+  const posted = await recogniseOnce(bare);
+  const postedLines = await bare.t.run((ctx) => ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", posted.journalEntryId)).collect());
+  expect(postedLines).toHaveLength(3);
+  expect(postedLines.reduce((sum, line) => sum + line.debitMinor - line.creditMinor, 0)).toBe(0);
   expect(await accountCodes(bare)).toEqual(["PRE_SYSTEM_COST_OF_SALES:5190:COGS:false", "PRE_SYSTEM_SALES:4190:REVENUE:false"]);
   vi.useRealTimers();
   const full = await seed(false, true);

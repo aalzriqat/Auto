@@ -1,6 +1,6 @@
 {
   "id": "pre-system-recognition-readers-need-cost-permission",
-  "fingerprint": "33cf2e8f407c9af82809e94b145222f2122cc988e3d39cc00daa1a5a9a0355d2",
+  "fingerprint": "8b1dafbfa7e8170a203134cbc5bee39ed5db32a871ef8eb14ccc9ceb3eed72f8",
   "domain": "permission",
   "level": "backend",
   "status": "active",
@@ -30,7 +30,11 @@
   "expected": [
     {
       "observable": "read.refusal",
-      "value": "permissionDenied"
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "read.withBothPermissions",
+      "value": "allowed"
     }
   ],
   "rulings": [

@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
-  approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recogniseOnce,
+  approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recognitionStatus, recogniseOnce,
   requestArgs, requestRecognition, SALES, seedPreSystem, type Seed,
 } from "../test-utils/preSystemRecognitionFixture";
 import schema from "./schema";
@@ -51,11 +51,20 @@ test("request needs finance management, and a support session may not write", as
 
 test("readers need the income statement's cost permission", async () => {
   const s = await seed();
-  await s.t.run(async (ctx) => {
+  const setViewerPermissions = (permissions: string[]) => s.t.run(async (ctx) => {
     const role = (await ctx.db.query("roles").collect()).find((row) => row.name === "VIEWER");
-    if (role) await ctx.db.patch(role._id, { permissions: ["view:finance"] });
+    if (!role) throw new Error("Missing VIEWER role");
+    await ctx.db.patch(role._id, { permissions });
   });
-  expect(await codeOf(s.viewer.query(previewRecognition, { orgId: s.orgId }))).toBe("FORBIDDEN");
+  // Control: both permissions read; the status read is refused only when one of the two is missing.
+  expect(await s.viewer.query(recognitionStatus, { orgId: s.orgId })).toEqual({ pending: null, recognised: [] });
+  for (const permissions of [["view:finance"], ["view:cost_price"]]) {
+    await setViewerPermissions(permissions);
+    expect(await codeOf(s.viewer.query(previewRecognition, { orgId: s.orgId }))).toBe("FORBIDDEN");
+    expect(await codeOf(s.viewer.query(recognitionStatus, { orgId: s.orgId }))).toBe("FORBIDDEN");
+  }
+  await setViewerPermissions(["view:finance", "view:cost_price"]);
+  expect(await s.viewer.query(recognitionStatus, { orgId: s.orgId })).toEqual({ pending: null, recognised: [] });
 });
 
 test("an opening dated on the first of a month has an empty window and is refused", async () => {
@@ -96,11 +105,13 @@ test("approval is refused for the requester, a support session, a stranger, and 
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
+// The tenancy helper answers a row of another organisation exactly like a missing one (it never confirms the row exists); it carries no code.
+const NOT_FOUND = "UNCODED:ConvexError: Record not found in this organization.";
 test("another organisation's row can be neither approved nor dismissed", async () => {
   const s = await seed();
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  await expect(s.crossOrgAdmin.mutation(dismissRecognition, { orgId: s.otherOrgId, recognitionId })).rejects.toThrow();
-  await expect(s.t.mutation(approveRecognition, { ...approveArgs(s, recognitionId, s.crossOrgAdminId), orgId: s.otherOrgId })).rejects.toThrow();
+  expect(await codeOf(s.crossOrgAdmin.mutation(dismissRecognition, { orgId: s.otherOrgId, recognitionId }))).toBe(NOT_FOUND);
+  expect(await codeOf(s.t.mutation(approveRecognition, { ...approveArgs(s, recognitionId, s.crossOrgAdminId), orgId: s.otherOrgId }))).toBe(NOT_FOUND);
   expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
 });
 
