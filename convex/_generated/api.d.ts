@@ -70,6 +70,7 @@ import type * as accounting_workflow_sales from "../accounting/workflow/sales.js
 import type * as accounting_workflow_supplierSettlement from "../accounting/workflow/supplierSettlement.js";
 import type * as accounting_workflow_vatAccounts from "../accounting/workflow/vatAccounts.js";
 import type * as accounting_workflowHooks from "../accounting/workflowHooks.js";
+import type * as accountingCashFlow from "../accountingCashFlow.js";
 import type * as accountingCutover from "../accountingCutover.js";
 import type * as accountingLedger from "../accountingLedger.js";
 import type * as accountingMigration from "../accountingMigration.js";
@@ -685,6 +686,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/workflow/supplierSettlement": typeof accounting_workflow_supplierSettlement;
   "accounting/workflow/vatAccounts": typeof accounting_workflow_vatAccounts;
   "accounting/workflowHooks": typeof accounting_workflowHooks;
+  accountingCashFlow: typeof accountingCashFlow;
   accountingCutover: typeof accountingCutover;
   accountingLedger: typeof accountingLedger;
   accountingMigration: typeof accountingMigration;

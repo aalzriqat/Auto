@@ -362,13 +362,26 @@ describe("bank accounts", () => {
     expect(account(dollars, "bank", usd).closingMinor).toBe(5_00);
   });
 
-  test("another organisation's bank and lines never appear", async () => {
+  test("another organisation's bank and lines never appear (same harness, second organisation)", async () => {
     const fx = await seed();
-    const other = await seed();
-    const foreign = await bank(other, "Foreign");
-    await put(other, { acct: "bank", bankId: foreign, debit: 123_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
+    const otherOrg = await fx.t.run((ctx) => ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() }));
+    const foreign = await fx.t.run((ctx) => ctx.db.insert("bankAccounts", {
+      orgId: otherOrg, name: "Foreign", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: 0, isActive: true,
+      isReconciliationTarget: false, createdBy: fx.userId, createdAt: 0, updatedAt: 0,
+    }));
+    // A foreign line on this organisation's own account id: the organisation prefix of every index must exclude it.
+    await fx.t.runUnwrapped(async (ctx) => {
+      const journalEntryId = await ctx.db.insert("journalEntries", {
+        orgId: otherOrg, journalNumber: "X-1", accountingDate: day(5, 10), sourceType: "test", sourceId: "x", category: "SYSTEM",
+        memo: "foreign", status: "POSTED", currency: "JOD", postedBy: fx.userId, postedAt: 1, createdAt: 1,
+      });
+      await ctx.db.insert("journalLines", {
+        orgId: otherOrg, journalEntryId, lineNumber: 1, accountId: fx.cash._id, debitMinor: 123_000, creditMinor: 0,
+        currency: "JOD", scale: 3, accountingDate: day(5, 10), bankAccountId: foreign,
+      });
+    });
     const r = await report(fx);
-    expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 0 });
+    expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 0, inMinor: 0 });
     expect(r.accounts.filter((x) => x.kind === "bank")).toHaveLength(0);
     expect(JSON.stringify(r)).not.toContain(String(foreign));
   });
@@ -444,19 +457,36 @@ describe("payroll and commission lines (F8)", () => {
 });
 
 describe("access and arguments", () => {
-  test("refused without view:finance, without view:cost_price, unauthenticated, and without the accounting feature", async () => {
+  const ARGS = (fx: Fx) => ({ orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO });
+  test("refused without view:finance", async () => {
     const fx = await seed();
-    const args = { orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO };
-    const noFinance = await member(fx, "cf_a", ["view:cost_price"]);
-    const noCost = await member(fx, "cf_b", ["view:finance"]);
-    await expect(noFinance.query(api.accountingCashFlow.cashReceiptsAndPayments, args)).rejects.toThrow();
-    await expect(noCost.query(api.accountingCashFlow.cashReceiptsAndPayments, args)).rejects.toThrow();
-    await expect(fx.t.query(api.accountingCashFlow.cashReceiptsAndPayments, args)).rejects.toThrow();
-    const stranger = await seed();
-    await expect(stranger.asOwner.query(api.accountingCashFlow.cashReceiptsAndPayments, args)).rejects.toThrow();
+    const caller = await member(fx, "cf_a", ["view:cost_price"]);
+    await expect(caller.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/permission/i);
+  });
+  test("refused without view:cost_price", async () => {
+    const fx = await seed();
+    const caller = await member(fx, "cf_b", ["view:finance"]);
+    await expect(caller.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/permission/i);
+  });
+  test("refused when unauthenticated", async () => {
+    const fx = await seed();
+    await expect(fx.t.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow();
+  });
+  test("refused for a member of another organisation", async () => {
+    const fx = await seed();
+    // Same harness: ids from two harnesses can collide, so the stranger owns a second organisation of this one.
+    const otherOrg = await fx.t.run((ctx) => ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() }));
+    const userId = await fx.t.run((ctx) => ctx.db.insert("users", { clerkId: "cf_stranger", email: "s@example.com", name: "S" }));
+    const roleId = await fx.t.run((ctx) => ctx.db.insert("roles", { orgId: otherOrg, name: "Owner", permissions: ["view:finance", "view:cost_price"], isSystemOwnerRole: true }));
+    await fx.t.run((ctx) => ctx.db.insert("memberships", { orgId: otherOrg, userId, roleId }));
+    const stranger = fx.t.withIdentity({ subject: "cf_stranger", clerkId: "cf_stranger" });
+    await expect(stranger.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/member/i);
+  });
+  test("refused without the accounting feature", async () => {
+    const fx = await seed();
     const sub = await fx.t.run((ctx) => ctx.db.query("subscriptions").withIndex("by_org", (q) => q.eq("orgId", fx.orgId)).first());
-    await fx.t.run((ctx) => ctx.db.patch(sub!._id, { plan: "starter", status: "canceled" }));
-    await expect(fx.asOwner.query(api.accountingCashFlow.cashReceiptsAndPayments, args)).rejects.toThrow();
+    await fx.t.run((ctx) => ctx.db.patch(sub!._id, { plan: "starter" }));
+    await expect(fx.asOwner.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow();
   });
 
   test.each([
@@ -484,7 +514,7 @@ describe("not yet posted", () => {
     const fx = await seed();
     const ev = (status: "PENDING" | "POSTED" | "FAILED", accountingDate: number, n: number) =>
       fx.t.run((ctx) => ctx.db.insert("pendingAccountingEvents", {
-        orgId: fx.orgId, kind: "POST", status, idempotencyKey: `ob-${n}`, accountingDate, actorId: fx.userId, attempts: 0, createdAt: accountingDate,
+        orgId: fx.orgId, kind: "POST", status, idempotencyKey: `ob-${n}`, accountingDate, actorId: fx.userId, attempts: 0, createdAt: accountingDate, sourceType: "test", sourceId: `o-${n}`,
       } as never));
     await ev("PENDING", day(5, 10), 1);
     await ev("FAILED", day(5, 11), 2);
