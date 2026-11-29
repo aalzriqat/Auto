@@ -1,0 +1,55 @@
+{
+  "id": "pre-system-recognition-request-needs-finance-management",
+  "fingerprint": "1e4c1f194eaac45e473b3f6e66bdc9104581e6a478abeee467aef567426f6c42",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "supportSession",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal.viewer",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "request.refusal.supportSession",
+      "value": "PRE_SYSTEM_AUTHORITY"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.refusals.scrum997.test.ts",
+    "testName": "request needs finance management, and a support session may not write"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

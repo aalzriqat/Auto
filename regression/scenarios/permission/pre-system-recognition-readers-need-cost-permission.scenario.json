@@ -1,0 +1,51 @@
+{
+  "id": "pre-system-recognition-readers-need-cost-permission",
+  "fingerprint": "8b1dafbfa7e8170a203134cbc5bee39ed5db32a871ef8eb14ccc9ceb3eed72f8",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.preview",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.status",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "read.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "read.withBothPermissions",
+      "value": "allowed"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.refusals.scrum997.test.ts",
+    "testName": "readers need the income statement's cost permission"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

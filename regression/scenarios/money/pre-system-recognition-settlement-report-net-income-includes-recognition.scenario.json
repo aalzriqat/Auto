@@ -1,0 +1,55 @@
+{
+  "id": "pre-system-recognition-settlement-report-net-income-includes-recognition",
+  "fingerprint": "aa9953383c071ffd03f217fec3bdf618e97b5355cafa283c3c811ed3cb92b2a7",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingManagementSettlement.report",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.officialNetIncome",
+      "value": "marginMinusOpeningExpenses"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.scrum997.test.ts",
+    "testName": "the management settlement report's official net income includes the recognition"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

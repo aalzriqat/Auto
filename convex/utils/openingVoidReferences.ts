@@ -21,6 +21,8 @@ export const OPENING_VOID_REFERENCE_INDEX = {
   paymentIntents: "by_org", partnerEquityTransactions: "by_org",
   // SCRUM-961: a reclassification names the opening schedule and the advances it created, so it is later history that blocks a void.
   openingPrepaidReclassifications: "by_org",
+  // SCRUM-997: a recognition names the opening it was recognised against, so it is later history that blocks a void.
+  openingPreSystemRecognitions: "by_org",
 } as const satisfies Partial<Record<TableNames, string>>;
 
 function referencesTarget(value: unknown, targetIds: ReadonlySet<string>): boolean {
@@ -43,6 +45,8 @@ export async function assertNoOpeningVoidReferences(ctx: QueryCtx, orgId: Id<"or
     for (const row of rows) {
       bytes += new TextEncoder().encode(JSON.stringify(convexToJson(row))).byteLength;
       if (bytes > 2 * 1024 * 1024 || row.orgId !== orgId) refuseOpeningChange("OPENING_VOID_CONFLICT");
+      // SCRUM-997: a recognition still waiting for a decision is a claim on this opening, whatever it points at.
+      if (table === "openingPreSystemRecognitions" && (row as { status?: string }).status === "PENDING") refuseOpeningChange("OPENING_VOID_CONFLICT");
       // Opening-created rows may refer to each other. Their complete identities
       // have already been checked; anything outside that set is later history.
       if (!targetIds.has(row._id) && referencesTarget(row, targetIds)) refuseOpeningChange("OPENING_VOID_CONFLICT");

@@ -1,0 +1,45 @@
+{
+  "id": "pre-system-recognition-margin-ceiling-refused",
+  "fingerprint": "f026e8c732516c7b82d3492d67c58f00a95b6b04943cf958a3b640f6f9bc81d4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "margin": "overCeiling"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal",
+      "value": "PRE_SYSTEM_CEILING"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.refusals.scrum997.test.ts",
+    "testName": "the live recognised margin plus a new margin may not pass the opening's retained earnings credit"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

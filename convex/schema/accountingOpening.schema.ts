@@ -59,6 +59,28 @@ export const accountingOpeningTables = {
     .index("by_org_schedule_status", ["orgId", "scheduleId", "status"])
     .index("by_org_status", ["orgId", "status"]),
 
+  // SCRUM-997: sales and cost of sales the owner attests for the days before the system started. PENDING writes nothing
+  // to the books; APPROVED links the posted event and journal. Rows are never deleted (audit proof). The undo states
+  // are reserved for the undo pair (PR B); nothing in this PR moves a row into them.
+  openingPreSystemRecognitions: defineTable({
+    orgId: v.id("organizations"),
+    openingDraftId: v.id("openingBalanceDrafts"),
+    status: v.union(v.literal("PENDING"), v.literal("APPROVED"), v.literal("DISMISSED"), v.literal("UNDO_PENDING"), v.literal("UNDONE")),
+    salesMinor: v.number(),
+    costMinor: v.number(),
+    currency: v.string(),
+    windowStart: v.number(),
+    windowEnd: v.number(),
+    reason: v.string(),
+    requestedBy: v.id("users"),
+    requestedAt: v.number(),
+    decidedBy: v.optional(v.id("users")),
+    decidedAt: v.optional(v.number()),
+    eventId: v.optional(v.id("accountingEvents")),
+    journalEntryId: v.optional(v.id("journalEntries")),
+  }).index("by_org", ["orgId"])
+    .index("by_org_status", ["orgId", "status"]),
+
   openingBalanceDrafts: defineTable({
     orgId: v.id("organizations"),
     suspenseClassification: v.optional(v.object({

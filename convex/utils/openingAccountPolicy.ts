@@ -81,6 +81,9 @@ const OPENING_POLICIES: Readonly<Record<string, OpeningPolicy | undefined>> = {
   OWNERSHIP_TRANSFER_EXPENSE: "LEDGER_ONLY",
   SELLING_EXPENSE: "LEDGER_ONLY",
   OPENING_SUSPENSE: "LEDGER_ONLY",
+  // SCRUM-997: only an approved recognition posts to these; an opening line on them is refused.
+  PRE_SYSTEM_SALES: "UNSUPPORTED",
+  PRE_SYSTEM_COST_OF_SALES: "UNSUPPORTED",
 } satisfies Record<SystemKey, OpeningPolicy>;
 
 /** The writer and entry UI use one classification authority. A custom equity
