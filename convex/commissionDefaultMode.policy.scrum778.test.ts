@@ -180,6 +180,52 @@ describe("SCRUM-853: commission policy changes preserve existing accrual locks",
 });
 
 /**
+ * Replaces main's `undefined` row of the SCRUM-853 lock table (owner decision, SCRUM-778 comments 23846 and 26346):
+ * an unset organisation is MANUAL, where a manager may correct a completed sale's commission. The explicit
+ * AUTO_MEMBER / AUTO_TIERS lock rows above are unchanged.
+ */
+describe("SCRUM-778: an unset organisation is not locked like an automatic one", () => {
+  test("unset org with an unpaid automatically accrued commission: member without manage is refused, a manager corrects it once, no mode is stored", async () => {
+    const d = await seedDealer("unset_unlocked", "AUTO_MEMBER");
+    const saleId = await d.completeSale();
+    await d.t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", d.orgId)).unique();
+      if (!row) throw new Error("fixture settings missing");
+      await ctx.db.patch(row._id, { commissionMode: undefined });
+    });
+    expect(await d.commissionPayableMinor()).toBe(50_000);
+    const member = async (tag: string, permissions: string[]) => {
+      const userId = await d.t.run((ctx) => ctx.db.insert("users", { clerkId: tag, email: `${tag}@example.com`, name: tag }));
+      const roleId = await d.t.run((ctx) => ctx.db.insert("roles", { orgId: d.orgId, name: tag, permissions }));
+      await d.t.run((ctx) => ctx.db.insert("memberships", { orgId: d.orgId, userId, roleId }));
+      return d.t.withIdentity({ subject: tag, clerkId: tag });
+    };
+    const setAmount = (as: Awaited<ReturnType<typeof member>>) =>
+      as.mutation(api.sales.setCommissionAmount, { orgId: d.orgId, saleId, commissionAmount: 375 });
+
+    // (a) no manage permission: refused, nothing changes
+    const plain = await member("s778_unlocked_plain", ["view:commissions", "view:sales"]);
+    const before = await dbSnapshot(d.t, Object.keys(schema.tables));
+    await expect(setAmount(plain)).rejects.toThrow(/permission|forbidden|not authorized/i);
+    expect(await dbSnapshot(d.t, Object.keys(schema.tables))).toEqual(before);
+
+    // (b) authorised manager: exactly one compensating COMMISSION_ADJUSTED for the delta; payable equals the new amount
+    const manager = await member("s778_unlocked_manager", ["view:commissions", "manage:commissions", "view:sales", "edit:sales", "approve:requests", "manage:finance"]);
+    await setAmount(manager);
+    const adjustments = await d.t.run((ctx) =>
+      ctx.db.query("accountingEvents").withIndex("by_org_eventType", (q) => q.eq("orgId", d.orgId).eq("eventType", "COMMISSION_ADJUSTED")).collect()
+    );
+    expect(adjustments).toHaveLength(1);
+    expect(adjustments[0]).toMatchObject({ status: "POSTED", payload: { saleId, deltaMinor: -12_500 } });
+    expect(await d.commissionPayableMinor()).toBe(37_500);
+
+    // (c) the stored mode is still nothing
+    const row = await d.t.run((ctx) => ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", d.orgId)).unique());
+    expect(row?.commissionMode).toBeUndefined();
+  });
+});
+
+/**
  * SCRUM-778 seat finding F1 (Codex HIGH / Opus MEDIUM): a mobile bundle built
  * before this change defaults an unset mode to AUTO_MEMBER inside its general
  * settings form and sends it on every save. A generic settings save must not
