@@ -141,7 +141,7 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
 
           <div className="space-y-1.5">
             <Label htmlFor={`${ids}-reason`}>{t("PreSystemReason")}</Label>
-            <Textarea id={`${ids}-reason`} value={reason} maxLength={PRE_SYSTEM_REASON_MAX} disabled={busy} aria-invalid={showReasonError}
+            <Textarea id={`${ids}-reason`} dir="auto" value={reason} maxLength={PRE_SYSTEM_REASON_MAX} disabled={busy} aria-invalid={showReasonError}
               aria-describedby={showReasonError ? `${reasonHintId} ${reasonErrorId}` : reasonHintId}
               onChange={(event) => setReason(event.target.value)} />
             <p id={reasonHintId} className="text-xs text-muted-foreground">{t("PreSystemReasonHint")}</p>

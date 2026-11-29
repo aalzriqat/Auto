@@ -65,8 +65,13 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
       if (!approve) {
         await (kind === "recognition" ? dismissRecognition(target) : dismissUndo(target));
       } else if (figures) {
-        // Exactly the stored figures and window on screen.
-        const reviewed = { ...target, ...figures, expectedWindowStart: view.windowStart, expectedWindowEnd: view.windowEnd };
+        // Exactly the stored figures and window on screen, spelled out (narrowed locals, no spreads) so the
+        // contract-skew checker can read each key's value type.
+        const { expectedSalesMinor, expectedCostMinor } = figures;
+        const reviewed = {
+          orgId, recognitionId: view.recognitionId, expectedSalesMinor, expectedCostMinor,
+          expectedWindowStart: view.windowStart, expectedWindowEnd: view.windowEnd,
+        };
         await (kind === "recognition" ? approveRecognition(reviewed) : approveUndo(reviewed));
       }
       toast.success(t(approve ? words.approved : words.dismissed));
@@ -101,7 +106,7 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
 
           {netOnly && <p className="text-xs text-muted-foreground">{t("PreSystemNetNoGross")}</p>}
           {!requestedByMe && figures === null && <p className={NOTICE_CLASS}>{t("PreSystemApproveNotReady")}</p>}
-          <p className="text-xs text-muted-foreground">{t("PreSystemApproveNote")}</p>
+          {figures !== null && <p className="text-xs text-muted-foreground">{t("PreSystemApproveNote")}</p>}
           {refusal && <p role="alert" className={REFUSAL_CLASS}>{refusal}</p>}
         </div>
 

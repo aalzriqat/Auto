@@ -33,9 +33,8 @@ export const NET_RESULT_ACCOUNT_CODE: string | null = null;
 const NET_RESULT_FIELD = "netResultMinor";
 
 type RequestArgs = FunctionArgs<typeof api.openingPreSystemRecognition.requestRecognition>;
-type ReviewedFigures = Pick<
-  FunctionArgs<typeof api.openingPreSystemRecognition.approveRecognition>, "expectedSalesMinor" | "expectedCostMinor"
->;
+/** Plain numbers (not derived from FunctionArgs) so the contract-skew checker can read the value type at the call. */
+type ReviewedFigures = { expectedSalesMinor: number; expectedCostMinor: number };
 
 /** What the person typed, already parsed to integer minor units (null when the text is not a valid amount). */
 export type EnteredFigures =
