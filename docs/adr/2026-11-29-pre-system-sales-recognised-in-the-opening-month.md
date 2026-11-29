@@ -33,7 +33,7 @@ Accepted differences.
 - The management settlement report's official net income includes a recognition. Distribution is off in the pilot and production has no settlement plan (read-only check, 2026-11-29).
 - Other writers to Retained Earnings exist outside the opening and are not part of the ceiling.
 
-Delivery. Part A: table, accounts, request, dismiss, preview, status, posting rule and hook, with approval not callable by clients. Part B: public approval together with the undo pair, so no approved recognition exists without a way to undo it. Then one backend release. Part C: the screen, after the backend is deployed.
+Delivery. This record states the whole decision; each rule takes effect with the part that delivers it. Part A: table, accounts, request, dismiss, preview, status, posting rule and hook, with approval an internal function that no client can call. Part B: public approval together with the undo pair, so no approved recognition exists without a way to undo it. Until part B is merged, the sentences above about a client approving, about undo, and about a second event are decisions not yet in the code. Then one backend release. Part C: the screen, after the backend is deployed.
 
 Known limits. convex-test serialises transactions, so nothing is claimed about two approvals at once; that rests on Convex's serialisable transactions and the state guard. The accounting basis (a mid-period conversion shows period-to-date sales and cost of sales rather than one net line) is the design reviewer's statement of recognised practice; IAS 1 paragraph 97 was confirmed only through an IFRS Interpretations Committee agenda paper, not the standard's text.
 
