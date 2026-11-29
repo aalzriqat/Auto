@@ -19,10 +19,10 @@ Role policy.
 Rules.
 
 - The covered window is fixed by the server and stored: from the first day of the opening date's month up to, not including, the opening date. An opening dated on the first of a month has no such days and is refused.
-- Sales and cost are whole positive minor units in the organisation's currency, with sales above cost. A loss is out of scope and refused.
+- Sales and cost are whole positive minor units in the opening entry's currency, with sales above cost. A loss is out of scope and refused.
 - One pending request per organisation. The request's opening must still be the organisation's current posted opening at approval. The opening date's period must be open, for approval and for undo; if it was closed in between, the exits are dismissing the request or reopening the period.
 - The posting goes through the accounting engine. A proof hook re-derives the accounts, the three lines, the amounts, the date, the request's state, the opening and the ceiling from stored data, so no internal caller can post other figures. The generic reversal refuses both events.
-- The two accounts are system accounts that refuse manual posting and refuse use as opening lines. They are created for an organisation at its first approval and are not required chart keys. A clash with an existing account code is refused at preview and request.
+- The two accounts are system accounts that refuse manual posting and refuse use as opening lines. A new organisation gets them with its default chart; an organisation whose chart predates them gets them at its first approval. They are not required chart keys. A clash with an existing account code is refused at preview and request.
 - An opening void is refused while a request is pending. Once a recognition is approved its journal is ledger activity, and the existing rule then refuses the opening void for good, also after an undo.
 
 Why two accounts and not the ordinary sales accounts. The operational sales and profit reports read sale rows, not the ledger, and must keep agreeing with accounts 4100 and 5100. Sales before the system started have no sale rows. Separate accounts keep that agreement and still give the right gross profit. A single "other income" line was rejected in the design attack as a dishonest presentation of what are sales and cost of sales.

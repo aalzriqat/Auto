@@ -1,0 +1,70 @@
+{
+  "id": "pre-system-recognition-approval-posts-one-balanced-three-line-journal",
+  "fingerprint": "865e1422919dd799dfc2bd57ce350d1039e37f137366a6648be76a4acc35c185",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round2",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "sales": "50000000",
+        "cost": "42000000"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journal.created",
+      "value": 1
+    },
+    {
+      "observable": "journal.lines",
+      "value": 3
+    },
+    {
+      "observable": "journal.line.3100",
+      "value": "debit-margin"
+    },
+    {
+      "observable": "journal.line.4190",
+      "value": "credit-sales"
+    },
+    {
+      "observable": "journal.line.5190",
+      "value": "debit-cost"
+    },
+    {
+      "observable": "journal.accountingDate",
+      "value": "opening-date"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.scrum997.test.ts",
+    "testName": "approval posts exactly one balanced journal of three lines at the opening date"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

@@ -97,7 +97,10 @@ test("approval provisions the two system accounts once, and works when the organ
   const accountCodes = async (s: Seed) => (await s.t.run((ctx) => ctx.db.query("chartOfAccounts").collect()))
     .filter((row) => row.systemKey?.startsWith("PRE_SYSTEM_")).map((row) => `${row.systemKey}:${row.code}:${row.type}:${row.allowManualPosting}`).sort();
   expect(await accountCodes(bare)).toEqual([]);
-  await recogniseOnce(bare);
+  const posted = await recogniseOnce(bare);
+  const postedLines = await bare.t.run((ctx) => ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", posted.journalEntryId)).collect());
+  expect(postedLines).toHaveLength(3);
+  expect(postedLines.reduce((sum, line) => sum + line.debitMinor - line.creditMinor, 0)).toBe(0);
   expect(await accountCodes(bare)).toEqual(["PRE_SYSTEM_COST_OF_SALES:5190:COGS:false", "PRE_SYSTEM_SALES:4190:REVENUE:false"]);
   vi.useRealTimers();
   const full = await seed(false, true);
@@ -106,6 +109,28 @@ test("approval provisions the two system accounts once, and works when the organ
   expect(await accountCodes(full)).toHaveLength(2);
 });
 
+test("approval posts exactly one balanced journal of three lines at the opening date", async () => {
+  const s = await seed(false);
+  const before = await ledgerCounts(s);
+  const { journalEntryId } = await recogniseOnce(s);
+  const after = await ledgerCounts(s);
+  expect(after.journals - before.journals).toBe(1);
+  expect(after.lines - before.lines).toBe(3);
+  const posted = await s.t.run(async (ctx) => {
+    const entry = await ctx.db.get(journalEntryId);
+    const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalEntryId)).collect();
+    const detailed = [];
+    for (const line of lines) detailed.push({ code: (await ctx.db.get(line.accountId))?.code, debitMinor: line.debitMinor, creditMinor: line.creditMinor });
+    return { accountingDate: entry?.accountingDate, lines: detailed.sort((a, b) => String(a.code).localeCompare(String(b.code))) };
+  });
+  expect(posted.accountingDate).toBe(s.asOfDate);
+  // Sales credited, cost of sales debited, and the margin debited to Retained Earnings (3100), where the opening carried it.
+  expect(posted.lines).toEqual([
+    { code: "3100", debitMinor: MARGIN, creditMinor: 0 },
+    { code: "4190", debitMinor: 0, creditMinor: SALES },
+    { code: "5190", debitMinor: COST, creditMinor: 0 },
+  ]);
+});
 test("dismissing a pending request posts nothing and leaves room for a new request", async () => {
   const s = await seed(false);
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));

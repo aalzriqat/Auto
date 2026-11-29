@@ -1,6 +1,6 @@
 {
   "id": "pre-system-recognition-opening-void-refused-once-posted",
-  "fingerprint": "bf43c4ef198828a8bbe7a0cde526ac253fedcf6405d2454fe91e6bf68c2d3a97",
+  "fingerprint": "ce901d09c7c24c7a7cd671e43701cd7967adbde99ea3fb6c30a9d622bcad3bdf",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -28,7 +28,7 @@
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
       "action": "openingBalanceMaintenance.requestVoid",

@@ -3,13 +3,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
-  approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recogniseOnce,
+  approveArgs, approveRecognition, codeOf, COST, dismissRecognition, ledgerCounts, MARGIN, OPENING_RETAINED, previewRecognition, recognitionStatus, recogniseOnce,
   requestArgs, requestRecognition, SALES, seedPreSystem, supportSession,
 } from "../test-utils/preSystemRecognitionFixture";
 import schema from "./schema";
 
 afterEach(() => { vi.useRealTimers(); });
-async function seed(options: { openingDay?: number } = {}) {
+async function seed(options: { openingDay?: number; otherOrgOpening?: boolean } = {}) {
   await import("./accountingOutbox");
   return seedPreSystem(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")), options);
 }
@@ -42,11 +42,20 @@ test("request needs finance management, and a support session may not write", as
 
 test("readers need the income statement's cost permission", async () => {
   const s = await seed();
-  await s.t.run(async (ctx) => {
+  const setViewerPermissions = (permissions: string[]) => s.t.run(async (ctx) => {
     const role = (await ctx.db.query("roles").collect()).find((row) => row.name === "VIEWER");
-    if (role) await ctx.db.patch(role._id, { permissions: ["view:finance"] });
+    if (!role) throw new Error("Missing VIEWER role");
+    await ctx.db.patch(role._id, { permissions });
   });
-  expect(await codeOf(s.viewer.query(previewRecognition, { orgId: s.orgId }))).toBe("FORBIDDEN");
+  // Control: both permissions read; the status read is refused only when one of the two is missing.
+  expect(await s.viewer.query(recognitionStatus, { orgId: s.orgId })).toEqual({ pending: null, recognised: [] });
+  for (const permissions of [["view:finance"], ["view:cost_price"]]) {
+    await setViewerPermissions(permissions);
+    expect(await codeOf(s.viewer.query(previewRecognition, { orgId: s.orgId }))).toBe("FORBIDDEN");
+    expect(await codeOf(s.viewer.query(recognitionStatus, { orgId: s.orgId }))).toBe("FORBIDDEN");
+  }
+  await setViewerPermissions(["view:finance", "view:cost_price"]);
+  expect(await s.viewer.query(recognitionStatus, { orgId: s.orgId })).toEqual({ pending: null, recognised: [] });
 });
 
 test("an opening dated on the first of a month has an empty window and is refused", async () => {
@@ -87,11 +96,13 @@ test("approval is refused for the requester, a support session, a stranger, and 
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
-test("another organisation's row can be neither approved nor dismissed", async () => {
-  const s = await seed();
+// The tenancy helper answers a row of another organisation exactly like a missing one (it never confirms the row exists); it carries no code.
+const NOT_FOUND = "UNCODED:ConvexError: Record not found in this organization.";
+test("another organisation's row can be neither approved nor dismissed, even by that organisation's owner with its own opening", async () => {
+  const s = await seed({ otherOrgOpening: true });
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  await expect(s.crossOrgAdmin.mutation(dismissRecognition, { orgId: s.otherOrgId, recognitionId })).rejects.toThrow();
-  await expect(s.crossOrgAdmin.mutation(approveRecognition, { ...approveArgs(s, recognitionId), orgId: s.otherOrgId })).rejects.toThrow();
+  expect(await codeOf(s.crossOrgAdmin.mutation(dismissRecognition, { orgId: s.otherOrgId, recognitionId }))).toBe(NOT_FOUND);
+  expect(await codeOf(s.crossOrgAdmin.mutation(approveRecognition, { ...approveArgs(s, recognitionId), orgId: s.otherOrgId }))).toBe(NOT_FOUND);
   expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
 });
 
@@ -126,4 +137,26 @@ test("only a pending request can be approved or dismissed", async () => {
   expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_STATE");
   const done = await recogniseOnce(s);
   expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId: done.recognitionId }))).toBe("PRE_SYSTEM_STATE");
+});
+
+test("dismissing needs finance management, and a support session may not dismiss", async () => {
+  const s = await seed();
+  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
+  expect(await codeOf(s.viewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId }))).toBe("FORBIDDEN");
+  await supportSession(s, s.reviewerId);
+  expect(await codeOf(s.reviewer.mutation(dismissRecognition, { orgId: s.orgId, recognitionId }))).toBe("PRE_SYSTEM_AUTHORITY");
+  expect((await s.t.run((ctx) => ctx.db.query("openingPreSystemRecognitions").unique()))?.status).toBe("PENDING");
+});
+
+test("approval is refused for a member who is being offboarded, and posts nothing", async () => {
+  const s = await seed();
+  const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
+  const counts = await ledgerCounts(s);
+  await s.t.run(async (ctx) => {
+    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === s.reviewerId);
+    if (!membership) throw new Error("Missing membership");
+    await ctx.db.patch(membership._id, { offboardingStatus: "PENDING_EXTERNAL_REMOVAL" });
+  });
+  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_AUTHORITY");
+  expect(await ledgerCounts(s)).toEqual(counts);
 });

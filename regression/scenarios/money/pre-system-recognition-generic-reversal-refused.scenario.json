@@ -1,6 +1,6 @@
 {
   "id": "pre-system-recognition-generic-reversal-refused",
-  "fingerprint": "db857a73369743e72a33defb7b55bcafee0db7331be4e5ee5c7045030179ffd8",
+  "fingerprint": "acc8a85b89913328daf70794f0a584188c66271cdabf50f06adcab78691adf3c",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -20,10 +20,10 @@
     },
     {
       "actor": {
-        "role": "reviewer",
+        "role": "accountant",
         "org": "A"
       },
-      "action": "accountingReversals.reverse",
+      "action": "accountingLedger.reverse",
       "input": {
         "event": "preSystemRecognised"
       }
