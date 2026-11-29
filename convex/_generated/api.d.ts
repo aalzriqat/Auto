@@ -33,6 +33,7 @@ import type * as accounting_periodLifecycle from "../accounting/periodLifecycle.
 import type * as accounting_postingEngine from "../accounting/postingEngine.js";
 import type * as accounting_postingHooks from "../accounting/postingHooks.js";
 import type * as accounting_postingRules from "../accounting/postingRules.js";
+import type * as accounting_preSystemRecognition from "../accounting/preSystemRecognition.js";
 import type * as accounting_prepaidReclassification from "../accounting/prepaidReclassification.js";
 import type * as accounting_receiptMovement from "../accounting/receiptMovement.js";
 import type * as accounting_receiptOccurrence from "../accounting/receiptOccurrence.js";
@@ -40,6 +41,7 @@ import type * as accounting_reconciliationSourceFamilies from "../accounting/rec
 import type * as accounting_reversals from "../accounting/reversals.js";
 import type * as accounting_supplierCostRecoveryPosting from "../accounting/supplierCostRecoveryPosting.js";
 import type * as accounting_treasuryTransfer from "../accounting/treasuryTransfer.js";
+import type * as accounting_vehiclePrepExpenseRule from "../accounting/vehiclePrepExpenseRule.js";
 import type * as accounting_workflow_cashDrawer from "../accounting/workflow/cashDrawer.js";
 import type * as accounting_workflow_collectionRefund from "../accounting/workflow/collectionRefund.js";
 import type * as accounting_workflow_commissionLedger from "../accounting/workflow/commissionLedger.js";
@@ -243,6 +245,7 @@ import type * as openingBalanceMaintenance from "../openingBalanceMaintenance.js
 import type * as openingCommissionLiabilities from "../openingCommissionLiabilities.js";
 import type * as openingDepositRefunds from "../openingDepositRefunds.js";
 import type * as openingManagementSettlement from "../openingManagementSettlement.js";
+import type * as openingPreSystemRecognition from "../openingPreSystemRecognition.js";
 import type * as openingPrepaidReclassification from "../openingPrepaidReclassification.js";
 import type * as openingRefundCustody from "../openingRefundCustody.js";
 import type * as openingRefundReturns from "../openingRefundReturns.js";
@@ -316,6 +319,7 @@ import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
+import type * as utils_chartTypes from "../utils/chartTypes.js";
 import type * as utils_closeWarnings from "../utils/closeWarnings.js";
 import type * as utils_commission from "../utils/commission.js";
 import type * as utils_commissionMode from "../utils/commissionMode.js";
@@ -465,6 +469,7 @@ import type * as utils_openingVoidCleanup from "../utils/openingVoidCleanup.js";
 import type * as utils_openingVoidProof from "../utils/openingVoidProof.js";
 import type * as utils_openingVoidReferences from "../utils/openingVoidReferences.js";
 import type * as utils_orgBusinessDay from "../utils/orgBusinessDay.js";
+import type * as utils_orgDeletionCounts from "../utils/orgDeletionCounts.js";
 import type * as utils_orgLifecycle from "../utils/orgLifecycle.js";
 import type * as utils_orgOwner from "../utils/orgOwner.js";
 import type * as utils_orgResetGeneration from "../utils/orgResetGeneration.js";
@@ -481,6 +486,8 @@ import type * as utils_permissions from "../utils/permissions.js";
 import type * as utils_pilotSwitches from "../utils/pilotSwitches.js";
 import type * as utils_postDeliveryDoorContainment from "../utils/postDeliveryDoorContainment.js";
 import type * as utils_postingPeriod from "../utils/postingPeriod.js";
+import type * as utils_preSystemChart from "../utils/preSystemChart.js";
+import type * as utils_preSystemRecognitionProof from "../utils/preSystemRecognitionProof.js";
 import type * as utils_prepaidReclassificationProof from "../utils/prepaidReclassificationProof.js";
 import type * as utils_prepaidRecognitionEvents from "../utils/prepaidRecognitionEvents.js";
 import type * as utils_prepaidSourceLedger from "../utils/prepaidSourceLedger.js";
@@ -634,6 +641,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/postingEngine": typeof accounting_postingEngine;
   "accounting/postingHooks": typeof accounting_postingHooks;
   "accounting/postingRules": typeof accounting_postingRules;
+  "accounting/preSystemRecognition": typeof accounting_preSystemRecognition;
   "accounting/prepaidReclassification": typeof accounting_prepaidReclassification;
   "accounting/receiptMovement": typeof accounting_receiptMovement;
   "accounting/receiptOccurrence": typeof accounting_receiptOccurrence;
@@ -641,6 +649,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/reversals": typeof accounting_reversals;
   "accounting/supplierCostRecoveryPosting": typeof accounting_supplierCostRecoveryPosting;
   "accounting/treasuryTransfer": typeof accounting_treasuryTransfer;
+  "accounting/vehiclePrepExpenseRule": typeof accounting_vehiclePrepExpenseRule;
   "accounting/workflow/cashDrawer": typeof accounting_workflow_cashDrawer;
   "accounting/workflow/collectionRefund": typeof accounting_workflow_collectionRefund;
   "accounting/workflow/commissionLedger": typeof accounting_workflow_commissionLedger;
@@ -844,6 +853,7 @@ declare const fullApi: ApiFromModules<{
   openingCommissionLiabilities: typeof openingCommissionLiabilities;
   openingDepositRefunds: typeof openingDepositRefunds;
   openingManagementSettlement: typeof openingManagementSettlement;
+  openingPreSystemRecognition: typeof openingPreSystemRecognition;
   openingPrepaidReclassification: typeof openingPrepaidReclassification;
   openingRefundCustody: typeof openingRefundCustody;
   openingRefundReturns: typeof openingRefundReturns;
@@ -917,6 +927,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashDealFigures": typeof utils_cashDealFigures;
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;
+  "utils/chartTypes": typeof utils_chartTypes;
   "utils/closeWarnings": typeof utils_closeWarnings;
   "utils/commission": typeof utils_commission;
   "utils/commissionMode": typeof utils_commissionMode;
@@ -1066,6 +1077,7 @@ declare const fullApi: ApiFromModules<{
   "utils/openingVoidProof": typeof utils_openingVoidProof;
   "utils/openingVoidReferences": typeof utils_openingVoidReferences;
   "utils/orgBusinessDay": typeof utils_orgBusinessDay;
+  "utils/orgDeletionCounts": typeof utils_orgDeletionCounts;
   "utils/orgLifecycle": typeof utils_orgLifecycle;
   "utils/orgOwner": typeof utils_orgOwner;
   "utils/orgResetGeneration": typeof utils_orgResetGeneration;
@@ -1082,6 +1094,8 @@ declare const fullApi: ApiFromModules<{
   "utils/pilotSwitches": typeof utils_pilotSwitches;
   "utils/postDeliveryDoorContainment": typeof utils_postDeliveryDoorContainment;
   "utils/postingPeriod": typeof utils_postingPeriod;
+  "utils/preSystemChart": typeof utils_preSystemChart;
+  "utils/preSystemRecognitionProof": typeof utils_preSystemRecognitionProof;
   "utils/prepaidReclassificationProof": typeof utils_prepaidReclassificationProof;
   "utils/prepaidRecognitionEvents": typeof utils_prepaidRecognitionEvents;
   "utils/prepaidSourceLedger": typeof utils_prepaidSourceLedger;

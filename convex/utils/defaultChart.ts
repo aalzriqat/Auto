@@ -1,4 +1,8 @@
+import type { DefaultAccountDef } from "./chartTypes";
+import { PRE_SYSTEM_CHART_ROWS, PRE_SYSTEM_KEYS } from "./preSystemChart";
+
 export const SYSTEM_KEYS = {
+  ...PRE_SYSTEM_KEYS,
   CASH_ON_HAND: "CASH_ON_HAND",
   BANK_ACCOUNT: "BANK_ACCOUNT",
   PAYMENT_CLEARING: "PAYMENT_CLEARING",
@@ -149,29 +153,7 @@ export const SYSTEM_KEYS = {
 
 export type SystemKey = typeof SYSTEM_KEYS[keyof typeof SYSTEM_KEYS];
 
-export type AccountType =
-  | "ASSET"
-  | "LIABILITY"
-  | "EQUITY"
-  | "REVENUE"
-  | "COGS"
-  | "EXPENSE"
-  | "OTHER_INCOME"
-  | "OTHER_EXPENSE";
-
-export type NormalBalance = "DEBIT" | "CREDIT";
-
-export interface DefaultAccountDef {
-  code: string;
-  name: string;
-  nameAr: string;
-  type: AccountType;
-  normalBalance: NormalBalance;
-  isControlAccount: boolean;
-  allowManualPosting: boolean;
-  systemKey?: string;
-  subtype?: string;
-}
+export type * from "./chartTypes";
 
 export const DEFAULT_CHART: DefaultAccountDef[] = [
   // ── Assets ───────────────────────────────────────────────────────────────
@@ -651,6 +633,7 @@ export const DEFAULT_CHART: DefaultAccountDef[] = [
     allowManualPosting: false,
     systemKey: SYSTEM_KEYS.COST_OF_VEHICLES_SOLD,
   },
+  ...PRE_SYSTEM_CHART_ROWS,
 
   // ── Expenses ─────────────────────────────────────────────────────────────
   {

@@ -23,6 +23,7 @@ import { treasuryEn, treasuryAr } from "./domains/treasury";
 import { journalEn, journalAr } from "./domains/journal";
 import { prepaidReclassificationEn, prepaidReclassificationAr } from "./domains/prepaidReclassification";
 import { prepaidReclassificationErrorsEn, prepaidReclassificationErrorsAr } from "./domains/prepaidReclassificationErrors";
+import { preSystemRecognitionErrorsEn, preSystemRecognitionErrorsAr } from "./domains/preSystemRecognitionErrors";
 
 export type Locale = "en" | "ar";
 
@@ -52,6 +53,7 @@ const en = {
   ...journalEn,
   ...prepaidReclassificationEn,
   ...prepaidReclassificationErrorsEn,
+  ...preSystemRecognitionErrorsEn,
 };
 
 /**
@@ -100,6 +102,7 @@ const ar: Record<keyof typeof en, string> = {
   ...journalAr,
   ...prepaidReclassificationAr,
   ...prepaidReclassificationErrorsAr,
+  ...preSystemRecognitionErrorsAr,
 };
 
 export const dictionaries = {

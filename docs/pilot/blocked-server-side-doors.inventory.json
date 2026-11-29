@@ -522,6 +522,18 @@
   }
  },
  {
+  "door": "openingPreSystemRecognition.requestRecognition",
+  "class": "UNCLASSIFIED",
+  "effect": "SCRUM-997: records a request row only and posts nothing; the internal approval is the only door that posts and is not public in this change. Public approval and certification come in the next change",
+  "ruling": "owner ruling needed"
+ },
+ {
+  "door": "openingPreSystemRecognition.dismissRecognition",
+  "class": "UNCLASSIFIED",
+  "effect": "SCRUM-997: closes a pending request row and posts nothing; certified together with the public approval in the next change",
+  "ruling": "owner ruling needed"
+ },
+ {
   "door": "bankAccounts.postLateOpeningBalance",
   "class": "ENABLED_CERTIFIED",
   "effect": "posts a bank's stored opening balance once: debit the bank, credit Opening suspense (1900)",

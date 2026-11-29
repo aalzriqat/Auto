@@ -1,0 +1,55 @@
+{
+  "id": "pre-system-recognition-opening-void-refused-once-posted",
+  "fingerprint": "bf43c4ef198828a8bbe7a0cde526ac253fedcf6405d2454fe91e6bf68c2d3a97",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingBalanceMaintenance.requestVoid",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "void.refusal",
+      "value": "OPENING_VOID_ACTIVITY"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.guards.scrum997.test.ts",
+    "testName": "an opening void is refused for good once a recognition is posted"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

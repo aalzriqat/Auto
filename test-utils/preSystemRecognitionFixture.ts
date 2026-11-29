@@ -2,6 +2,7 @@ import { makeFunctionReference } from "convex/server";
 import { vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type schema from "../convex/schema";
 import { convexTestWithComponents, registerRateLimiter } from "./convexTest";
 
 export { codeOf } from "./prepaidReclassificationFixture";
@@ -11,7 +12,7 @@ export { codeOf } from "./prepaidReclassificationFixture";
  * margin of the days before the system started inside its Retained Earnings (3100) credit, and ALREADY debits two
  * expense accounts on the opening date (the expenses of those same days). Figures are minor units (1 JOD = 1000).
  */
-export type Harness = ReturnType<typeof convexTestWithComponents>;
+export type Harness = ReturnType<typeof convexTestWithComponents<typeof schema>>;
 
 export const SALES = 50_000_000;
 export const COST = 42_000_000;

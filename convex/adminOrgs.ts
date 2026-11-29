@@ -14,6 +14,7 @@ import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
 import { ensureRegistryState } from "./utils/supplierRegistry";
 import { detachQuoteDealBatch } from "./utils/quotedCommercialDeal";
 import { FINANCE_EVIDENCE_DELETION_STEPS, PRE_DRAIN_TABLES } from "./utils/orgResetReferences";
+import { countDeletedRows, type DeletedCounts, mergeDeletedCounts } from "./utils/orgDeletionCounts";
 
 const ORG_DELETION_BATCH_SIZE = 50;
 
@@ -27,7 +28,6 @@ const deletionRequestStatusValidator = v.union(
 );
 
 type DeletionRequestStatus = Doc<"organizationDeletionRequests">["status"];
-type DeletedCounts = Record<string, number>;
 type OrgScopedDeletionStep = { kind: "orgRows"; table: TableNames; index: string };
 type StorageDeletionStep =
   | { kind: "vehiclesWithStorage" }
@@ -269,6 +269,7 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   { kind: "orgRows", table: "deliveredLenderCorrections", index: "by_org_application" },
   { kind: "orgRows", table: "deliveredDealIdentityCorrections", index: "by_org_application" },
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
+  { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
   { kind: "orgRows", table: "aiOrgSettings", index: "by_org" },
   { kind: "orgRows", table: "aiDrafts", index: "by_org" },
   { kind: "orgRows", table: "aiAssistantProposals", index: "by_org" },
@@ -418,18 +419,6 @@ async function reactivateOrganization(
       : {}),
   });
   await ensureRegistryState(ctx, org._id);
-}
-
-function countDeletedRows(counts: DeletedCounts) {
-  return Object.values(counts).reduce((sum, count) => sum + count, 0);
-}
-
-function mergeDeletedCounts(existing: DeletedCounts | undefined, batch: DeletedCounts) {
-  const next: DeletedCounts = { ...(existing ?? {}) };
-  for (const [table, count] of Object.entries(batch)) {
-    next[table] = (next[table] ?? 0) + count;
-  }
-  return next;
 }
 
 function scheduleDeletionBatch(ctx: MutationCtx, requestId: Id<"organizationDeletionRequests">) {

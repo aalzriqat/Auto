@@ -1,0 +1,53 @@
+{
+  "id": "pre-system-recognition-generic-reversal-refused",
+  "fingerprint": "db857a73369743e72a33defb7b55bcafee0db7331be4e5ee5c7045030179ffd8",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "accountingReversals.reverse",
+      "input": {
+        "event": "preSystemRecognised"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reverse.refusal",
+      "value": "PRE_SYSTEM_NOT_REVERSIBLE"
+    },
+    {
+      "observable": "ledger.changed",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.guards.scrum997.test.ts",
+    "testName": "the generic reversal refuses a posted recognition and changes nothing"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

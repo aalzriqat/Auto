@@ -42,7 +42,8 @@ test.each([["fast path (report eligibility READY)", true], ["slow path (no eligi
   expect(sheetAfter.totalEquity).toBe(OPENING_RETAINED - MARGIN);
   expect(sheetAfter.netIncomeMinor).toBe(MARGIN - OPENING_EXPENSES);
   // The path that was exercised is the path that was asked for.
-  expect(await phase(s)).toBe(ready ? "READY" : undefined);
+  // t.run serialises an absent row's `undefined` as null.
+  expect(await phase(s)).toBe(ready ? "READY" : null);
 
   const journal = await s.t.run(async (ctx) => ({ journal: await ctx.db.get(journalEntryId),
     lines: await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalEntryId)).collect(),

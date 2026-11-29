@@ -1,0 +1,51 @@
+{
+  "id": "pre-system-recognition-opening-void-refused-while-pending",
+  "fingerprint": "c0e76801186c9d52af2290074db2b9fb7069e25400dbee91c565b7b879a50c86",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-pr-a-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingBalanceMaintenance.requestVoid",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "void.refusal",
+      "value": "OPENING_VOID_CONFLICT"
+    },
+    {
+      "observable": "void.withoutPendingRequest",
+      "value": "allowed"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26340",
+      "digest": "3ee6ad0017b8bf28e7694be4e30b189aacde25d24fec78d043c30aa8f5b0fa7c"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemRecognition.guards.scrum997.test.ts",
+    "testName": "an opening void is refused while a recognition is pending, and is not refused without one"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}
