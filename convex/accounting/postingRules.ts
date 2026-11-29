@@ -12,6 +12,8 @@ import { ruleDepositRefundReturned, ruleDepositForfeited } from "./depositReturn
 import { type CashDrawerDepositedPayload, ruleCashDrawerDeposited, ruleTreasuryTransfer } from "./treasuryTransfer";
 import { assertCustodyAmount, assertCustodyBankIdentity } from "./custodyRuleGuards";
 import { ruleLateBankOpening } from "./lateBankOpening";
+import { ruleCorrection } from "./postCutoverCorrection";
+import { assertPayrollBankDimension } from "./payrollBankDimension";
 import { rulePrepaidReclassified } from "./prepaidReclassification";
 import { ruleVehiclePrepExpenseReclassified, type VehiclePrepExpenseReclassifiedPayload } from "./vehiclePrepExpenseRule";
 import { rulePreSystemRecognised } from "./preSystemRecognition";
@@ -79,7 +81,7 @@ export type EventType =
   | "CASH_DRAWER_DEPOSITED"
   | "TREASURY_TRANSFER"
   | "BANK_OPENING_BALANCE_LATE"
-  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED"
+  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "POST_CUTOVER_CORRECTION"
   | "VEHICLE_ACQUIRED"
   | "VEHICLE_LANDED_COST_CAPITALIZED"
   | "VEHICLE_INVENTORY_OPENING_BALANCE"
@@ -127,7 +129,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "ASSET_CAPITALIZED", "DEPRECIATION_POSTED", "ASSET_IMPAIRED", "ASSET_DISPOSED",
   "CAPITAL_CONTRIBUTED", "PARTNER_DREW", "PROFIT_DISTRIBUTED",
   "CLAIM_SETTLED", "CLAIM_WRITTEN_OFF",
-  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED",
+  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "POST_CUTOVER_CORRECTION",
   "VEHICLE_ACQUIRED", "VEHICLE_LANDED_COST_CAPITALIZED", "VEHICLE_INVENTORY_OPENING_BALANCE",
   "VEHICLE_ACQUISITION_COST_CORRECTED", "VEHICLE_PREP_EXPENSE_RECLASSIFIED", "TRADE_IN_ACCEPTED",
   "FI_COMMISSION_RECOGNIZED",
@@ -167,7 +169,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, POST_CUTOVER_CORRECTION: false,
   VEHICLE_ACQUIRED: true, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: true, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -206,7 +208,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, POST_CUTOVER_CORRECTION: false,
   VEHICLE_ACQUIRED: false, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: false, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -3071,15 +3073,6 @@ export interface EmployeeAdvancePaidPayload {
   bankAccountId?: string;
 }
 
-function assertPayrollBankDimension(cashKey: SystemKey, bankAccountId: string | undefined): void {
-  if (cashKey === SYSTEM_KEYS.BANK_ACCOUNT && !bankAccountId) {
-    throw new Error("A physical bank account is required for a payroll bank posting.");
-  }
-  if (cashKey !== SYSTEM_KEYS.BANK_ACCOUNT && bankAccountId) {
-    throw new Error("A non-bank payroll posting cannot name a bank account.");
-  }
-}
-
 /** Advance issued to an employee: Dr Employee Advances (asset) / Cr cash. */
 export function ruleEmployeeAdvancePaid(p: EmployeeAdvancePaidPayload): RuleResult {
   // Outbound: a CHEQUE here is one the dealership WRITES, so it comes out of
@@ -3450,6 +3443,7 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "CASH_DRAWER_DEPOSITED": return ruleCashDrawerDeposited(payload as unknown as CashDrawerDepositedPayload);
     case "TREASURY_TRANSFER": return ruleTreasuryTransfer(payload);
     case "BANK_OPENING_BALANCE_LATE": return ruleLateBankOpening(payload);
+    case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload);
     case "PREPAID_RECLASSIFIED_TO_ADVANCES": return rulePrepaidReclassified(payload);
     case "OPENING_PRE_SYSTEM_RESULT_RECOGNISED": return rulePreSystemRecognised(payload);
     case "EMPLOYEE_ADVANCE_PAID": return ruleEmployeeAdvancePaid(payload as unknown as EmployeeAdvancePaidPayload);

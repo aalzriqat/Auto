@@ -84,6 +84,9 @@ const OPENING_POLICIES: Readonly<Record<string, OpeningPolicy | undefined>> = {
   // SCRUM-997: only an approved recognition posts to these; an opening line on them is refused.
   PRE_SYSTEM_SALES: "UNSUPPORTED",
   PRE_SYSTEM_COST_OF_SALES: "UNSUPPORTED",
+  // SCRUM-1019: only a post-cutover correction posts to these; an opening line on them is refused.
+  THIRD_PARTY_FUNDS_HELD: "UNSUPPORTED",
+  LOANS_FROM_INDIVIDUALS: "UNSUPPORTED",
 } satisfies Record<SystemKey, OpeningPolicy>;
 
 /** The writer and entry UI use one classification authority. A custom equity
