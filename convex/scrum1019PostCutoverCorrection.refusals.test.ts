@@ -272,6 +272,50 @@ describe("generic reversal of a correction is refused; the offset guard holds on
     expect(await w.t.run((ctx) => ctx.db.query("pendingAccountingEvents").collect())).toEqual([]);
   });
 
+  describe("a reversal already queued in the outbox makes the original not live", () => {
+    const defer = (w: World, id: string, key: string) => {
+      const pin = w.registry.find((i) => i.id === id)!.original!;
+      // 2027-03-01 has no period: the workflow door defers the reversal into pendingAccountingEvents.
+      return w.t.mutation(reverseWorkflowRef, {
+        orgId: w.orgId, sourceType: pin.sourceType, sourceId: pin.sourceId, eventType: pin.eventType, reversalDate: Date.UTC(2027, 2, 1), actorId: w.ownerId, key,
+      });
+    };
+    const queue = async (w: World) => {
+      await defer(w, "A8", "rev-queued");
+      const rows = await w.t.run((ctx) => ctx.db.query("pendingAccountingEvents").collect());
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ kind: "REVERSE", status: "PENDING", originalEventId: w.originals.A8 });
+      return rows[0]._id;
+    };
+
+    test("apply refuses and the plan shows REFUSED, naming the queued reversal; nothing is written", async () => {
+      const w = await seedWorld("queued");
+      await queue(w);
+      const plan = await w.t.run((ctx) => planScrum1019Core(ctx, { now: Date.now() }));
+      const row = plan.items.find((item) => item.itemId === "A8")!;
+      expect(row.state).toBe("REFUSED");
+      expect(row.reasons.join(";")).toMatch(/a reversal of it is queued in the outbox/);
+      await refusesWithoutWriting(w, () => run(w, "apply", ["A8"]), /a reversal of it is queued in the outbox/);
+    });
+
+    test("a FAILED queued reversal still refuses; a POSTED one (terminal) is not the queue's concern", async () => {
+      const w = await seedWorld("queued-status");
+      const id = await queue(w);
+      await w.t.run((ctx) => ctx.db.patch(id, { status: "FAILED" }));
+      await refusesWithoutWriting(w, () => run(w, "apply", ["A8"]), /a reversal of it is queued in the outbox/);
+      await w.t.run((ctx) => ctx.db.patch(id, { status: "POSTED" }));
+      const plan = await w.t.run((ctx) => planScrum1019Core(ctx, { now: Date.now() }));
+      expect(plan.items.find((item) => item.itemId === "A8")!.reasons.join(";")).not.toMatch(/queued in the outbox/);
+    });
+
+    test("control: the same world without a queued row applies A8 (and a queued reversal of another original does not block it)", async () => {
+      const w = await seedWorld("queued-control");
+      await defer(w, "A2", "rev-other");
+      expect(await w.t.run((ctx) => ctx.db.query("pendingAccountingEvents").collect())).toHaveLength(1);
+      await expect(run(w, "apply", ["A8"])).resolves.toBeTruthy();
+    });
+  });
+
   test("the guard does not depend on the registry: emptied registry, both paths still refuse", async () => {
     const w = await seedWorld("guard-empty");
     const sourceId = w.registry.find((i) => i.id === "A1")!.original!.sourceId;

@@ -104,6 +104,10 @@ No public function is added and no role gains a permission. The doors are intern
 - Cash 1100 ends at +402.100 and bank 1110 stays at 16,036.400. The split between the two is not corrected: several receipts and payments were recorded as cash that went through a bank, and the owner has not given the split.
 - Account 1900 ends at −6,270.400 and no door can clear it. `assertClassificationAccountUntouched` refuses once any line other than a late bank opening has touched 1900, so the opening-suspense classification is closed for Bloom Cars after the first offset, and period close will warn that suspense is open. Admitting these lines would change the SCRUM-1022 ruling; that is the owner's decision and is not made here.
 - The offsets correct cash only. On the backup, the opening balance holds a 470 advance for one of the two employees and a 1,900 claim on رامي. If the 120 advance (A5) is part of that 470, the advance itself is recorded twice and the right correction is different; the approval request asks before A5 is approved. A partial offset (A7) cannot say which part of a later custody return is the pre-count part.
+- An original that carries an offset cannot be reversed until the offset is undone, and an undo is final. No screen can undo; once the registry and doors are removed nobody can, so from then on these eight originals cannot be reversed at all. A partial offset (A7) blocks reversal of the whole custody entry.
+- C1 and C2 carry the finance company but no deal or customer id. The deal economics frozen on موسى's sale keep showing a contribution of 310 while the ledger shows 410.
+- The audit row names the item and "SCRUM-1019 owner approval", not the individual Jira comment; the per-item approval is the comment on SCRUM-1019.
+- An item is refused while a reversal of its original waits in the accounting outbox (Seat 1 finding M1): applying over it would leave that reversal unable to finish.
 - Profit timing is not corrected: revenue and cost of the pre-count sales stay in November.
 
 ## Rehearsal on a copy of production, 2026-11-29

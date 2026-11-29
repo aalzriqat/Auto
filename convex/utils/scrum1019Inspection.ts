@@ -70,6 +70,29 @@ export async function itemEvents(ctx: Ctx, orgId: Id<"organizations">, item: Scr
   };
 }
 
+const QUEUE_READ_LIMIT = 500;
+
+/**
+ * A reversal already queued in the outbox (PENDING, or FAILED and still retried) for this original means the original is
+ * not a live original: it will be reversed when the queue drains, and the reversal guard would then refuse it for good.
+ * The outbox has no index by original, so the rows that can still post are read by status, bounded; a full read that
+ * cannot be shown complete refuses (fail closed). POSTED rows are terminal and harmless.
+ */
+async function queuedReversalProblems(ctx: Ctx, orgId: Id<"organizations">, eventId: Id<"accountingEvents">, what: string): Promise<string[]> {
+  const problems: string[] = [];
+  for (const status of ["PENDING", "FAILED"] as const) {
+    const rows = await ctx.db.query("pendingAccountingEvents")
+      .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", status)).take(QUEUE_READ_LIMIT);
+    if (rows.length === QUEUE_READ_LIMIT) problems.push(`${what}: more than ${QUEUE_READ_LIMIT} ${status} outbox rows; queued reversals cannot be ruled out`);
+    for (const row of rows) {
+      if (row.kind === "REVERSE" && row.originalEventId === eventId) {
+        problems.push(`${what}: a reversal of it is queued in the outbox (${status}, key ${row.idempotencyKey}); let it post or cancel it first`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** A pinned production journal still looks exactly as it did on the backup: event, journal and cash line. */
 async function pinnedJournalProblems(ctx: Ctx, orgId: Id<"organizations">, pin: PinnedJournal, what: string): Promise<string[]> {
   const eventId = ctx.db.normalizeId("accountingEvents", pin.accountingEventId);
@@ -82,6 +105,7 @@ async function pinnedJournalProblems(ctx: Ctx, orgId: Id<"organizations">, pin: 
   if (!journal || journal.orgId !== orgId) return [`${what}: the journal is missing or belongs to another organization`];
   if (!line || line.orgId !== orgId) return [`${what}: the cash line is missing or belongs to another organization`];
   if (event.status !== "POSTED") problems.push(`${what}: event is ${event.status}, not POSTED`);
+  problems.push(...await queuedReversalProblems(ctx, orgId, eventId, what));
   if (event.eventType !== pin.eventType || event.sourceType !== pin.sourceType || event.sourceId !== pin.sourceId ||
       event.idempotencyKey !== pin.idempotencyKey) problems.push(`${what}: event identity differs from the pinned one`);
   if (event.journalEntryId !== journalId) problems.push(`${what}: event is not linked to the pinned journal`);
