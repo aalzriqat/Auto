@@ -23,6 +23,7 @@ import { incrementAccountSnapshot } from "./accountSnapshots";
 import { requireTreasuryReversal, TREASURY_TRANSFER_EVENT } from "./treasuryTransfer";
 import { LATE_BANK_OPENING_EVENT, refuseLateBankOpening } from "./lateBankOpening";
 import { PREPAID_RECLASS_EVENT, refusePrepaidReclass } from "./prepaidReclassification";
+import { EXPENSE_PREPAID_EVENT, refuseExpensePrepaid } from "./openingExpenseCorrection";
 import { PRE_SYSTEM_EVENT, refusePreSystem } from "./preSystemRecognition";
 import { AppErrorCode } from "../utils/errors";
 import { resolvePrepaidScheduleSource } from "../utils/openingPrepaidBasis";
@@ -216,6 +217,8 @@ export async function reverseAccountingEvent(
   // SCRUM-961: no reversal door in v1. A journal-only reversal would leave the advance rows and the reduced schedule in place.
   if (original.eventType === PREPAID_RECLASS_EVENT) refusePrepaidReclass(AppErrorCode.PREPAID_RECLASS_REVERSAL);
   if (original.eventType === PRE_SYSTEM_EVENT) refusePreSystem(AppErrorCode.PRE_SYSTEM_NOT_REVERSIBLE);
+  // SCRUM-1054: the schedule it created would stay behind a journal-only reversal.
+  if (original.eventType === EXPENSE_PREPAID_EVENT) refuseExpensePrepaid(AppErrorCode.EXP_PREPAID_NOT_REVERSIBLE);
 
   // ⚠️ SCRUM-249 — THE RESERVED KEY NAMESPACE IS CLOSED ON THIS DOOR TOO.
   //

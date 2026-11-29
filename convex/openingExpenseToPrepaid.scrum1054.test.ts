@@ -84,7 +84,7 @@ test("the monthly amounts of two corrections shaped like production follow the a
   expect((await amortizations(s, second.scheduleId)).map((row) => [row.yearMonth, row.amountMinor])).toEqual([
     ["2026-11", 30_416], ["2026-12", 30_416], ["2027-01", 30_417], ["2027-02", 30_417], ["2027-03", 30_417], ["2027-04", 30_417]]);
   const schedules = await s.t.run((ctx) => ctx.db.query("prepaidExpenseSchedules").collect());
-  expect(schedules.map((row) => [row.status, row.recognizedMinor, row.totalMinor]).sort()).toEqual([["FULLY_AMORTIZED", FIRST_ITEM, FIRST_ITEM], ["FULLY_AMORTIZED", SECOND_ITEM, SECOND_ITEM]]);
+  expect(schedules.map((row) => [row.status, row.recognizedMinor, row.totalMinor]).sort()).toEqual([["FULLY_AMORTIZED", SECOND_ITEM, SECOND_ITEM], ["FULLY_AMORTIZED", FIRST_ITEM, FIRST_ITEM]]);
   // After every month is recognised the expense account holds what the opening put there and Prepaid Expenses is empty.
   const income = await s.reviewer.query(api.accountingReports.incomeStatement, { orgId: s.orgId, fromDate: Date.UTC(2026, 10, 1), toDate: Date.UTC(2027, 3, 30, 23, 59, 59, 999) });
   expect(income.totalExpenses).toBe(GENERAL_DEBIT + 300_000);
@@ -121,7 +121,7 @@ test("after approval the org-wide prepaid readers do not throw, and the Prepaid 
   const reconciliation = await s.reviewer.query(api.accountingReports.prepaidExpensesReconciliation, { orgId: s.orgId });
   expect(reconciliation.byCurrency.JOD).toMatchObject({ glBalanceMinor: FIRST_ITEM, subledgerBalanceMinor: FIRST_ITEM, discrepancyMinor: 0, isReconciled: true });
   const checklist = await s.reviewer.query(api.accountingPeriods.closeChecklist, { orgId: s.orgId, periodId: s.novemberPeriod._id });
-  expect(checklist.prepaidRecognitionShortfall).toMatchObject({ hasShortfall: true, scheduleCount: 1 });
+  expect(checklist.prepaidRecognitionShortfallScheduleCount).toBe(1);
   const expenses = await s.reviewer.query(api.reports.getExpensesReport, { orgId: s.orgId, startDate: Date.UTC(2026, 10, 1), endDate: Date.UTC(2026, 10, 30, 23, 59, 59, 999) });
   expect(expenses).not.toBeNull();
   const sales = await s.reviewer.query(api.reports.getSalesAndProfitReport, { orgId: s.orgId, startDate: Date.UTC(2026, 10, 1), endDate: Date.UTC(2026, 10, 30, 23, 59, 59, 999) });

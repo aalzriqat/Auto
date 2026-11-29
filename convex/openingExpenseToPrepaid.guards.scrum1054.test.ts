@@ -39,7 +39,7 @@ test("schedule correction (term change, refund, write-off) refuses a schedule th
   const { scheduleId } = await correctOnce(s);
   const counts = await ledgerCounts(s);
   for (const change of [{ newTermMonths: 3 }, { writeOffMinor: 1_000 }, { refundMinor: 1_000, refundPaymentMethod: "CASH" as const }]) {
-    await expect(s.reviewer.mutation(api.prepaidExpenses.correctSchedule, { orgId: s.orgId, scheduleId, reason: "Synthetic correction", ...change }))
+    await expect(s.reviewer.mutation(api.prepaidExpenses.correctSchedule, { orgId: s.orgId, scheduleId, reason: "Synthetic correction", idempotencyKey: `s1054-correct-${Object.keys(change)[0]}`, ...change }))
       .rejects.toThrow(/Opening prepaid corrections require a separate finance review/);
   }
   expect(await ledgerCounts(s)).toEqual(counts);

@@ -26,6 +26,7 @@ import type * as accounting_journalDisplay from "../accounting/journalDisplay.js
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
+import type * as accounting_openingExpenseCorrection from "../accounting/openingExpenseCorrection.js";
 import type * as accounting_openingPartnerAllocations from "../accounting/openingPartnerAllocations.js";
 import type * as accounting_openingSupplierAllocations from "../accounting/openingSupplierAllocations.js";
 import type * as accounting_outboxIngress from "../accounting/outboxIngress.js";
@@ -244,6 +245,7 @@ import type * as notifications from "../notifications.js";
 import type * as openingBalanceMaintenance from "../openingBalanceMaintenance.js";
 import type * as openingCommissionLiabilities from "../openingCommissionLiabilities.js";
 import type * as openingDepositRefunds from "../openingDepositRefunds.js";
+import type * as openingExpenseToPrepaid from "../openingExpenseToPrepaid.js";
 import type * as openingManagementSettlement from "../openingManagementSettlement.js";
 import type * as openingPreSystemRecognition from "../openingPreSystemRecognition.js";
 import type * as openingPrepaidReclassification from "../openingPrepaidReclassification.js";
@@ -447,6 +449,7 @@ import type * as utils_openingDepositApplication from "../utils/openingDepositAp
 import type * as utils_openingDepositContainment from "../utils/openingDepositContainment.js";
 import type * as utils_openingDepositRefundPosting from "../utils/openingDepositRefundPosting.js";
 import type * as utils_openingDepositSelection from "../utils/openingDepositSelection.js";
+import type * as utils_openingExpenseCorrectionProof from "../utils/openingExpenseCorrectionProof.js";
 import type * as utils_openingInventoryContainment from "../utils/openingInventoryContainment.js";
 import type * as utils_openingMaintenanceErrors from "../utils/openingMaintenanceErrors.js";
 import type * as utils_openingManagementBasis from "../utils/openingManagementBasis.js";
@@ -455,6 +458,7 @@ import type * as utils_openingPartnerBasis from "../utils/openingPartnerBasis.js
 import type * as utils_openingPayrollVisibility from "../utils/openingPayrollVisibility.js";
 import type * as utils_openingPostingProof from "../utils/openingPostingProof.js";
 import type * as utils_openingPrepaidBasis from "../utils/openingPrepaidBasis.js";
+import type * as utils_openingPrepaidKeys from "../utils/openingPrepaidKeys.js";
 import type * as utils_openingReceivableBasis from "../utils/openingReceivableBasis.js";
 import type * as utils_openingRefundAuthority from "../utils/openingRefundAuthority.js";
 import type * as utils_openingResetCleanup from "../utils/openingResetCleanup.js";
@@ -634,6 +638,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;
+  "accounting/openingExpenseCorrection": typeof accounting_openingExpenseCorrection;
   "accounting/openingPartnerAllocations": typeof accounting_openingPartnerAllocations;
   "accounting/openingSupplierAllocations": typeof accounting_openingSupplierAllocations;
   "accounting/outboxIngress": typeof accounting_outboxIngress;
@@ -852,6 +857,7 @@ declare const fullApi: ApiFromModules<{
   openingBalanceMaintenance: typeof openingBalanceMaintenance;
   openingCommissionLiabilities: typeof openingCommissionLiabilities;
   openingDepositRefunds: typeof openingDepositRefunds;
+  openingExpenseToPrepaid: typeof openingExpenseToPrepaid;
   openingManagementSettlement: typeof openingManagementSettlement;
   openingPreSystemRecognition: typeof openingPreSystemRecognition;
   openingPrepaidReclassification: typeof openingPrepaidReclassification;
@@ -1055,6 +1061,7 @@ declare const fullApi: ApiFromModules<{
   "utils/openingDepositContainment": typeof utils_openingDepositContainment;
   "utils/openingDepositRefundPosting": typeof utils_openingDepositRefundPosting;
   "utils/openingDepositSelection": typeof utils_openingDepositSelection;
+  "utils/openingExpenseCorrectionProof": typeof utils_openingExpenseCorrectionProof;
   "utils/openingInventoryContainment": typeof utils_openingInventoryContainment;
   "utils/openingMaintenanceErrors": typeof utils_openingMaintenanceErrors;
   "utils/openingManagementBasis": typeof utils_openingManagementBasis;
@@ -1063,6 +1070,7 @@ declare const fullApi: ApiFromModules<{
   "utils/openingPayrollVisibility": typeof utils_openingPayrollVisibility;
   "utils/openingPostingProof": typeof utils_openingPostingProof;
   "utils/openingPrepaidBasis": typeof utils_openingPrepaidBasis;
+  "utils/openingPrepaidKeys": typeof utils_openingPrepaidKeys;
   "utils/openingReceivableBasis": typeof utils_openingReceivableBasis;
   "utils/openingRefundAuthority": typeof utils_openingRefundAuthority;
   "utils/openingResetCleanup": typeof utils_openingResetCleanup;

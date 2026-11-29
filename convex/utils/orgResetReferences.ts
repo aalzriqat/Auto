@@ -23,6 +23,7 @@ export const FINANCE_EVIDENCE_DELETION_STEPS = [
   // SCRUM-961: request rows point at the event and journal they created, so they are removed before those.
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
+  { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
 ] as const;
 
 const SURVIVING_REFERENCE_DISPOSITIONS = {
@@ -97,6 +98,9 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   // SCRUM-997: same survivor rule as the reclassification above; the recognition's event and journal go with the ledger.
   "openingPreSystemRecognitions.eventId->accountingEvents": { required: false },
   "openingPreSystemRecognitions.journalEntryId->journalEntries": { required: false },
+  "openingExpensePrepaidCorrections.eventId->accountingEvents": { required: false },
+  "openingExpensePrepaidCorrections.journalEntryId->journalEntries": { required: false },
+  "openingExpensePrepaidCorrections.scheduleId->prepaidExpenseSchedules": { required: false },
   "partnerEquityTransactions.accountingEventId->accountingEvents": { required: false },
   "paymentIntents.canonicalPaymentId->canonicalPayments": { required: false },
   "paymentIntents.collectionPaymentId->collectionPayments": { required: false },

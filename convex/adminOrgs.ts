@@ -270,6 +270,7 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   { kind: "orgRows", table: "deliveredDealIdentityCorrections", index: "by_org_application" },
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
+  { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
   { kind: "orgRows", table: "aiOrgSettings", index: "by_org" },
   { kind: "orgRows", table: "aiDrafts", index: "by_org" },
   { kind: "orgRows", table: "aiAssistantProposals", index: "by_org" },

@@ -81,6 +81,30 @@ export const accountingOpeningTables = {
   }).index("by_org", ["orgId"])
     .index("by_org_status", ["orgId", "status"]),
 
+  // SCRUM-1054: an amount two people attest sits inside the posted opening's debit to one expense account and is moved to
+  // Prepaid Expenses. PENDING writes nothing to the books; APPROVED links the posted event, the journal and the schedule.
+  // Rows are never deleted (audit proof). There is no undo state in the first release.
+  openingExpensePrepaidCorrections: defineTable({
+    orgId: v.id("organizations"),
+    openingDraftId: v.id("openingBalanceDrafts"),
+    status: v.union(v.literal("PENDING"), v.literal("APPROVED"), v.literal("DISMISSED")),
+    title: v.string(),
+    amountMinor: v.number(),
+    currency: v.string(),
+    expenseSystemKey: v.string(),
+    termMonths: v.number(),
+    startYearMonth: v.string(),
+    openingDate: v.number(),
+    requestedBy: v.id("users"),
+    requestedAt: v.number(),
+    decidedBy: v.optional(v.id("users")),
+    decidedAt: v.optional(v.number()),
+    eventId: v.optional(v.id("accountingEvents")),
+    journalEntryId: v.optional(v.id("journalEntries")),
+    scheduleId: v.optional(v.id("prepaidExpenseSchedules")),
+  }).index("by_org", ["orgId"])
+    .index("by_org_status", ["orgId", "status"])
+    .index("by_org_schedule_status", ["orgId", "scheduleId", "status"]),
   openingBalanceDrafts: defineTable({
     orgId: v.id("organizations"),
     suspenseClassification: v.optional(v.object({
