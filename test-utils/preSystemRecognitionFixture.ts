@@ -26,9 +26,10 @@ export type ApproveArgs = {
   orgId: Id<"organizations">; recognitionId: string; actorId: Id<"users">;
   expectedSalesMinor: number; expectedCostMinor: number; expectedWindowStart: number; expectedWindowEnd: number;
 };
-type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
+export type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
 export type View = { recognitionId: string; status: Status; salesMinor: number; costMinor: number; windowStart: number; windowEnd: number;
-  reason: string; requestedByMe: boolean; journalEntryId: string | null };
+  reason: string; requestedByMe: boolean; journalEntryId: string | null;
+  undoRequestedByMe: boolean; undoReason: string | null; undoJournalEntryId: string | null };
 export type Preview = {
   available: boolean; blockedReason: string | null; openingDate: number | null; windowStart: number | null; windowEnd: number | null;
   openingNetRetainedMinor: number | null; openingExpenseMinor: number | null; recognisedMarginMinor: number | null;
@@ -132,11 +133,32 @@ export function approveArgs(s: Seed, recognitionId: string, actorId: Id<"users">
     expectedWindowStart: s.windowStart, expectedWindowEnd: s.windowEnd, ...overrides };
 }
 
-/** Request as the preparer, approve (internally) as the reviewer. */
+/** Request as the preparer, approve as the reviewer. */
 export async function recogniseOnce(s: Seed) {
   const { recognitionId } = await s.preparer.mutation(requestRecognition, requestArgs(s));
-  const approved = await s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId));
+  const approved = await s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId));
   return { recognitionId, ...approved };
+}
+
+/** Puts the user in a support (impersonation) session on this organisation: every writer must refuse them. */
+export async function supportSession(s: Seed, userId: Id<"users">) {
+  await s.t.run(async (ctx) => {
+    const membership = (await ctx.db.query("memberships").collect()).find((row) => row.orgId === s.orgId && row.userId === userId);
+    if (!membership) throw new Error("Missing membership");
+    const grantId = await ctx.db.insert("impersonationGrants", { actorUserId: userId, targetUserId: s.ownerId, orgId: s.orgId,
+      membershipId: membership._id, reason: "Synthetic support session", grantedAt: Date.now(), expiresAt: Date.now() + 60_000 });
+    await ctx.db.patch(membership._id, { impersonationGrantId: grantId });
+  });
+}
+
+export function undoArgs(s: Seed, recognitionId: string, reason = "Synthetic undo"): UndoRequestArgs {
+  return { orgId: s.orgId, recognitionId, reason };
+}
+
+/** Recognise (preparer requests, reviewer approves), then request the undo as the reviewer and approve it as the preparer. */
+export async function undoOnce(s: Seed, recognitionId: string) {
+  await s.reviewer.mutation(requestUndo, undoArgs(s, recognitionId));
+  return s.preparer.mutation(approveUndo, approveArgs(s, recognitionId));
 }
 
 export async function ledgerCounts(s: Seed) {

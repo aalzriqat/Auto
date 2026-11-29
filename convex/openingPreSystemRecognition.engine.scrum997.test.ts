@@ -30,8 +30,8 @@ test("approval re-checks the ceiling at decision time with its own code, and pos
   // The request passed the ceiling; the stored figures now exceed it (11,000,000 margin against 9,974,750).
   await s.t.run((ctx) => ctx.db.patch(recognitionId as Id<"openingPreSystemRecognitions">, { salesMinor: 60_000_000, costMinor: 49_000_000 }));
   const counts = await ledgerCounts(s);
-  const args = approveArgs(s, recognitionId, s.reviewerId, { expectedSalesMinor: 60_000_000, expectedCostMinor: 49_000_000 });
-  expect(await codeOf(s.t.mutation(approveRecognition, args))).toBe("PRE_SYSTEM_CEILING");
+  const args = approveArgs(s, recognitionId, { expectedSalesMinor: 60_000_000, expectedCostMinor: 49_000_000 });
+  expect(await codeOf(s.reviewer.mutation(approveRecognition, args))).toBe("PRE_SYSTEM_CEILING");
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
@@ -45,7 +45,7 @@ test("approval refuses a request that was made against a different opening, with
   });
   await s.t.run((ctx) => ctx.db.patch(recognitionId as Id<"openingPreSystemRecognitions">, { openingDraftId: otherDraft }));
   const counts = await ledgerCounts(s);
-  expect(await codeOf(s.t.mutation(approveRecognition, approveArgs(s, recognitionId, s.reviewerId)))).toBe("PRE_SYSTEM_NO_OPENING");
+  expect(await codeOf(s.reviewer.mutation(approveRecognition, approveArgs(s, recognitionId)))).toBe("PRE_SYSTEM_NO_OPENING");
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
