@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { useOrgSettings } from "@/hooks/useOrgSettings";
 import { FeedbackWidget } from "@/components/feedback/FeedbackWidget";
 import { ExpenseAssistant } from "@/components/assistant/ExpenseAssistant";
+import { OptionalWidgetBoundary } from "@/components/layout/OptionalWidgetBoundary";
 import { SupportAccessBanner } from "@/components/support/SupportAccessBanner";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
 import { PresenceTracker } from "@/components/providers/PresenceTracker";
@@ -66,7 +67,9 @@ function DashboardWrapper({ children }: { children: React.ReactNode }) {
         </div>
         <Toaster />
         <FeedbackWidget />
-        <ExpenseAssistant />
+        <OptionalWidgetBoundary widget="expense-assistant-panel">
+          <ExpenseAssistant />
+        </OptionalWidgetBoundary>
         <FloatingMessenger orgId={activeOrgId} />
         <MessengerOnboarding />
         <GlobalSearchOnboarding />
