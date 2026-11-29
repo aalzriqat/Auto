@@ -53,7 +53,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     asOwner: ReturnType<TestConvex["withIdentity"]>;
   }
 
-  async function seed(tag: string, opts: { sourced?: boolean } = {}): Promise<Seed> {
+  async function seed(tag: string, opts: { sourced?: boolean; commissionMode?: "AUTO_MEMBER" } = {}): Promise<Seed> {
     const t = convexTestWithComponents(schema, MODULES);
     const orgId = await t.run((ctx) => ctx.db.insert("organizations", { name: `CF ${tag}`, createdAt: Date.now() }));
     await t.run((ctx) =>
@@ -67,7 +67,10 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     );
     await t.run((ctx) => ctx.db.insert("memberships", { orgId, userId, roleId }));
     await t.run((ctx) =>
-      ctx.db.insert("orgSettings", { orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"] })
+      ctx.db.insert("orgSettings", {
+        orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"],
+        ...(opts.commissionMode ? { commissionMode: opts.commissionMode } : {}),
+      })
     );
     const asOwner = t.withIdentity({ subject: `cf_${tag}`, clerkId: `cf_${tag}` });
     // A live chart and an open period, so a posting that WOULD happen is observable.
@@ -209,8 +212,8 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     s.t.run((ctx) => ctx.db.get(applicationId)) as Promise<Doc<"financeApplications">>;
 
   /** seed -> readyToFinalize -> real finalizeDeal -> read the application back. */
-  async function finalizedCash(tag: string, opts: { mode?: Mode; sourced?: boolean } = {}) {
-    const s = await seed(tag, { sourced: opts.sourced });
+  async function finalizedCash(tag: string, opts: { mode?: Mode; sourced?: boolean; commissionMode?: "AUTO_MEMBER" } = {}) {
+    const s = await seed(tag, { sourced: opts.sourced, commissionMode: opts.commissionMode });
     const applicationId = await readyToFinalize(s, { mode: opts.mode ?? "CASH" });
     await finalize(s, applicationId);
     return { s, applicationId, app: await appOf(s, applicationId) };
@@ -1108,7 +1111,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     });
 
     test.each(["CASH", "NONE"] as const)("confirmed zero-cost %s reports actual stock profit after settlement", async (mode) => {
-      const { s, applicationId, app } = await finalizedCash(`zero_cost_figures_${mode}`, { mode });
+      const { s, applicationId, app } = await finalizedCash(`zero_cost_figures_${mode}`, { mode, commissionMode: "AUTO_MEMBER" });
       const { receivableId } = await canonicalReceivable(s, applicationId);
       await payInvoice(s, receivableId, await outstandingOf(s, receivableId));
       const { settlement } = await cockpitOf(s, applicationId);

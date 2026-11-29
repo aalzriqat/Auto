@@ -49,7 +49,7 @@ export type Route = "THROUGH_DEALERSHIP" | "DIRECT_TO_SUPPLIER";
 export async function seedDealershipWith(
   modules: Record<string, () => Promise<unknown>>,
   tag: string,
-  opts: { sourceType?: "STOCK" | "SOURCED"; /** false: a Free/Starter org that never initialized a chart. */ chart?: boolean } = {}
+  opts: { commissionMode?: "AUTO_MEMBER"; sourceType?: "STOCK" | "SOURCED"; /** false: a Free/Starter org that never initialized a chart. */ chart?: boolean } = {}
 ) {
   const t = convexTestWithComponents(schema, modules);
   const orgId = await t.run((ctx) =>
@@ -74,6 +74,7 @@ export async function seedDealershipWith(
   await t.run((ctx) =>
     ctx.db.insert("orgSettings", {
       orgId, currency: "JOD", currencySymbol: "JD", enabledPaymentTypes: ["CASH", "BANK_TRANSFER"],
+      ...(opts.commissionMode ? { commissionMode: opts.commissionMode } : {}),
     })
   );
 

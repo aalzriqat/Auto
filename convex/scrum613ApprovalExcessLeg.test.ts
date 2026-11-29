@@ -59,6 +59,7 @@ async function excessDeal(tag: string, o: DealOptions = {}) {
   const heldMinor = o.heldMinor ?? P;
   const s = await seedFinancedDealership(tag, {
     modules: MODULES, ownerPerms: PERMS, label: "S613L", vinPrefix: "VIN613L", actors: {}, sourced: o.sourced ?? false,
+    commissionMode: "AUTO_MEMBER",
   });
   const quoteId = await s.owner.as.mutation(api.quotes.saveQuote, {
     orgId: s.orgId, customerId: s.customerId, vehicleId: s.vehicleId, mode: "CONFIGURED_FINANCE_COMPANY",
@@ -311,6 +312,7 @@ describe("SCRUM-613 approval excess: five readers agree on the deal's revenue an
   test("control, no excess: the same five readers are unchanged (revenue 11,125,000, profit 2,125,000)", async () => {
     const s = await seedFinancedDealership("fivectl", {
       modules: MODULES, ownerPerms: PERMS, label: "S613L", vinPrefix: "VIN613L", actors: {},
+      commissionMode: "AUTO_MEMBER",
     });
     const { applicationId } = await readyDeal(s);
     await finalizeAsOwner(s, applicationId);
