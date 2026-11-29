@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./functions";
 import { postAccountingEvent } from "./accounting/postingEngine";
-import { PRE_SYSTEM_SOURCE, PRE_SYSTEM_VERSION, preSystemBoundary, refusePreSystem, sameReviewedFigures } from "./accounting/preSystemRecognition";
+import { PRE_SYSTEM_SOURCE, PRE_SYSTEM_VERSION, preSystemBoundary, refusePreSystem, sameReviewedFigures, storedFigures } from "./accounting/preSystemRecognition";
 import { PRE_SYSTEM_UNDO_EVENT, preSystemUndoKey } from "./accounting/preSystemUndo";
 import { AppErrorCode } from "./utils/errors";
 import { auditLog } from "./utils/financialAuditWriter";
@@ -40,13 +40,13 @@ export const requestUndo = mutation({
     await ctx.db.patch(row._id, { status: "UNDO_PENDING", undoReason: reason, undoRequestedBy: auth.user._id, undoRequestedAt: Date.now() });
     await auditLog(ctx, { orgId: args.orgId, actorId: auth.user._id, actionType: "REQUEST_PRE_SYSTEM_UNDO", resourceType: PRE_SYSTEM_SOURCE,
       resourceId: String(row._id), description: "Requested undoing the recognition of sales and cost of sales for the days before the system started",
-      after: { salesMinor: row.salesMinor, costMinor: row.costMinor, reason } });
+      after: { ...storedFigures(row), reason } });
     return { recognitionId: row._id };
   }),
 });
 
 export const approveUndo = mutation({
-  args: { orgId: v.id("organizations"), recognitionId: v.id("openingPreSystemRecognitions"), expectedSalesMinor: v.number(), expectedCostMinor: v.number(), expectedWindowStart: v.number(), expectedWindowEnd: v.number() },
+  args: { orgId: v.id("organizations"), recognitionId: v.id("openingPreSystemRecognitions"), expectedSalesMinor: v.optional(v.number()), expectedCostMinor: v.optional(v.number()), expectedNetResultMinor: v.optional(v.number()), expectedWindowStart: v.number(), expectedWindowEnd: v.number() },
   returns: v.object({ eventId: v.id("accountingEvents"), journalEntryId: v.id("journalEntries") }),
   handler: async (ctx, args) => preSystemBoundary(async () => {
     const auth = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
@@ -62,14 +62,14 @@ export const approveUndo = mutation({
     const posted = await postAccountingEvent(ctx, {
       orgId: args.orgId, eventType: PRE_SYSTEM_UNDO_EVENT, sourceType: PRE_SYSTEM_SOURCE, sourceId: String(row._id), eventVersion: PRE_SYSTEM_VERSION,
       accountingDate: row.windowEnd, occurredAt: now, currency: row.currency,
-      payload: { recognitionId: String(row._id), openingDraftId: String(row.openingDraftId), salesMinor: row.salesMinor, costMinor: row.costMinor },
+      payload: { recognitionId: String(row._id), openingDraftId: String(row.openingDraftId), ...storedFigures(row) },
       actorId: auth.user._id, idempotencyKey: preSystemUndoKey(String(row._id)),
     });
     if (!posted.eventId || !posted.journalEntryId) throw new ConvexError("The undo was not posted.");
     await ctx.db.patch(row._id, { status: "UNDONE", undoDecidedBy: auth.user._id, undoDecidedAt: now, undoEventId: posted.eventId, undoJournalEntryId: posted.journalEntryId });
     await auditLog(ctx, { orgId: args.orgId, actorId: auth.user._id, actionType: "APPROVE_PRE_SYSTEM_UNDO", resourceType: PRE_SYSTEM_SOURCE,
       resourceId: String(row._id), description: "Approved undoing the recognition of sales and cost of sales for the days before the system started",
-      after: { salesMinor: row.salesMinor, costMinor: row.costMinor, eventId: posted.eventId, journalEntryId: posted.journalEntryId } });
+      after: { ...storedFigures(row), eventId: posted.eventId, journalEntryId: posted.journalEntryId } });
     return { eventId: posted.eventId, journalEntryId: posted.journalEntryId };
   }),
 });
