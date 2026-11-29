@@ -13,6 +13,8 @@ import type * as accounting_bankAggregateTriggers from "../accounting/bankAggreg
 import type * as accounting_bankBookBalances from "../accounting/bankBookBalances.js";
 import type * as accounting_bankLineAggregate from "../accounting/bankLineAggregate.js";
 import type * as accounting_bankOpeningReconciliation from "../accounting/bankOpeningReconciliation.js";
+import type * as accounting_cashFlowAssembly from "../accounting/cashFlowAssembly.js";
+import type * as accounting_cashFlowShapes from "../accounting/cashFlowShapes.js";
 import type * as accounting_chartAccountsProvision from "../accounting/chartAccountsProvision.js";
 import type * as accounting_chartAccountsRead from "../accounting/chartAccountsRead.js";
 import type * as accounting_chartLegacyAccounts from "../accounting/chartLegacyAccounts.js";
@@ -632,6 +634,8 @@ declare const fullApi: ApiFromModules<{
   "accounting/bankBookBalances": typeof accounting_bankBookBalances;
   "accounting/bankLineAggregate": typeof accounting_bankLineAggregate;
   "accounting/bankOpeningReconciliation": typeof accounting_bankOpeningReconciliation;
+  "accounting/cashFlowAssembly": typeof accounting_cashFlowAssembly;
+  "accounting/cashFlowShapes": typeof accounting_cashFlowShapes;
   "accounting/chartAccountsProvision": typeof accounting_chartAccountsProvision;
   "accounting/chartAccountsRead": typeof accounting_chartAccountsRead;
   "accounting/chartLegacyAccounts": typeof accounting_chartLegacyAccounts;
