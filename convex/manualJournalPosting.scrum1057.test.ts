@@ -106,6 +106,14 @@ describe("SCRUM-1057 D2: bank lines name their bank", () => {
     await expect(createDraft(w, { lines })).rejects.toThrow(/only a bank control account line/i);
   });
 
+  test("accounts restricted to different currencies cannot share one journal", async () => {
+    const w = await world("d2r");
+    const [a, b] = w.accounts.filter((x) => x.active && x.systemKey !== "BANK_ACCOUNT" && !x.currencyRestriction);
+    await w.t.run(async (ctx) => { await ctx.db.patch(a._id, { currencyRestriction: "USD" }); await ctx.db.patch(b._id, { currencyRestriction: "JOD" }); });
+    const lines = [{ accountId: a._id, debitMinor: 100, creditMinor: 0 }, { accountId: b._id, debitMinor: 0, creditMinor: 100 }];
+    await expect(createDraft(w, { lines })).rejects.toThrow(/same currency/i);
+  });
+
   test("a bank of another organization is refused", async () => {
     const w = await world("d2c");
     const other = await w.t.run((ctx) => ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() }));
@@ -286,6 +294,53 @@ describe("SCRUM-1057 D3: the proof hook pins the whole envelope to the stored dr
     edit(e, w);
     await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow();
     expect(await journalsAndEvents(w)).toEqual({ journals: 0, events: 0 });
+  });
+
+  /** Balanced, valid tampers that change exactly one thing, so only that pin can refuse them (each asserts the pin's own message). */
+  const plain = (w: W, n: number) => w.accounts.filter((a) => a.active && a.systemKey !== "BANK_ACCOUNT" && !a.currencyRestriction).slice(0, n);
+  type L = { accountId: string; bankAccountId?: string; debitMinor: number; creditMinor: number; extra?: boolean };
+  const lineOf = (accountId: unknown, debitMinor: number, creditMinor: number) => ({ accountId: accountId as Id<"chartOfAccounts">, debitMinor, creditMinor });
+  async function postTampered(tag: string, lines: (w: W) => unknown[], edit: (ls: L[], w: W) => void) {
+    const w = await world(tag);
+    const { draftId } = await createDraft(w, { lines: lines(w) });
+    const e = await envelope(w, draftId);
+    edit(e.payload.lines as L[], w);
+    await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow(refusal);
+    expect(await journalsAndEvents(w)).toEqual({ journals: 0, events: 0 });
+  }
+  const debits = (w: W) => { const [a, b, c] = plain(w, 3); return [lineOf(a._id, 6_000, 0), lineOf(b._id, 4_000, 0), lineOf(c._id, 0, 10_000)]; };
+  const credits = (w: W) => { const [a, b, c] = plain(w, 3); return [lineOf(a._id, 10_000, 0), lineOf(b._id, 0, 6_000), lineOf(c._id, 0, 4_000)]; };
+
+  test("a balanced move of debit between two lines is refused by the line pin", async () => {
+    await postTampered("h7", debits, (ls) => { ls[0].debitMinor -= 1_000; ls[1].debitMinor += 1_000; });
+  });
+  test("a balanced move of credit between two lines is refused by the line pin", async () => {
+    await postTampered("h8", credits, (ls) => { ls[1].creditMinor -= 1_000; ls[2].creditMinor += 1_000; });
+  });
+  test("an extra balanced pair of lines is refused by the line count pin", async () => {
+    await postTampered("h9", debits, (ls, w) => { const [a, b] = plain(w, 2); ls.push(lineOf(a._id, 5, 0) as L, lineOf(b._id, 0, 5) as L); });
+  });
+  test("swapping a bank line to another valid bank of the same currency is refused by the line pin", async () => {
+    const w = await world("h10");
+    const other = await addBank(w, w.orgId, "JOD");
+    const { draftId } = await createDraft(w);
+    const e = await envelope(w, draftId);
+    (e.payload.lines as L[])[0].bankAccountId = String(other);
+    await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow(refusal);
+    expect(await journalsAndEvents(w)).toEqual({ journals: 0, events: 0 });
+  });
+  test("a USD journal posted under a JOD envelope currency is refused by the currency pin", async () => {
+    const w = await world("h12");
+    const [a, b] = plain(w, 2);
+    await w.t.run(async (ctx) => { await ctx.db.patch(a._id, { currencyRestriction: "USD" }); });
+    const { draftId } = await createDraft(w, { lines: [lineOf(a._id, 100, 0), lineOf(b._id, 0, 100)] });
+    const e = await envelope(w, draftId);
+    e.currency = "JOD";
+    await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow(refusal);
+    expect(await journalsAndEvents(w)).toEqual({ journals: 0, events: 0 });
+  });
+  test("an unknown key inside a payload line is refused", async () => {
+    await postTampered("h11", debits, (ls) => { ls[0].extra = true; });
   });
 
   test("the preparer cannot post their own draft through the engine", async () => {
