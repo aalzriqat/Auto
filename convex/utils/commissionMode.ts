@@ -1,8 +1,8 @@
 /**
  * The commission mode an organization actually runs under.
  *
- * SCRUM-778, owner ruling c23812 #6 (2026-10-28): an unset mode means
- * MANUAL. Automatic commissions require an explicit stored AUTO opt-in made
+ * SCRUM-778 c23819 (ruling 6 of SCRUM-760 c23812, 2026-10-28): an unset
+ * mode means MANUAL. Automatic commissions require an explicit stored AUTO opt-in made
  * through `orgSettings.setCommissionMode`, which is audited and is the only
  * writer of the mode. Every reader, backend and screen, resolves the mode here
  * so the ledger and the page showing it cannot disagree about an unset setting.

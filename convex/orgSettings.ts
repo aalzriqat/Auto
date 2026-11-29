@@ -247,10 +247,11 @@ export const upsert = mutation({
 
     // SCRUM-778: the commission mode decides whether sales accrue commission
     // with nobody entering an amount, so it changes only through the
-    // deliberate `setCommissionMode` door. A mobile bundle shipped before this
-    // rule defaults an unset mode to AUTO_MEMBER inside its general settings
-    // form and sends it on every save; accepting a CHANGE here would opt the
-    // dealership into automatic commission without anyone choosing it.
+    // deliberate `setCommissionMode` door. An unset organisation is MANUAL, but a
+    // mobile bundle shipped before this rule defaults an unset mode to
+    // AUTO_MEMBER inside its general settings form and sends it on every save;
+    // accepting a CHANGE here would opt the dealership into automatic
+    // commission without anyone choosing it.
     // Resending the mode already in force is not a change and still saves.
     if (
       args.commissionMode !== undefined &&
@@ -347,8 +348,8 @@ export const getCommissionMode = query({
 /**
  * SCRUM-778: the only door that changes the commission mode. Owner-only, and
  * called solely from the deliberate mode choice on the Commission settings
- * screens. An org that never chose a mode stays AUTO_MEMBER; MANUAL is reachable
- * only through this audited owner action (project ruling #506).
+ * screens. An org that never chose a mode is MANUAL (SCRUM-778 c23819); an
+ * automatic mode is reachable only through this audited owner action.
  */
 export const setCommissionMode = mutation({
   args: {
