@@ -67,7 +67,7 @@ async function countNotYetPosted(ctx: QueryCtx, orgId: Id<"organizations">, from
 async function singleActive(ctx: QueryCtx, orgId: Id<"organizations">, key: typeof SYSTEM_KEYS.CASH_ON_HAND | typeof SYSTEM_KEYS.BANK_ACCOUNT) {
   const rows = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", orgId).eq("systemKey", key)).take(3);
   const active = rows.filter((r) => r.active);
-  return active.length === 1 && rows.length === active.length ? active[0] : null;
+  return active.length === 1 ? active[0] : null;
 }
 
 function validateArgs(args: { currency: string; fromDate: number; toDate: number }) {
