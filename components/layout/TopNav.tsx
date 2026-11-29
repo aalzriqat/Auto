@@ -3,6 +3,7 @@
 import { Menu, Search, MessagesSquare, MessageSquarePlus } from "lucide-react";
 import { openFeedbackPanel } from "@/components/feedback/feedbackWidgetStore";
 import { ExpenseAssistantButton } from "@/components/assistant/ExpenseAssistantButton";
+import { OptionalWidgetBoundary } from "@/components/layout/OptionalWidgetBoundary";
 import Image from "next/image";
 import { UserButton } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
@@ -116,12 +117,14 @@ export function TopNav() {
                   <MessageSquarePlus className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1 text-start">{t("FeedbackWidgetTitle" as any)}</span>
                 </button>
-                <ExpenseAssistantButton
-                  variant="drawer"
-                  permissions={permissions}
-                  onOpen={() => setIsMobileMenuOpen(false)}
-                  returnFocusTo={() => menuTriggerRef.current}
-                />
+                <OptionalWidgetBoundary widget="expense-assistant-drawer">
+                  <ExpenseAssistantButton
+                    variant="drawer"
+                    permissions={permissions}
+                    onOpen={() => setIsMobileMenuOpen(false)}
+                    returnFocusTo={() => menuTriggerRef.current}
+                  />
+                </OptionalWidgetBoundary>
               </div>
             </SheetContent>
           </Sheet>
@@ -191,8 +194,12 @@ export function TopNav() {
             <MessageSquarePlus className="h-5 w-5" />
           </button>
           {/* Expense assistant (SCRUM-1039) — same placement as Feedback; renders only when allowed and switched on */}
-          <ExpenseAssistantButton variant="bar" permissions={permissions} />
-          <WhatsNewButton />
+          <OptionalWidgetBoundary widget="expense-assistant-bar">
+            <ExpenseAssistantButton variant="bar" permissions={permissions} />
+          </OptionalWidgetBoundary>
+          <OptionalWidgetBoundary widget="whats-new">
+            <WhatsNewButton />
+          </OptionalWidgetBoundary>
           <NotificationsBell />
           <div className="flex items-center justify-center">
             <UserButton />
