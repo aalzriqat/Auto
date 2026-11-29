@@ -10,7 +10,7 @@ import { requireOwnedRow } from "./tenancy";
 import { throwAppError } from "./errors";
 import type { AppErrorCode as AppErrorCodeType } from "./errors";
 
-const BANK_NOT_FOUND_MESSAGE = "The selected bank account was not found in this organization.";
+export const BANK_NOT_FOUND_MESSAGE = "The selected bank account was not found in this organization.";
 
 /** The most eligible banks a picker reads before it reports truncation instead of guessing. */
 export const BANK_OPTIONS_LIMIT = 100;

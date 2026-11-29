@@ -9,7 +9,7 @@ import { requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS } from "./utils/permissions";
 import { DEFAULT_CHART, REQUIRED_SYSTEM_KEYS, SystemKey, SYSTEM_KEYS } from "./utils/defaultChart";
 import { requireFeature } from "./subscriptions";
-import { auditLog } from "./financialAudit";
+import { auditLog } from "./utils/financialAuditWriter";
 import { NORMAL_BALANCE_BY_ACCOUNT_TYPE } from "../lib/accounting/accountNormalBalance";
 import { isChartInitialized } from "./accounting/chartAccountsRead";
 import { ensureSystemAccount } from "./accounting/chartAccountsProvision";

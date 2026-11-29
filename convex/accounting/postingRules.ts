@@ -18,6 +18,8 @@ import { rulePrepaidReclassified } from "./prepaidReclassification";
 import { ruleVehiclePrepExpenseReclassified, type VehiclePrepExpenseReclassifiedPayload } from "./vehiclePrepExpenseRule";
 import { rulePreSystemRecognised } from "./preSystemRecognition";
 import { rulePreSystemUndone } from "./preSystemUndo";
+import { ruleManualJournalPosted } from "./manualJournalPosting";
+import { financePayerDims } from "./financePayerDims";
 import { expenseAccountKeyForCategory } from "./expenseAccountKey";
 import {
   ruleCustodyPayableReclassified, ruleCustodyWrittenOff, type CustodyPayableReclassifiedPayload, type CustodyWrittenOffPayload,
@@ -85,6 +87,7 @@ export type EventType =
   | "TREASURY_TRANSFER"
   | "BANK_OPENING_BALANCE_LATE"
   | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION"
+  | "MANUAL_JOURNAL_POSTED"
   | "VEHICLE_ACQUIRED"
   | "VEHICLE_LANDED_COST_CAPITALIZED"
   | "VEHICLE_INVENTORY_OPENING_BALANCE"
@@ -133,6 +136,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "CAPITAL_CONTRIBUTED", "PARTNER_DREW", "PROFIT_DISTRIBUTED",
   "CLAIM_SETTLED", "CLAIM_WRITTEN_OFF",
   "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION",
+  "MANUAL_JOURNAL_POSTED",
   "VEHICLE_ACQUIRED", "VEHICLE_LANDED_COST_CAPITALIZED", "VEHICLE_INVENTORY_OPENING_BALANCE",
   "VEHICLE_ACQUISITION_COST_CORRECTED", "VEHICLE_PREP_EXPENSE_RECLASSIFIED", "TRADE_IN_ACCEPTED",
   "FI_COMMISSION_RECOGNIZED",
@@ -173,6 +177,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
   CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false,
+  MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: true, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: true, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -212,6 +217,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
   CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false,
+  MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: false, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: false, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -243,33 +249,16 @@ interface LineAmountsAndDimensions {
 }
 
 export type LineSpec = LineAmountsAndDimensions & (
-  {accountSystemKey:SystemKey;openingSource?:never} |
-  {openingSource:{draftId:string;rowKey:string};accountSystemKey?:never}
+  {accountSystemKey:SystemKey;openingSource?:never;accountId?:never} |
+  {openingSource:{draftId:string;rowKey:string};accountSystemKey?:never;accountId?:never} |
+  // SCRUM-1057: a line addressed by chart account id. The engine accepts it for MANUAL_JOURNAL_POSTED only.
+  {accountId:string;accountSystemKey?:never;openingSource?:never}
 );
-
-/**
- * The dimension that says WHICH finance company a line belongs to: the configured
- * company's id, or - for a manual company - the name frozen on the application.
- * Exactly one is required; neither is refused rather than posted to nobody.
- */
-function financePayerDims(p: {
-  financeCompanyId?: string;
-  payerNameSnapshot?: string;
-}): Pick<LineSpec, "financeCompanyId" | "payerNameSnapshot"> {
-  if (p.financeCompanyId !== undefined && p.payerNameSnapshot !== undefined) {
-    throw new Error("A finance-company posting names both a configured company and a manual payer - refusing to post.");
-  }
-  if (p.financeCompanyId !== undefined) return { financeCompanyId: p.financeCompanyId };
-  if (p.payerNameSnapshot !== undefined && p.payerNameSnapshot.trim() !== "") {
-    return { payerNameSnapshot: p.payerNameSnapshot };
-  }
-  throw new Error("A finance-company posting names no payer - refusing to post.");
-}
 
 export interface RuleResult {
   lines: LineSpec[];
   memo: string;
-  category: "SYSTEM" | "REVERSAL" | "ADJUSTMENT";
+  category: "SYSTEM" | "REVERSAL" | "ADJUSTMENT" | "MANUAL";
   /**
    * The event really happened and really has no accounting consequence.
    *
@@ -3419,6 +3408,7 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "TREASURY_TRANSFER": return ruleTreasuryTransfer(payload);
     case "BANK_OPENING_BALANCE_LATE": return ruleLateBankOpening(payload);
     case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload);
+    case "MANUAL_JOURNAL_POSTED": return ruleManualJournalPosted(payload);
     case "PREPAID_RECLASSIFIED_TO_ADVANCES": return rulePrepaidReclassified(payload);
     case "OPENING_PRE_SYSTEM_RESULT_RECOGNISED": return rulePreSystemRecognised(payload);
     case "OPENING_PRE_SYSTEM_RESULT_UNDONE": return rulePreSystemUndone(payload);

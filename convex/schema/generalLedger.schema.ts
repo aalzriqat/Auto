@@ -296,6 +296,8 @@ export const generalLedgerTables = {
       debitMinor: v.number(),
       creditMinor: v.number(),
       description: v.optional(v.string()),
+      // SCRUM-1057: the physical bank a bank-control line moves; absent on every other line.
+      bankAccountId: v.optional(v.id("bankAccounts")),
     })),
     // SCRUM-50: the accounting date the preparer declared for the economic
     // event. OPTIONAL only so drafts written before SCRUM-50 remain readable —

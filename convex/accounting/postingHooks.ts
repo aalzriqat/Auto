@@ -1,4 +1,6 @@
 import type { MutationCtx } from "../_generated/server";
+import { requireManualJournalPosting } from "./manualJournalProof";
+import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
 import { LATE_BANK_OPENING_EVENT, requireLateBankOpeningPosting } from "./lateBankOpening";
 import { POST_CUTOVER_EVENT, requirePostCutoverCorrectionPosting } from "./postCutoverCorrection";
 import { PREPAID_RECLASS_EVENT, requirePrepaidReclassPosting } from "./prepaidReclassification";
@@ -13,6 +15,7 @@ type HookCommand =
   & Parameters<typeof requireLateBankOpeningPosting>[1]
   & Parameters<typeof requirePrepaidReclassPosting>[1]
   & Parameters<typeof requirePostCutoverCorrectionPosting>[1]
+  & Parameters<typeof requireManualJournalPosting>[1]
   & { eventType: string };
 
 /**
@@ -26,4 +29,5 @@ export async function requireEventPosting(ctx: MutationCtx, cmd: HookCommand): P
   if (cmd.eventType === PRE_SYSTEM_EVENT) await requirePreSystemPosting(ctx, cmd);
   if (cmd.eventType === PRE_SYSTEM_UNDO_EVENT) await requirePreSystemUndoPosting(ctx, cmd);
   if (cmd.eventType === POST_CUTOVER_EVENT) await requirePostCutoverCorrectionPosting(ctx, cmd);
+  if (cmd.eventType === MANUAL_JOURNAL_EVENT) await requireManualJournalPosting(ctx, cmd);
 }

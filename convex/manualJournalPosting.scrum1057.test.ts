@@ -1,4 +1,6 @@
 /**
+ * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 stage A; the switch stays on in the shipped build).
+ *
  * SCRUM-1057 PR 1 stage A: the manual journal posts through the posting engine, on any active account,
  * with a physical bank named on every bank-control line.
  *
@@ -53,6 +55,11 @@ async function createDraft(w: W, over: Record<string, unknown> = {}) {
   } as never);
 }
 
+/** Drafts the test created (the shared fixture seeds one legacy draft of its own). */
+async function newDrafts(w: W) {
+  return (await w.t.run((ctx) => ctx.db.query("manualJournalDrafts").collect())).filter((d) => d._id !== w.legacyDraftId).length;
+}
+
 async function journalsAndEvents(w: W) {
   return w.t.run(async (ctx) => ({
     journals: (await ctx.db.query("journalEntries").collect()).length,
@@ -90,7 +97,7 @@ describe("SCRUM-1057 D2: bank lines name their bank", () => {
     const w = await world("d2a");
     const lines = [{ ...bankLines(w)[0], bankAccountId: undefined }, bankLines(w)[1]];
     await expect(createDraft(w, { lines })).rejects.toThrow(/must name .*bank/i);
-    expect(await w.t.run((ctx) => ctx.db.query("manualJournalDrafts").collect())).toHaveLength(0);
+    expect(await newDrafts(w)).toBe(0);
   });
 
   test("a non-bank line naming a bank is refused at create", async () => {
@@ -158,12 +165,13 @@ describe("SCRUM-1057 D2: bank lines name their bank", () => {
     const w = await world("d2i");
     const second = await addBank(w, w.orgId, "JOD");
     const key = "fingerprint_key";
-    const first = await createDraft(w, { idempotencyKey: key });
-    expect((await createDraft(w, { idempotencyKey: key })).alreadyCreated).toBe(true);
+    const fixedDate = Date.UTC(new Date().getUTCFullYear(), 5, 15);
+    const first = await createDraft(w, { accountingDate: fixedDate, idempotencyKey: key });
+    expect((await createDraft(w, { accountingDate: fixedDate, idempotencyKey: key })).alreadyCreated).toBe(true);
     expect(first.draftId).toBeTruthy();
-    await expect(createDraft(w, { idempotencyKey: key, lines: bankLines(w, second) })).rejects.toThrow(/Idempotency key reused/i);
+    await expect(createDraft(w, { accountingDate: fixedDate, idempotencyKey: key, lines: bankLines(w, second) })).rejects.toThrow(/Idempotency key reused/i);
     const changed = bankLines(w).map((l) => ({ ...l, description: "Different words" }));
-    await expect(createDraft(w, { idempotencyKey: key, lines: changed })).rejects.toThrow(/Idempotency key reused/i);
+    await expect(createDraft(w, { accountingDate: fixedDate, idempotencyKey: key, lines: changed })).rejects.toThrow(/Idempotency key reused/i);
   });
 });
 
@@ -283,7 +291,7 @@ describe("SCRUM-1057 D3: the proof hook pins the whole envelope to the stored dr
   test("the preparer cannot post their own draft through the engine", async () => {
     const w = await world("h2");
     const { draftId } = await createDraft(w);
-    await expect(w.asPoster.mutation(internal.accountingLedger.post, await envelope(w, draftId))).rejects.toThrow(refusal);
+    await expect(w.asPoster.mutation(internal.accountingLedger.post, await envelope(w, draftId))).rejects.toThrow(/cannot be the same as the poster/i);
   });
 
   test("a draft that is no longer pending is refused", async () => {
@@ -369,7 +377,7 @@ describe("SCRUM-1057 D7 and D8: feature check, impersonation, reason", () => {
   test("a memo that is only spaces is refused; a real reason is accepted", async () => {
     const w = await world("g3");
     await expect(createDraft(w, { memo: "   \n " })).rejects.toThrow(/reason/i);
-    expect(await w.t.run((ctx) => ctx.db.query("manualJournalDrafts").collect())).toHaveLength(0);
+    expect(await newDrafts(w)).toBe(0);
     expect((await createDraft(w, { memo: "  Real reason  " })).draftId).toBeTruthy();
   });
 

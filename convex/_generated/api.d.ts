@@ -20,11 +20,14 @@ import type * as accounting_custodyAdjustmentRules from "../accounting/custodyAd
 import type * as accounting_custodyRuleGuards from "../accounting/custodyRuleGuards.js";
 import type * as accounting_depositReturnRules from "../accounting/depositReturnRules.js";
 import type * as accounting_expenseAccountKey from "../accounting/expenseAccountKey.js";
+import type * as accounting_financePayerDims from "../accounting/financePayerDims.js";
 import type * as accounting_invoiceReceiptActivation from "../accounting/invoiceReceiptActivation.js";
 import type * as accounting_invoiceReceiptDisposition from "../accounting/invoiceReceiptDisposition.js";
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
 import type * as accounting_journalDisplay from "../accounting/journalDisplay.js";
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
+import type * as accounting_manualJournalPosting from "../accounting/manualJournalPosting.js";
+import type * as accounting_manualJournalProof from "../accounting/manualJournalProof.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
 import type * as accounting_openingPartnerAllocations from "../accounting/openingPartnerAllocations.js";
@@ -42,6 +45,7 @@ import type * as accounting_prepaidReclassification from "../accounting/prepaidR
 import type * as accounting_receiptMovement from "../accounting/receiptMovement.js";
 import type * as accounting_receiptOccurrence from "../accounting/receiptOccurrence.js";
 import type * as accounting_reconciliationSourceFamilies from "../accounting/reconciliationSourceFamilies.js";
+import type * as accounting_retiredPostings from "../accounting/retiredPostings.js";
 import type * as accounting_reversals from "../accounting/reversals.js";
 import type * as accounting_supplierCostRecoveryPosting from "../accounting/supplierCostRecoveryPosting.js";
 import type * as accounting_treasuryTransfer from "../accounting/treasuryTransfer.js";
@@ -439,6 +443,9 @@ import type * as utils_legacyCollectionRefundContainment from "../utils/legacyCo
 import type * as utils_legalInvoiceRecord from "../utils/legalInvoiceRecord.js";
 import type * as utils_manualFinancePayer from "../utils/manualFinancePayer.js";
 import type * as utils_manualJournalContainment from "../utils/manualJournalContainment.js";
+import type * as utils_manualJournalDoorGuard from "../utils/manualJournalDoorGuard.js";
+import type * as utils_manualJournalPayload from "../utils/manualJournalPayload.js";
+import type * as utils_manualJournalValidation from "../utils/manualJournalValidation.js";
 import type * as utils_marketplaceMatching from "../utils/marketplaceMatching.js";
 import type * as utils_marketplaceWeeklyReportEmail from "../utils/marketplaceWeeklyReportEmail.js";
 import type * as utils_materialization from "../utils/materialization.js";
@@ -638,11 +645,14 @@ declare const fullApi: ApiFromModules<{
   "accounting/custodyRuleGuards": typeof accounting_custodyRuleGuards;
   "accounting/depositReturnRules": typeof accounting_depositReturnRules;
   "accounting/expenseAccountKey": typeof accounting_expenseAccountKey;
+  "accounting/financePayerDims": typeof accounting_financePayerDims;
   "accounting/invoiceReceiptActivation": typeof accounting_invoiceReceiptActivation;
   "accounting/invoiceReceiptDisposition": typeof accounting_invoiceReceiptDisposition;
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
   "accounting/journalDisplay": typeof accounting_journalDisplay;
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
+  "accounting/manualJournalPosting": typeof accounting_manualJournalPosting;
+  "accounting/manualJournalProof": typeof accounting_manualJournalProof;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;
   "accounting/openingPartnerAllocations": typeof accounting_openingPartnerAllocations;
@@ -660,6 +670,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/receiptMovement": typeof accounting_receiptMovement;
   "accounting/receiptOccurrence": typeof accounting_receiptOccurrence;
   "accounting/reconciliationSourceFamilies": typeof accounting_reconciliationSourceFamilies;
+  "accounting/retiredPostings": typeof accounting_retiredPostings;
   "accounting/reversals": typeof accounting_reversals;
   "accounting/supplierCostRecoveryPosting": typeof accounting_supplierCostRecoveryPosting;
   "accounting/treasuryTransfer": typeof accounting_treasuryTransfer;
@@ -1057,6 +1068,9 @@ declare const fullApi: ApiFromModules<{
   "utils/legalInvoiceRecord": typeof utils_legalInvoiceRecord;
   "utils/manualFinancePayer": typeof utils_manualFinancePayer;
   "utils/manualJournalContainment": typeof utils_manualJournalContainment;
+  "utils/manualJournalDoorGuard": typeof utils_manualJournalDoorGuard;
+  "utils/manualJournalPayload": typeof utils_manualJournalPayload;
+  "utils/manualJournalValidation": typeof utils_manualJournalValidation;
   "utils/marketplaceMatching": typeof utils_marketplaceMatching;
   "utils/marketplaceWeeklyReportEmail": typeof utils_marketplaceWeeklyReportEmail;
   "utils/materialization": typeof utils_materialization;

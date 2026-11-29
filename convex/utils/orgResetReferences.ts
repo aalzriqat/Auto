@@ -70,6 +70,7 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   "fixedAssetEvents.accountingEventId->accountingEvents": { required: false },
   "manualJournalDrafts.journalEntryId->journalEntries": { required: false },
   "manualJournalDrafts.lines[].accountId->chartOfAccounts": { required: true },
+  "manualJournalDrafts.lines[].bankAccountId->bankAccounts": { required: false },
   "openingBalanceDrafts.journalEntryId->journalEntries": { required: false },
   "openingBalanceDrafts.voidRequest.reversalJournalEntryId->journalEntries": { required: false },
   // Classification proof lives on the retained draft. The existing survivor
