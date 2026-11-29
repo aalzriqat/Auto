@@ -1,6 +1,6 @@
-# SCRUM-1057: unrestricted manual journal, available after November 2026 is closed
+# SCRUM-1057: unrestricted manual journal, available as soon as it is released
 
-Status: design v2, 2026-11-30, accepted for implementation after a design attack by one reviewer seat (eleven findings; disposal at the end). No code existed when it was attacked. Facts were read on `origin/main` c99d98511; nothing was run against any backend. Two points wait for the owner (D6, D7) and are built on stated defaults.
+Status: design v2.1, 2026-11-30, accepted for implementation after a design attack by one reviewer seat (eleven findings; disposal at the end). No code existed when it was attacked. Facts were read on `origin/main` c99d98511; nothing was run against any backend. The owner answered both open points on 2026-11-30 (D6 changed, D7 confirmed); v2.1 records them. The D6 change removes a refusal and was not re-attacked; the final seats review it.
 
 ## Context
 
@@ -10,7 +10,13 @@ Because they were off, two opening-balance corrections each needed a purpose-bui
 
 > القيد اليدوي ولكن الغير المقيّد يكون بعد إقفال الشهر وإجعل session جديدة تبدأ العمل عليه الأن
 
-Applied meaning: the manual journal is available, with no refusal of accounts, after November 2026 is closed. He was offered a version that refuses sub-ledger-controlled accounts and chose the unrestricted one. This ruling replaces the pilot switch for manual journals only; every other narrowed-pilot exclusion stays.
+Asked what "after closing the month" means (offered: release only after November is closed, and no manual journal dated before 2026-12-01), he answered the same day (chat, verbatim):
+
+> no we can open it today before end of month if its ready in production
+
+Asked whether one person or two posts, offered "two people, as the code does today", he answered: "accepted".
+
+Applied meaning: the manual journal is available, with no refusal of accounts, as soon as it is ready in production; it does not wait for November to close and has no date floor. He was offered a version that refuses sub-ledger-controlled accounts and chose the unrestricted one. This ruling replaces the pilot switch for manual journals only; every other narrowed-pilot exclusion stays.
 
 Why flipping the switch is not enough:
 
@@ -58,7 +64,7 @@ The reserve alternative (keep the direct insert, add an event row beside it) was
 
 ### D4. Reversal is its own two-step door
 
-`requestManualJournalReversal` (journal's event id, reversal date, reason of 1 to 500 characters, idempotency key) stores a pending reversal request; `approveManualJournalReversal` posts the mirror; `dismissManualJournalReversal` drops a pending request. Requester and approver follow D7. The reversal date is not before the original's accounting date and passes D6 and the engine's period check.
+`requestManualJournalReversal` (journal's event id, reversal date, reason of 1 to 500 characters, idempotency key) stores a pending reversal request; `approveManualJournalReversal` posts the mirror; `dismissManualJournalReversal` drops a pending request. Requester and approver follow D7. The reversal date is not before the original's accounting date and passes the engine's period check.
 
 `reverseAccountingEvent` gains an engine-level `requireManualJournalReversal` beside the other family refusals (`reversals.ts:214-222`): an event of type `MANUAL_JOURNAL_POSTED` is reversed only for a stored, pending, approved-now reversal request whose date and reason match, and never while any of its lines is matched to a bank statement line (the treasury rule, `treasuryTransfer.ts:122-124`). So `accountingLedger.reverse`, outbox reversal rows and any other internal caller cannot reverse a manual journal outside the door. The mirror copies each line's bank (`reversals.ts:398`), is category `REVERSAL`, and marks the original REVERSED; snapshots, report eligibility and the bank trigger already count REVERSED journals. Audit: `REQUEST_`, `APPROVE_` (`REVERSE_MANUAL_JOURNAL`) and `DISMISS_` rows.
 
@@ -74,21 +80,29 @@ One shared helper returns, per control account set, currency and cutoff: ledger 
 
 Accepted risk the ruling implies, written into the screen warning: a sub-ledger later re-books what a manual journal already booked (a manual inventory write-down, then the sale posts full cost; a manual debit to customer deposits, then the deposit is refunded). The named manual amount is the signal.
 
-### D6. "After November is closed" is a server state check (owner-fixed; exact meaning asked)
+### D6. Availability: on when released, no month-close condition and no date floor (owner, 2026-11-30)
+
+The owner's answer replaces the v2 state check below. There is no rule tied to November's close and no minimum accounting date. The only date rule is the posting engine's own: the accounting date (or reversal date) must fall in a period that is OPEN or CLOSING, so a journal dated in November posts while November is open and is refused once it is CLOSED or LOCKED. No new error code is needed.
+
+Order of effect, so the screen and the server never disagree in a way that posts something:
+
+- PR 3 removes the server refusal (`assertManualJournalsEnabled` is no longer called by the manual-journal doors). After that PR's backend release the doors work for a direct caller with the permission; the screen is still off.
+- The shared constant `MANUAL_JOURNALS_PILOT_DISABLED` stays `true` only as the screen's gate until PR 4, which merges after that backend release (backend-first rule) and removes the gate. If the screen ever runs against an older backend, the server refuses with today's text; nothing posts.
+- No `manualJournalAvailability` query: with no state to report it would always answer true.
+
+Superseded v2 text, kept for the record of what was attacked (F2):
 
 Create, approve, and reversal request and approve refuse, with their own error code and English and Arabic text, unless the organization's period that contains 2026-11-30 is CLOSED or LOCKED and the accounting date (or reversal date) is at or after 2026-12-01T00:00Z. UTC, because the ledger calendar, periods and the bank trigger bucket by UTC. If November is reopened the doors refuse again until it is re-closed. The date and the rule live in one server module; single-organization assumption as the old switch recorded. Reject and dismiss stay available.
 
 This makes availability independent of release timing: a backend release before November closes carries the doors but they refuse. The shared client/server constant `MANUAL_JOURNALS_PILOT_DISABLED` stops gating the server in the PR that introduces the state check and keeps the screen off until the screen PR, which replaces it with a public query `manualJournalAvailability` so the screen is truthful in any deploy order.
 
-If the owner answers that he means something else, this section and one function change.
+### D7. Two people (owner confirmed 2026-11-30)
 
-### D7. One person or two (asked; default two)
-
-Default: the approver differs from the preparer, hardcoded, for posting and for reversal. If the owner chooses one person, the preparer may approve their own draft and request, and the audit log is the compensating record. All doors require MANAGE_FINANCE and the accounting plan feature, and refuse support (impersonation) sessions.
+The approver differs from the preparer, hardcoded, for posting and for reversal. All doors require MANAGE_FINANCE and the accounting plan feature, and refuse support (impersonation) sessions.
 
 ### D8. Reason, audit, screen
 
-The memo is the reason and must be non-empty after trimming. Screen (last PR, after the backend release): no pre-filled date and no cap at today beyond D6 and the period check; a bank picker on bank lines; every active account listed; a warning, not a refusal, on accounts with `allowManualPosting` false; request, approve and dismiss a reversal; availability from the query; English and Arabic.
+The memo is the reason and must be non-empty after trimming. Screen (last PR, after the backend release): no pre-filled date and no cap at today beyond the period check; a bank picker on bank lines; every active account listed; a warning, not a refusal, on accounts with `allowManualPosting` false; request, approve and dismiss a reversal; English and Arabic.
 
 ### D9. Records that change with the ruling
 
@@ -116,7 +130,7 @@ One PR in review at a time; nothing pushed until the month-end orchestrator free
 
 - PR 1 (doors and engine): D1, D2, D3, D4, D7 behind the unchanged pilot switch (tests mock it off, keeping the real module's other exports). No production behaviour changes.
 - PR 2 (readers): D5.
-- PR 3 (ruling takes effect on the server): D6, D9 server records, `manualJournalAvailability`.
+- PR 3 (ruling takes effect on the server): D6 (server refusal removed), D9 server records.
 - Backend release.
 - PR 4 (screen): D8, D9 screen records.
 
@@ -133,7 +147,7 @@ Bank-line and trigger proofs go through the public mutations, not direct engine 
 | # | Sev | Finding | Disposal | Change |
 | --- | --- | --- | --- | --- |
 | F1 | HIGH | D5 missed deposits, partner capital, commission, inventory, prepaid; manual amounts get the opening-difference label | VALIDATED (functions exist at the cited lines; label logic per the reviewer's reading) | D5 rewritten as one contract for every reader |
-| F2 | HIGH | Release-timing condition cannot hold; shared constant makes screen and server disagree | VALIDATED | D6 is a server state check; availability query for the screen |
+| F2 | HIGH | Release-timing condition cannot hold; shared constant makes screen and server disagree | VALIDATED | v2: D6 server state check and availability query. v2.1: the owner removed the month-close condition, so the timing half no longer applies; the screen/server half is answered by removing the server refusal first and the screen gate only after that backend release |
 | F3 | MEDIUM | Manual offset of a real defect invisible; post-cutoff payables rule wrong; provenance by free-text source | VALIDATED | D5 residual contract, named warning at zero difference, event-type provenance |
 | F4 | MEDIUM | Reversal control undefined; internal reversal paths open; no statement-match guard | VALIDATED (treasury guard read at `treasuryTransfer.ts:122-124`) | D4 two-step door plus engine guard |
 | F5 | MEDIUM | Hook under-specified; outbox could enqueue the event | VALIDATED (`postingHooks.ts` read) | D3 envelope pinning, outbox refusal |
