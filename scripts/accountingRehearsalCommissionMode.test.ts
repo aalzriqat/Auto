@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-// @ts-expect-error -- plain .mjs harness module without type declarations
 import { chooseAutomaticCommission } from "./accountingRehearsalCommissionMode.mjs";
 
 type Mode = string | undefined;
