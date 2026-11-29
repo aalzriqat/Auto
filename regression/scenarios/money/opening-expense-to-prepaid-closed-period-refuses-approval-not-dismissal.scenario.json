@@ -1,0 +1,71 @@
+{
+  "id": "opening-expense-to-prepaid-closed-period-refuses-approval-not-dismissal",
+  "fingerprint": "6540f2a7efcbc7e56cd548498b8f1682bfc32370db7935bfec13df5dbf2696f0",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "accountingPeriods.close",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.dismiss",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "EXP_PREPAID_PERIOD"
+    },
+    {
+      "observable": "dismiss.refusal",
+      "value": "none"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "approval is refused when the opening's period is closed, and when the opening is no longer the current posted one"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

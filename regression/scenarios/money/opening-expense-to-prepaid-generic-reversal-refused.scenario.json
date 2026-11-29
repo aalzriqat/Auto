@@ -1,0 +1,61 @@
+{
+  "id": "opening-expense-to-prepaid-generic-reversal-refused",
+  "fingerprint": "3b02efd1d7349dc0cf500da9caa296c9fb6d9570857cb201772371e685f0ffe9",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingLedger.reverse",
+      "input": {
+        "event": "expenseMovedToPrepaid"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reverse.refusal",
+      "value": "EXP_PREPAID_NOT_REVERSIBLE"
+    },
+    {
+      "observable": "ledger.changed",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.guards.scrum1054.test.ts",
+    "testName": "the generic reversal refuses a posted correction and changes nothing"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

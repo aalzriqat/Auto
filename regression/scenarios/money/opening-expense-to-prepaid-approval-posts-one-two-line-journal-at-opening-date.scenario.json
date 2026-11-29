@@ -1,0 +1,58 @@
+{
+  "id": "opening-expense-to-prepaid-approval-posts-one-two-line-journal-at-opening-date",
+  "fingerprint": "b844fa4a92bedda9d371dce02c66625955bb46acb487cb0124e7ecfe9aaeab9c",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "amount": "218200",
+        "months": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journal.lines",
+      "value": 2
+    },
+    {
+      "observable": "journal.date",
+      "value": "openingDate"
+    },
+    {
+      "observable": "event.count",
+      "value": 1
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "approval posts exactly one two-line journal, debit Prepaid Expenses and credit the expense account, at the opening date"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

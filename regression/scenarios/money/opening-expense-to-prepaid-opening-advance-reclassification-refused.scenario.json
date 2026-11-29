@@ -1,0 +1,59 @@
+{
+  "id": "opening-expense-to-prepaid-opening-advance-reclassification-refused",
+  "fingerprint": "37231328d7849d7d15f6b34552901abcab78bb6de9bbd34e11be147f4f21c515",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingPrepaidReclassification.preview",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "preview.refusal",
+      "value": "PREPAID_RECLASS_INELIGIBLE"
+    },
+    {
+      "observable": "status.eligible",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.guards.scrum1054.test.ts",
+    "testName": "the opening-advance reclassification (SCRUM-961) refuses a schedule that came from a correction"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

@@ -1,0 +1,63 @@
+{
+  "id": "opening-expense-to-prepaid-ceiling-rechecked-at-approval",
+  "fingerprint": "67381dcfb99529b1491736bbe5741644d938b286962920779711fac148e3a035",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "amount": "1000000"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "rows.approveBehindBack",
+      "input": {
+        "amount": "900000"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "EXP_PREPAID_CEILING"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "the ceiling is checked again at approval, so a request that has become too large posts nothing"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

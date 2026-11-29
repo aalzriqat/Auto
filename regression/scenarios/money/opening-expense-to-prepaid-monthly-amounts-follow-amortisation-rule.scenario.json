@@ -1,0 +1,91 @@
+{
+  "id": "opening-expense-to-prepaid-monthly-amounts-follow-amortisation-rule",
+  "fingerprint": "bbe4d35ae94e7cb4275d3b0dce9e2750bec74241c9ec70fa6e7f94f61a23c80b",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "amount": "218200",
+        "months": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "amount": "182500",
+        "months": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "cron",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.catchUp",
+      "input": {
+        "through": "2027-04"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "month1.amount",
+      "value": "36366"
+    },
+    {
+      "observable": "month3.amount",
+      "value": "36367"
+    },
+    {
+      "observable": "prepaid.balance",
+      "value": 0
+    },
+    {
+      "observable": "expense.balance",
+      "value": "opening"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "the monthly amounts of two corrections shaped like production follow the amortisation rule"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

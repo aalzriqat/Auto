@@ -1,0 +1,77 @@
+{
+  "id": "opening-expense-to-prepaid-requester-and-support-cannot-approve",
+  "fingerprint": "b63c2296e5293064df5a09aebc1468d4f0752bd355de25729d20277e1738379b",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "self": true
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "supportSession",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "disabledUser",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "EXP_PREPAID_SECOND_PERSON"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "approval is refused for the requester, a viewer, a support session, a disabled user and an offboarding member; nothing is posted"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

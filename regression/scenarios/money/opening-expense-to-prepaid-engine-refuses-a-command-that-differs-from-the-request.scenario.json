@@ -1,0 +1,73 @@
+{
+  "id": "opening-expense-to-prepaid-engine-refuses-a-command-that-differs-from-the-request",
+  "fingerprint": "800d0c1731754544794621ae89c6a9e52683db3e230541f9fb598199684bf34c",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "postingEngine.post",
+      "input": {
+        "tampered": "date"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "postingEngine.post",
+      "input": {
+        "tampered": "amount"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "postingEngine.post",
+      "input": {
+        "tampered": "key"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "post.refusal",
+      "value": "couldNotBeVerified"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.engine.scrum1054.test.ts",
+    "testName": "the engine refuses a command that does not match the stored request, whoever sends it"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

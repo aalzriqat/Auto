@@ -1,0 +1,63 @@
+{
+  "id": "opening-expense-to-prepaid-request-needs-finance-management",
+  "fingerprint": "d7883f97d03bc975c997fc84a78b13b77f137f9fe6d829fc0ca9acfc4b37bbf4",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "disabledUser",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "supportSession",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "supportSession.refusal",
+      "value": "EXP_PREPAID_AUTHORITY"
+    },
+    {
+      "observable": "row.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "request needs finance management, a live account, and a normal session"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

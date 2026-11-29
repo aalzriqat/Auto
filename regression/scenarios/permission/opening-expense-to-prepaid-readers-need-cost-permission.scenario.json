@@ -1,0 +1,51 @@
+{
+  "id": "opening-expense-to-prepaid-readers-need-cost-permission",
+  "fingerprint": "427b7fbd21715f229facd71c50e3c4974ba9d22ac3fc37d281a570ea423eaca2",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "financeOnly"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "costOnly"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reader.refusal",
+      "value": "FORBIDDEN"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "readers need both the finance and the cost permission"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

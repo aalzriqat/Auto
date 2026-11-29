@@ -44,7 +44,7 @@ export const correctionStatus = makeFunctionReference<"query", { orgId: Id<"orga
 
 const ACCOUNTANT = ["view:finance", "manage:finance", "view:cost_price", "view:reports"];
 /** otherOrgOpening: the other organisation also gets its own posted opening, so a cross-organisation call cannot be refused merely for having none. */
-export interface SeedOptions { openingDay?: number; ready?: boolean; otherOrgOpening?: boolean }
+export interface SeedOptions { openingDay?: number; ready?: boolean; otherOrgOpening?: boolean; generalCredit?: number }
 
 export async function seedExpenseToPrepaid(t: Harness, options: SeedOptions = {}) {
   vi.useFakeTimers();
@@ -100,7 +100,8 @@ export async function seedExpenseToPrepaid(t: Harness, options: SeedOptions = {}
   const retained = 20_000_000 + GENERAL_DEBIT + RENT_DEBIT - 12_000_000;
   await owner.mutation(api.accountingCutover.postOpeningBalanceDirect, { orgId: ids.orgId, expectedCurrency: "JOD", asOfDate, lines: [
     { accountId: account("CASH_ON_HAND"), debitMinor: 20_000_000, creditMinor: 0 },
-    { accountId: account("GENERAL_EXPENSE"), debitMinor: GENERAL_DEBIT, creditMinor: 0 },
+    { accountId: account("GENERAL_EXPENSE"), debitMinor: GENERAL_DEBIT + (options.generalCredit ?? 0), creditMinor: 0 },
+    ...(options.generalCredit ? [{ accountId: account("GENERAL_EXPENSE"), debitMinor: 0, creditMinor: options.generalCredit }] : []),
     { accountId: account("RENT_EXPENSE"), debitMinor: RENT_DEBIT, creditMinor: 0 },
     { accountId: account("RETAINED_EARNINGS"), debitMinor: 0, creditMinor: retained },
     { accountId: account("SALES_TAX_PAYABLE"), debitMinor: 0, creditMinor: 12_000_000 },

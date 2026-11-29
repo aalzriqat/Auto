@@ -534,6 +534,24 @@
   "ruling": "owner ruling needed"
  },
  {
+  "door": "openingExpenseToPrepaid.requestCorrection",
+  "class": "UNCLASSIFIED",
+  "effect": "SCRUM-1054: records a request row only and posts nothing; the approval is the only door that posts, and certification comes with the screen",
+  "ruling": "owner ruling needed"
+ },
+ {
+  "door": "openingExpenseToPrepaid.dismissCorrection",
+  "class": "UNCLASSIFIED",
+  "effect": "SCRUM-1054: closes a pending request row and posts nothing",
+  "ruling": "owner ruling needed"
+ },
+ {
+  "door": "openingExpenseToPrepaid.approveCorrection",
+  "class": "UNCLASSIFIED",
+  "effect": "SCRUM-1054: a second authorised person posts one journal moving an opening expense amount to Prepaid Expenses and creates its schedule",
+  "ruling": "owner ruling needed"
+ },
+ {
   "door": "bankAccounts.postLateOpeningBalance",
   "class": "ENABLED_CERTIFIED",
   "effect": "posts a bank's stored opening balance once: debit the bank, credit Opening suspense (1900)",

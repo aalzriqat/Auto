@@ -1,0 +1,55 @@
+{
+  "id": "opening-expense-to-prepaid-ceiling-is-net-of-opening-credits-to-the-account",
+  "fingerprint": "b66a97dec85dc3400fc24bfe2a2d747c2d8818946ceefcb12fdf64f6924a59b6",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "credit": "1000"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "over": "1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "preview.openingDebit",
+      "value": "netOfCredit"
+    },
+    {
+      "observable": "request.refusal",
+      "value": "EXP_PREPAID_CEILING"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.proofs.scrum1054.test.ts",
+    "testName": "the ceiling is the opening's debit net of what the opening credited the same account"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

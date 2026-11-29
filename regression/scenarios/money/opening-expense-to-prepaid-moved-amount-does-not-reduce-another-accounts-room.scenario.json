@@ -1,0 +1,63 @@
+{
+  "id": "opening-expense-to-prepaid-moved-amount-does-not-reduce-another-accounts-room",
+  "fingerprint": "c6b96d194c444abccf6dd5e226cb7ab2319b4be021324272f4d65bd7d14f2aa2",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "amount": "218200"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "key": "RENT_EXPENSE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "preview.approvedMinor",
+      "value": 0
+    },
+    {
+      "observable": "preview.remainingCeiling",
+      "value": "openingDebit"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.proofs.scrum1054.test.ts",
+    "testName": "what was moved from one expense account does not reduce the room of another"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

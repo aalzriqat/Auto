@@ -1,0 +1,83 @@
+{
+  "id": "opening-expense-to-prepaid-doors-need-the-accounting-feature",
+  "fingerprint": "8ce43edd0c3c7fa7c93d1d5d96b9d2099d1655e99709bd5ffbca53d6c98b7ef4",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "plan": "free"
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.dismiss",
+      "input": {
+        "plan": "free"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "plan": "free"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "plan": "free"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "refusal",
+      "value": "upgradeRequired"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.proofs.scrum1054.test.ts",
+    "testName": "dismiss, approve, the preview and the status all need the accounting feature"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

@@ -1,0 +1,55 @@
+{
+  "id": "opening-expense-to-prepaid-ceiling-ignores-later-ledger-activity",
+  "fingerprint": "e1478dfaaca0da55bd6bea0117cf92b3f33c3897c56cd5ecbf3aac7edb4c15c2",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "expenses.create",
+      "input": {
+        "later": true
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "over": "1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal",
+      "value": "EXP_PREPAID_CEILING"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.engine.scrum1054.test.ts",
+    "testName": "the ceiling is the opening's own lines: a later expense on the same account does not raise it"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}
