@@ -608,3 +608,33 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
     expect((await w.t.run((ctx) => ctx.db.get(r1.reversalEventId)))?.status).toBe("REVERSED");
   });
 });
+
+describe("SCRUM-1057 (Seat 2 B2, reversal side): a request whose mirror the engine already posted", () => {
+  const viaLedgerDerived = (w: W, eventId: Id<"accountingEvents">, requestId: Id<"manualJournalReversalRequests">) =>
+    w.asReviewer.mutation(internal.accountingLedger.reverse, {
+      orgId: w.orgId, originalEventId: eventId, reversalDate: REVERSAL_DATE, reason: REASON, idempotencyKey: manualJournalReversalKey(requestId),
+    });
+
+  test("dismissing the request after the engine reversed the journal under the derived key is refused, and approve then converges", async () => {
+    const w = await world("d4n1");
+    const { draftId, eventId, requestId } = await requested(w);
+    const direct = await viaLedgerDerived(w, eventId, requestId);
+    const before = await counts(w);
+    await expect(dismiss(w, requestId)).rejects.toThrow(/already been reversed and the request cannot be dismissed/i);
+    expect((await requestRows(w))[0].status).toBe("PENDING");
+    const done = await approve(w, requestId);
+    expect(done).toMatchObject({ reversalEventId: direct.reversalEventId, reversalJournalEntryId: direct.reversalJournalEntryId });
+    expect(await w.t.run((ctx) => ctx.db.get(requestId))).toMatchObject({ status: "APPROVED", reversalEventId: direct.reversalEventId, reversalJournalEntryId: direct.reversalJournalEntryId });
+    expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.reversalRequestId).toBe(requestId);
+    const after = await counts(w);
+    expect(after.journals).toBe(before.journals);
+    expect(after.events).toBe(before.events);
+  });
+
+  test("control: a request nothing has reversed can still be dismissed", async () => {
+    const w = await world("d4n2");
+    const { requestId } = await requested(w);
+    await dismiss(w, requestId);
+    expect((await requestRows(w))[0].status).toBe("DISMISSED");
+  });
+});

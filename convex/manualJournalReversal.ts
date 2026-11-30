@@ -3,7 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { reverseAccountingEvent } from "./accounting/reversals";
-import { manualJournalReversalKey, requireNoStatementMatch } from "./accounting/manualJournalReversalGuard";
+import { manualJournalReversalKey, requireNoStatementMatch, requireReversalNotAlreadyPosted } from "./accounting/manualJournalReversalGuard";
 import { assertManualJournalsEnabled } from "./utils/manualJournalContainment";
 import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
 import { MANUAL_JOURNAL_EVENT } from "./utils/manualJournalPayload";
@@ -161,7 +161,8 @@ export const dismissManualJournalReversal = mutation({
     await requireManualJournalDoor(ctx, args.orgId, membership);
     const request = await requireOwnedRow(ctx, args.orgId, "manualJournalReversalRequests", args.requestId, "Reversal request not found in this organization.");
     if (request.status !== "PENDING") throw new ConvexError("This reversal request has already been resolved.");
-    // The requester or any other authorised person may withdraw it; the journal stays posted.
+    // The requester or any other authorised person may withdraw it; the journal stays posted. Not once the mirror is posted.
+    await requireReversalNotAlreadyPosted(ctx, request);
     await ctx.db.patch(request._id, { status: "DISMISSED", decidedBy: user._id, decidedAt: Date.now() });
     await auditLog(ctx, {
       orgId: args.orgId, actorId: user._id, actionType: "DISMISS_MANUAL_JOURNAL_REVERSAL", resourceType: "manualJournalReversalRequests",

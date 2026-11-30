@@ -60,3 +60,20 @@ export async function requireManualJournalReversal(
   }
   await requireNoStatementMatch(ctx, original.journalEntryId);
 }
+
+/**
+ * SCRUM-1057 (Seat 2 B2): the engine's internal reversal door accepts the derived key of a PENDING request, so a request can
+ * be fulfilled without being approved. Dismissing it then would read DISMISSED beside a reversed journal. Refuses when a
+ * reversal event holds the request's derived key, or the original event is already REVERSED.
+ */
+export async function requireReversalNotAlreadyPosted(
+  ctx: MutationCtx,
+  request: { _id: Id<"manualJournalReversalRequests">; orgId: Id<"organizations">; eventId: Id<"accountingEvents"> },
+): Promise<void> {
+  const held = await ctx.db.query("accountingEvents")
+    .withIndex("by_org_idempotency", (q) => q.eq("orgId", request.orgId).eq("idempotencyKey", manualJournalReversalKey(request._id))).unique();
+  const original = await ctx.db.get(request.eventId);
+  if ((held && held.eventType === "JOURNAL_REVERSAL" && held.reversalOfEventId === request.eventId) || original?.status === "REVERSED") {
+    throw new ConvexError("This manual journal has already been reversed and the request cannot be dismissed.");
+  }
+}
