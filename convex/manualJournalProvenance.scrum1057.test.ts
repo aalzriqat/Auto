@@ -16,8 +16,9 @@ import type { MutationCtx } from "./_generated/server";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 import {
   MANUAL_EVENT_LIMIT, MANUAL_LEGACY_SCAN_LIMIT, MANUAL_LINE_LIMIT, combineGlAndSubledger, isManualJournal, loadManualJournals,
-  manualMinorByCurrency, manualMovementInPeriod, manualControlMovementWarnings,
+  manualMinorByCurrency, manualMovementInPeriod, manualControlMovementWarnings, combineWithManualOrExhaust, combineWithManualOrUnnamed,
 } from "./accounting/manualJournalAmounts";
+import { ReadHeadroomExhausted } from "./accounting/accountSnapshots";
 
 vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
@@ -265,6 +266,34 @@ describe("SCRUM-1057 D5 amounts: the cutoff, the sign, the period", () => {
     expect(await move(JOURNAL_DATE + 1, JOURNAL_DATE + 5)).toEqual([]);
     expect(await move(JOURNAL_DATE - 5, JOURNAL_DATE - 1)).toEqual([]);
     expect(await move(JOURNAL_DATE - 5, JOURNAL_DATE + 5, [w.counterAccount._id])).toEqual([{ accountId: w.counterAccount._id, currency: "JOD", debitMinor: AMOUNT, creditMinor: 0 }]);
+  });
+});
+
+describe("SCRUM-1057 D5 combine: when the manual journals cannot be read in full", () => {
+  async function overLimitWorld() {
+    const w = await world(`over_${nextKey()}`);
+    await w.t.run(async (ctx) => {
+      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
+        await ctx.db.insert("accountingEvents", {
+          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `o${i}`, eventVersion: 1, idempotencyKey: `over_${i}`,
+          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+        });
+      }
+    });
+    return w;
+  }
+  const request = (w: World) => ({ orgId: w.orgId, accounts: new Set([w.payables._id]), sign: "ACCOUNT" as const, cutoff: undefined });
+
+  test("a reader under verifyOpeningRead is refused, not given a zero manual amount", async () => {
+    const w = await overLimitWorld();
+    const outcome = await w.t.run(async (ctx) => combineWithManualOrExhaust(ctx as never, request(w), new Map([["JOD", 9]]), new Map()).then(() => "returned", (error: unknown) => error instanceof ReadHeadroomExhausted ? "exhausted" : "other"));
+    expect(outcome).toBe("exhausted");
+  });
+
+  test("a reader with no unavailable state shows the whole difference as the residual", async () => {
+    const w = await overLimitWorld();
+    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map([["JOD", 9]]), new Map()));
+    expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 9, subledgerBalanceMinor: 0, discrepancyMinor: 9, manualMinor: 0, residualMinor: 9, isReconciled: false });
   });
 });
 
