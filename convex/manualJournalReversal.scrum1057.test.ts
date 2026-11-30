@@ -12,6 +12,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { reverseAccountingEvent } from "./accounting/reversals";
+import { manualJournalReversalKey } from "./accounting/manualJournalReversalGuard";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
@@ -405,6 +406,45 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
     await expect(viaLedger(w, eventId, { reversalDate: REVERSAL_DATE + 86_400_000 })).rejects.toThrow(/only through its approved reversal request/i);
     await expect(viaLedger(w, eventId, { reason: "Another reason" })).rejects.toThrow(/only through its approved reversal request/i);
     expect(await counts(w)).toEqual(before);
+  });
+
+  // The tests above send a caller-chosen key, so the derived-key check alone refuses them. These send the derived key, so each
+  // remaining condition of the guard is the only thing that can refuse.
+  const refusal = /only through its approved reversal request/i;
+
+  test("with the derived key, a different date does not authorize the engine", async () => {
+    const w = await world("d4u2");
+    const { eventId, requestId } = await requested(w);
+    const before = await counts(w);
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId), reversalDate: REVERSAL_DATE + 86_400_000 })).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+  });
+
+  test("with the derived key, a different reason does not authorize the engine", async () => {
+    const w = await world("d4u3");
+    const { eventId, requestId } = await requested(w);
+    const before = await counts(w);
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId), reason: "Another reason" })).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+  });
+
+  test("with the derived key, the requester as actor does not authorize the engine", async () => {
+    const w = await world("d4u4");
+    const { eventId, requestId } = await requested(w);
+    const before = await counts(w);
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId) }, "asPoster")).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+  });
+
+  test("with the derived key, a request stored for another journal does not authorize the engine", async () => {
+    const w = await world("d4u5");
+    const { eventId, requestId } = await requested(w);
+    const other = await seedOtherFamily(w);
+    await w.t.run((ctx) => ctx.db.patch(requestId, { journalEntryId: other.journalId }));
+    const before = await counts(w);
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId) })).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+    expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("POSTED");
   });
 
   test("the requester as actor does not authorize the engine", async () => {
