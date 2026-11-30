@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -50,8 +50,12 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose, on
   const [refusal, setRefusal] = useState<string | null>(null);
   // Whether this dialog is still on screen when a decision's answer arrives. The card closes it as soon as the request
   // leaves the status, which can happen before the answer: then a refusal goes to a toast so it is never lost.
+  // A layout effect, not a passive one: when a component is deleted React runs its layout cleanups synchronously in the
+  // same commit that removes it from the DOM (react-dom 19.2 commitDeletionEffectsOnFiber), while passive cleanups of a
+  // default-priority commit are a later scheduler task, and a promise callback could run in between.
+  // react.dev/reference/react/useLayoutEffect
   const mounted = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
