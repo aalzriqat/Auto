@@ -310,6 +310,22 @@ describe("SCRUM-1057 D4: rules", () => {
     expect(await requestRows(w)).toHaveLength(1);
   });
 
+  test("a replay of a dismissed request with the same key and content is refused, and a new key makes a new request", async () => {
+    const w = await world("d4p2");
+    const { journalId } = await postJournal(w);
+    const first = await request(w, journalId, { idempotencyKey: "rev_dismissed_key" });
+    await dismiss(w, first.requestId);
+    const before = await requestRows(w);
+    await expect(request(w, journalId, { idempotencyKey: "rev_dismissed_key" })).rejects.toThrow(/was dismissed\. Make a new request/i);
+    expect(await requestRows(w)).toEqual(before);
+    const fresh = await request(w, journalId, { idempotencyKey: "rev_fresh_key" });
+    expect(fresh).toMatchObject({ alreadyRequested: false });
+    expect(fresh.requestId).not.toBe(first.requestId);
+    // An APPROVED request still replays its stored result.
+    await approve(w, fresh.requestId);
+    await expect(request(w, journalId, { idempotencyKey: "rev_fresh_key" })).resolves.toMatchObject({ requestId: fresh.requestId, alreadyRequested: true });
+  });
+
   test("dismiss then approve is refused; dismiss lets a new request be made", async () => {
     const w = await world("d4q");
     const { journalId, requestId } = await requested(w);

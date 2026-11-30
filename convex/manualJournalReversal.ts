@@ -85,6 +85,8 @@ export const requestManualJournalReversal = mutation({
       if (held.journalEntryId !== journal._id || held.reversalDate !== args.reversalDate || held.reason !== reason || held.requestedBy !== user._id) {
         throw new ConvexError("Idempotency key reused with a different reversal request.");
       }
+      // A dismissed request is no longer pending: replaying it as "already requested" would leave the caller waiting on nothing.
+      if (held.status === "DISMISSED") throw new ConvexError("This reversal request was dismissed. Make a new request.");
       return { requestId: held._id, alreadyRequested: true };
     }
 
