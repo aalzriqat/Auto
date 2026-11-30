@@ -23,6 +23,7 @@ import { treasuryEn, treasuryAr } from "./domains/treasury";
 import { journalEn, journalAr } from "./domains/journal";
 import { prepaidReclassificationEn, prepaidReclassificationAr } from "./domains/prepaidReclassification";
 import { prepaidReclassificationErrorsEn, prepaidReclassificationErrorsAr } from "./domains/prepaidReclassificationErrors";
+import { openingExpensePrepaidErrorsEn, openingExpensePrepaidErrorsAr } from "./domains/openingExpensePrepaidErrors";
 import { preSystemRecognitionErrorsEn, preSystemRecognitionErrorsAr } from "./domains/preSystemRecognitionErrors";
 import { preSystemRecognitionEn, preSystemRecognitionAr } from "./domains/preSystemRecognition";
 import { postCutoverCorrectionErrorsEn, postCutoverCorrectionErrorsAr } from "./domains/postCutoverCorrectionErrors";
@@ -57,6 +58,7 @@ const en = {
   ...prepaidReclassificationErrorsEn,
   ...preSystemRecognitionErrorsEn,
   ...preSystemRecognitionEn,
+  ...openingExpensePrepaidErrorsEn,
   ...postCutoverCorrectionErrorsEn,
 };
 
@@ -108,6 +110,7 @@ const ar: Record<keyof typeof en, string> = {
   ...prepaidReclassificationErrorsAr,
   ...preSystemRecognitionErrorsAr,
   ...preSystemRecognitionAr,
+  ...openingExpensePrepaidErrorsAr,
   ...postCutoverCorrectionErrorsAr,
 };
 

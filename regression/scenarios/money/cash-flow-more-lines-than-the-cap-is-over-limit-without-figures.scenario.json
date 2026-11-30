@@ -1,0 +1,63 @@
+{
+  "id": "cash-flow-more-lines-than-the-cap-is-over-limit-without-figures",
+  "fingerprint": "85c17ef09b4aae312408d4f2bff47877fdaf387867bc8921611f8e0298a39a95",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "action": "database.postCashDeposit",
+      "input": {
+        "amountMinor": 1,
+        "count": "capPlusOne",
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "cash.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "cash.reason",
+      "value": "OVER_LIMIT"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": "absent"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "more scanned lines than the cap: OVER_LIMIT and no figure at all"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

@@ -1,0 +1,71 @@
+{
+  "id": "opening-expense-to-prepaid-second-pending-request-refused",
+  "fingerprint": "7860550c6911f8e77244b0f0b833d4803618ebf868a36ab21b1146cfff3349aa",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "FIRST_ITEM_+_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "reviewer",
+        "figures": "identical"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "samePerson.otherFigures.refusal",
+      "value": "EXP_PREPAID_PENDING"
+    },
+    {
+      "observable": "otherPerson.identicalFigures.refusal",
+      "value": "EXP_PREPAID_PENDING"
+    },
+    {
+      "observable": "rows.count",
+      "value": 1
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "a second pending request is refused; a different person's identical figures are not a replay"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

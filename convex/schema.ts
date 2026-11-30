@@ -62,6 +62,7 @@ export default defineSchema({
   openingBalanceDrafts: accountingOpeningTables.openingBalanceDrafts,
   openingPrepaidReclassifications: accountingOpeningTables.openingPrepaidReclassifications,
   openingPreSystemRecognitions: accountingOpeningTables.openingPreSystemRecognitions,
+  openingExpensePrepaidCorrections: accountingOpeningTables.openingExpensePrepaidCorrections,
   roles: organizationTables.roles,
   memberships: organizationTables.memberships,
   membershipOffboardingJobs: organizationTables.membershipOffboardingJobs,

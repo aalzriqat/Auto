@@ -1,0 +1,119 @@
+{
+  "id": "opening-expense-to-prepaid-org-wide-readers-do-not-throw-and-reconcile",
+  "fingerprint": "240185e271c06248100e55392c7dba9f1461744bbd60b2551a56c9c28d29a4e8",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingReports.prepaidExpensesReconciliation",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingPeriods.closeChecklist",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "reports.getExpensesReport",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "person": "reviewer"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reconciliation.glBalanceMinor",
+      "value": "FIRST_ITEM"
+    },
+    {
+      "observable": "reconciliation.subledgerBalanceMinor",
+      "value": "FIRST_ITEM"
+    },
+    {
+      "observable": "reconciliation.discrepancyMinor",
+      "value": 0
+    },
+    {
+      "observable": "reconciliation.isReconciled",
+      "value": true
+    },
+    {
+      "observable": "checklist.prepaidRecognitionShortfallScheduleCount",
+      "value": 1
+    },
+    {
+      "observable": "expensesReport.isNull",
+      "value": false
+    },
+    {
+      "observable": "salesReport.isNull",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "after approval the org-wide prepaid readers do not throw, and the Prepaid Expenses reconciliation ties"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

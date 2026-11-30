@@ -1,0 +1,101 @@
+{
+  "id": "opening-expense-to-prepaid-ceiling-ignores-later-ledger-activity",
+  "fingerprint": "5177ead4c4fcb7b3b57d7c72d359fad3bb1855151c79cc924191cb769a23dde0",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "expenses.create",
+      "input": {
+        "amount": 500,
+        "date": "2026-11-12",
+        "category": "OTHER",
+        "status": "PAID"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_+_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_+_1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "firstPreview.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "ledger.accountDebit",
+      "value": "above_the_opening_debit"
+    },
+    {
+      "observable": "preview.available",
+      "value": false
+    },
+    {
+      "observable": "preview.blockedReason",
+      "value": "EXP_PREPAID_CEILING"
+    },
+    {
+      "observable": "preview.openingDebitMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "preview.remainingCeilingMinor",
+      "value": "GENERAL_DEBIT"
+    },
+    {
+      "observable": "request.refusal",
+      "value": "EXP_PREPAID_CEILING"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.engine.scrum1054.test.ts",
+    "testName": "the ceiling is the opening's own lines: a later expense on the same account does not raise it"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

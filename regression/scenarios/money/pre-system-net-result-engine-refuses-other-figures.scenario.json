@@ -1,0 +1,47 @@
+{
+  "id": "pre-system-net-result-engine-refuses-other-figures",
+  "fingerprint": "3f036d4eb83137d51c3ace04575905c8fb3f9d31baa9945ea3b8b50adb4c5f6e",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-net-result-only",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "accounting.postEvent",
+      "input": {
+        "event": "recognition",
+        "row": "netResult",
+        "sent": "otherFigures"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "post.refusal",
+      "value": "not-verified"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26395",
+      "digest": "f2d04c97f17d495f05e080a1db50f61058870df42c92cb30a97da5d5a9ad0c57"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemNetResult.engine.scrum997.test.ts",
+    "testName": "the engine refuses a recognition command whose figures do not match the stored row, in either shape, and accepts the exact command"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

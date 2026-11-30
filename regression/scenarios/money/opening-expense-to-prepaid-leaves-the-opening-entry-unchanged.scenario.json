@@ -1,0 +1,63 @@
+{
+  "id": "opening-expense-to-prepaid-leaves-the-opening-entry-unchanged",
+  "fingerprint": "1096c3e9418a39c0fc5c682d44681dbebe258446a57fa8792ec6bb2e8d004eb7",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "opening.journal",
+      "value": "unchanged"
+    },
+    {
+      "observable": "opening.draft",
+      "value": "unchanged"
+    },
+    {
+      "observable": "opening.lines",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "the opening entry is never changed"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

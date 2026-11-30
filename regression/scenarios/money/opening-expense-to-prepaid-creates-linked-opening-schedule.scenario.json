@@ -1,0 +1,109 @@
+{
+  "id": "opening-expense-to-prepaid-creates-linked-opening-schedule",
+  "fingerprint": "a893649ac945227e521d0fca4dd5d1843f4a9a37848709a1f9e1f413fc08a6b4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.listSchedules",
+      "input": {
+        "person": "reviewer"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "schedule.count",
+      "value": 1
+    },
+    {
+      "observable": "schedule.kind",
+      "value": "OPENING"
+    },
+    {
+      "observable": "schedule.termMonths",
+      "value": 6
+    },
+    {
+      "observable": "schedule.startYearMonth",
+      "value": "2026-11"
+    },
+    {
+      "observable": "schedule.recognizedMinor",
+      "value": 0
+    },
+    {
+      "observable": "schedule.status",
+      "value": "ACTIVE"
+    },
+    {
+      "observable": "schedule.correctionId",
+      "value": "the_correction"
+    },
+    {
+      "observable": "correction.status",
+      "value": "APPROVED"
+    },
+    {
+      "observable": "correction.scheduleId",
+      "value": "the_schedule"
+    },
+    {
+      "observable": "list.sourceKind",
+      "value": "OPENING"
+    },
+    {
+      "observable": "list.correctionAllowed",
+      "value": false
+    },
+    {
+      "observable": "list.sourceUnavailableReason",
+      "value": null
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "approval creates one OPENING schedule and the correction and the schedule point at each other"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}
