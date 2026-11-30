@@ -1,5 +1,6 @@
 import { reportContributionFor, MAX_REPORT_SALES, type ReportDealFigures } from "./utils/reportDealFigures";
 import { loadReportFigures } from "./utils/reportFigures";
+import { readLivePreSystemRows, REPORT_PRE_SYSTEM_READS, reportPreSystemResult } from "./utils/reportPreSystemResult";
 import { v, ConvexError } from "convex/values";
 import { resolvePrepaidScheduleSource } from "./utils/openingPrepaidBasis";
 import { query, QueryCtx } from "./_generated/server";
@@ -25,21 +26,8 @@ import { isShowroomBorne } from "./utils/costBearer";
 import { getOrgCurrency } from "./accounting/workflowHooks";
 import { fromMinorUnits } from "./utils/money";
 import { reportRowWorking } from "./utils/reportRowWorking";
-import { reportRangeProblem } from "../lib/reportRange";
+import { assertReportRange } from "./utils/reportRangeGuard";
 import { isSystemOwnerRole } from "./utils/permissions";
-
-/**
- * Interactive reports collect their whole result set, so an unbounded or
- * inverted range is both a correctness bug (silently empty results) and a cost
- * one. Reject rather than clamp: a caller asking for ten years should be told,
- * not quietly handed one.
- */
-function assertReportRange(startDate: number, endDate: number): void {
-  const problem = reportRangeProblem(startDate, endDate);
-  if (problem === "NOT_VALID") throw new ConvexError("Report start and end dates must be valid timestamps.");
-  if (problem === "REVERSED") throw new ConvexError("Report start date must not be after the end date.");
-  if (problem === "TOO_LONG") throw new ConvexError("Interactive reports are limited to 366 days. Narrow the range.");
-}
 
 function commissionReportContribution(
   figure: ReportDealFigures,
@@ -72,6 +60,11 @@ export const getSalesAndProfitReport = query({
       isSystemOwnerRole(role) || role.permissions.includes(PERMISSIONS.VIEW_COMMISSIONS);
 
     assertReportRange(args.startDate, args.endDate);
+
+    // SCRUM-997: the live recognitions are read first and declared in the call budget below, so the per-sale reads
+    // can never be admitted on a count that leaves these out. A reader without finance view makes no such read.
+    const preSystemRead = await readLivePreSystemRows(ctx, args.orgId, role);
+    const preSystemCalls = preSystemRead.kind === "ROWS" ? REPORT_PRE_SYSTEM_READS : 0;
 
     // Both bounds belong in the index range. With only `gte(startDate)` indexed
     // and `lte(endDate)` in .filter(), the scan was proportional to everything
@@ -108,7 +101,7 @@ export const getSalesAndProfitReport = query({
     let unknownSupplierSettlementSaleCount = 0;
 
     const { figures, orgCurrency } = await loadReportFigures(ctx, {
-      orgId: args.orgId, sales: salesInDateRange, callsAlreadySpent: 5,
+      orgId: args.orgId, sales: salesInDateRange, callsAlreadySpent: 5 + preSystemCalls,
     });
     let totalCommissions = 0;
     let totalNetProfitAfterCommissions = 0;
@@ -196,6 +189,11 @@ export const getSalesAndProfitReport = query({
       totalNetProfitAfterCommissions: canSeeCommissions ? totalNetProfitAfterCommissions : null,
       commissionIncompleteSaleCount: canSeeCommissions ? commissionIncompleteSaleCount : null,
       sales: enrichedSales,
+      /**
+       * SCRUM-997 (owner ruling 2026-11-30): the recognised pre-system result of the period, beside the sale rows and
+       * never inside them. It is not part of totalRevenue, totalCost or totalProfit.
+       */
+      preSystemResult: reportPreSystemResult(preSystemRead, { startDate: args.startDate, endDate: args.endDate, orgCurrency }),
     };
   },
 });

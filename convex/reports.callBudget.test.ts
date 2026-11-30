@@ -7,7 +7,8 @@
  *
  * Arithmetic for N pending financed deals, each with its own salesperson, invoice, journal and legacy quote:
  *   per-key calls  = caller + 6 child ranges + 5N (vehicle, application, invoice, journal, quote) + 2N (event, allocations)
- *   Sales & Profit : caller = 6 (user, org, membership, role, sales range, org currency)   -> 7N + 12 + 32 reserve <= 4096, N <= 578
+ *   Sales & Profit : caller = 8 (user, org, membership, role, sales range, org currency, two pre-system status ranges, SCRUM-997)
+ *                                                                                           -> 7N + 14 + 32 reserve <= 4096, N <= 578
  *   Performance    : caller = 6 + N (one user get per salesperson)                          -> 8N + 12 + 32 reserve <= 4096, N <= 506
  */
 import { beforeAll, describe, expect, test, vi } from "vitest";
@@ -70,6 +71,12 @@ async function seedWorld() {
   }
   // The fixture's own deal is outside the batch.
   await s.t.runUnwrapped((ctx) => ctx.db.patch(s.saleId, { isDeleted: true }));
+  // SCRUM-997: one live recognition inside the period, so the whole-query limit is enforced WITH the pre-system reads.
+  await s.t.runUnwrapped(async (ctx) => {
+    const openingDraftId = await ctx.db.insert("openingBalanceDrafts", { orgId: s.orgId, status: "REJECTED", lines: [], asOfDate: 1, createdBy: s.userId, createdAt: 1 });
+    await ctx.db.insert("openingPreSystemRecognitions", { orgId: s.orgId, openingDraftId, status: "APPROVED", netResultMinor: 4_393_700, currency: "JOD",
+      windowStart: Date.UTC(2026, 10, 1), windowEnd: DATE, reason: "Synthetic", requestedBy: s.userId, requestedAt: 1 });
+  });
   return { ...s, batch: saleIds };
 }
 
@@ -88,6 +95,7 @@ beforeAll(async () => { world = await seedWorld(); }, 300000);
 async function salesReport(count: number) {
   await liveDeals(count);
   const report = await world.asUser.query(api.reports.getSalesAndProfitReport, { orgId: world.orgId, startDate: DATE, endDate: DATE });
+  expect(report!.preSystemResult).toMatchObject({ status: "AVAILABLE", amountMinor: 4_393_700 });
   return report!;
 }
 

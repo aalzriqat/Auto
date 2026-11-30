@@ -226,7 +226,9 @@ describe("SCRUM-928 report matches the deal page", () => {
     const withFinance = await s.report();
     // The working (profitLines) carries finance-only amounts and stays behind view:finance (reports.financeWall.test.ts).
     const { commissionBase: _commissionBase, consignedSupplierConcessionMinor: _concession, profitLines: _lines, ...financeRow } = withFinance!.sales[0];
-    expect(report).toEqual({ ...withFinance, sales: [financeRow] });
+    // SCRUM-997: the only other difference is the pre-system figure, withheld without view:finance.
+    expect(withFinance!.preSystemResult).toEqual({ status: "NONE" });
+    expect(report).toEqual({ ...withFinance, sales: [financeRow], preSystemResult: { status: "WITHHELD" } });
     expect(performance).toEqual(await s.asUser.query(api.reports.getSalespersonPerformance, { orgId: s.orgId, startDate: DATE, endDate: DATE }));
   });
   test.each([
@@ -250,7 +252,8 @@ describe("SCRUM-928 report matches the deal page", () => {
     const managerReport = await asManager.query(api.reports.getSalesAndProfitReport, args);
     expect(managerReport!.sales[0]).toMatchObject({ salePrice: 12100, netProfit: before, netProfitAfterCommissions: net });
     const { commissionBase: _commissionBase, consignedSupplierConcessionMinor: _concession, profitLines: _lines, ...ownerRow } = ownerReport!.sales[0];
-    expect(managerReport).toEqual({ ...ownerReport, sales: [ownerRow] });
+    expect(ownerReport!.preSystemResult).toEqual({ status: "NONE" });
+    expect(managerReport).toEqual({ ...ownerReport, sales: [ownerRow], preSystemResult: { status: "WITHHELD" } });
     const ownerPerformance = await s.asUser.query(api.reports.getSalespersonPerformance, args);
     expect(ownerPerformance).toMatchObject([{ totalProfit: before, totalNetProfitAfterCommissions: net }]);
     expect(await asManager.query(api.reports.getSalespersonPerformance, args)).toEqual(ownerPerformance);
