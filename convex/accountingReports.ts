@@ -5,7 +5,10 @@ import {readOpeningUnallocatedLiabilities} from "./utils/openingUnallocatedLiabi
 import { openingPayableBasis, openingRecoveryBasis } from "./utils/openingSupplierBasis";
 import { loadOpeningSourceIdentity, verifyOpeningRead } from "./utils/openingSourceIdentity";
 import { hasReadHeadroom, inTurn, type HeadroomCtx } from "./utils/transactionReadHeadroom";
-import { openingPolicyForAccount, openingAccountAllowsFamily, isRemainingOpeningKind, openingDeclaredFamilyRefusal } from "./utils/openingAccountPolicy";
+import { openingPolicyForAccount } from "./utils/openingAccountPolicy";
+import {
+  CAPITAL_OPENING_KINDS, PAYABLE_OPENING_KINDS, RECOVERABLE_OPENING_KINDS, heldDepositPoolAccounts, openingAllocationAccounts,
+} from "./accounting/manualJournalControlSets";
 import { UNEXPLAINED_OPENING_DIFFERENCE_LABEL } from "./utils/closeWarnings";
 import { openingCommissionRemainingAsOf } from "./utils/openingCommissionBasis";
 /**
@@ -1478,7 +1481,7 @@ async function readSupplierPayablesReconciliation(
   // SCRUM-858: a declared payable control account is known from the immutable opening, not only from
   // the surviving rows. Otherwise a cancelled or deleted opening payable would take its own control
   // account out of the comparison and the missing liability would read as "reconciled".
-  const openingControls = await openingAllocationAccounts(ctx, orgId, new Set(["SUPPLIER_PAYABLE", "OTHER_PAYABLE"]));
+  const openingControls = await openingAllocationAccounts(ctx, orgId, PAYABLE_OPENING_KINDS);
   if (!openingControls) return unavailable("OPENING_SOURCE_UNAVAILABLE");
   for (const accountId of openingControls) controlAccounts.add(accountId);
 
@@ -1607,94 +1610,6 @@ async function hasQueuedPosting(ctx: OpeningReadCtx, orgId: Id<"organizations">)
     if (row) return true;
   }
   return false;
-}
-
-async function openingJournalAccountTotals(
-  ctx: OpeningReadCtx, orgId: Id<"organizations">, journal: Doc<"journalEntries">,
-): Promise<Map<Id<"chartOfAccounts">, number> | null> {
-  const lines = await openingDatabase(ctx).query("journalLines")
-    .withIndex("by_journal_entry", q => q.eq("journalEntryId", journal._id)).take(101);
-  if (lines.length === 0 || lines.length > 100) return null;
-  const totals = new Map<Id<"chartOfAccounts">, number>();
-  for (const line of lines) {
-    if (line.orgId !== orgId || line.currency !== journal.currency || line.accountingDate !== journal.accountingDate ||
-      !Number.isSafeInteger(line.debitMinor) || !Number.isSafeInteger(line.creditMinor)) return null;
-    totals.set(line.accountId, (totals.get(line.accountId) ?? 0) + line.debitMinor - line.creditMinor);
-  }
-  return totals;
-}
-
-type OpeningControlAllocationContext = {
-  orgId: Id<"organizations">;
-  currency: string;
-  account: Doc<"chartOfAccounts">;
-  allocations: NonNullable<Doc<"openingBalanceDrafts">["allocations"]>;
-  results: NonNullable<Doc<"openingBalanceDrafts">["allocationResults"]>;
-};
-
-async function openingAccountAllocationsSupported(ctx: OpeningReadCtx, {
-  orgId, currency, account, allocations, results,
-}: OpeningControlAllocationContext): Promise<boolean> {
-  const policy = openingPolicyForAccount(account, true);
-  for (const row of allocations) {
-    const purpose = "purpose" in row ? row.purpose : undefined;
-    const allowed = isRemainingOpeningKind(row.kind)
-      ? await openingAccountAllowsFamily(ctx, orgId, account, currency, row.kind, purpose)
-      : row.kind === policy;
-    if (!allowed) return false;
-    const matches = results.filter(result => result.rowKey === row.rowKey);
-    if (matches.length !== 1 || matches[0].kind !== row.kind) return false;
-    if (row.kind === "UNALLOCATED_LIABILITY" &&
-      (matches[0].kind !== "UNALLOCATED_LIABILITY" || matches[0].purpose !== row.purpose)) return false;
-  }
-  return !allocations.some(row => isRemainingOpeningKind(row.kind)) || openingDeclaredFamilyRefusal(allocations) === null;
-}
-
-async function openingControlCoverage(ctx: OpeningReadCtx, {
-  orgId, currency, account, allocations: openingAllocations, results, kinds, netMinor,
-}: OpeningControlAllocationContext & { kinds: ReadonlySet<string>; netMinor: number }): Promise<"INCLUDED" | "OUTSIDE" | null> {
-  // Custom equity remains potential capital when its allocation declaration is lost.
-  const policy = openingPolicyForAccount(account, !account.systemKey && account.type === "EQUITY");
-  const allocations = openingAllocations.filter(row => row.accountId === account._id);
-  if (!(await openingAccountAllocationsSupported(ctx, { orgId, currency, account, allocations, results }))) return null;
-  const ambiguousLiability = policy === "DECLARED_LIABILITY" && kinds.has("SUPPLIER_PAYABLE");
-  if (!policy || (!kinds.has(policy) && !ambiguousLiability)) return "OUTSIDE";
-  const allocatedMinor = allocations.reduce((sum, row) => sum + row.amountMinor, 0);
-  const expectedMinor = account.normalBalance === "DEBIT" ? netMinor : -netMinor;
-  if (allocations.length === 0 || allocations.some(row => !Number.isSafeInteger(row.amountMinor) || row.amountMinor <= 0) ||
-    !Number.isSafeInteger(allocatedMinor) || allocatedMinor !== expectedMinor) return null;
-  return allocations.some(row => kinds.has(row.kind)) ? "INCLUDED" : "OUTSIDE";
-}
-
-/**
- * Discover controls from actual opening journal lines, then prove allocation coverage. Header
- * allocations alone cannot establish completeness: losing an allocation and its materialized row
- * must not hide the retained GL account. Ambiguous custom liabilities require coverage by every
- * declared family before selecting the payable subset. Null means classification is unverifiable.
- */
-async function openingAllocationAccounts(
-  ctx: OpeningReadCtx,
-  orgId: Id<"organizations">,
-  kinds: ReadonlySet<string>
-): Promise<Set<Id<"chartOfAccounts">> | null> {
-  // GL-side source authority survives deletion of both the subledger row and draft header.
-  // A retained header without its live opening journal is equally unverifiable.
-  const source = await loadOpeningSourceIdentity(ctx, orgId);
-  if (source.status === "UNAVAILABLE" || (source.status === "ABSENT" && source.headers.length > 0)) return null;
-  const accounts = new Set<Id<"chartOfAccounts">>();
-  if (source.status !== "AVAILABLE") return accounts;
-  if (!source.journal.currency) return null;
-  const totals = await openingJournalAccountTotals(ctx, orgId, source.journal);
-  if (!totals) return null;
-  for (const [accountId, netMinor] of totals) {
-    const account = await openingDatabase(ctx).get(accountId);
-    if (!account || account.orgId !== orgId) return null;
-    const coverage = await openingControlCoverage(ctx, { orgId, currency: source.journal.currency, account,
-      allocations: source.parent.allocations ?? [], results: source.parent.allocationResults ?? [], kinds, netMinor });
-    if (coverage === null) return null;
-    if (coverage === "INCLUDED") accounts.add(accountId);
-  }
-  return accounts;
 }
 
 /** Current mutable subledgers cannot be restated. Future effective activity is just as unsafe as
@@ -2035,7 +1950,7 @@ async function readSupplierRecoverablesReconciliation(
     if (row.createdAt > cutoff || row.updatedAt > cutoff) return unavailableFamilyResult("AS_OF_DATE_UNSUPPORTED");
     subByCurrency.set(row.currency, (subByCurrency.get(row.currency) ?? 0) + row.amountDueMinor - row.amountRecoveredMinor);
   }
-  const controls = await openingAllocationAccounts(ctx, orgId, new Set(["SUPPLIER_RECOVERABLE"]));
+  const controls = await openingAllocationAccounts(ctx, orgId, RECOVERABLE_OPENING_KINDS);
   if (!controls) return unavailableFamilyResult("OPENING_SOURCE_UNAVAILABLE");
   await addSystemAccount(ctx, orgId, controls, SYSTEM_KEYS.RECEIVABLE_FROM_SUPPLIERS);
   const familyRefusal = await controlSourceFamilyRefusal(ctx, orgId, controls, "SUPPLIER_RECOVERABLE");
@@ -2120,7 +2035,7 @@ async function readPartnerCapitalReconciliation(
     if (movements === "OVER_LIMIT") return unavailableFamilyResult("OVER_LIMIT");
     if (!addDatedPartnerMovements(subByCurrency, movements, cutoff)) return unavailableFamilyResult("AS_OF_DATE_UNSUPPORTED");
   }
-  const controls = await openingAllocationAccounts(ctx, orgId, new Set(["PARTNER_CAPITAL"]));
+  const controls = await openingAllocationAccounts(ctx, orgId, CAPITAL_OPENING_KINDS);
   if (!controls) return unavailableFamilyResult("OPENING_SOURCE_UNAVAILABLE");
   await addSystemAccount(ctx, orgId, controls, SYSTEM_KEYS.PARTNER_CAPITAL);
   // Draws debit Partner Drawings, a separate account that lowers each partner's balance.
@@ -2980,9 +2895,9 @@ async function depositControlsAndHeldOpening(
     .unique();
   if (native) controls.add(native._id);
   const heldOpeningMinor: Record<string, number> = {};
+  for (const accountId of heldDepositPoolAccounts(heldRows)) controls.add(accountId);
   for (const row of heldRows) {
     if (row.purpose !== "CUSTOMER_DEPOSIT") continue;
-    controls.add(row.accountId);
     heldOpeningMinor[row.currency] = (heldOpeningMinor[row.currency] ?? 0) + row.amountMinor;
   }
   return { controls, heldOpeningMinor };
