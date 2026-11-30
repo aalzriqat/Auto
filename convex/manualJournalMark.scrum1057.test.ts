@@ -88,6 +88,31 @@ describe("SCRUM-1057 3a R1: the engine marks the lines and the snapshot rows of 
     expect(rows.some((r) => r.manualOnly === true)).toBe(false);
   });
 
+  test("a manual increment on a row that already holds non-manual amounts does not make it manualOnly", async () => {
+    const w = await world("m3b");
+    await w.t.run(async (ctx) => {
+      const period = (await ctx.db.query("accountingPeriods").collect())[0];
+      const { incrementAccountSnapshot } = await import("./accounting/accountSnapshots");
+      for (let i = 0; i < 64; i += 1) {
+        await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: w.control._id, currency: "JOD", periodId: period._id, debitMinor: 1, creditMinor: 0 });
+        await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: w.control._id, currency: "JOD", periodId: period._id, debitMinor: 1, creditMinor: 0, manual: true });
+      }
+    });
+    const rows = await snapshotsOf(w, w.control._id);
+    expect(sum(rows).manualDebit).toBe(64);
+    expect(rows.some((r) => r.manualOnly === true)).toBe(false);
+  });
+
+  test("a line adder takes the manual amount only from a marked line", async () => {
+    const { addLineRow, balanceAdder } = await import("./accounting/manualMark");
+    const totals = new Map<string, import("./accounting/manualMark").CumulativeBalance>();
+    const add = balanceAdder(totals);
+    const accountId = "acct" as Id<"chartOfAccounts">;
+    addLineRow(add, { accountId, currency: "JOD", debitMinor: 70, creditMinor: 0 });
+    addLineRow(add, { accountId, currency: "JOD", debitMinor: 30, creditMinor: 0, manualJournal: true });
+    expect([...totals.values()][0]).toMatchObject({ debitMinor: 100, manualDebitMinor: 30, manualCreditMinor: 0 });
+  });
+
   test("the mirror of a reversed manual journal is marked and nets the manual amount to zero", async () => {
     const w = await world("m4");
     const journalId = await postManual(w);
