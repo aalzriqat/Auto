@@ -20,6 +20,7 @@ import { OpeningBalanceCard } from "./setup/OpeningBalanceCard";
 import { OpeningBalanceApprovalPanel } from "./setup/OpeningBalanceApprovalPanel";
 import { SystemAccountConflictsPanel } from "./setup/SystemAccountConflictsPanel";
 import { ChartOfAccountsManagement } from "./setup/ChartOfAccountsManagement";
+import { PreSystemRecognitionSection } from "./preSystemRecognition/PreSystemRecognitionSection";
 import {
   dateInputToEndOfDayMs,
   dateInputToStartOfDayMs,
@@ -234,6 +235,10 @@ export function AccountingSetupTab({ view = "all" }: Readonly<{ view?: Accountin
       {showSettings && (
         <OpeningBalanceReadback orgId={activeOrgId} canManageFinance={canManageFinance} canReadCost={hasPermission(PERMISSIONS.VIEW_COST_PRICE)} t={t} />
       )}
+
+      {/* SCRUM-997: beneath the opening entry it recognises against. It gates
+          itself on view finance + view cost price and renders nothing without. */}
+      {showSettings && <PreSystemRecognitionSection orgId={activeOrgId} />}
 
       {!canManageFinance && (
         <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
