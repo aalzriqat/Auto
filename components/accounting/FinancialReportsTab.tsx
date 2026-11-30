@@ -17,6 +17,8 @@ import { BalanceSheetReport } from "./reports/BalanceSheetReport";
 import { IncomeStatementReport } from "./reports/IncomeStatementReport";
 import { TrialBalanceReport } from "./reports/TrialBalanceReport";
 import { VatReturnReport } from "./reports/VatReturnReport";
+import { CashReceiptsPaymentsPanel } from "./reports/CashReceiptsPaymentsPanel";
+import { MoneySurfaceErrorBoundary } from "./MoneySurfaceErrorBoundary";
 
 function dateInputValue(date: Date): string {
   const year = date.getFullYear();
@@ -92,6 +94,7 @@ export function FinancialReportsTab() {
             <TabsTrigger value="trialBalance">{t("TrialBalance")}</TabsTrigger>
             <TabsTrigger value="incomeStatement">{t("IncomeStatement")}</TabsTrigger>
             <TabsTrigger value="balanceSheet">{t("BalanceSheet")}</TabsTrigger>
+            <TabsTrigger value="cashFlow">{t("CashFlowReport")}</TabsTrigger>
             <TabsTrigger value="vatReturn">{t("VatReturn")}</TabsTrigger>
           </TabsList>
         </div>
@@ -108,6 +111,31 @@ export function FinancialReportsTab() {
         <TabsContent value="balanceSheet" className="m-0">
           {statementsWithheld ? <CostAccessNote>{t("FinancialStatementCostAccessRequired")}</CostAccessNote> : (
             <BalanceSheetReport report={balanceSheet} locale={locale} t={t} formatMoney={formatMoney} />
+          )}
+        </TabsContent>
+        <TabsContent value="cashFlow" className="m-0">
+          {/* SCRUM-1045: the backend requires the statements' grants (STATEMENT_PERMISSIONS); a role without them
+              gets a note and no query. Keyed by org and period so a new choice clears an earlier failure. */}
+          {statementsWithheld ? <CostAccessNote>{t("CashFlowAccessRequired")}</CostAccessNote> : statementsEnabled ? (
+            <MoneySurfaceErrorBoundary
+              key={`${activeOrgId}:${fromDateMs}:${toDateMs}`}
+              fallback={(
+                <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+                  {t("ReportLoadFailed")}
+                </div>
+              )}
+            >
+              <CashReceiptsPaymentsPanel
+                orgId={activeOrgId}
+                fromDateMs={fromDateMs}
+                toDateMs={toDateMs}
+                locale={locale}
+                t={t}
+                formatMoney={formatMoney}
+              />
+            </MoneySurfaceErrorBoundary>
+          ) : (
+            <p className="p-8 text-center text-muted-foreground">{t("Loading")}</p>
           )}
         </TabsContent>
         <TabsContent value="vatReturn" className="m-0">

@@ -21,6 +21,7 @@ import { aiAdminEn, aiAdminAr } from "./domains/aiAdmin";
 import { expenseAssistantEn, expenseAssistantAr } from "./domains/expenseAssistant";
 import { treasuryEn, treasuryAr } from "./domains/treasury";
 import { journalEn, journalAr } from "./domains/journal";
+import { cashFlowEn, cashFlowAr } from "./domains/cashFlow";
 import { prepaidReclassificationEn, prepaidReclassificationAr } from "./domains/prepaidReclassification";
 import { prepaidReclassificationErrorsEn, prepaidReclassificationErrorsAr } from "./domains/prepaidReclassificationErrors";
 import { openingExpensePrepaidErrorsEn, openingExpensePrepaidErrorsAr } from "./domains/openingExpensePrepaidErrors";
@@ -55,6 +56,7 @@ const en = {
   ...expenseAssistantEn,
   ...treasuryEn,
   ...journalEn,
+  ...cashFlowEn,
   ...prepaidReclassificationEn,
   ...prepaidReclassificationErrorsEn,
   ...preSystemRecognitionErrorsEn,
@@ -108,6 +110,7 @@ const ar: Record<keyof typeof en, string> = {
   ...expenseAssistantAr,
   ...treasuryAr,
   ...journalAr,
+  ...cashFlowAr,
   ...prepaidReclassificationAr,
   ...prepaidReclassificationErrorsAr,
   ...preSystemRecognitionErrorsAr,
