@@ -40,11 +40,13 @@ export async function requireManualJournalPosting(
   ctx: MutationCtx,
   command: {
     orgId: Id<"organizations">; currency: string; sourceType: string; sourceId: string; eventVersion: number;
-    accountingDate: number; idempotencyKey: string; payload: unknown; actorId: Id<"users">;
+    accountingDate: number; idempotencyKey: string; payload: unknown; actorId: Id<"users">; branchId?: Id<"branches">;
   },
 ): Promise<void> {
   // SCRUM-795/1057: the pilot switch holds for every caller of the engine, not only the public doors.
   assertManualJournalsEnabled();
+  // The draft carries no branch, so an envelope that names one is not the stored draft. (occurredAt has no stored counterpart to pin.)
+  if (command.branchId !== undefined) throw unverified();
   if (command.sourceType !== MANUAL_JOURNAL_SOURCE || command.eventVersion !== MANUAL_JOURNAL_VERSION) throw unverified();
   const parsed = manualJournalPayload.safeParse(command.payload);
   if (!parsed.success) throw unverified();

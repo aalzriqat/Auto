@@ -269,7 +269,8 @@ describe("SCRUM-1057 D3: the proof hook pins the whole envelope to the stored dr
     expect(await journalsAndEvents(w)).toEqual({ journals: 1, events: 1 });
   });
 
-  type Tamper = [title: string, edit: (e: Awaited<ReturnType<typeof envelope>>, w: W) => void];
+  type Env = Awaited<ReturnType<typeof envelope>> & { branchId?: Id<"branches"> };
+  type Tamper = [title: string, edit: (e: Env, w: W, branchId: Id<"branches">) => void];
   const tampers: Tamper[] = [
     ["source type", (e) => { e.sourceType = "manual_adjustment"; }],
     ["source id", (e) => { e.sourceId = "someone-else"; }],
@@ -286,13 +287,15 @@ describe("SCRUM-1057 D3: the proof hook pins the whole envelope to the stored dr
     ["line order", (e) => { (e.payload.lines as unknown[]).reverse(); }],
     ["extra line", (e, w) => { (e.payload.lines as unknown[]).push({ accountId: String(w.manualAccounts[0]._id), debitMinor: 0, creditMinor: 0 }); }],
     ["unknown payload key", (e) => { e.payload.extra = true; }],
+    ["branch (the draft has none)", (e, _w, branchId) => { e.branchId = branchId; }],
   ];
   test.each(tampers)("a tampered %s is refused and posts nothing", async (_title, edit) => {
     const w = await world("h1");
     const { draftId } = await createDraft(w);
-    const e = await envelope(w, draftId);
-    edit(e, w);
-    await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow();
+    const e: Env = await envelope(w, draftId);
+    const branchId = await w.t.run((ctx) => ctx.db.insert("branches", { orgId: w.orgId, name: "Tamper branch", isActive: true }));
+    edit(e, w, branchId);
+    await expect(w.asReviewer.mutation(internal.accountingLedger.post, e as never)).rejects.toThrow(refusal);
     expect(await journalsAndEvents(w)).toEqual({ journals: 0, events: 0 });
   });
 
