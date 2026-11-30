@@ -8,6 +8,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { openingRecoveryBasis } from "./utils/openingSupplierBasis";
 
 /**
  * SCRUM-1019 opening supplier-claim correction (2 of 4): refusals. Every refusal leaves the database exactly as it was.
@@ -99,6 +100,20 @@ describe("the registry and the pinned row state", () => {
     const w = await seedWorld("reversed");
     await tamperRow(w, { status: "REVERSED" });
     await refused(w, () => door(w, "apply"), /cannot be applied/);
+  });
+
+  test("the opening basis refuses a claim row with no receipt count, never reading it as zero", async () => {
+    const w = await seedWorld("no-receipt-seq");
+    // The schema makes receiptSeq required, so the database itself refuses to store such a row (the write is rejected).
+    await expect(tamperRow(w, { receiptSeq: undefined })).rejects.toThrow(/Validator error/);
+    // A row copy without the counter (a legacy shape read some other way) is unavailable to the basis: it throws, it is not 0.
+    await expect(w.t.run(async (ctx) => {
+      const stored = (await ctx.db.get(w.recoveries["oballoc-5"]))!;
+      const { receiptSeq: _dropped, ...legacy } = stored;
+      return openingRecoveryBasis(ctx, w.orgId, legacy as typeof stored);
+    })).rejects.toThrow(/opening obligation cannot be verified/);
+    // The real row is untouched and the door still plans the correction.
+    expect((await plan(w)).items[0].reasons).toEqual([]);
   });
 
   test("opening claim correction refuses when the opening settlement basis is unavailable", async () => {

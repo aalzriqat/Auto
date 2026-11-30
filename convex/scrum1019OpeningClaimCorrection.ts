@@ -128,12 +128,14 @@ async function independentRowsMinor(ctx: Ctx, orgId: Id<"organizations">, contro
   if (recoveries.length > ROW_READ_BOUND || receivables.length > ROW_READ_BOUND) return null;
   const receivableAccount = await resolveSystemAccount(ctx, orgId, SYSTEM_KEYS.RECEIVABLE_FROM_SUPPLIERS);
   let sum = 0;
+  // An opening draft is large and shared by many rows: read each once so the read stays well inside the per-function limits.
+  const drafts = new Map<string, Doc<"openingBalanceDrafts"> | null>();
   for (const row of recoveries) {
     if (row.status === "REVERSED") continue;
     let accountId: Id<"chartOfAccounts"> | undefined = receivableAccount;
     if (row.origin === "OPENING") {
-      const draft = await ctx.db.get(row.openingBalanceDraftId);
-      accountId = draft?.allocations?.find((allocation) => allocation.rowKey === row.openingRowKey)?.accountId;
+      if (!drafts.has(row.openingBalanceDraftId)) drafts.set(row.openingBalanceDraftId, await ctx.db.get(row.openingBalanceDraftId));
+      accountId = drafts.get(row.openingBalanceDraftId)?.allocations?.find((allocation) => allocation.rowKey === row.openingRowKey)?.accountId;
     }
     if (accountId === controlId) sum += row.amountDueMinor - row.amountRecoveredMinor;
   }
