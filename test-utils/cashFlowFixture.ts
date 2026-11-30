@@ -56,6 +56,8 @@ export type Put = {
   prior?: boolean;
   snapshot?: boolean;
   moneyLineSecond?: boolean;
+  /** Explicit journal number (default `CF-<seq>`), for the statement view's ordering tests. */
+  journalNumber?: string;
   /** Seed malformed pre-trigger history without live-write validation (as bankAccounts.test.ts does). */
   raw?: boolean;
   /** With `raw`: also project the line into the bank balance aggregate, as the certified backfill does for legacy lines. */
@@ -87,7 +89,7 @@ export async function put(fx: Fx, p: Put) {
       ...(p.reversalOfEvent ? { reversalOfEventId: p.reversalOfEvent } : {}),
     }) : undefined;
     const journalEntryId = await ctx.db.insert("journalEntries", {
-      orgId: fx.orgId, periodId: period._id, journalNumber: `CF-${tag}`, accountingDate: p.date,
+      orgId: fx.orgId, periodId: period._id, journalNumber: p.journalNumber ?? `CF-${tag}`, accountingDate: p.date,
       sourceType: "test", sourceId: `s-${tag}`, category: p.category ?? (p.reversalOfEntry ? "REVERSAL" : "SYSTEM"),
       memo: `memo ${tag}`, status, currency, postedBy: fx.userId, postedAt: p.date, createdAt: p.date,
       ...(eventId ? { accountingEventId: eventId } : {}),
@@ -158,6 +160,9 @@ export const report = (fx: Fx, over: Partial<{ currency: string; fromDate: numbe
   fx.asOwner.query(api.accountingCashFlow.cashReceiptsAndPayments, { orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO, ...over });
 export const account = (r: Awaited<ReturnType<typeof report>>, kind: "cash" | "bank", bankId?: Id<"bankAccounts">) =>
   r.accounts.find((a) => a.kind === kind && (kind === "cash" || a.bankAccountId === bankId))!;
+
+/** One view of the statement list by key ("all", "cash" or a bank account id). */
+export const statementView = (r: Awaited<ReturnType<typeof report>>, key: string) => r.statements!.find((s) => s.key === key)!;
 
 export async function member(fx: Fx, name: string, permissions: string[]) {
   const userId = await fx.t.run((ctx) => ctx.db.insert("users", { clerkId: name, email: `${name}@example.com`, name }));
