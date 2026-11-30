@@ -267,6 +267,7 @@ describe("SCRUM-868 P4a reconciliation uses canonical supplier identity", () => 
     expect(r.byCurrency.JOD).toEqual({
       marginMinor: 0, recoveryMinor: 200000, subledgerBalanceMinor: 200000,
       glBalanceMinor: 200000, discrepancyMinor: 0, isReconciled: true,
+      manualMinor: 0, residualMinor: 0, // SCRUM-1057 D5: the two named fields are 0 without a manual journal
       linkedMinor: name === "Amman Importer Co" ? 200000 : 0,
       unlinkedMinor: name === "Amman Importer Co" ? 0 : 200000,
     });
@@ -973,6 +974,7 @@ describe("SCRUM-858 F3 - opening cost recoveries", () => {
     expect(r.byCurrency.JOD).toEqual({
       marginMinor: 0, recoveryMinor: 100000, subledgerBalanceMinor: 100000,
       glBalanceMinor: 100000, discrepancyMinor: 0, isReconciled: true,
+      manualMinor: 0, residualMinor: 0, // SCRUM-1057 D5: the two named fields are 0 without a manual journal
       linkedMinor: name === "Synthetic supplier" ? 100000 : 0,
       unlinkedMinor: name === "Synthetic supplier" ? 0 : 100000,
     });

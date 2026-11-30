@@ -1,0 +1,135 @@
+/**
+ * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 2; the switch stays on in the shipped build).
+ *
+ * SCRUM-1057 PR 2, ADR D5: the close checklist names manual movement on a control account inside the period with one warning
+ * per account family and currency, even when the reconciliation leaves nothing unexplained, and whether or not any reader is
+ * available. Close matches acknowledged warnings by exact string, so the warning must be acknowledged to close.
+ * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
+ */
+import { describe, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
+import { MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING, manualJournalMovementWarning } from "./utils/closeWarnings";
+import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
+
+vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
+
+const MODULE_GLOB = import.meta.glob("./**/*.*s");
+const YEAR = new Date().getUTCFullYear();
+const JOURNAL_DATE = Date.UTC(YEAR, 0, 10);
+const REVERSAL_DATE = Date.UTC(YEAR, 0, 15);
+const MANUAL = 5_000;
+const PAYABLES_WARNING = manualJournalMovementWarning("supplier payables", "JOD", "5.000");
+
+let counter = 0;
+const nextKey = () => `k1057c_${(counter += 1)}`;
+
+async function world(tag: string) {
+  const w = await seedManualJournalWorld(MODULE_GLOB, tag);
+  const accounts = await w.asPoster.query(api.chartOfAccounts.list, { orgId: w.orgId });
+  const counterAccount = accounts.find((a) => a.systemKey === "MISCELLANEOUS_INCOME")!;
+  return { ...w, accounts, counterAccount };
+}
+type World = Awaited<ReturnType<typeof world>>;
+const control = (w: World, key: string) => w.accounts.find((a) => a.systemKey === key)!._id;
+
+async function postManual(w: World, accountId: Id<"chartOfAccounts">, side: "DEBIT" | "CREDIT", date = JOURNAL_DATE) {
+  const [onControl, onCounter] = side === "DEBIT" ? [{ debitMinor: MANUAL, creditMinor: 0 }, { debitMinor: 0, creditMinor: MANUAL }] : [{ debitMinor: 0, creditMinor: MANUAL }, { debitMinor: MANUAL, creditMinor: 0 }];
+  const { draftId } = await w.asPoster.mutation(api.financialAudit.createManualJournal, {
+    orgId: w.orgId, memo: "Reason for the entry", idempotencyKey: nextKey(), accountingDate: date,
+    lines: [{ accountId, ...onControl, description: "control" }, { accountId: w.counterAccount._id, ...onCounter, description: "counter" }],
+  });
+  return (await w.asReviewer.mutation(api.financialAudit.approveManualJournal, { orgId: w.orgId, draftId })).journalId;
+}
+
+async function reverseManual(w: World, journalId: Id<"journalEntries">) {
+  const { requestId } = await w.asPoster.mutation(api.manualJournalReversal.requestManualJournalReversal, {
+    orgId: w.orgId, journalEntryId: journalId, reversalDate: REVERSAL_DATE, reason: "Posted to the wrong account", idempotencyKey: nextKey(),
+  });
+  await w.asReviewer.mutation(api.manualJournalReversal.approveManualJournalReversal, { orgId: w.orgId, requestId });
+}
+
+const checklist = (w: World) => w.asOwner.query(api.accountingPeriods.closeChecklist, { orgId: w.orgId, periodId: w.period._id });
+
+describe("SCRUM-1057 D5: the close checklist names manual movement on a control account", () => {
+  test("a manual journal on supplier payables is named with its amount and currency, and nothing is left unexplained", async () => {
+    const w = await world("closeA");
+    await postManual(w, control(w, "ACCOUNTS_PAYABLE_SUPPLIERS"), "CREDIT");
+    const out = await checklist(w);
+    expect(out.warnings).toContain(PAYABLES_WARNING);
+    // The same ledger movement leaves the payables reconciliation with no residual: the warning does not depend on it.
+    const recon = await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId });
+    expect(recon.isReconciled).toBe(true);
+  });
+
+  test("a journal and its reversal inside the period net to nothing, so no warning", async () => {
+    const w = await world("closeB");
+    const journalId = await postManual(w, control(w, "ACCOUNTS_PAYABLE_SUPPLIERS"), "CREDIT");
+    await reverseManual(w, journalId);
+    const out = await checklist(w);
+    expect(out.warnings.filter((text) => text.startsWith("Manual journals moved"))).toEqual([]);
+  });
+
+  test("an organization with no manual journal gets no such warning", async () => {
+    const w = await world("closeC");
+    const out = await checklist(w);
+    expect(out.warnings.filter((text) => text.startsWith("Manual journals moved"))).toEqual([]);
+  });
+
+  test("a manual journal on an account that is no control account is not named", async () => {
+    const w = await world("closeD");
+    await postManual(w, w.counterAccount._id, "CREDIT");
+    const out = await checklist(w);
+    expect(out.warnings.filter((text) => text.startsWith("Manual journals moved"))).toEqual([]);
+  });
+
+  test("close refuses without acknowledging the warning and succeeds with it", async () => {
+    const w = await world("closeE");
+    // The fixture's legacy pending draft would block the close; this test is about the warning, not that blocker.
+    await w.t.run((ctx) => ctx.db.delete(w.legacyDraftId));
+    await postManual(w, control(w, "ACCOUNTS_PAYABLE_SUPPLIERS"), "CREDIT");
+    const { warnings, blockers, canClose } = (await checklist(w));
+    expect({ canClose, blockers }).toEqual({ canClose: true, blockers: [] });
+    const others = warnings.filter((text) => text !== PAYABLES_WARNING);
+    await expect(w.asOwner.mutation(api.accountingPeriods.close, { orgId: w.orgId, periodId: w.period._id, acknowledgedWarnings: others }))
+      .rejects.toThrow(/acknowledge every warning/);
+    await w.asOwner.mutation(api.accountingPeriods.close, { orgId: w.orgId, periodId: w.period._id, acknowledgedWarnings: warnings });
+    const closed = await w.t.run((ctx) => ctx.db.get(w.period._id));
+    expect(closed?.status).toBe("CLOSED");
+  });
+
+  test("the warning is raised even when the opening-family readers are unavailable", async () => {
+    const w = await world("closeF");
+    // A journal of an unknown source family on each of the three opening-family controls: each reader refuses it.
+    await w.t.run(async (ctx) => {
+      for (const key of ["EMPLOYEE_ADVANCES", "RECEIVABLE_FROM_SUPPLIERS", "PARTNER_CAPITAL"]) {
+        const accountId = w.accounts.find((a) => a.systemKey === key)!._id;
+        const journalId = await ctx.db.insert("journalEntries", {
+          orgId: w.orgId, periodId: w.period._id, journalNumber: `SEED-${key}`, accountingDate: JOURNAL_DATE, sourceType: "unknownFamily", sourceId: key,
+          category: "SYSTEM", memo: "seeded", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+        });
+        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: 1, accountId, debitMinor: 100, creditMinor: 0, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE });
+      }
+    });
+    await postManual(w, control(w, "ACCOUNTS_PAYABLE_SUPPLIERS"), "CREDIT");
+    const advances = await w.asOwner.query(api.accountingReports.employeeAdvancesReconciliation, { orgId: w.orgId });
+    expect(advances.status).toBe("UNAVAILABLE");
+    const out = await checklist(w);
+    expect(out.warnings).toContain(PAYABLES_WARNING);
+  });
+
+  test("more manual journals than can be read gives the fixed over-limit warning instead of silence", async () => {
+    const w = await world("closeG");
+    await w.t.run(async (ctx) => {
+      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
+        await ctx.db.insert("accountingEvents", {
+          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
+          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+        });
+      }
+    });
+    const out = await checklist(w);
+    expect(out.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
+  });
+});

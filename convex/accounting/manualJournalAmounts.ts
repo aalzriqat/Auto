@@ -1,7 +1,9 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import { openingDatabase, type OpeningReadCtx } from "../utils/openingSourceIdentity";
 import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE } from "../utils/manualJournalPayload";
-import { addBalanceMinor } from "../utils/money";
+import { addBalanceMinor, fromMinorUnits, scaleForCurrency } from "../utils/money";
+import { MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING, manualJournalMovementWarning } from "../utils/closeWarnings";
+import { SYSTEM_KEYS, type SystemKey } from "../utils/defaultChart";
 import { hasDocumentHeadroom, readBoundedDocuments, ReadHeadroomExhausted } from "./accountSnapshots";
 
 /**
@@ -207,6 +209,52 @@ export async function manualMovementInPeriod(
     }
   }
   return [...totals.values()];
+}
+
+/** The control accounts the ten readers compare, by family, and the direction each family's balance is stated in. */
+const CONTROL_FAMILIES: ReadonlyArray<{ family: string; keys: readonly SystemKey[]; sign: "ACCOUNT" | "CREDIT" }> = [
+  { family: "accounts receivable", keys: [SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_CUSTOMERS, SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES], sign: "ACCOUNT" },
+  { family: "vehicle inventory", keys: [SYSTEM_KEYS.VEHICLE_INVENTORY], sign: "ACCOUNT" },
+  { family: "prepaid expenses", keys: [SYSTEM_KEYS.PREPAID_EXPENSES], sign: "ACCOUNT" },
+  { family: "supplier payables", keys: [SYSTEM_KEYS.ACCOUNTS_PAYABLE_SUPPLIERS], sign: "ACCOUNT" },
+  { family: "employee advances", keys: [SYSTEM_KEYS.EMPLOYEE_ADVANCES], sign: "ACCOUNT" },
+  { family: "supplier recoverables", keys: [SYSTEM_KEYS.RECEIVABLE_FROM_SUPPLIERS], sign: "ACCOUNT" },
+  { family: "partner capital", keys: [SYSTEM_KEYS.PARTNER_CAPITAL, SYSTEM_KEYS.PARTNER_DRAWINGS], sign: "CREDIT" },
+  { family: "customer deposits", keys: [SYSTEM_KEYS.CUSTOMER_DEPOSITS_LIABILITY], sign: "ACCOUNT" },
+  { family: "commission payable", keys: [SYSTEM_KEYS.COMMISSION_PAYABLE], sign: "ACCOUNT" },
+];
+
+/**
+ * One close warning per control-account family and currency whose net manual movement inside the period is non-zero, whatever
+ * the residual is. It reads the manual journals only, so it does not depend on any reader being available. A manual journal
+ * set too large to read gives one fixed warning instead of a silent pass.
+ */
+export async function manualControlMovementWarnings(
+  ctx: OpeningReadCtx,
+  orgId: Id<"organizations">,
+  period: { startDate: number; endDate: number },
+): Promise<string[]> {
+  const accounts = new Map<Id<"chartOfAccounts">, { family: string; sign: "ACCOUNT" | "CREDIT"; creditNormal: boolean }>();
+  for (const { family, keys, sign } of CONTROL_FAMILIES) {
+    for (const systemKey of keys) {
+      const account = await openingDatabase(ctx).query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", orgId).eq("systemKey", systemKey)).unique();
+      if (account && account.orgId === orgId) accounts.set(account._id, { family, sign, creditNormal: account.normalBalance === "CREDIT" });
+    }
+  }
+  const moved = await manualMovementInPeriod(ctx, { orgId, accountIds: new Set(accounts.keys()), fromDate: period.startDate, toDate: period.endDate });
+  if (moved === "OVER_LIMIT") return [MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING];
+  const net = new Map<string, { family: string; currency: string; minor: number }>();
+  for (const row of moved) {
+    const info = accounts.get(row.accountId)!;
+    const credit = info.sign === "CREDIT" || info.creditNormal;
+    const key = `${info.family}|${row.currency}`;
+    const entry = net.get(key) ?? { family: info.family, currency: row.currency, minor: 0 };
+    entry.minor = addBalanceMinor(entry.minor, credit ? row.creditMinor - row.debitMinor : row.debitMinor - row.creditMinor);
+    net.set(key, entry);
+  }
+  return [...net.values()]
+    .filter((entry) => entry.minor !== 0)
+    .map((entry) => manualJournalMovementWarning(entry.family, entry.currency, fromMinorUnits(entry.minor, entry.currency).toFixed(scaleForCurrency(entry.currency))));
 }
 
 /**

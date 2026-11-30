@@ -28,6 +28,7 @@ import type * as accounting_invoiceReceiptDisposition from "../accounting/invoic
 import type * as accounting_invoiceReceiptReservation from "../accounting/invoiceReceiptReservation.js";
 import type * as accounting_journalDisplay from "../accounting/journalDisplay.js";
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
+import type * as accounting_manualJournalAmounts from "../accounting/manualJournalAmounts.js";
 import type * as accounting_manualJournalPosting from "../accounting/manualJournalPosting.js";
 import type * as accounting_manualJournalProof from "../accounting/manualJournalProof.js";
 import type * as accounting_manualJournalReversalGuard from "../accounting/manualJournalReversalGuard.js";
@@ -665,6 +666,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/invoiceReceiptReservation": typeof accounting_invoiceReceiptReservation;
   "accounting/journalDisplay": typeof accounting_journalDisplay;
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
+  "accounting/manualJournalAmounts": typeof accounting_manualJournalAmounts;
   "accounting/manualJournalPosting": typeof accounting_manualJournalPosting;
   "accounting/manualJournalProof": typeof accounting_manualJournalProof;
   "accounting/manualJournalReversalGuard": typeof accounting_manualJournalReversalGuard;

@@ -58,6 +58,18 @@ export function supplierPayablesUnavailableWarning(reason: string | undefined): 
 }
 
 /**
+ * SCRUM-1057 D5: emitted whenever manual journals moved a control account inside the period (net, per currency), even when
+ * the reconciliation leaves nothing unexplained - a reviewer must see that a person, not a document, moved that balance.
+ * `amount` is the signed net movement in the account's own direction, already formatted in major units.
+ */
+export function manualJournalMovementWarning(family: string, currency: string, amount: string): string {
+  return `Manual journals moved the ${family} control account by a net ${amount} ${currency} in this period. The reconciliation names this amount and judges only what is left; review the manual journals before closing.`;
+}
+
+export const MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING =
+  "Manual journal movement on the control accounts could not be fully checked: there are too many manual journals to read in one pass. Review the manual journals manually.";
+
+/**
  * SCRUM-858 (round-1 review F2): emitted when the customer-deposits comparison cannot be made as of
  * the period end because deposit activity is dated after it. Server text is the acknowledgement key,
  * like the two above; the close dialog translates it at display time only.
