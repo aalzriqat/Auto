@@ -89,8 +89,8 @@ async function seedManual(w: World, legs: Leg[], date = JOURNAL_DATE) {
       const amount = leg.amount ?? MANUAL;
       const currency = leg.currency ?? "JOD";
       const [debitMinor, creditMinor] = leg.side === "DEBIT" ? [amount, 0] : [0, amount];
-      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: leg.accountId, debitMinor, creditMinor, currency, scale: currency === "JOD" ? 3 : 2, accountingDate: date });
-      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: leg.accountId, currency, periodId: period._id, debitMinor, creditMinor });
+      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: leg.accountId, debitMinor, creditMinor, currency, scale: currency === "JOD" ? 3 : 2, accountingDate: date, manualJournal: true });
+      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: leg.accountId, currency, periodId: period._id, debitMinor, creditMinor, manual: true });
     }
     return journalId;
   });

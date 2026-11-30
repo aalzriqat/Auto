@@ -134,4 +134,37 @@ describe("SCRUM-1057 3a R5: the legacy backfill", () => {
     const after = await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId });
     expect(after.byCurrency.JOD).toMatchObject({ manualMinor: AMOUNT, residualMinor: 0, isReconciled: true });
   });
+
+  test("a journal dated -1 (the opening placeholder) is skipped and stays unmarked", async () => {
+    const w = await world("bfG");
+    const journalId = await seedUnmarked(w, { date: -1 });
+    const result = await runAll(w);
+    expect(result).toMatchObject({ journals: 0, lines: 0 });
+    expect((await linesOf(w, journalId)).every((line) => line.manualJournal === undefined)).toBe(true);
+  });
+
+  test("a journal with more lines than a manual journal may have is skipped and stays unmarked", async () => {
+    const w = await world("bfH");
+    const journalId = await seedUnmarked(w);
+    await w.t.run(async (ctx) => {
+      const journal = (await ctx.db.get(journalId))!;
+      for (let i = 0; i < 100; i += 1) {
+        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: 10 + i, accountId: w.misc, debitMinor: 0, creditMinor: 0, currency: "JOD", scale: 3, accountingDate: journal.accountingDate });
+      }
+    });
+    const result = await runAll(w);
+    expect(result).toMatchObject({ journals: 0, lines: 0 });
+    expect((await linesOf(w, journalId)).every((line) => line.manualJournal === undefined)).toBe(true);
+  });
+
+  test("a journal whose account has no snapshot row stays unmarked", async () => {
+    const w = await world("bfI");
+    const journalId = await seedUnmarked(w);
+    await w.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("accountBalanceSnapshots").withIndex("by_org_account_manual_only", (q) => q.eq("orgId", w.orgId).eq("accountId", w.payables)).collect()) await ctx.db.delete(row._id);
+    });
+    await runAll(w);
+    const lines = await linesOf(w, journalId);
+    expect(lines.find((line) => line.accountId === w.payables)?.manualJournal).toBeUndefined();
+  });
 });
