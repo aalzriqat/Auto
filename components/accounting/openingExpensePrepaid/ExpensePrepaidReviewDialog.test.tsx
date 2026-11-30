@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
   approve: vi.fn(),
   dismiss: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
   locale: "en" as "en" | "ar",
 }));
 

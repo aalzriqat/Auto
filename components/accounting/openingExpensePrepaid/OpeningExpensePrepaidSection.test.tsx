@@ -5,6 +5,7 @@
  * to one line.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -19,7 +20,8 @@ const mocks = vi.hoisted(() => ({
   opening: vi.fn(),
   preview: vi.fn(),
   approve: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  dismiss: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
   queryArgs: [] as unknown[],
   permissions: [] as string[],
   locale: "en" as "en" | "ar",
@@ -35,8 +37,12 @@ vi.mock("convex/react", () => ({
     if (name === "openingExpenseToPrepaid:previewCorrection") return mocks.preview(args);
     throw new Error(`Unexpected query ${name}`);
   },
-  useMutation: (ref: FunctionReference<"mutation">) =>
-    getFunctionName(ref) === "openingExpenseToPrepaid:approveCorrection" ? mocks.approve : vi.fn(),
+  useMutation: (ref: FunctionReference<"mutation">) => {
+    const name = getFunctionName(ref);
+    if (name === "openingExpenseToPrepaid:approveCorrection") return mocks.approve;
+    if (name === "openingExpenseToPrepaid:dismissCorrection") return mocks.dismiss;
+    return vi.fn();
+  },
 }));
 vi.mock("@/components/ui/sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/hooks/use-permissions", () => ({
@@ -207,6 +213,69 @@ test("the person's own approval removing the request is not announced as a chang
   finish({ eventId: "e", journalEntryId: "journal-9", scheduleId: "schedule-9" });
   await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith(words().ExpPrepaidApproved));
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.toast.info).not.toHaveBeenCalled();
+});
+
+/** A mutation whose answer the test gives later, so the status can change while it is in flight. */
+function deferred() {
+  let settle: { resolve: (value: unknown) => void; reject: (error: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
+  const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  return { promise, ...settle };
+}
+const decisionButton = (approving: boolean) =>
+  screen.getByRole("button", { name: approving ? words().ExpPrepaidApprove : words().ExpPrepaidDismiss });
+/** Every place the refusal text reached the person: inline on the screen and in any toast. */
+const timesShown = (text: string) =>
+  screen.queryAllByText(text).length + [mocks.toast.warning, mocks.toast.error, mocks.toast.info]
+    .reduce((sum, fn) => sum + fn.mock.calls.filter(([message]) => message === text).length, 0);
+
+test.each([
+  ["en", "approve"], ["ar", "approve"], ["en", "dismiss"], ["ar", "dismiss"],
+] as const)("in %s, a refused %s that settles after the request left the card is still shown, once", async (locale, action) => {
+  mocks.locale = locale;
+  const approving = action === "approve";
+  const call = deferred();
+  (approving ? mocks.approve : mocks.dismiss).mockReturnValue(call.promise);
+  const { rerender } = openReviewOf(view);
+  fireEvent.click(decisionButton(approving));
+  // The other decision committed first: the request leaves the card before this one's answer arrives.
+  mocks.status.mockReturnValue(approving ? { pending: null, approved: [] } : { pending: null, approved: [approvedView] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  call.reject(new ConvexError({ code: "EXP_PREPAID_STATE", message: "raw server text" }));
+  const refusal = words().ServerError_EXP_PREPAID_STATE;
+  await waitFor(() => expect(timesShown(refusal)).toBe(1));
+  expect(mocks.toast.success).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain("raw server text");
+});
+
+test("a refusal that arrives while the dialog is still open is shown inline only, once", async () => {
+  const call = deferred();
+  mocks.approve.mockReturnValue(call.promise);
+  const { rerender } = openReviewOf(view);
+  fireEvent.click(decisionButton(true));
+  call.reject(new ConvexError({ code: "EXP_PREPAID_STATE", message: "raw" }));
+  const refusal = words().ServerError_EXP_PREPAID_STATE;
+  await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toBe(refusal));
+  // Then the request leaves the card: the inline refusal goes with the dialog and is not repeated as a toast.
+  mocks.status.mockReturnValue({ pending: null, approved: [] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.toast.warning).not.toHaveBeenCalled();
+  expect(mocks.toast.error).not.toHaveBeenCalled();
+});
+
+test.each(["approve", "dismiss"] as const)("a successful %s that settles after the dialog left still says so", async (action) => {
+  const approving = action === "approve";
+  const call = deferred();
+  (approving ? mocks.approve : mocks.dismiss).mockReturnValue(call.promise);
+  const { rerender } = openReviewOf(view);
+  fireEvent.click(decisionButton(approving));
+  mocks.status.mockReturnValue(approving ? { pending: null, approved: [approvedView] } : { pending: null, approved: [] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  call.resolve(approving ? { eventId: "e", journalEntryId: "journal-9", scheduleId: "schedule-9" } : null);
+  await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith(approving ? words().ExpPrepaidApproved : words().ExpPrepaidDismissed));
   expect(mocks.toast.info).not.toHaveBeenCalled();
 });
 

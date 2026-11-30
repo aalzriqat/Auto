@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -48,6 +48,13 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose, on
   });
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // Whether this dialog is still on screen when a decision's answer arrives. The card closes it as soon as the request
+  // leaves the status, which can happen before the answer: then a refusal goes to a toast so it is never lost.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const blocker = preview && preview.blockedReason !== SELF_BLOCK && !preview.available ? preview.blockedReason : null;
   const months = plannedMonthlyMinor(pending.amountMinor, pending.termMonths);
@@ -74,10 +81,14 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose, on
       onClose();
     } catch (error) {
       onDeciding?.(false);
-      // A coded refusal in the user's language; anything else is the generic refusal, never the raw error.
-      setRefusal(getCodedErrorMessage(error, t) ?? expensePrepaidCodeMessage(null, t));
+      // A coded refusal in the user's language; anything else is the generic refusal, never the raw error. Shown inline
+      // while the dialog is open, otherwise once as a toast. toast.warning shows the text as given; the project's
+      // toast.error rewrites messages by substring and would not be guaranteed to show this translated text.
+      const message = getCodedErrorMessage(error, t) ?? expensePrepaidCodeMessage(null, t);
+      if (mounted.current) setRefusal(message);
+      else toast.warning(message);
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
