@@ -1,0 +1,96 @@
+{
+  "id": "cash-flow-payroll-and-commission-are-group-totals-only-without-their-permission",
+  "fingerprint": "13e62fff051a3d4429c501525987bc252efc200786f5d6f19f778b9982afbda5",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "action": "database.postCashPayroll",
+      "input": {
+        "amountMinor": 12000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postCashCommission",
+      "input": {
+        "amountMinor": 3000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postCashDeposit",
+      "input": {
+        "amountMinor": 40000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "org": "A",
+        "role": "finance-with-cost"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "payrollGroup.outMinor",
+      "value": 12000
+    },
+    {
+      "observable": "payrollGroup.restricted",
+      "value": true
+    },
+    {
+      "observable": "commissionGroup.outMinor",
+      "value": 3000
+    },
+    {
+      "observable": "commissionGroup.restricted",
+      "value": true
+    },
+    {
+      "observable": "lines.families",
+      "value": "DEPOSIT"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 25000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "a statement reader without payroll/commission permission gets group totals only"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+
