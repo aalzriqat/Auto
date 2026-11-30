@@ -11,6 +11,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { reverseAccountingEvent } from "./accounting/reversals";
 import { manualJournalReversalKey } from "./accounting/manualJournalReversalGuard";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
@@ -385,6 +386,78 @@ async function seedOtherFamily(w: W) {
     return { eventId, journalId };
   });
 }
+
+describe("SCRUM-1057 D4: the request proves the whole chain, one broken link at a time", () => {
+  type Ids = { draftId: Id<"manualJournalDrafts">; journalId: Id<"journalEntries">; eventId: Id<"accountingEvents"> };
+  async function refusedWhen(tag: string, tamper: (ctx: MutationCtx, ids: Ids, w: W) => Promise<void>) {
+    const w = await world(tag);
+    const ids = await postJournal(w);
+    await w.t.run((ctx) => tamper(ctx, ids, w));
+    await expect(request(w, ids.journalId)).rejects.toThrow(/only a posted manual journal/i);
+    expect(await requestRows(w)).toHaveLength(0);
+  }
+  const foreignOrgId = (ctx: MutationCtx) => ctx.db.insert("organizations", { name: "Other chain org", createdAt: Date.now() });
+
+  test("a request is refused when the journal's event belongs to another organization", () =>
+    refusedWhen("c1", async (ctx, ids) => { await ctx.db.patch(ids.eventId, { orgId: await foreignOrgId(ctx) }); }));
+  test("a request is refused when the journal's event is not a manual journal event", () =>
+    refusedWhen("c2", async (ctx, ids) => { await ctx.db.patch(ids.eventId, { eventType: "SCRUM1057_OTHER" }); }));
+  test("a request is refused when the journal's event points at another journal", () =>
+    refusedWhen("c3", async (ctx, ids, w) => {
+      const other = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, journalNumber: "JE-C3", accountingDate: JOURNAL_DATE, periodId: w.period._id, sourceType: "scrum1057Test", sourceId: "c3",
+        category: "SYSTEM", memo: "Other", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      await ctx.db.patch(ids.eventId, { journalEntryId: other });
+    }));
+  test("a request is refused when the journal's event is not POSTED", () =>
+    refusedWhen("c4", async (ctx, ids) => { await ctx.db.patch(ids.eventId, { status: "FAILED" }); }));
+  test("a request is refused when the journal itself is not POSTED", () =>
+    refusedWhen("c5", async (ctx, ids) => { await ctx.db.patch(ids.journalId, { status: "DRAFT" }); }));
+  test("a request is refused when the draft that produced the journal is missing", () =>
+    refusedWhen("c6", async (ctx, ids) => { await ctx.db.delete(ids.draftId); }));
+  test("a request is refused when the draft that produced the journal belongs to another organization", () =>
+    refusedWhen("c7", async (ctx, ids) => { await ctx.db.patch(ids.draftId, { orgId: await foreignOrgId(ctx) }); }));
+  test("a request is refused when the draft that produced the journal points at another journal", () =>
+    refusedWhen("c8", async (ctx, ids, w) => {
+      const other = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, journalNumber: "JE-C8", accountingDate: JOURNAL_DATE, periodId: w.period._id, sourceType: "scrum1057Test", sourceId: "c8",
+        category: "SYSTEM", memo: "Other", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      await ctx.db.patch(ids.draftId, { journalEntryId: other });
+    }));
+
+  test("a non-integer or out-of-range reversal date, and an empty or over-long idempotency key, are refused", async () => {
+    const w = await world("c9");
+    const { journalId } = await postJournal(w);
+    for (const reversalDate of [Number.NaN, REVERSAL_DATE + 0.5, 8.64e15 + 10]) {
+      await expect(request(w, journalId, { reversalDate })).rejects.toThrow(/valid reversal date/i);
+    }
+    for (const idempotencyKey of ["   ", "k".repeat(201)]) {
+      await expect(request(w, journalId, { idempotencyKey })).rejects.toThrow(/idempotency key is required/i);
+    }
+    expect(await requestRows(w)).toHaveLength(0);
+    await expect(request(w, journalId, { idempotencyKey: `  ${"k".repeat(200)}  ` })).resolves.toMatchObject({ alreadyRequested: false });
+    expect((await requestRows(w))[0].idempotencyKey).toBe("k".repeat(200));
+  });
+
+  test("the same key from another person is refused, not replayed", async () => {
+    const w = await world("c10");
+    const { journalId } = await postJournal(w);
+    await request(w, journalId, { idempotencyKey: "rev_person_key" });
+    await expect(request(w, journalId, { idempotencyKey: "rev_person_key" }, "asReviewer")).rejects.toThrow(/idempotency key reused/i);
+    expect(await requestRows(w)).toHaveLength(1);
+  });
+
+  test("the same key for another journal is refused, not replayed", async () => {
+    const w = await world("c11");
+    const first = await postJournal(w);
+    const second = await postJournal(w);
+    await request(w, first.journalId, { idempotencyKey: "rev_journal_key" });
+    await expect(request(w, second.journalId, { idempotencyKey: "rev_journal_key" })).rejects.toThrow(/idempotency key reused/i);
+    expect(await requestRows(w)).toHaveLength(1);
+  });
+});
 
 describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
   const viaLedger = (w: W, eventId: Id<"accountingEvents">, over: Record<string, unknown> = {}, as: "asPoster" | "asReviewer" = "asReviewer") =>
