@@ -69,3 +69,16 @@ export async function requireManualJournalPosting(
   const { currency } = await resolveManualJournalCurrency(ctx, command.orgId, draft.lines);
   if (currency.toUpperCase() !== command.currency.toUpperCase()) throw unverified();
 }
+
+/**
+ * SCRUM-1057 (Seat 2 B2): the internal post door can post a draft's untampered envelope without the draft leaving
+ * PENDING_APPROVAL. Rejecting it then would leave a posted journal behind a REJECTED draft that no reversal door can find.
+ * Looks the event up by the key the engine's own replay check uses.
+ */
+export async function requireManualJournalNotPosted(ctx: MutationCtx, orgId: Id<"organizations">, draftId: Id<"manualJournalDrafts">): Promise<void> {
+  const held = await ctx.db.query("accountingEvents")
+    .withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", manualJournalKey(draftId))).unique();
+  if (held && held.sourceType === MANUAL_JOURNAL_SOURCE && held.sourceId === draftId) {
+    throw new ConvexError("This manual journal has already been posted and cannot be rejected.");
+  }
+}

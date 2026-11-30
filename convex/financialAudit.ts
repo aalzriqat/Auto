@@ -18,6 +18,7 @@ import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, ma
 import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "./utils/manualJournalValidation";
 import type { ManualJournalLine } from "./utils/manualJournalValidation";
 import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
+import { requireManualJournalNotPosted } from "./accounting/manualJournalProof";
 import { draftPayrollReader, projectAuditRow } from "./utils/financialAuditProjection";
 import type { AuditActionType } from "./utils/financialAuditProjection";
 import { hasPlanFeature } from "./utils/subscriptionFeatures";
@@ -430,12 +431,11 @@ export const rejectManualJournal = mutation({
     if (draft.status !== "PENDING_APPROVAL") {
       throw new ConvexError("This manual journal has already been resolved.");
     }
-    // See the matching check in approveManualJournal for why this is hardcoded
-    // rather than routed through checkSegregationOfDuties/allowSoDBypasses.
+    // Hardcoded SoD, as in approveManualJournal (not checkSegregationOfDuties/allowSoDBypasses).
     if (draft.createdBy === user._id) {
       throw new ConvexError("Manual journal reviewer cannot be the same as the poster.");
     }
-
+    await requireManualJournalNotPosted(ctx, args.orgId, draft._id);
     const now = Date.now();
     await ctx.db.patch(draft._id, {
       status: "REJECTED",

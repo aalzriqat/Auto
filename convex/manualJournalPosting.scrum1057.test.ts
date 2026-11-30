@@ -446,3 +446,26 @@ describe("SCRUM-1057 D7 and D8: feature check, impersonation, reason", () => {
     expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.status).toBe("REJECTED");
   });
 });
+
+describe("SCRUM-1057 (Seat 2 B2): a draft whose journal the engine already posted cannot be rejected", () => {
+  test("rejecting a draft after the internal door posted its envelope is refused, and approve then converges on the one journal", async () => {
+    const w = await world("rj1");
+    const { draftId } = await createDraft(w);
+    const posted = await w.asReviewer.mutation(internal.accountingLedger.post, await envelope(w, draftId));
+    expect(await journalsAndEvents(w)).toEqual({ journals: 1, events: 1 });
+    await expect(w.asReviewer.mutation(api.financialAudit.rejectManualJournal, { orgId: w.orgId, draftId, rejectionReason: "Changed my mind" }))
+      .rejects.toThrow(/already been posted and cannot be rejected/i);
+    expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.status).toBe("PENDING_APPROVAL");
+    const done = await w.asReviewer.mutation(api.financialAudit.approveManualJournal, { orgId: w.orgId, draftId });
+    expect(done.journalId).toBe(posted.journalEntryId);
+    expect(await w.t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ status: "POSTED", journalEntryId: posted.journalEntryId });
+    expect(await journalsAndEvents(w)).toEqual({ journals: 1, events: 1 });
+  });
+
+  test("control: a draft nothing has posted is still rejected", async () => {
+    const w = await world("rj2");
+    const { draftId } = await createDraft(w);
+    await w.asReviewer.mutation(api.financialAudit.rejectManualJournal, { orgId: w.orgId, draftId, rejectionReason: "Not needed" });
+    expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.status).toBe("REJECTED");
+  });
+});
