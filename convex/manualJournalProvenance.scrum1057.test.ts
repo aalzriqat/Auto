@@ -296,6 +296,21 @@ describe("SCRUM-1057 D5 combine: when the manual journals cannot be read in full
     const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map([["JOD", 9]]), new Map()));
     expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 9, subledgerBalanceMinor: 0, discrepancyMinor: 9, manualMinor: 0, residualMinor: 9, isReconciled: false });
   });
+
+  // Seat 2 B2: ledger equal to sub-ledger proves nothing while the manual amount is unknown, because a manual line may be
+  // the very thing that makes an unposted sub-ledger amount look posted.
+  test("an unknown manual amount is never reported reconciled, even when the two sides agree", async () => {
+    const w = await overLimitWorld();
+    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map([["JOD", 5_000]]), new Map([["JOD", 5_000]])));
+    expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 5_000, subledgerBalanceMinor: 5_000, discrepancyMinor: 0, manualMinor: 0, residualMinor: 0, isReconciled: false });
+    expect(out.isReconciled).toBe(false);
+  });
+
+  test("with nothing on the ledger side at all there is nothing a manual line could hide", async () => {
+    const w = await overLimitWorld();
+    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map(), new Map()));
+    expect(out).toEqual({ currencies: [], byCurrency: {}, isReconciled: true });
+  });
 });
 
 describe("SCRUM-1057 D5 combine: the residual", () => {

@@ -286,7 +286,12 @@ export async function combineWithManualOrExhaust(
   return combined;
 }
 
-/** For readers with no UNAVAILABLE state: when the manual journals cannot be read in full the manual amount stays unnamed, so the whole difference shows as the residual (never hidden). */
+/**
+ * For readers with no UNAVAILABLE state: when the manual journals cannot be read in full the manual amount stays unnamed, so
+ * the whole difference shows as the residual (never hidden), and no currency with ledger movement is reported reconciled,
+ * because an unknown manual line may be what makes the two sides agree. Consumers already read `isReconciled`, so the close
+ * names it without a new field (the return validators are unchanged).
+ */
 export async function combineWithManualOrUnnamed(
   ctx: OpeningReadCtx,
   request: { orgId: Id<"organizations">; accounts: ReadonlySet<Id<"chartOfAccounts">>; sign: ManualSign; cutoff: number | undefined },
@@ -294,5 +299,8 @@ export async function combineWithManualOrUnnamed(
   subByCurrency: ReadonlyMap<string, number>,
 ): Promise<ReturnType<typeof combineGlAndSubledger>> {
   const combined = await combineWithManual(ctx, request, glByCurrency, subByCurrency);
-  return combined === "OVER_LIMIT" ? combineGlAndSubledger(glByCurrency, subByCurrency) : combined;
+  if (combined !== "OVER_LIMIT") return combined;
+  const unnamed = combineGlAndSubledger(glByCurrency, subByCurrency);
+  const byCurrency = Object.fromEntries(Object.entries(unnamed.byCurrency).map(([currency, row]) => [currency, { ...row, isReconciled: false }]));
+  return { currencies: unnamed.currencies, byCurrency, isReconciled: unnamed.currencies.length === 0 };
 }
