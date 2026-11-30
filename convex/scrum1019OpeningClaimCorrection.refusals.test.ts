@@ -219,6 +219,37 @@ describe("no other door can post the event", () => {
     await refused(w, () => w.owner.mutation(internal.accountingLedger.post, command(w, { eventVersion: 3, idempotencyKey: "other" })), /could not be verified/);
   });
 
+  test("opening claim correction undo posted through the generic entry point is refused while the row still holds the corrected amount", async () => {
+    const w = await seedWorld("generic-undo");
+    await door(w, "apply");
+    const undo = command(w, {
+      eventVersion: 2, idempotencyKey: `opening_supplier_claim_correction_${w.item.recoveryId}_undo`,
+    }, { direction: "undo" });
+    const before = await dbSnapshot(w.t, tables);
+    await expect(w.owner.mutation(internal.accountingLedger.post, undo)).rejects.toThrow(/could not be verified/);
+    expect(await dbSnapshot(w.t, tables)).toEqual(before);
+    expect((await claimRow(w))?.amountDueMinor).toBe(CORRECTED);
+    expect(await claimEvents(w)).toHaveLength(1);
+  });
+
+  test("opening claim correction apply is refused while a FAILED event of the type holds the row, even with the row corrected", async () => {
+    const w = await seedWorld("generic-failed-event");
+    // Two independent guards refuse this: the hook's "no event of this type exists" check and the recognisable-ceiling proof
+    // (an unprovable stored event makes the ceiling unavailable). Removing either alone leaves this test green; removing both turns it red.
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("accountingEvents", {
+        orgId: w.orgId, eventType: "OPENING_SUPPLIER_CLAIM_CORRECTED", sourceType: "openingSupplierClaimCorrections", sourceId: w.item.recoveryId,
+        eventVersion: 9, idempotencyKey: "failed-earlier-attempt", occurredAt: OPENING_DATE, accountingDate: OPENING_DATE, currency: "JOD",
+        payload: {}, status: "FAILED", createdBy: w.ownerId, createdAt: OPENING_DATE,
+      });
+      await ctx.db.patch(w.recoveries["oballoc-5"], { amountDueMinor: CORRECTED });
+    });
+    const before = await dbSnapshot(w.t, tables);
+    await expect(w.owner.mutation(internal.accountingLedger.post, command(w))).rejects.toThrow(/could not be verified/);
+    expect(await dbSnapshot(w.t, tables)).toEqual(before);
+    expect((await claimEvents(w)).map((event) => event.status)).toEqual(["FAILED"]);
+  });
+
   test("opening claim correction posting of an item the registry does not name is refused", async () => {
     const w = await seedWorld("generic-unregistered");
     await tamperRow(w, { amountDueMinor: ALLOCATION - 1_000 });
@@ -272,6 +303,17 @@ describe("the generic reversal", () => {
       orgId: w.orgId, sourceType: "openingSupplierClaimCorrections", sourceId: w.item.recoveryId, eventType: "OPENING_SUPPLIER_CLAIM_CORRECTED",
       eventVersion: 1, reversalDate: NOW_PLUS, actorId: w.ownerId, key: "rev-workflow",
     }), /undone through the correction itself/);
+  });
+
+  test("opening claim correction is refused, not queued, by the workflow reversal door when no period is open at the reversal date", async () => {
+    const w = await seedWorld("reverse-workflow-no-period");
+    await door(w, "apply");
+    const before = await dbSnapshot(w.t, tables);
+    await expect(w.t.mutation(reverseWorkflowRef, {
+      orgId: w.orgId, sourceType: "openingSupplierClaimCorrections", sourceId: w.item.recoveryId, eventType: "OPENING_SUPPLIER_CLAIM_CORRECTED",
+      eventVersion: 1, reversalDate: Date.UTC(2031, 5, 1), actorId: w.ownerId, key: "rev-workflow-no-period",
+    })).rejects.toThrow(/undone through the correction itself/);
+    expect(await dbSnapshot(w.t, tables)).toEqual(before);
   });
 
   test("opening claim correction undo event cannot be reversed either", async () => {
