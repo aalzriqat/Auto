@@ -229,7 +229,7 @@ describe("SCRUM-1057 D4: tenancy", () => {
     const { requestId } = await requested(w);
     const other = await foreignOrg(w);
     const before = await counts(w);
-    await expect(w.asReviewer.mutation(api.manualJournalReversal.approveManualJournalReversal, { orgId: other, requestId })).rejects.toThrow(/not found in this organization/i);
+    await expect(w.asReviewer.mutation(api.manualJournalReversal.approveManualJournalReversal, { orgId: other, requestId })).rejects.toThrow(/reversal request not found in this organization/i);
     await expect(w.asReviewer.mutation(api.manualJournalReversal.dismissManualJournalReversal, { orgId: other, requestId })).rejects.toThrow(/not found in this organization/i);
     expect(await counts(w)).toEqual(before);
     expect((await requestRows(w))[0].status).toBe("PENDING");
