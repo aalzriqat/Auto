@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import {
   accountResult, arMoney, arT, BANK, chooseAccount, DAY, enMoney, enT, feedLine, footOf, FROM, installRadixPointerShims, jod, reportFrom, rowsOf,
-} from "@/test-utils/cashFlowStatementScreenKit";
+} from "./__fixtures__/cashFlowStatementScreenKit";
 import { CashReceiptsPaymentsReport } from "./CashReceiptsPaymentsReport";
 
 beforeAll(installRadixPointerShims);

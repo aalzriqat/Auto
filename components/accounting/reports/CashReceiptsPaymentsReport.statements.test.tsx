@@ -10,7 +10,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
   arMoney, arT, BANK, chooseAccount, DAY, enMoney, enT, footOf, FROM, installRadixPointerShims, jod, openFilter, rowsOf, TO,
-} from "@/test-utils/cashFlowStatementScreenKit";
+} from "./__fixtures__/cashFlowStatementScreenKit";
 import { CashReceiptsPaymentsReport, type CashFlowReport } from "./CashReceiptsPaymentsReport";
 
 type StatementView = NonNullable<CashFlowReport["statements"]>[number];

@@ -1,6 +1,8 @@
 /**
  * SCRUM-1045 - shared fixtures and table readers for the cash receipts and payments statement tests
  * (components/accounting/reports/CashReceiptsPaymentsReport.statements.test.tsx and CashFlowStatementView.backendShape.test.tsx). Test-only.
+ * It lives in __fixtures__ beside those tests (test-like for the guardrails, typechecked by the root tsconfig), not in
+ * test-utils/, which convex/tsconfig.json typechecks without the `@/` alias.
  */
 import { fireEvent, screen } from "@testing-library/react";
 import type { Id } from "@/convex/_generated/dataModel";
