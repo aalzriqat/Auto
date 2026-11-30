@@ -1,0 +1,84 @@
+{
+  "id": "opening-expense-to-prepaid-two-approvals-cannot-pass-the-opening-debit",
+  "fingerprint": "d746b042f530756ec98fc9d8160f4f914263ade0cd441c1be230826d57c8b6db",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": 1000000,
+        "title": "Big_item"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_-_1000000_+_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "GENERAL_DEBIT_-_1000000"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "overCeiling.refusal",
+      "value": "EXP_PREPAID_CEILING"
+    },
+    {
+      "observable": "overCeiling.ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "exactRemainder.refusal",
+      "value": null
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "two approved corrections may not sum past the opening's debit to the account"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

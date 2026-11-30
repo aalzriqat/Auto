@@ -1,0 +1,117 @@
+{
+  "id": "opening-expense-to-prepaid-monthly-amounts-follow-amortisation-rule",
+  "fingerprint": "63d2573cb13984c707abc2816f878589f695ddf82711847416b0477f550998af",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "amountMinor": "SECOND_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.catchUpScheduleMutation",
+      "input": {
+        "through": "2027-04",
+        "schedules": "both"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "first.monthlyAmounts",
+      "value": "36366_36366_36367_36367_36367_36367"
+    },
+    {
+      "observable": "second.monthlyAmounts",
+      "value": "30416_30416_30417_30417_30417_30417"
+    },
+    {
+      "observable": "schedules.status",
+      "value": "FULLY_AMORTIZED"
+    },
+    {
+      "observable": "schedules.recognizedMinor",
+      "value": "equals_total"
+    },
+    {
+      "observable": "income.totalExpenses",
+      "value": "openingGeneralDebit_+_300000"
+    },
+    {
+      "observable": "prepaidReconciliation.glBalanceMinor",
+      "value": 0
+    },
+    {
+      "observable": "prepaidReconciliation.subledgerBalanceMinor",
+      "value": 0
+    },
+    {
+      "observable": "prepaidReconciliation.isReconciled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "the monthly amounts of two corrections shaped like production follow the amortisation rule"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}
