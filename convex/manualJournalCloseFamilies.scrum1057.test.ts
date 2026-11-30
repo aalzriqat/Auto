@@ -4,8 +4,8 @@
  * manual amount over every control account they compare, which includes accounts the opening DECLARED (custom payable,
  * recoverable, capital and commission accounts), so the close warning must name movement on those too. Run through the real
  * close checklist (`accountingPeriods.closeChecklist`). Manual journals are written straight to the tables with the same
- * provenance the door writes (a MANUAL_JOURNAL_POSTED event that points back at the journal), because a declared control account
- * does not allow manual posting through the door.
+ * provenance the door writes (a MANUAL_JOURNAL_POSTED event that points back at the journal): the manual-journal pilot switch is
+ * on in the shipped build, and some shapes (several currencies, two lines on one account) are ones the door cannot produce.
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
 import { describe, expect, test as vitestTest } from "vitest";
@@ -40,6 +40,7 @@ async function world(tag: string) {
   const customEquity = await create("3998", "Synthetic explicit capital", "EQUITY", "CREDIT");
   const customLiability = await create("1999", "Synthetic declared payable control", "LIABILITY", "CREDIT");
   const customCommission = await create("2998", "Synthetic declared commission control", "LIABILITY", "CREDIT");
+  const customPool = await create("2997", "Synthetic custom deposit pool", "LIABILITY", "CREDIT");
   const partner = await w.asOwner.mutation(api.partnerEquity.add, { orgId: w.orgId, partnerName: "Synthetic A", idempotencyKey: nextKey() });
   const supplierId = await supplierIdFor(w.t, w.orgId, "Synthetic supplier");
   await settleScheduledOnly(w.t, w.orgId);
@@ -47,7 +48,8 @@ async function world(tag: string) {
     orgId: w.orgId, expectedCurrency: "JOD", asOfDate: Date.UTC(YEAR, 0, 1),
     lines: [
       { accountId: customAsset, debitMinor: 20_000, creditMinor: 0 },
-      { accountId: bySystemKey("CASH_ON_HAND")._id, debitMinor: 75_000, creditMinor: 0 },
+      { accountId: bySystemKey("CASH_ON_HAND")._id, debitMinor: 80_000, creditMinor: 0 },
+      { accountId: customPool, debitMinor: 0, creditMinor: 5_000 },
       { accountId: customEquity, debitMinor: 0, creditMinor: 30_000 },
       { accountId: customLiability, debitMinor: 0, creditMinor: 30_000 },
       { accountId: customCommission, debitMinor: 0, creditMinor: 10_000 },
@@ -59,12 +61,13 @@ async function world(tag: string) {
       { kind: "OTHER_PAYABLE" as const, rowKey: "pay-custom", accountId: customLiability, amountMinor: 30_000, counterpartyName: "Synthetic creditor", title: "Synthetic custom-control obligation" },
       { kind: "EMPLOYEE_COMMISSION" as const, rowKey: "commission-custom", accountId: customCommission, userId: w.posterId, amountMinor: 10_000 },
       { kind: "UNALLOCATED_LIABILITY" as const, rowKey: "pool", accountId: bySystemKey("CUSTOMER_DEPOSITS_LIABILITY")._id, amountMinor: 15_000, purpose: "CUSTOMER_DEPOSIT" as const, title: "Synthetic deposit pool" },
+      { kind: "UNALLOCATED_LIABILITY" as const, rowKey: "pool-custom", accountId: customPool, amountMinor: 5_000, purpose: "CUSTOMER_DEPOSIT" as const, title: "Synthetic custom-account deposit pool" },
     ],
   });
   // The fixture's legacy pending draft would block nothing here, but it is no part of these scenarios.
   await w.t.run((ctx) => ctx.db.delete(w.legacyDraftId));
   const miscellaneous = bySystemKey("MISCELLANEOUS_INCOME")._id;
-  return { ...w, accounts, bySystemKey, customAsset, customEquity, customLiability, customCommission, miscellaneous };
+  return { ...w, accounts, bySystemKey, customPool, customAsset, customEquity, customLiability, customCommission, miscellaneous };
 }
 type World = Awaited<ReturnType<typeof world>>;
 type Leg = { accountId: Id<"chartOfAccounts">; side: "DEBIT" | "CREDIT"; amount?: number; currency?: string };
@@ -127,6 +130,13 @@ describe("SCRUM-1057 D5: the close warning covers every control account a reader
   test("held customer deposit pool", async () => {
     const w = await world("famDep");
     await seedManual(w, against(w, w.bySystemKey("CUSTOMER_DEPOSITS_LIABILITY")._id, "CREDIT"));
+    expect((await checklist(w)).warnings).toContain(manualJournalMovementWarning("customer deposits", "JOD", "5.000"));
+  });
+
+  test("held customer deposit pool on a custom liability account", async () => {
+    const w = await world("famDepCustom");
+    expect(w.customPool).not.toBe(w.bySystemKey("CUSTOMER_DEPOSITS_LIABILITY")._id);
+    await seedManual(w, against(w, w.customPool, "CREDIT"));
     expect((await checklist(w)).warnings).toContain(manualJournalMovementWarning("customer deposits", "JOD", "5.000"));
   });
 

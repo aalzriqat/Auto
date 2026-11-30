@@ -10,8 +10,8 @@ const nextKey = () => `direct1057_${(counter += 1)}`;
 
 /**
  * A manual journal written straight to the tables with the provenance the door writes: its MANUAL_JOURNAL_POSTED event points at
- * it and it points at the event. For accounts the door refuses to post to (declared control accounts) and for shapes the door
- * does not produce (several currencies, two lines on one account). Test-only.
+ * it and it points at the event. Used because the manual-journal pilot switch is on in the shipped build and because the door
+ * cannot produce some shapes (several currencies, two lines on one account). Test-only.
  */
 export async function seedManualJournal(w: SeededWorld, legs: SeedLeg[], date: number) {
   return w.t.run(async (ctx) => {

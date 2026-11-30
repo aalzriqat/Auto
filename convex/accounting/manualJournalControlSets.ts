@@ -62,13 +62,11 @@ async function openingAccountAllocationsSupported(ctx: OpeningReadCtx, {
   return !allocations.some(row => isRemainingOpeningKind(row.kind)) || openingDeclaredFamilyRefusal(allocations) === null;
 }
 
-async function openingControlCoverage(ctx: OpeningReadCtx, {
-  orgId, currency, account, allocations: openingAllocations, results, kinds, netMinor,
-}: OpeningControlAllocationContext & { kinds: ReadonlySet<string>; netMinor: number }): Promise<"INCLUDED" | "OUTSIDE" | null> {
+function openingControlCoverage({
+  account, allocations, kinds, netMinor,
+}: { account: Doc<"chartOfAccounts">; allocations: OpeningControlAllocationContext["allocations"]; kinds: ReadonlySet<string>; netMinor: number }): "INCLUDED" | "OUTSIDE" | null {
   // Custom equity remains potential capital when its allocation declaration is lost.
   const policy = openingPolicyForAccount(account, !account.systemKey && account.type === "EQUITY");
-  const allocations = openingAllocations.filter(row => row.accountId === account._id);
-  if (!(await openingAccountAllocationsSupported(ctx, { orgId, currency, account, allocations, results }))) return null;
   const ambiguousLiability = policy === "DECLARED_LIABILITY" && kinds.has("SUPPLIER_PAYABLE");
   if (!policy || (!kinds.has(policy) && !ambiguousLiability)) return "OUTSIDE";
   const allocatedMinor = allocations.reduce((sum, row) => sum + row.amountMinor, 0);
@@ -102,9 +100,11 @@ export async function openingAllocationAccountSets(
   for (const [accountId, netMinor] of totals) {
     const account = await openingDatabase(ctx).get(accountId);
     if (!account || account.orgId !== orgId) return null;
+    // Whether the account's declaration can be read does not depend on the kind set: ask once per account.
+    const allocations = (source.parent.allocations ?? []).filter(row => row.accountId === account._id);
+    if (!(await openingAccountAllocationsSupported(ctx, { orgId, currency: source.journal.currency, account, allocations, results: source.parent.allocationResults ?? [] }))) return null;
     for (const [index, kinds] of kindSets.entries()) {
-      const coverage = await openingControlCoverage(ctx, { orgId, currency: source.journal.currency, account,
-        allocations: source.parent.allocations ?? [], results: source.parent.allocationResults ?? [], kinds, netMinor });
+      const coverage = openingControlCoverage({ account, allocations, kinds, netMinor });
       if (coverage === null) return null;
       if (coverage === "INCLUDED") sets[index].add(accountId);
     }
