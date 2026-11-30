@@ -436,6 +436,20 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
     expect(await counts(w)).toEqual(before);
   });
 
+  test("with the derived key, two pending requests for one event authorize nothing", async () => {
+    const w = await world("d4u6");
+    const { eventId, requestId } = await requested(w);
+    // The door never creates a second pending request (it refuses), so the row is seeded to prove the engine alone refuses an ambiguous state.
+    await w.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(requestId))!;
+      await ctx.db.insert("manualJournalReversalRequests", { ...row, idempotencyKey: "rev_seeded_duplicate" });
+    });
+    const before = await counts(w);
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId) })).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+    expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("POSTED");
+  });
+
   test("with the derived key, a request stored for another journal does not authorize the engine", async () => {
     const w = await world("d4u5");
     const { eventId, requestId } = await requested(w);
