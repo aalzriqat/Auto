@@ -1,0 +1,46 @@
+{
+  "id": "pre-system-net-result-undo-engine-refuses-altered-journal",
+  "fingerprint": "f7f9b081be03713fd5267833b69e04449d52b9b676172c465ed3d7e43f4f52a2",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-net-result-only",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "accounting.postEvent",
+      "input": {
+        "event": "undo",
+        "row": "netResultAltered"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "post.refusal",
+      "value": "not-verified"
+    },
+    {
+      "observable": "ledger.written",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26395",
+      "digest": "f2d04c97f17d495f05e080a1db50f61058870df42c92cb30a97da5d5a9ad0c57"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemNetResult.engine.scrum997.test.ts",
+    "testName": "the engine refuses the undo of a net-only recognition whose own journal has a third line, another amount or another account"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

@@ -1,0 +1,79 @@
+{
+  "id": "opening-expense-to-prepaid-source-unverifiable-stops-recognition",
+  "fingerprint": "a77cc4411d43c1fc5fe9e65009da83e9bd047bddf32cd9a4e98963b25704c78d",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "rows.patch",
+      "input": {
+        "correction": "status_PENDING"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "prepaidExpenses.catchUpScheduleMutation",
+      "input": {
+        "through": "2026-11"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "catchUp.monthsPosted",
+      "value": 0
+    },
+    {
+      "observable": "catchUp.stoppedReason",
+      "value": "source_unavailable"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.guards.scrum1054.test.ts",
+    "testName": "recognition waits for the correction's journal date and stops when the source cannot be verified"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

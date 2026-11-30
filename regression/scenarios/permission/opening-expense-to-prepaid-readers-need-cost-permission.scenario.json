@@ -1,0 +1,119 @@
+{
+  "id": "opening-expense-to-prepaid-readers-need-cost-permission",
+  "fingerprint": "a81ffd7575815ea2620eeaf903c61cf755a5bfe11a4fa4c161b03fae9aa74c75",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "finance_and_cost"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "finance_and_cost"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "finance_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "finance_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "cost_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "cost_only"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {
+        "permissions": "none"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {
+        "permissions": "none"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "control.status",
+      "value": "pending_null_approved_empty"
+    },
+    {
+      "observable": "control.preview.available",
+      "value": true
+    },
+    {
+      "observable": "restricted.refusal",
+      "value": "FORBIDDEN"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.refusals.scrum1054.test.ts",
+    "testName": "readers need both the finance and the cost permission"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

@@ -1,0 +1,91 @@
+{
+  "id": "opening-expense-to-prepaid-approval-posts-one-two-line-journal-at-opening-date",
+  "fingerprint": "ea0b825d79898fe0d2f2bfedca64d6b89cdd8dcdca02fe52348c281479db7160",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journals.added",
+      "value": 1
+    },
+    {
+      "observable": "journal.lines.added",
+      "value": 2
+    },
+    {
+      "observable": "events.added",
+      "value": 1
+    },
+    {
+      "observable": "journal.status",
+      "value": "POSTED"
+    },
+    {
+      "observable": "journal.category",
+      "value": "ADJUSTMENT"
+    },
+    {
+      "observable": "journal.date",
+      "value": "openingDate"
+    },
+    {
+      "observable": "journal.line1",
+      "value": "1450_debit_FIRST_ITEM"
+    },
+    {
+      "observable": "journal.line2",
+      "value": "6300_credit_FIRST_ITEM"
+    },
+    {
+      "observable": "event.type",
+      "value": "OPENING_EXPENSE_MOVED_TO_PREPAID"
+    },
+    {
+      "observable": "event.idempotencyKey",
+      "value": "opening_expense_prepaid__correctionId"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.scrum1054.test.ts",
+    "testName": "approval posts exactly one two-line journal, debit Prepaid Expenses and credit the expense account, at the opening date"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

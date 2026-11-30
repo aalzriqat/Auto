@@ -21,19 +21,19 @@ export const OPENING_EXPENSES = 1_974_750;
 export const OPENING_RETAINED = MARGIN + OPENING_EXPENSES;
 export const NOW = Date.UTC(2026, 10, 20, 12);
 
-export type RequestArgs = { orgId: Id<"organizations">; salesMinor: number; costMinor: number; reason: string };
+export type RequestArgs = { orgId: Id<"organizations">; salesMinor?: number; costMinor?: number; netResultMinor?: number; reason: string };
 export type ApproveArgs = {
   orgId: Id<"organizations">; recognitionId: string;
-  expectedSalesMinor: number; expectedCostMinor: number; expectedWindowStart: number; expectedWindowEnd: number;
+  expectedSalesMinor?: number; expectedCostMinor?: number; expectedNetResultMinor?: number; expectedWindowStart: number; expectedWindowEnd: number;
 };
 export type Status = "PENDING" | "APPROVED" | "DISMISSED" | "UNDO_PENDING" | "UNDONE";
-export type View = { recognitionId: string; status: Status; salesMinor: number; costMinor: number; windowStart: number; windowEnd: number;
+export type View = { recognitionId: string; status: Status; salesMinor: number | null; costMinor: number | null; netResultMinor: number | null; windowStart: number; windowEnd: number;
   reason: string; requestedByMe: boolean; journalEntryId: string | null;
   undoRequestedByMe: boolean; undoReason: string | null; undoJournalEntryId: string | null };
 export type Preview = {
   available: boolean; blockedReason: string | null; openingDate: number | null; windowStart: number | null; windowEnd: number | null;
   openingNetRetainedMinor: number | null; openingExpenseMinor: number | null; recognisedMarginMinor: number | null;
-  remainingCeilingMinor: number | null; codeClash: boolean;
+  remainingCeilingMinor: number | null; codeClash: boolean; netResultCodeClash: boolean;
 };
 
 const PATH = "openingPreSystemRecognition";
@@ -95,7 +95,7 @@ export async function seedPreSystem(t: Harness, options: SeedOptions = {}) {
   if (!options.provisioned) {
     // An organisation that existed before SCRUM-997 has no pre-system accounts: approval must provision them.
     await t.run(async (ctx) => {
-      for (const key of ["PRE_SYSTEM_SALES", "PRE_SYSTEM_COST_OF_SALES"]) {
+      for (const key of ["PRE_SYSTEM_SALES", "PRE_SYSTEM_COST_OF_SALES", "PRE_SYSTEM_NET_RESULT"]) {
         const rows = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", ids.orgId).eq("systemKey", key)).collect();
         for (const row of rows) await ctx.db.delete(row._id);
       }
@@ -156,6 +156,15 @@ export function requestArgs(s: Seed, overrides: Partial<RequestArgs> = {}): Requ
 export function approveArgs(s: Seed, recognitionId: string, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
   return { orgId: s.orgId, recognitionId, expectedSalesMinor: SALES, expectedCostMinor: COST,
     expectedWindowStart: s.windowStart, expectedWindowEnd: s.windowEnd, ...overrides };
+}
+
+/** The owner's case: only the deals' net result for the days before the system started, no sales or cost figure. */
+export const NET_RESULT = 4_393_700;
+export function netRequestArgs(s: Seed, overrides: Partial<RequestArgs> = {}): RequestArgs {
+  return { orgId: s.orgId, netResultMinor: NET_RESULT, reason: "Net result of 1-9 November, before the system started", ...overrides };
+}
+export function netApproveArgs(s: Seed, recognitionId: string, overrides: Partial<ApproveArgs> = {}): ApproveArgs {
+  return { orgId: s.orgId, recognitionId, expectedNetResultMinor: NET_RESULT, expectedWindowStart: s.windowStart, expectedWindowEnd: s.windowEnd, ...overrides };
 }
 
 /** Request as the preparer, approve as the reviewer. */

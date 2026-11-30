@@ -27,20 +27,12 @@ import { refuseOpeningDepositRow } from "../utils/openingDepositContainment";
 import { validateOpeningPartners } from "./openingPartnerAllocations";
 import { listOpeningStockEvidence } from "../utils/openingVehicleBasis";
 import { refuseSourcedOpeningInventory } from "../utils/openingInventoryContainment";
+import { PREPAID_EXPENSE_KEYS } from "../utils/openingPrepaidKeys";
 import {
   hasVehicleAcquisitionAccountingExposure,
   hasVehicleLandedCostAccountingExposure,
 } from "../vehicles";
 
-const PREPAID_EXPENSE_KEYS = new Set<string>([
-  SYSTEM_KEYS.RENT_EXPENSE,
-  SYSTEM_KEYS.UTILITIES_EXPENSE,
-  SYSTEM_KEYS.SALARIES_EXPENSE,
-  SYSTEM_KEYS.MARKETING_EXPENSE,
-  SYSTEM_KEYS.OFFICE_EXPENSE,
-  SYSTEM_KEYS.PROFESSIONAL_FEES_EXPENSE,
-  SYSTEM_KEYS.GENERAL_EXPENSE,
-]);
 function yearMonthIndex(value: string): number | null {
   if (!/^[0-9]{4}-(?:0[1-9]|1[0-2])$/.test(value)) return null;
   return Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;

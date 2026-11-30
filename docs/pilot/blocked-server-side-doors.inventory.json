@@ -594,6 +594,42 @@
   }
  },
  {
+  "door": "openingExpenseToPrepaid.requestCorrection",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "records a request to move an amount inside the opening expense debit to prepaid expenses; posts nothing",
+  "ruling": "SCRUM-1054: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md, an attested amount inside the opening expense debit moves to Prepaid Expenses by a request and a different approver",
+  "note": "Needs finance management; refused for a support session. Stores the title, amount, expense account and term; the approval re-derives everything.",
+  "certification": {
+   "test": "convex/openingExpenseToPrepaid.certification.scrum1054.test.ts",
+   "row": "moves 218.200 of an opening general expense to prepaid expenses over six months through a request and a different approver",
+   "oracleSection": "SCRUM-1054 opening expense to prepaid evidence"
+  }
+ },
+ {
+  "door": "openingExpenseToPrepaid.dismissCorrection",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "closes a pending request row and posts nothing",
+  "ruling": "SCRUM-1054: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md, an attested amount inside the opening expense debit moves to Prepaid Expenses by a request and a different approver",
+  "note": "Finance management; only a PENDING request can be dismissed.",
+  "certification": {
+   "test": "convex/openingExpenseToPrepaid.certification.scrum1054.test.ts",
+   "row": "a pending correction request can be dismissed and posts nothing",
+   "oracleSection": "SCRUM-1054 opening expense to prepaid evidence"
+  }
+ },
+ {
+  "door": "openingExpenseToPrepaid.approveCorrection",
+  "class": "ENABLED_CERTIFIED",
+  "effect": "posts Dr Prepaid Expenses (1450), Cr the expense account at the opening date, and creates its prepaid schedule",
+  "ruling": "SCRUM-1054: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md, an attested amount inside the opening expense debit moves to Prepaid Expenses by a request and a different approver",
+  "note": "A different person than the requester, never a support session. The caller sends the title, amount, expense account and term the screen showed; refused if they changed or the ceiling would be passed. Not reversible: generic reversal is refused.",
+  "certification": {
+   "test": "convex/openingExpenseToPrepaid.certification.scrum1054.test.ts",
+   "row": "moves 218.200 of an opening general expense to prepaid expenses over six months through a request and a different approver",
+   "oracleSection": "SCRUM-1054 opening expense to prepaid evidence"
+  }
+ },
+ {
   "door": "bankAccounts.postLateOpeningBalance",
   "class": "ENABLED_CERTIFIED",
   "effect": "posts a bank's stored opening balance once: debit the bank, credit Opening suspense (1900)",

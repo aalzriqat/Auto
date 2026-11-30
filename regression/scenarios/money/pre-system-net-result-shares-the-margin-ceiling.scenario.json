@@ -1,0 +1,41 @@
+{
+  "id": "pre-system-net-result-shares-the-margin-ceiling",
+  "fingerprint": "f6bd1e3d8cb7d1211a8c4e69b6739d12bf7c33daab66de86cb899b4e97b5cbb8",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-net-result-only",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.request",
+      "input": {
+        "margin": "overCeilingWithOtherShapeLive"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "request.refusal",
+      "value": "PRE_SYSTEM_CEILING"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26395",
+      "digest": "f2d04c97f17d495f05e080a1db50f61058870df42c92cb30a97da5d5a9ad0c57"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemNetResult.scrum997.test.ts",
+    "testName": "the ceiling counts a net-only and a sales-and-cost recognition together in either order"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}
