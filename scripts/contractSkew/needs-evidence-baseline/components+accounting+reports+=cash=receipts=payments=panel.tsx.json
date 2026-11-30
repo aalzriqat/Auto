@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "file": "components/accounting/reports/CashReceiptsPaymentsPanel.tsx",
+  "entries": [
+    {
+      "surface": "web",
+      "file": "components/accounting/reports/CashReceiptsPaymentsPanel.tsx",
+      "callSiteId": "components/accounting/reports/CashReceiptsPaymentsPanel.tsx:49:5",
+      "functionId": "accountingCashFlow:cashReceiptsAndPayments",
+      "contractPath": "currency",
+      "kind": "TYPE_UNKNOWN",
+      "cause": "key is declared (string) but the value is `any`: shape-safe, value NOT verified",
+      "fingerprint": "7d6d147c8745bde8",
+      "multiplicity": 1,
+      "rationale": "SCRUM-1045 new call site, author review (not an independent review seat). The client sends currency only when useOrgSettings() returned a settings object whose currency is a non-empty string; it is trimmed and upper-cased and sent only if supportedCurrencyScale accepts it. Otherwise the query is skipped and the screen shows a note; no default currency is substituted. convex/accountingCashFlow.ts declares currency v.string() and refuses an unsupported currency in validateArgs before any read. The extractor reports the value as an opaque TYPE_CLAIM. Local experiments (not committed) narrowed the value through typeof checks with and without type annotations, and replaced the source with the literals KWD and USD chosen by a test on the settings value; the path stayed unproven in every variant that still referenced the settings value. Why that value is opaque was not isolated. A proven value needs a typed currency from a query this role may read, which is a backend change outside this PR. The fingerprint was computed against the locally rendered current spec, not the production spec. No runtime or full-contract certification.",
+      "issue": "SCRUM-1045",
+      "expires": "2027-03-01",
+      "renewal": "SCRUM-1045 new call site, author review (not an independent review seat). The client sends currency only when useOrgSettings() returned a settings object whose currency is a non-empty string; it is trimmed and upper-cased and sent only if supportedCurrencyScale accepts it. Otherwise the query is skipped and the screen shows a note; no default currency is substituted. convex/accountingCashFlow.ts declares currency v.string() and refuses an unsupported currency in validateArgs before any read. The extractor reports the value as an opaque TYPE_CLAIM. Local experiments (not committed) narrowed the value through typeof checks with and without type annotations, and replaced the source with the literals KWD and USD chosen by a test on the settings value; the path stayed unproven in every variant that still referenced the settings value. Why that value is opaque was not isolated. A proven value needs a typed currency from a query this role may read, which is a backend change outside this PR. The fingerprint was computed against the locally rendered current spec, not the production spec. No runtime or full-contract certification. evidence-blobs [[\"components/accounting/reports/CashReceiptsPaymentsPanel.tsx\",\"6894268f7509f050040838cf5114d396d3380060\"],[\"convex/accountingCashFlow.ts\",\"cc507cce0c2ba5b3e2d46f31645c44cd433fa1bd\"]]"
+    }
+  ]
+}
