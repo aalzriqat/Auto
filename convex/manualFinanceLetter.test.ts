@@ -214,6 +214,23 @@ describe("SCRUM-1067 remediation - the letter writer's separation of duties and 
     expect(await refusalCodeOf(enterLetter(s, second, { financierName: "Jordan Auto Finance" }, { S: 0 }))).toBe("MANUAL_FINANCIER_IS_CONFIGURED_COMPANY");
   });
 
+  test("replacing a letter before handover with a DIFFERENT name that is a configured company is refused and the letter stays", async () => {
+    const s = await seedDealership("replace_collide");
+    await s.t.run((ctx) =>
+      ctx.db.insert("financeCompanies", {
+        orgId: s.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0,
+        isActive: true, defaultLtvPercent: 100, adminFees: 0,
+      })
+    );
+    const { applicationId } = await manualApplication(s);
+    await enterLetter(s, applicationId, { financierName: "Gulf Bridge Leasing" }, { S: 0 });
+    const before = await readApp(s, applicationId);
+    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "JORDAN auto finance" }, { S: 0 }))).toBe(
+      "MANUAL_FINANCIER_IS_CONFIGURED_COMPANY"
+    );
+    expect(await readApp(s, applicationId)).toEqual(before);
+  });
+
   test("a name with no letter or digit in it (its key would be empty) is refused and writes nothing", async () => {
     const s = await seedDealership("empty_key");
     const { applicationId } = await manualApplication(s);

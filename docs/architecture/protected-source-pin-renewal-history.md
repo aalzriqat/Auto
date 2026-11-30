@@ -22,6 +22,10 @@ The owner's standing authorization for protected-file changes covers this renewa
 
 The owner directed this change in Jira SCRUM-1017 (ruling 2026-11-26, comment 26114): late first-payment confirmation stays blocked, so the route-switch bypass behind production deal D-000009 is closed instead. `setSupplierSettlementRoute` (settlementRouting.ts) refuses a route change once `vehicleHandoverAt` is set, before any write or audit row; the application detail read (applicationReads.ts) returns `canChangeSettlementRoute` so the screen can lock the control. Previous postimages: applicationReads.ts 13629 bytes, sha256 db860d569f72310e31f7a4c15b2cacc5ccde0dab001b9da6bc48f7a41f4ebdd2; settlementRouting.ts 16665 bytes, sha256 908afc953eeced135c132f7dff3b766914e4249945d582c51c2cd11ceb41e14a. Both pins were recomputed from the LF-normalized source. Independent certification is required on the exact renewed revision.
 
+## SCRUM-1067 manual finance company stage rail
+
+The owner directed this change in Jira SCRUM-1067 (ruling 2026-11-30, comment 26402): the finance company "Other" must work end to end, as if it were any configured company. `readCockpitWorkflow` in `convex/domains/deal/cockpitWorkflow.ts` imports the manual-letter helpers (`isManualFinanceApplication`, `isManualLetterUnitIntact`) and passes the new `manualFinanceLetter` stage fact to `deriveDealStages` (16 added lines); it is undefined for a configured deal, so a configured deal keeps its rail. Previous postimage: 6606 bytes, sha256 52450397fa36c42ac37c885dd791745d2eef4243d6f314faaed1e1bbaeac19a9. The pin was recomputed from the LF-normalized source. Reviewed by both seats at ebdf45a91; independent certification is required on the exact renewed revision.
+
 ## convex/applications.ts
 
 ~~~~text
