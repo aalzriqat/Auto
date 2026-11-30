@@ -127,6 +127,13 @@ export const financeApplicationsTables = {
     manualApproval: v.optional(v.object({
       approvedAmountMinor: v.number(),
       financierName: v.string(),
+      /**
+       * SCRUM-1067: `financierNameKey(financierName)`, stored beside the display
+       * name so the same company typed twice is recognised without scanning.
+       * Optional: a letter entered before this existed has none and keeps
+       * working on its display name, which is what every posting surface freezes.
+       */
+      financierNameKey: v.optional(v.string()),
       dealerSendsMinor: v.number(),
       enteredBy: v.id("users"),
       enteredAt: v.number(),
@@ -530,5 +537,7 @@ export const financeApplicationsTables = {
     .index("by_org_status", ["orgId", "status"])
     .index("by_org_quote", ["orgId", "quoteId"])
     .index("by_org_vehicle", ["orgId", "vehicleId"])
-    .index("by_org_reconciliation", ["orgId", "needsFinancingReconciliation"]),
+    .index("by_org_reconciliation", ["orgId", "needsFinancingReconciliation"])
+    // SCRUM-1067: the manual financier names already used in an organisation.
+    .index("by_org_manual_financier_key", ["orgId", "manualApproval.financierNameKey"]),
 };

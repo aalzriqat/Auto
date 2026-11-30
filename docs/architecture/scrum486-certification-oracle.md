@@ -236,7 +236,6 @@ are outside the snapshot. The guards precede claims and the rate limiter.
 | 2, shortage write-off | `CUSTODY_WRITEOFF_PILOT_DISABLED` | `custody shortage write-off refuses without writes` |
 | 3, legacy migration | `CUSTODY_MIGRATION_PILOT_DISABLED` | `legacy custody migration refuses without writes` |
 | 4, reopen | `CUSTODY_REOPEN_PILOT_DISABLED` | `custody reopen refuses without writes` |
-| 5, manual approval | `MANUAL_FINANCE_APPROVAL_PILOT_DISABLED` | `manual finance approval refuses without writes` |
 | 6, dealer payout (`disbursedAt`) | `EXPECTED_PAYMENT_PAID_PILOT_DISABLED` | `expected payment after dealer payout refuses without writes` |
 | 6, supplier payout (`supplierDisbursementConfirmedAt`) | `EXPECTED_PAYMENT_PAID_PILOT_DISABLED` | `expected payment after supplier payout refuses without writes` |
 | 7, advice amendment | `SUPPLIER_ADVICE_AMENDMENT_PILOT_DISABLED` | `supplier advice amendment refuses without writes` |
@@ -259,6 +258,13 @@ Additional controls preserve duplicate paid occurrences, harmless reorder,
 informational SOURCED costs, and earlier signed rows kept as they are next to a
 positive addition (`preserving legacy signed landed costs still allows a positive addition`). Dealer and supplier payout markers are existing
 schema facts; a supplier discrepancy still means money was paid.
+
+Door 5, `financingEconomics.recordManualFinanceApproval`, is REOPENED by the owner
+(2026-11-30, SCRUM-1067 comments 26402 and 26405), replacing SCRUM-760 comment 23862 for
+this door only. It has no containment code and no refusal cell above. It is
+`ENABLED_UNCERTIFIED` in the door inventory: behaviour tests exist
+(`convex/manualFinanceSettlement.test.ts`, `convex/rt11DoorContainment.test.ts`
+`RT11 door 5 is open`), but no certification row has been executed on a real backend.
 
 Door 9, `cashDrawer.approveVariance`, and all posting rules remain unchanged.
 Historical lifecycle suites explicitly open the pilot doors in tests so their
@@ -474,7 +480,7 @@ OR-4 also requires distinct abandonment rows for: (1) non-refundable consumed ex
 | Sourced agent, CASH | Required | n/a before sale | Covered (`SCRUM486-SRC-CASH-REFUND`) | Covered (`SCRUM486-SRC-CASH-FORFEIT`) | Deposit only; no sale. Pilot evidence only after owner confirms SCRUM-486 c23529. |
 | Sourced agent, configured financier, through dealership | Required | Required; covered with a contribution (`SCRUM486-SRC-FIN-DEP`) | Required | Required | Agency economics use supplier payable, not owned vehicle revenue/COGS. |
 | Sourced agent, configured financier, direct to supplier | Required | Required public guard/refusal if held; covered: `convex/scrum411ForwardOrdering.test.ts` "A 12,500, E 9,000, R 500, H 200, D 1,375: the hand-worked entry posts once and balances" | Required | Required | Supplier, not dealer, receives approved amount; assert 1240 supplier claim and 4170 agency revenue for the no-contribution example. |
-| Owned or sourced, named manual finance company | Required | Required | Required | Required | Financier debtor/settlement gap SCRUM-27, In Progress; no fake customer AR pass. |
+| Owned or sourced, named manual finance company | Required | Required | Required | Required | Financier debtor/settlement gap SCRUM-27, In Progress; no fake customer AR pass. SCRUM-1067 (door 5 reopened 2026-11-30): backend behaviour tests only (`convex/manualFinanceSettlement.test.ts`, serial convex-test). NOT certified: this row has not been executed on a real backend, and no production data was read. |
 | LEASE newly quoted | Required refusal | Required refusal | Required refusal | Required refusal | Current backend retires the mode under SCRUM-495; assert public quote/finalize refusals and unchanged state. Historical lease rows need a separately named migration/support contract. |
 | INTERNAL_INSTALLMENT newly quoted | Required refusal | Required refusal | Required refusal | Required refusal | Owner says dealer never self-finances; assert public refusal and unchanged state. Historical rows are separate. |
 
