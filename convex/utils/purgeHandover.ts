@@ -101,7 +101,7 @@ function consequences(app: Row, set: PurgeSet, tableRows: ReadonlyMap<string, Ro
 }
 
 export function checkHandover(
-  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[],
+  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[], settled: Set<string> = new Set<string>(),
 ): HandoverOverride[] {
   const purged = set.byTable.get(TABLE);
   if (!purged) return [];
@@ -111,6 +111,7 @@ export function checkHandover(
   let unproven = 0;
   for (const app of (tableRows.get(TABLE) ?? []).filter((r) => purged.has(r._id) && isHandedOver(r))) {
     if (!approved.has(app._id)) { unapproved += 1; continue; }
+    settled.add(app._id);
     const { vehicles, vehicleStatus, why } = consequences(app, set, tableRows, tok);
     if (why.length > 0) unproven += 1;
     overrides.push({ applicationId: app._id, vehicleId: typeof app.vehicleId === "string" ? app.vehicleId : null, vehicleStatus, vehicles, liveConsequences: why });

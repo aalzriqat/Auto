@@ -3,11 +3,13 @@
  * hanging on cancelled deals are released, so a CONSUMED commitment root leaves WITH the sale that consumed it and a stale
  * claim leaves with its deal. READ-ONLY and pure: it works on rows the manifest already read (no read of its own).
  *
- * - A root joins ONLY when its status is CONSUMED, the sale that consumed it is itself in the purge, it is BOUND to that sale
- *   (same vehicleId and customerId: a sale has one of each) and it is the only such root of that sale (boundRoots). Any other
- *   kept CONSUMED root naming the purged sale refuses COMMITMENT_SHARED_LINEAGE. Its claims join with it (joinConsumedRoots),
- *   but they are still judged below: a claim of ANY status that names a kept evidence row refuses unless that row is terminal
+ * - Phase 1d: roots and claims join as a whole LINEAGE (`purgeLineage.ts`, joinLineages, all or nothing, inside the closure
+ *   fixpoint). A CONSUMED root is bound to its purged sale by the same vehicle, the same customer or quote, and being the
+ *   only root of that sale; any other kept CONSUMED root naming the purged sale refuses COMMITMENT_SHARED_LINEAGE. Joined
+ *   claims are still judged below: a claim of ANY status that names a kept evidence row refuses unless that row is terminal
  *   and bound to the claim, so a claim on a kept CANCELLED application still goes and one on a live application does not.
+ *   This file also judges every secondary id of a leaving claim, unread rows (COMMITMENT_ROW_UNREAD) and the quote readers
+ *   that would go blind (COMMITMENT_QUOTE_READER_BLIND).
  * - A claim in the purge is judged by its evidence: the deposit, application or reservation it rests on must be purged, or be
  *   terminal (REFUNDED deposit, CANCELLED application); "consumed by a purged sale" counts only for the root's own sale and never over kept live evidence. A reservation has no terminal state. Missing evidence fails closed,
  *   and so does evidence that is not BOUND to the claim (another customer or vehicle, or another kept claim's own evidence).
@@ -17,10 +19,9 @@
  * - `judged` lists the KEPT rows that carry one of these codes, so the generic survivor scan does not refuse them twice.
  */
 import { PURGE_IMPACT_MAP } from "./purgeImpactMap";
+import { CLAIMS, EVIDENCE, ROOTS } from "./purgeLineage";
 import type { ManifestRefusal, PurgeSet, Row, TokenIndex } from "./purgeSurvivors";
 
-const ROOTS = "commitmentRoots";
-const CLAIMS = "vehicleCommitmentClaims";
 const HOLDS = "depositVehicleHolds";
 
 export interface CommitmentItem {
@@ -40,13 +41,6 @@ export interface CommitmentFindings {
   judged: ReadonlySet<string>;
 }
 
-/** Where each kind of claim evidence lives, and the one state in which it is finished history. */
-const EVIDENCE: Readonly<Record<string, { table: string; field: string; terminal?: string }>> = {
-  DEPOSIT: { table: "deposits", field: "depositId", terminal: "REFUNDED" },
-  FINANCE: { table: "financeApplications", field: "applicationId", terminal: "CANCELLED" },
-  RESERVATION: { table: "vehicleReservations", field: "reservationId" },
-};
-
 /** Kept rows of these classes that name a purged id are what the generic survivor scan would refuse. */
 const REFERRER_CLASSES: ReadonlySet<string> = new Set(["ROOT", "EXPLICIT_ROOT", "OWNED_CHILD", "REFUSE_IF_REFERENCED"]);
 
@@ -55,34 +49,6 @@ function byKey(a: string, b: string): number {
   return a > b ? 1 : 0;
 }
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
-
-/**
- * The roots that are PROVEN to be a purged sale's one commitment: CONSUMED by that sale, for the sale's own vehicle and
- * customer (a sale has exactly one of each, cashSales.schema.ts), and the only root that does so. Two roots for one sale, or
- * a root for another car or customer, prove nothing, so neither joins; the kept root then refuses (COMMITMENT_SHARED_LINEAGE).
- */
-function boundRoots(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>): Row[] {
-  const sales = new Map((tableRows.get("sales") ?? []).map((s) => [s._id, s]));
-  const named = (tableRows.get(ROOTS) ?? []).filter((root) => root.status === "CONSUMED" && set.has(text(root.consumedBySaleId)));
-  const bound = named.filter((root) => {
-    const sale = sales.get(text(root.consumedBySaleId));
-    return sale !== undefined && sale.vehicleId === root.vehicleId && sale.customerId === root.customerId;
-  });
-  return bound.filter((root) => bound.filter((other) => other.consumedBySaleId === root.consumedBySaleId).length === 1);
-}
-
-/** Pre-closure: a CONSUMED root bound to a purged sale joins, and so do its claims (unless a kept sale consumed one). */
-export function joinConsumedRoots(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>): void {
-  const joined = new Set<string>();
-  for (const root of boundRoots(set, tableRows)) {
-    set.add(ROOTS, root._id);
-    joined.add(root._id);
-  }
-  for (const claim of tableRows.get(CLAIMS) ?? []) {
-    const consumer = text(claim.consumedBySaleId);
-    if (joined.has(text(claim.rootId)) && (consumer === "" || set.has(consumer))) set.add(CLAIMS, claim._id);
-  }
-}
 
 interface Scan {
   set: PurgeSet;
@@ -97,7 +63,8 @@ interface Scan {
   byId: ReadonlyMap<string, Row>;
 }
 
-type Code = "COMMITMENT_ROOT_NOT_CONSUMED" | "COMMITMENT_EVIDENCE_LIVE" | "COMMITMENT_ACTIVE_HOLD" | "COMMITMENT_SHARED_LINEAGE" | "COMMITMENT_CURRENT_FOR_VEHICLE";
+type Code = "COMMITMENT_ROOT_NOT_CONSUMED" | "COMMITMENT_EVIDENCE_LIVE" | "COMMITMENT_ACTIVE_HOLD" | "COMMITMENT_SHARED_LINEAGE" | "COMMITMENT_CURRENT_FOR_VEHICLE"
+  | "COMMITMENT_QUOTE_READER_BLIND" | "COMMITMENT_ROW_UNREAD";
 
 const refuse = (scan: Scan, code: Code, table: string, detail: string): void => {
   scan.out.push({ code, table, detail, count: 1 });
@@ -170,11 +137,15 @@ function evidenceVehicles(row: Row): string[] {
 }
 
 /** The claims the evidence row names as ITS commitment for this vehicle (deposit pointer, application current claims). */
-function evidenceClaimPointers(row: Row, vehicleId: string): string[] {
+function evidenceClaimPointers(scan: Scan, row: Row, vehicleId: string): string[] {
   const own = text(row.singleVehicleCommitmentClaimId);
   const current = (Array.isArray(row.currentCommitmentClaims) ? row.currentCommitmentClaims : [])
     .filter((c: { vehicleId?: unknown }) => text(c?.vehicleId) === vehicleId).map((c: { claimId?: unknown }) => text(c?.claimId));
-  return [own, ...current].filter((id) => id !== "");
+  // A SLICED deposit answers "which claim holds this car" through its hold rows (deposits.usesVehicleHoldRows), not the scalar.
+  const sliced = row.usesVehicleHoldRows === true
+    ? (scan.tableRows.get(HOLDS) ?? []).filter((h) => h.depositId === row._id && h.vehicleId === vehicleId).map((h) => text(h.sourceCommitmentClaimId))
+    : [];
+  return [own, ...current, ...sliced].filter((id) => id !== "");
 }
 
 /**
@@ -187,7 +158,7 @@ function unboundWhy(scan: Scan, claim: Row, row: Row): string | null {
   if (!root || text(row.customerId) !== text(root.customerId)) return "the evidence row belongs to another customer than the claim's root";
   const vehicles = evidenceVehicles(row);
   if (vehicles.length > 0 && !vehicles.includes(text(claim.vehicleId))) return "the evidence row names another vehicle than the claim";
-  const elsewhere = evidenceClaimPointers(row, text(claim.vehicleId)).filter((id) => id !== claim._id && !scan.mine.has(id));
+  const elsewhere = evidenceClaimPointers(scan, row, text(claim.vehicleId)).filter((id) => id !== claim._id && !scan.mine.has(id));
   return elsewhere.length > 0 ? "the evidence row is the commitment evidence of another, kept claim" : null;
 }
 
@@ -244,7 +215,57 @@ function checkKeptRoot(scan: Scan, claim: Row): void {
   else refuse(scan, "COMMITMENT_SHARED_LINEAGE", CLAIMS, "the claim's root is kept: the lineage lives on");
 }
 
+/** A kept row a secondary reference of a leaving claim names is LIVE (deposit HELD/APPLIED and not deleted, application not CANCELLED, any kept reservation). */
+function isLiveKept(scan: Scan, table: string, row: Row): boolean {
+  if (scan.set.has(row._id)) return false;
+  if (table === "deposits") return row.isDeleted !== true && (row.status === "HELD" || row.status === "APPLIED");
+  if (table === "financeApplications") return row.status !== "CANCELLED";
+  return true;
+}
+
+/**
+ * Every id a leaving claim names, not only its defining evidence: a second reference (a reservation carries the deposit taken with
+ * it) that names a KEPT live row refuses COMMITMENT_EVIDENCE_LIVE, and an evidence or root row that was not read (missing, foreign
+ * or deleted) refuses COMMITMENT_ROW_UNREAD for a claim of ANY status.
+ */
+function checkClaimReferences(scan: Scan, claim: Row): void {
+  const defining = EVIDENCE[text(claim.evidenceKind)];
+  const unreadRoot = !scan.byId.has(text(claim.rootId));
+  const definingRow = defining ? scan.byId.get(text(claim[defining.field])) : undefined;
+  const unreadEvidence = !defining || definingRow === undefined || (definingRow.isDeleted === true && !scan.set.has(definingRow._id));
+  if (unreadRoot || unreadEvidence) refuse(scan, "COMMITMENT_ROW_UNREAD", CLAIMS, "a leaving claim names a root or defining evidence row that was not read (missing, another organization's or deleted), so it cannot be judged");
+  for (const [kind, rule] of Object.entries(EVIDENCE)) {
+    if (kind === text(claim.evidenceKind)) continue;
+    const row = scan.byId.get(text(claim[rule.field]));
+    if (row && isLiveKept(scan, rule.table, row)) refuse(scan, "COMMITMENT_EVIDENCE_LIVE", CLAIMS, `a leaving claim also names a KEPT live ${rule.table} row (${rule.field}): its other evidence is still live`);
+  }
+}
+
+/**
+ * The quote readers (`assertNoQuoteLinkedReservationDeposit`, depositRequestGuards.ts) find a quote's money through commitment
+ * roots (headQuoteId + originReservationId -> reservation -> deposit) and RESERVATION claims (quoteId + depositId). A leaving root
+ * or claim that was the ONLY path to a KEPT live deposit taken off the quote makes that reader blind to it.
+ */
+function checkQuoteReaders(scan: Scan): void {
+  const blind = (deposit: Row | undefined, quoteId: string): boolean =>
+    deposit !== undefined && !scan.set.has(deposit._id) && deposit.isDeleted !== true && (deposit.status === "HELD" || deposit.status === "APPLIED") && text(deposit.quoteId) !== quoteId;
+  for (const root of (scan.tableRows.get(ROOTS) ?? []).filter((r) => scan.set.has(r._id))) {
+    const quote = text(root.headQuoteId);
+    const origin = text(root.originReservationId);
+    if (quote === "" || origin === "") continue;
+    const reservation = scan.byId.get(origin);
+    if (!reservation) refuse(scan, "COMMITMENT_ROW_UNREAD", ROOTS, "a leaving root names an origin reservation that was not read");
+    else if (blind(scan.byId.get(text(reservation.depositId)), quote)) refuse(scan, "COMMITMENT_QUOTE_READER_BLIND", ROOTS, "a leaving root is the quote reader's only path to a kept live reservation deposit that is not on the quote");
+  }
+  for (const claim of (scan.tableRows.get(CLAIMS) ?? []).filter((r) => scan.set.has(r._id))) {
+    const quote = text(claim.quoteId);
+    if (claim.evidenceKind !== "RESERVATION" || quote === "" || text(claim.depositId) === "") continue;
+    if (blind(scan.byId.get(text(claim.depositId)), quote)) refuse(scan, "COMMITMENT_QUOTE_READER_BLIND", CLAIMS, "a leaving RESERVATION claim is the quote reader's only path to a kept live deposit that is not on the quote");
+  }
+}
+
 function checkClaim(scan: Scan, claim: Row): string {
+  checkClaimReferences(scan, claim);
   const { finished, keptLive, label } = evidenceOf(scan, claim);
   if (claim.status === "ACTIVE" ? !finished : keptLive) refuse(scan, "COMMITMENT_EVIDENCE_LIVE", CLAIMS, "a claim rests on live evidence that is kept: only evidence that is purged, or terminal (REFUNDED deposit, CANCELLED application) and bound to this claim, lets it go");
   if (claim.status === "ACTIVE" && hasActiveHold(scan, claim)) refuse(scan, "COMMITMENT_ACTIVE_HOLD", CLAIMS, "an ACTIVE deposit hold still backs the claim");
@@ -272,6 +293,7 @@ export function checkCommitments(set: PurgeSet, tableRows: ReadonlyMap<string, R
     const evidence = checkClaim(scan, claim);
     items.push({ kind: "claim", id: claim._id, status: text(claim.status), vehicleId: text(claim.vehicleId), evidence, keptOpenRootId: open.get(text(claim.vehicleId)) ?? null });
   }
+  checkQuoteReaders(scan);
   checkReferrers(scan);
   return { items: items.toSorted((a, b) => byKey(`${a.kind}|${a.id}`, `${b.kind}|${b.id}`)), judged: scan.judged };
 }

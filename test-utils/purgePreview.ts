@@ -13,6 +13,9 @@ export type Manifest = Extract<PreviewPurgeResult, { success: true }>["manifest"
 
 export interface PreviewRoots { saleIds?: string[]; applicationIds?: string[]; expenseIds?: string[]; transferEventIds?: string[]; payrollRunIds?: string[]; depositIds?: string[] }
 
+/** Phase 1d arguments: listed trace rows (an id overlay, never a proof) and protected ids. */
+export interface PreviewExtras { approvedTraceIds?: string[]; protectedIds?: string[] }
+
 export async function accountId(w: World, systemKey: string): Promise<Id<"chartOfAccounts">> {
   const row = await w.t.run((ctx) =>
     ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", w.orgId).eq("systemKey", systemKey)).first());
@@ -22,7 +25,7 @@ export async function accountId(w: World, systemKey: string): Promise<Id<"chartO
 
 export async function previewResult(
   w: World, roots: PreviewRoots, approvedExceptions: ApprovedException[] = [], approvedLiveRowIds: string[] = [],
-  approvedFieldClearIds: string[] = [],
+  approvedFieldClearIds: string[] = [], extras: PreviewExtras = {},
 ): Promise<PreviewPurgeResult> {
   return await w.t.query(internal.purgeTestRecords.previewPurge, {
     orgId: w.orgId,
@@ -35,14 +38,16 @@ export async function previewResult(
     approvedExceptions,
     ...(approvedLiveRowIds.length > 0 ? { approvedLiveRowIds } : {}),
     ...(approvedFieldClearIds.length > 0 ? { approvedFieldClearIds } : {}),
+    ...(extras.approvedTraceIds ? { approvedTraceIds: extras.approvedTraceIds } : {}),
+    ...(extras.protectedIds ? { protectedIds: extras.protectedIds } : {}),
   }) as PreviewPurgeResult;
 }
 
 export async function preview(
   w: World, roots: PreviewRoots, approvedExceptions: ApprovedException[] = [], approvedLiveRowIds: string[] = [],
-  approvedFieldClearIds: string[] = [],
+  approvedFieldClearIds: string[] = [], extras: PreviewExtras = {},
 ): Promise<Manifest> {
-  const res = await previewResult(w, roots, approvedExceptions, approvedLiveRowIds, approvedFieldClearIds);
+  const res = await previewResult(w, roots, approvedExceptions, approvedLiveRowIds, approvedFieldClearIds, extras);
   if (!res.success) throw new Error(`preview failed: ${res.error}`);
   return res.manifest;
 }

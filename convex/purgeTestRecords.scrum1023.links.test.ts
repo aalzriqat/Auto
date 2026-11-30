@@ -161,7 +161,11 @@ describe("round 1 / R4 - a row joins only when nothing live still holds it", () 
     const first = await claim({ consumedBySaleId: purgedSale });
     const successor = await claim({ restoredFromClaimId: first, consumedBySaleId: liveSale });
     const m = await preview(w, { saleIds: [purgedSale] });
-    expect(codes(m)).toEqual(["SHARED_WITH_LIVE"]);
+    // Phase 1d: the lineage is ONE unit (all or nothing). A successor a live sale consumed keeps the whole unit, so the
+    // purged claim `first` no longer joins alone; the join guard still reports the successor (SHARED_WITH_LIVE).
+    expect(codes(m)).toContain("SHARED_WITH_LIVE");
+    expect(m.ok).toBe(false);
+    // `first` names the purged sale, so the closure still lists it; the refusal (not the listing) is what keeps ok false.
     expect(m.idsByTable.vehicleCommitmentClaims).toEqual([first]);
     expect(Object.values(m.idsByTable).flat()).not.toContain(successor);
   });

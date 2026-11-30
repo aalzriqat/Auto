@@ -27,16 +27,26 @@
  *  6. the ledger proof (`purgeManifestLedger`): complete reversed pairs linked
  *     both ways, zero net per period and account except owner-approved
  *     exceptions pinned to exact ids, open periods, snapshot room.
+ *  7. phase 1d: listed trace rows join only when PROVEN (`purgeTraceRows`), commitment
+ *     lineages join whole or not at all (`purgeLineage`), legacy rows and SETTLED
+ *     payments are proven and period-checked (`purgeLegacyProofs`), protected ids
+ *     never enter, and every approved id must have lifted something (the `settled`
+ *     ledger). Once an OVER_BOUND refusal exists no derived judgment runs and ok
+ *     stays false.
  */
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { loadRoots, overBound, refuseIn, type PurgeRoots, type Run } from "./purgeManifestRoots";
-import { PURGE_ORG_INDEX, PURGE_ROOT_SURVIVOR_INDEX } from "./purgeImpactMap";
-import { readOrgLessAdminAudit, selectAuditRows, type AuditKept } from "./purgeAuditRows";
+import { loadRoots, refuseIn, type PurgeRoots, type Run } from "./purgeManifestRoots";
+import { isOverBound, readOrganization, readTables, refuseProtected, type PurgeExtras } from "./purgeManifestReads";
+import { PURGE_ROOT_SURVIVOR_INDEX } from "./purgeImpactMap";
+import { selectAuditRows, type AuditKept } from "./purgeAuditRows";
 import { refuseExceptions, refuseShared, refuseUnreachable } from "./purgeManifestRefusals";
 import { checkConfirmedPaymentEvidence, type ConfirmedPaymentEvidence } from "./purgeEvidence";
 import { checkHandover, type HandoverOverride } from "./purgeHandover";
-import { checkCommitments, joinConsumedRoots, type CommitmentItem } from "./purgeCommitments";
+import { checkCommitments, type CommitmentFindings, type CommitmentItem } from "./purgeCommitments";
+import { finishLineages, joinLineages, type LineageFinding, type LineageResult } from "./purgeLineage";
+import { checkVoucherNumbers, joinTraceRows, traceRefusals, traceView, type TraceView } from "./purgeTraceRows";
+import { checkDepositLegacyProofs, checkKeptDepositReportGuard, checkLegacyPeriods, type LegacyPeriodRows } from "./purgeLegacyProofs";
 import { joinOwnedChildren, proveExplicitRoots, sharedExplicitRoots, type RootProof } from "./purgeRootProofs";
 import { DEFAULT_PURGE_LIMITS, ReadBudget, type PurgeLimits } from "./purgeBudget";
 import { checkPairs, normalizeApproved } from "./purgeManifestPairs";
@@ -46,12 +56,13 @@ import {
 } from "./purgeManifestLedger";
 import {
   checkLiveStates, findSurvivors, growClosure, joinForwardLinked, namesLiveRoot, PurgeSet, sharedRoots, storageRefs, TokenIndex,
-  type FieldClear, type ManifestRefusal, type Row, type StorageRef, type SurvivingReference,
+  type FieldClear, type ManifestRefusal, type Row, type StorageRef, type SurvivorFindings, type SurvivingReference,
 } from "./purgeSurvivors";
 
 export type { ApprovedException } from "./purgeManifestLedger";
 export type { PurgeLimits } from "./purgeBudget";
 export type { PurgeRoots } from "./purgeManifestRoots";
+export type { PurgeExtras } from "./purgeManifestReads";
 export type { ManifestRefusal, ManifestRefusalCode } from "./purgeSurvivors";
 
 export interface PurgeManifest {
@@ -70,6 +81,11 @@ export interface PurgeManifest {
   rootProofs: RootProof[];
   /** Phase 1c: every commitment root and claim that leaves, with its evidence and the vehicle's kept OPEN root. */
   commitmentItems: CommitmentItem[];
+  /** Phase 1d: every commitment root and claim of a candidate lineage, with its evidence (capped, see LINEAGE_FINDING_CAP). */
+  lineageFindings: LineageFinding[];
+  lineageFindingsTotal: number;
+  /** Phase 1d: purged legacy `transactions` rows per accounting period. */
+  legacyRowsByPeriod: LegacyPeriodRows[];
   survivingReferences: SurvivingReference[];
   /** Kept rows whose ONE link field into the purge set Phase 2 empties (instead of refusing). */
   fieldClears: FieldClear[];
@@ -84,45 +100,6 @@ export interface PurgeManifest {
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
-/**
- * One localized cast: the table name is data here (the impact map), so the
- * generated per-table types cannot apply. Every table read this way is covered
- * by the census test, which proves each name exists and has its org-leading index.
- */
-async function readOrgTable(ctx: QueryCtx, table: string, index: string, orgId: Id<"organizations">, limit: number): Promise<Row[]> {
-  // `as "sales"` / `as "by_org"` only satisfy the compiler; the runtime names are the map's.
-  return await ctx.db.query(table as "sales").withIndex(index as "by_org", (b) => b.eq("orgId", orgId)).take(limit);
-}
-
-/**
- * Reads every scanned table once (then the root tables, as survivors); a table that cannot be read completely refuses,
- * and a spent budget ends the scan: nothing is read past it.
- */
-async function readTables(run: Run, perTableCap: number): Promise<Map<string, Row[]>> {
-  const tableRows = new Map<string, Row[]>();
-  const plan = [...Object.entries(PURGE_ORG_INDEX), ...Object.entries(PURGE_ROOT_SURVIVOR_INDEX)];
-  for (const [table, index] of plan) {
-    const limit = Math.min(perTableCap + 1, run.budget.room());
-    if (limit === 0 || !run.budget.reserve(1)) { run.budget.stop(); overBound(run, table, "the read budget was exhausted"); break; }
-    const rows = await readOrgTable(run.ctx, table, index, run.orgId, limit);
-    run.budget.record(rows.length);
-    if (rows.length > perTableCap) { overBound(run, table, `the table is too large to scan completely (cap ${perTableCap})`); continue; }
-    if (rows.length === limit && limit < perTableCap + 1) { run.budget.stop(); overBound(run, table, "the read budget was exhausted"); break; }
-    tableRows.set(table, rows);
-  }
-  const orgLess = run.budget.exhausted ? null : await readOrgLessAdminAudit(run.ctx, run.budget, tableRows, perTableCap);
-  if (orgLess) overBound(run, "adminAuditLog", orgLess);
-  return tableRows;
-}
-
-/** The organization row has no org index: one `db.get`, token-checked like a scanned table. */
-async function readOrganization(run: Run): Promise<Row | null> {
-  if (!run.budget.reserve(1)) { overBound(run, "organizations", "the read budget was exhausted"); return null; }
-  const org = await run.ctx.db.get(run.orgId);
-  if (org) run.budget.record(1);
-  return org;
-}
-
 interface Grown {
   linesByJournal: Map<string, Doc<"journalLines">[]>;
   ledgerRefusals: LedgerRefusal[];
@@ -134,13 +111,20 @@ interface Grown {
  */
 async function growWithLedger(
   run: Run, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, rootClassIds: ReadonlySet<string>, shared: Map<string, string>,
+  trace: { listed: ReadonlySet<string>; view: TraceView },
 ): Promise<Grown> {
   const grown: Grown = { linesByJournal: new Map(), ledgerRefusals: [] };
   const eventRows = new Map((tableRows.get("accountingEvents") ?? []).map((r) => [r._id, r]));
   const journalRows = new Map((tableRows.get("journalEntries") ?? []).map((r) => [r._id, r]));
   const skipped = new Set<string>();
   for (;;) {
+    // Phase 1d: a proven, listed trace row and a whole commitment lineage join INSIDE the fixpoint, so what they bring is closed too.
+    // They join BEFORE the closure looks at them: the lineage judges its own evidence, the closure's live-root guard must not pre-empt it.
+    while (joinTraceRows(run.set, tableRows, trace.listed, trace.view) || joinLineages(run.set, tableRows)) { /* until stable */ }
+    const before = run.set.ids.size;
     growClosure(run.set, tableRows, tok, rootClassIds, shared);
+    // The closure grew the set: a lineage or trace row may now qualify, so look again before the ledger step.
+    if (run.set.ids.size !== before) continue;
     for (const id of run.set.byTable.get("accountingEvents") ?? []) {
       const named = (eventRows.get(id) as Doc<"accountingEvents"> | undefined)?.journalEntryId;
       const journal = named ? journalRows.get(named) : undefined;
@@ -178,8 +162,11 @@ export async function buildPurgeManifest(
   approvedLiveRowIds: ReadonlyArray<string> = [],
   approvedFieldClearIds: ReadonlyArray<string> = [],
   limits: PurgeLimits = DEFAULT_PURGE_LIMITS,
+  extras: PurgeExtras = {},
 ): Promise<PurgeManifest> {
   const approved = normalizeApproved(approvedRaw);
+  const approvedTraceIds = extras.approvedTraceIds ?? [];
+  const protectedIds = new Set(extras.protectedIds ?? []);
   const run: Run = { ctx, orgId, budget: new ReadBudget(limits), refusals: [], set: new PurgeSet() };
   await loadRoots(run, roots);
   const tableRows = run.budget.exhausted ? new Map<string, Row[]>() : await readTables(run, limits.perTableCap);
@@ -188,38 +175,59 @@ export async function buildPurgeManifest(
   const rootClassIds = new Set(Object.keys(PURGE_ROOT_SURVIVOR_INDEX).flatMap((t) => (tableRows.get(t) ?? []).map((r) => r._id)));
   const shared = new Map<string, string>();
   joinOwnedChildren(run.set, tableRows);
-  joinConsumedRoots(run.set, tableRows);
-  const grown = await growWithLedger(run, tableRows, tok, rootClassIds, shared);
-  sharedRoots(run.set, tableRows, tok, rootClassIds, shared);
-  sharedExplicitRoots(run.set, tableRows, tok, rootClassIds, shared);
-  joinForwardLinked(run.set, tableRows, tok);
-  // Audit rows join LAST, after the closure: they delete with their subject and never grow the set.
-  const auditRowsMentioningKept = selectAuditRows(run.set, tableRows, tok);
-  const commitments = checkCommitments(run.set, tableRows, tok, run.refusals);
-  const survivors = findSurvivors(run.set, tableRows, tok, organization, approvedFieldClearIds, commitments.judged);
-  for (const s of survivors.survivingReferences) refuseIn(run, "SURVIVING_REFERENCE", s.table, "a row that must survive mentions a purged id", s.count);
-  for (const [table, count] of Object.entries(survivors.auditRowsByTable)) {
-    refuseIn(run, "AUDIT_MIXED_SUBJECT", table, "an audit row about a KEPT record quotes a purged id: deleting it would erase that record's history, so the owner must rule on it", count);
+  const grown = await growWithLedger(run, tableRows, tok, rootClassIds, shared, { listed: new Set(approvedTraceIds), view: traceView(orgId, run.set, tableRows, tok) });
+  // Once ANY read bound is hit (a table over its cap, the budget, a journal read) the scan is incomplete: every judgment derived
+  // from it is skipped, and OVER_BOUND alone keeps `ok` false.
+  const stopped = (): boolean => run.budget.exhausted || run.refusals.some(isOverBound) || grown.ledgerRefusals.some(isOverBound);
+  const done = !stopped();
+  const ledgerRefusals: LedgerRefusal[] = [...grown.ledgerRefusals];
+  const settled = new Set<string>(); // approved ids that lifted (or were judged for) a refusal: every other approved id is stale
+  let auditRowsMentioningKept: AuditKept[] = [];
+  let commitments: CommitmentFindings = { items: [], judged: new Set<string>() };
+  let lineage: LineageResult = { findings: [], findingsTotal: 0 };
+  let survivors: SurvivorFindings = { survivingReferences: [], auditRowsByTable: {}, fieldClears: [], needsApproval: {}, unusedApprovals: [] };
+  let legacyRowsByPeriod: LegacyPeriodRows[] = [];
+  if (done) {
+    sharedRoots(run.set, tableRows, tok, rootClassIds, shared);
+    sharedExplicitRoots(run.set, tableRows, tok, rootClassIds, shared);
+    joinForwardLinked(run.set, tableRows, tok);
+    // Audit rows join LAST, after the closure: they delete with their subject and never grow the set.
+    auditRowsMentioningKept = selectAuditRows(run.set, tableRows, tok);
+    lineage = finishLineages(run.set, tableRows, run.refusals);
+    commitments = checkCommitments(run.set, tableRows, tok, run.refusals);
+    survivors = findSurvivors(run.set, tableRows, tok, organization, approvedFieldClearIds, commitments.judged);
+    for (const s of survivors.survivingReferences) refuseIn(run, "SURVIVING_REFERENCE", s.table, "a row that must survive mentions a purged id", s.count);
+    for (const [table, count] of Object.entries(survivors.auditRowsByTable)) {
+      refuseIn(run, "AUDIT_MIXED_SUBJECT", table, "an audit row about a KEPT record quotes a purged id: deleting it would erase that record's history, so the owner must rule on it", count);
+    }
+    refuseShared(run.refusals, shared);
+    traceRefusals(run.set, tableRows, new Set(approvedTraceIds), traceView(orgId, run.set, tableRows, tok), run.refusals, settled);
+    checkVoucherNumbers(run.set, tableRows, run.refusals);
+    checkDepositLegacyProofs(run.set, tableRows, tok, run.refusals);
+    checkKeptDepositReportGuard(run.set, tableRows, tok, run.refusals);
+    legacyRowsByPeriod = await checkLegacyPeriods(ctx, orgId, run.budget, run.set, tableRows, run.refusals, limits.perTableCap);
+    refuseProtected(run, tableRows, tok, protectedIds, [...approvedLiveRowIds, ...approvedFieldClearIds, ...approvedTraceIds]);
   }
-  refuseShared(run.refusals, shared);
   const events = new Map(purgedRows(run, tableRows, "accountingEvents").map((r) => [r._id, r as Doc<"accountingEvents">]));
   const journals = new Map(purgedRows(run, tableRows, "journalEntries").map((r) => [r._id, r as Doc<"journalEntries">]));
-  const ledgerRefusals: LedgerRefusal[] = [...grown.ledgerRefusals];
   let confirmedPaymentEvidence: ConfirmedPaymentEvidence[] = [];
   let handoverOverrides: HandoverOverride[] = [];
   let rootProofs: RootProof[] = [];
   let proven: { eventIds: ReadonlySet<string>; journalIds: ReadonlySet<string> } = { eventIds: new Set(), journalIds: new Set() };
-  // A spent budget means the scan is incomplete: checks that compare against what was read would only add noise.
-  if (!run.budget.exhausted) {
+  if (done && !stopped()) {
     for (const [table, count] of Object.entries(survivors.needsApproval)) {
       refuseIn(run, "FIELD_CLEAR_NEEDS_APPROVAL", table, "a kept row links to the purge by one field; emptying it changes behaviour, so only an owner-approved id may be cleared", count);
     }
     if (survivors.unusedApprovals.length > 0) {
       refuseIn(run, "APPROVED_ROW_NOT_IN_PURGE", "approvedFieldClearIds", "an approved field-clear id is not a clear this purge lists", survivors.unusedApprovals.length);
     }
-    checkLiveStates(run.set, tableRows, approvedLiveRowIds, run.refusals);
-    confirmedPaymentEvidence = checkConfirmedPaymentEvidence(run.set, tableRows, tok, approvedLiveRowIds, run.refusals);
-    handoverOverrides = checkHandover(run.set, tableRows, tok, approvedLiveRowIds, run.refusals);
+    checkLiveStates(run.set, tableRows, approvedLiveRowIds, run.refusals, settled);
+    confirmedPaymentEvidence = checkConfirmedPaymentEvidence(run.set, tableRows, tok, approvedLiveRowIds, run.refusals, settled);
+    handoverOverrides = checkHandover(run.set, tableRows, tok, approvedLiveRowIds, run.refusals, settled);
+    const unlifted = [...approvedLiveRowIds, ...approvedTraceIds].filter((id) => !settled.has(id));
+    if (unlifted.length > 0) {
+      refuseIn(run, "APPROVED_ROW_NOT_IN_PURGE", "approvedLiveRowIds", "an approved row id lifted no refusal of this purge (not in the purge set, not in a live state, or never proven)", unlifted.length);
+    }
     const proofs = proveExplicitRoots(run.set, tableRows, tok, rootClassIds);
     run.refusals.push(...proofs.refusals);
     rootProofs = proofs.proofs;
@@ -228,7 +236,7 @@ export async function buildPurgeManifest(
     refuseUnreachable(run.refusals, run.set, approved, tableRows, tok);
     checkPairs(events, journals, approved, ledgerRefusals, proven);
   }
-  const ledger = run.budget.exhausted
+  const ledger = !done || stopped()
     ? { refusals: [], accountNet: [], exceptionItems: [], snapshotAdjustments: [], closedPeriodHits: [] }
     : await checkLedger(ctx, orgId, run.budget, journals, grown.linesByJournal, approved);
   run.refusals.push(...ledgerRefusals, ...ledger.refusals);
@@ -252,6 +260,9 @@ export async function buildPurgeManifest(
     handoverOverrides,
     rootProofs,
     commitmentItems: commitments.items,
+    lineageFindings: lineage.findings,
+    lineageFindingsTotal: lineage.findingsTotal,
+    legacyRowsByPeriod,
     survivingReferences: survivors.survivingReferences,
     fieldClears: survivors.fieldClears,
     storageIds: storageRefs(run.set, tableRows),
