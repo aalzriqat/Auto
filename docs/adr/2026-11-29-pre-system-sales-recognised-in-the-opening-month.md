@@ -29,7 +29,7 @@ Why two accounts and not the ordinary sales accounts. The operational sales and 
 
 Accepted differences.
 
-- The operational sales and profit reports and the dashboard do not show a recognition; the ledger Profit & Loss is the basis. The screen will say so.
+- The sales and profit report returns the live recognitions of a period as a separate figure beside its sale-row totals (owner ruling of 2026-11-30, SCRUM-997 comment 26459: the month's net profit must be readable from the reports screen). It is never added into the sale-row totals, which keep agreeing with accounts 4100 and 5100, and it is withheld from a reader without finance view. The dashboard does not show a recognition. The ledger Profit & Loss remains the basis.
 - The management settlement report's official net income includes a recognition. Distribution is off in the pilot and production has no settlement plan (read-only check, 2026-11-29).
 - Other writers to Retained Earnings exist outside the opening and are not part of the ceiling.
 
@@ -41,7 +41,7 @@ To roll back before approval, dismiss the request. After approval, undo it throu
 
 ## Net result only
 
-Owner ruling 2026-11-30 (SCRUM-997 comments 26391 to 26394): the two people hold only the net result of the deals made before the system started, 4,393.700 JOD for 1 to 9 November, already inside the opening's credit to 3100. They will not supply sales and cost.
+Owner ruling 2026-11-30 (SCRUM-997 comments 26391 to 26394): the two people hold only the net result of the deals made before the system started, 4,393.700 JOD for 1 to 9 November, already inside the opening's credit to 3100. They will not supply sales and cost. The owner replaced that figure with 3,707.700 JOD later the same day (SCRUM-1019 comment 26457); the earlier request was dismissed and the recognition was approved at 3,707.700.
 
 When the two people hold only the net result of the deals made before the system started, the request carries that net result and no sales or cost figure. Approval posts one balanced journal of two lines at the opening date: debit 3100 for the net result, credit a system revenue account of its own, 4191 "Net Result of Deals Before System Start". Nothing is posted to 4190 or 5190. A request is either sales-and-cost or net-only, never both. The ceiling, the two-person rule, the session rule, the states and the undo are unchanged; the undo's mirror is the two-line mirror. The income statement then shows the net result as one revenue line; the gross sales and cost of sales of those days are not shown anywhere, and the screen says so.
 

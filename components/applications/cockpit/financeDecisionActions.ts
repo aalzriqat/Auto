@@ -109,7 +109,7 @@ export function decisionActionAvailability(
 }
 
 /** Which of the card's dialogs a focus-row step opens. */
-export type FinanceDecisionDialog = "RECORD_QUOTATION" | "RECORD_APPRAISAL" | "RECORD_APPROVAL";
+export type FinanceDecisionDialog = "RECORD_QUOTATION" | "RECORD_APPRAISAL" | "RECORD_APPROVAL" | "RECORD_MANUAL_LETTER";
 
 /**
  * The ONE next thing the finance company's decision needs, in the order the

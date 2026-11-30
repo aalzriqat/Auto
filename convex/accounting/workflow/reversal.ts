@@ -3,7 +3,9 @@ import { type Id } from "../../_generated/dataModel";
 import { type EventType } from "../postingRules";
 import { getOpenPeriodForDate } from "../../utils/postingPeriod";
 import { reverseAccountingEvent } from "../reversals";
-import { assertNoActiveCorrectionOn } from "../postCutoverCorrection";
+import { assertNoActiveCorrectionOn, refusePostCutover } from "../postCutoverCorrection";
+import { AppErrorCode } from "../../utils/errors";
+import { OPENING_CLAIM_CORRECTION_EVENT } from "../../utils/openingSupplierClaimCorrectionPayload";
 import { enqueuePendingReversal, cancelPendingPostByKey } from "../outboxIngress";
 
 /**
@@ -117,6 +119,8 @@ export async function reverseEventIfPosted(
   if (originalEvent) {
     // SCRUM-1019: refuse before the period branch so a deferred (outbox) reversal cannot be queued under a live offset.
     await assertNoActiveCorrectionOn(ctx, args.orgId, originalEvent._id);
+    // SCRUM-1019: an opening claim correction is undone through its door only, never reversed or queued for reversal.
+    if (originalEvent.eventType === OPENING_CLAIM_CORRECTION_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
     const period = await getOpenPeriodForDate(ctx, args.orgId, args.reversalDate);
     if (period) {
       await reverseAccountingEvent(ctx, {

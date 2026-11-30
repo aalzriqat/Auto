@@ -22,6 +22,7 @@ import type { StageDeepLink } from "./dealStepView";
 import type { WorkflowAction } from "./DealWorkflowAction";
 import type { FinanceDecisionFacts } from "./FinanceCompanyDecisionCard";
 import type { FinancingPlanFacts } from "./FinancingPlanPanel";
+import type { ManualFinanceWiring } from "./manualFinanceLetterActions";
 import type {
   DirectPaymentBankOptions,
   HandoverCostsPanel,
@@ -69,6 +70,8 @@ export type ActiveAppraisalProvider = "FINANCE_COMPANY" | "INDEPENDENT" | null;
  */
 export type FinanceDecisionWiring = {
   facts: FinanceDecisionFacts;
+  /** SCRUM-1067: present exactly when the finance company is not set up ("Other"); its letter replaces the quotation. */
+  manual?: ManualFinanceWiring;
   /** The application's OWN pinned currency, which need not be the org's. */
   currency: string | null;
   canRecordQuotation: boolean;

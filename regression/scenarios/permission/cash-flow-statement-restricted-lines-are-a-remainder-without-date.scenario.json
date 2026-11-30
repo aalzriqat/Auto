@@ -1,0 +1,67 @@
+{
+  "id": "cash-flow-statement-restricted-lines-are-a-remainder-without-date",
+  "fingerprint": "0c4dbfac0b0ff99660684c6f47bea0b7f81c7243a63678dcd41b0e1b3dfe8c8a",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-statement-view",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "action": "database.postCashPayroll",
+      "input": { "amountMinor": 12000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashCommission",
+      "input": { "amountMinor": 3000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashExpense",
+      "input": { "amountMinor": 5000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashPayrollRefund",
+      "input": { "amountMinor": 2000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashDeposit",
+      "input": { "amountMinor": 40000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": { "currency": "JOD", "period": "june" },
+      "actor": { "org": "A", "role": "finance-with-cost" }
+    }
+  ],
+  "expected": [
+    { "observable": "all.payments.totalMinor", "value": 20000 },
+    { "observable": "all.payments.count", "value": 3 },
+    { "observable": "all.payments.restricted.amountMinor", "value": 15000 },
+    { "observable": "all.payments.restricted.count", "value": 2 },
+    { "observable": "all.payments.lines.families", "value": "EXPENSE" },
+    { "observable": "all.receipts.totalMinor", "value": 42000 },
+    { "observable": "all.receipts.restricted.amountMinor", "value": 2000 },
+    { "observable": "all.receipts.restricted.count", "value": 1 },
+    { "observable": "all.receipts.lines.families", "value": "DEPOSIT" },
+    { "observable": "restricted.lines.dateOrPosition", "value": "absent" }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.statements.test.ts",
+    "testName": "restricted lines are counted in the totals, not listed, and reported as a remainder without a date"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}

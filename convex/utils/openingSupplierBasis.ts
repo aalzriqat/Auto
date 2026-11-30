@@ -8,6 +8,7 @@ import {
   requireOpeningSettlementBasis,
   type OpeningSettlementReader,
 } from "./openingSettlementBasis";
+import { verifiedClaimReduction } from "./openingSupplierClaimCorrectionProof";
 const refuse = () =>
   new ConvexError(
     "The opening obligation cannot be verified. Ask finance to review it before settlement.",
@@ -83,13 +84,16 @@ export async function openingRecoveryBasis(
     "SUPPLIER_RECOVERABLE",
     reader,
   );
+  // SCRUM-1019: a verified claim correction lowers what the row may hold; a proof that fails is unavailable, never zero.
+  const reduction = basis.kind === "AVAILABLE" ? await verifiedClaimReduction(ctx, orgId, row, { basis, reader }) : 0;
+  if (reduction === null) throw refuse();
   if (
     basis.kind !== "AVAILABLE" ||
     basis.allocation.kind !== "SUPPLIER_RECOVERABLE" ||
     basis.result.kind !== "SUPPLIER_RECOVERABLE" ||
     basis.result.recoveryId !== row._id ||
     row.orgId !== orgId ||
-    row.amountDueMinor !== basis.amountMinor ||
+    row.amountDueMinor !== basis.amountMinor - reduction ||
     row.currency !== basis.currency ||
     row.title !== basis.allocation.title.trim() ||
     !sameOpeningSupplier(
@@ -99,7 +103,8 @@ export async function openingRecoveryBasis(
     row.purpose !== basis.allocation.purpose
   )
     throw refuse();
-  return basis;
+  // The basis carries the EFFECTIVE amount, so every receipt bound reads the corrected figure.
+  return reduction === 0 ? basis : { ...basis, amountMinor: basis.amountMinor - reduction };
 }
 export async function openingPayableBasis(
   ctx: Ctx,

@@ -1,0 +1,63 @@
+{
+  "id": "opening-claim-correction-debit-side-split-posts-and-undoes-as-mirror",
+  "fingerprint": "54bc79b82e058caf12dc7ca037e027a70e62837181fb4f9a5aef2475e81bd404",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1019-oc1-backend",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingClaimCorrection.apply",
+      "input": {
+        "item": "OC1",
+        "direction": "apply",
+        "suspenseSide": "DEBIT"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journal.lines.added",
+      "value": 3
+    },
+    {
+      "observable": "journal.line.retainedEarnings",
+      "value": "debit_1000000"
+    },
+    {
+      "observable": "journal.line.openingSuspense",
+      "value": "debit_104000"
+    },
+    {
+      "observable": "journal.line.supplierReceivable",
+      "value": "credit_1104000"
+    },
+    {
+      "observable": "claimRow.amountDueMinor",
+      "value": 1481000
+    },
+    {
+      "observable": "preview.ceilingReductionMinor",
+      "value": 1000000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26457",
+      "digest": "9426760ec81956af9b198cd0a95959ed0cae547024065b03871de3da6f109095"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1019OpeningClaimCorrection.sides.test.ts",
+    "testName": "opening claim correction with the suspense part debited posts debit 3100 and 1900 and credit the control account"
+  },
+  "matrixRow": "SCRUM1019-OC1-debit-side"
+}

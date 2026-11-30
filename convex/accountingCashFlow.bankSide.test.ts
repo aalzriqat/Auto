@@ -10,7 +10,7 @@ import * as bankBook from "./accounting/bankBookBalances";
 import * as assembly from "./accounting/cashFlowAssembly";
 import { CASH_FLOW_LINE_SCAN_CAP } from "./accountingCashFlow";
 import type { Doc, Id } from "./_generated/dataModel";
-import { FROM, TO, Y, account, bank, day, put, putTransfer, report, seed as seedFixture } from "../test-utils/cashFlowFixture";
+import { FROM, TO, Y, account, bank, day, put, putTransfer, report, seed as seedFixture, statementView } from "../test-utils/cashFlowFixture";
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const seed = () => seedFixture(MODULE_GLOB);
@@ -297,6 +297,11 @@ describe("read budget under enforced Convex ceilings (transactionLimits)", () =>
     expect(account(r, "cash")).toMatchObject({ status: "OK", inMinor: CASH_FLOW_LINE_SCAN_CAP, closingMinor: CASH_FLOW_LINE_SCAN_CAP });
     expect(account(r, "bank", a)).toMatchObject({ status: "OK", inMinor: CASH_FLOW_LINE_SCAN_CAP });
     expect(r.combined).toMatchObject({ status: "OK", closingMinor: 2 * CASH_FLOW_LINE_SCAN_CAP });
+    // The statement view adds no read: at the worst allowed scan it is still returned, complete, inside the same limits.
+    const all = statementView(r, "all");
+    expect(all.total).toMatchObject({ inMinor: 2 * CASH_FLOW_LINE_SCAN_CAP, closingMinor: 2 * CASH_FLOW_LINE_SCAN_CAP });
+    expect(all.receipts).toMatchObject({ totalMinor: 2 * CASH_FLOW_LINE_SCAN_CAP, count: 2 * CASH_FLOW_LINE_SCAN_CAP });
+    expect(all.receipts.lines).toHaveLength(2 * CASH_FLOW_LINE_SCAN_CAP);
   }, 300_000);
 });
 
