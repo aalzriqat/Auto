@@ -23,6 +23,8 @@ export const FINANCE_EVIDENCE_DELETION_STEPS = [
   // SCRUM-961: request rows point at the event and journal they created, so they are removed before those.
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
+  { kind: "orgRows", table: "manualJournalReversalRequests", index: "by_org" }, // SCRUM-1057 D4: points at the manual journal, its event and the mirror, so it goes before those.
+  // SCRUM-1054: a correction row points at the event and journal it created, so it goes before those.
   { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
 ] as const;
 
@@ -71,6 +73,10 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   "fixedAssetEvents.accountingEventId->accountingEvents": { required: false },
   "manualJournalDrafts.journalEntryId->journalEntries": { required: false },
   "manualJournalDrafts.lines[].accountId->chartOfAccounts": { required: true },
+  "manualJournalReversalRequests.eventId->accountingEvents": { required: true },
+  "manualJournalReversalRequests.journalEntryId->journalEntries": { required: true },
+  "manualJournalReversalRequests.reversalEventId->accountingEvents": { required: false },
+  "manualJournalReversalRequests.reversalJournalEntryId->journalEntries": { required: false },
   "openingBalanceDrafts.journalEntryId->journalEntries": { required: false },
   "openingBalanceDrafts.voidRequest.reversalJournalEntryId->journalEntries": { required: false },
   // Classification proof lives on the retained draft. The existing survivor

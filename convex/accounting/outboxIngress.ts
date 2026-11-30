@@ -6,6 +6,8 @@ import { assertOpeningPostingProof } from "../utils/openingPostingProof";
 import { type MutationCtx } from "../_generated/server";
 import { type Id } from "../_generated/dataModel";
 import { type PostCommand } from "./postingEngine";
+import { ConvexError } from "convex/values";
+import { manualJournalQueueRefusal } from "./manualJournalPosting";
 import { isPostedReversalOf, reversalKeyConflict } from "./reversals";
 
 // ─── Enqueue helpers (called from workflow hooks) ─────────────────────────────
@@ -28,6 +30,8 @@ export async function enqueuePendingPost(
 ): Promise<void> {
   await assertOpeningPostingProof(ctx,cmd,openingReader);
   await assertOrgEconomicallyActive(ctx, cmd.orgId);
+  const unqueueable = manualJournalQueueRefusal(cmd.eventType);
+  if (unqueueable) throw new ConvexError(unqueueable);
 
   // Dedupe by idempotency key — never queue the same logical event twice.
   const existing = await ctx.db
