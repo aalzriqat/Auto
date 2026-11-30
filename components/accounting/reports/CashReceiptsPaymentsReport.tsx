@@ -46,17 +46,18 @@ export const CASH_FLOW_OWN_FAMILY_KEY: Record<string, TranslationKey> = {
   UNCLASSIFIED: "CashFlowFamily_UNCLASSIFIED",
 };
 
+const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
+
 export function cashFlowFamilyLabel(family: string, t: Translate): string {
-  const own = CASH_FLOW_OWN_FAMILY_KEY[family];
-  if (own) return t(own);
+  if (hasOwn(CASH_FLOW_OWN_FAMILY_KEY, family)) return t(CASH_FLOW_OWN_FAMILY_KEY[family]);
   const shared = `JournalSource_${family}`;
-  if (Object.prototype.hasOwnProperty.call(dictionaries.en, shared)) return t(shared as TranslationKey);
+  if (hasOwn(dictionaries.en, shared)) return t(shared as TranslationKey);
   // A family this screen does not know yet: say so, with the server's code, rather than hide or rename it.
   return interpolate(t("CashFlowFamilyUnknown"), { family });
 }
 
 function reasonText(reason: CashFlowReason | undefined, t: Translate): string {
-  return reason ? t(CASH_FLOW_REASON_KEY[reason] ?? "CashFlowReasonUnknown") : t("CashFlowReasonUnknown");
+  return reason && hasOwn(CASH_FLOW_REASON_KEY, reason) ? t(CASH_FLOW_REASON_KEY[reason]) : t("CashFlowReasonUnknown");
 }
 
 function formatUtcDate(ms: number, locale: string): string {
