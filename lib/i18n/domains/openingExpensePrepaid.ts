@@ -16,7 +16,7 @@ const messages = defineBilingualMessages({
   ExpPrepaidNone: ["No opening expense has been moved to prepaid.", "لم يُنقل أي مصروف افتتاحي إلى المصروفات المدفوعة مقدماً."],
   ExpPrepaidRequestAction: ["Move an item to prepaid", "نقل بند إلى المدفوعة مقدماً"],
   ExpPrepaidReview: ["Review request", "مراجعة الطلب"],
-  ExpPrepaidOneAtATime: ["One request at a time: a new item can be requested after this one is approved or dismissed.", "طلب واحد في كل مرة: يمكن طلب بند جديد بعد اعتماد هذا الطلب أو رفضه."],
+  ExpPrepaidOneAtATime: ["One request at a time: a new item can be requested after this one is approved or dismissed.", "طلب واحد في كل مرة: يمكن طلب بند جديد بعد اعتماد هذا الطلب أو إلغائه."],
   ExpPrepaidManageNeeded: ["Finance management permission is needed to request or decide.", "تلزم صلاحية إدارة المالية لتقديم طلب أو اتخاذ قرار."],
   ExpPrepaidApprovedTitle: ["Moved to prepaid", "ما نُقل إلى المدفوعة مقدماً"],
   ExpPrepaidScheduleNote: [
@@ -33,12 +33,18 @@ const messages = defineBilingualMessages({
   ExpPrepaidExpenseAccount: ["Expense account in the opening entry", "حساب المصروف في قيد الافتتاح"],
   ExpPrepaidExpenseAccountHint: ["The account the opening entry debited for this item. It is credited now and receives the monthly amounts.", "الحساب الذي حمّله قيد الافتتاح بهذا البند. يُقيَّد دائناً الآن وتُحمَّل عليه المبالغ الشهرية."],
   ExpPrepaidTerm: ["Term", "المدة"],
-  ExpPrepaidTermValue: ["{n} months", "{n} شهر"],
+  // One per Intl.PluralRules category (CLDR): Arabic uses all six, English only "one" and "other".
+  ExpPrepaidTermValue_zero: ["{n} months", "{n} شهر"],
+  ExpPrepaidTermValue_one: ["{n} month", "شهر واحد"],
+  ExpPrepaidTermValue_two: ["{n} months", "شهران"],
+  ExpPrepaidTermValue_few: ["{n} months", "{n} أشهر"],
+  ExpPrepaidTermValue_many: ["{n} months", "{n} شهرًا"],
+  ExpPrepaidTermValue_other: ["{n} months", "{n} شهر"],
   ExpPrepaidStartMonth: ["First month", "الشهر الأول"],
   ExpPrepaidRequestedBy: ["Requested by", "مقدّم الطلب"],
   ExpPrepaidByYou: ["You", "أنت"],
   ExpPrepaidByOther: ["Another team member", "عضو آخر في الفريق"],
-  ExpPrepaidWaitingSecondPerson: ["You asked for this. A different authorised person must approve it; you can dismiss it.", "أنت من قدّم هذا الطلب. يجب أن يعتمده شخص مخوّل آخر، ويمكنك رفضه."],
+  ExpPrepaidWaitingSecondPerson: ["You asked for this. A different authorised person must approve it; you can dismiss it.", "أنت من قدّم هذا الطلب. يجب أن يعتمده شخص مخوّل آخر، ويمكنك إلغاؤه."],
 
   ExpPrepaidRequestTitle: ["Move an opening expense to prepaid", "نقل مصروف افتتاحي إلى المدفوعة مقدماً"],
   ExpPrepaidRequestHelp: [
@@ -55,7 +61,7 @@ const messages = defineBilingualMessages({
   ExpPrepaidPreviewMismatch: ["The preview does not match these figures. Check them and try again.", "المعاينة لا تطابق هذه الأرقام. راجعها وحاول مجدداً."],
   ExpPrepaidOpeningDebit: ["Opening entry's debit to this account", "ما حمّله قيد الافتتاح على هذا الحساب"],
   ExpPrepaidAlreadyMoved: ["Already moved to prepaid", "ما نُقل سابقاً إلى المدفوعة مقدماً"],
-  ExpPrepaidRemaining: ["Left that can be moved", "المتبقي القابل للنقل"],
+  ExpPrepaidRemaining: ["Available to move before this request", "المتاح للنقل قبل هذا الطلب"],
   ExpPrepaidPrepaidAccount: ["Prepaid expenses", "مصروفات مدفوعة مقدماً"],
   ExpPrepaidAccountWithCode: ["{name} ({code})", "{name} ({code})"],
   ExpPrepaidJournalAccount: ["Account", "الحساب"],
@@ -73,15 +79,19 @@ const messages = defineBilingualMessages({
 
   ExpPrepaidReviewTitle: ["Review: move an opening expense to prepaid", "مراجعة: نقل مصروف افتتاحي إلى المدفوعة مقدماً"],
   ExpPrepaidApprovalPosts: ["What approval posts", "ما سيرحّله الاعتماد"],
-  ExpPrepaidCannotApprove: ["It cannot be approved now; it can be dismissed.", "لا يمكن اعتماده الآن، ويمكن رفضه."],
+  ExpPrepaidCannotApprove: ["It cannot be approved now; it can be dismissed.", "لا يمكن اعتماده الآن، ويمكن إلغاؤه."],
   ExpPrepaidNoUndo: [
     "There is no undo. Once approved, this journal entry and its monthly schedule cannot be reversed from the system in this release. Check every figure before approving.",
     "لا يوجد تراجع. بعد الاعتماد لا يمكن عكس هذا القيد وجدوله الشهري من النظام في هذا الإصدار. راجع كل رقم قبل الاعتماد.",
   ],
   ExpPrepaidApprove: ["Approve and post", "اعتماد وترحيل"],
-  ExpPrepaidDismiss: ["Dismiss", "رفض"],
+  ExpPrepaidDismiss: ["Dismiss request", "إلغاء الطلب"],
   ExpPrepaidApproved: ["Approved and posted.", "اعتُمد ورُحّل."],
-  ExpPrepaidDismissed: ["Request dismissed. Nothing was posted.", "رُفض الطلب. لم يُرحَّل أي شيء."],
+  ExpPrepaidRequestChanged: [
+    "The request you were reviewing has changed. Read the current request before deciding.",
+    "تغيّر الطلب الذي كنت تراجعه. اقرأ الطلب الحالي قبل اتخاذ القرار.",
+  ],
+  ExpPrepaidDismissed: ["Request dismissed. Nothing was posted.", "أُلغي الطلب. لم يُرحَّل أي شيء."],
 });
 
 export const openingExpensePrepaidEn = messages.en;

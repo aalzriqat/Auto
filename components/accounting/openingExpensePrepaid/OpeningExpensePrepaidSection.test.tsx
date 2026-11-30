@@ -4,7 +4,7 @@
  * readers without finance management see the status only; one pending request blocks a new one; a failed read degrades
  * to one line.
  */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -17,6 +17,9 @@ const dictionaries = appDictionaries as unknown as Record<"en" | "ar", Record<st
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   opening: vi.fn(),
+  preview: vi.fn(),
+  approve: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   queryArgs: [] as unknown[],
   permissions: [] as string[],
   locale: "en" as "en" | "ar",
@@ -29,12 +32,13 @@ vi.mock("convex/react", () => ({
     const name = getFunctionName(ref);
     if (name === "openingExpenseToPrepaid:correctionStatus") return mocks.status();
     if (name === "accountingCutover:openingBalanceStatus") return mocks.opening();
-    if (name === "openingExpenseToPrepaid:previewCorrection") return undefined;
+    if (name === "openingExpenseToPrepaid:previewCorrection") return mocks.preview(args);
     throw new Error(`Unexpected query ${name}`);
   },
-  useMutation: () => vi.fn(),
+  useMutation: (ref: FunctionReference<"mutation">) =>
+    getFunctionName(ref) === "openingExpenseToPrepaid:approveCorrection" ? mocks.approve : vi.fn(),
 }));
-vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/components/ui/sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/hooks/use-permissions", () => ({
   usePermissions: () => ({
     isOwner: false, isLoading: false,
@@ -142,6 +146,78 @@ test.each(["en", "ar"] as const)("an approved correction shows in %s with its jo
   expect(rows[0].textContent).toContain(first);
   // A new item can still be requested after an approval.
   expect(requestButton()).toBeTruthy();
+});
+
+/** A second request, made after the first was dismissed: a different id and different figures. */
+const otherView = { ...view, correctionId: "corr-2" as Id<"openingExpensePrepaidCorrections">, title: "Heater and gas", amountMinor: 182_500 };
+/** The backend's preview for a waiting request: blocked only by that request itself, so Approve is available. */
+const pendingPreview = {
+  available: false, blockedReason: "EXP_PREPAID_PENDING", openingDate: Date.UTC(2026, 10, 16), startYearMonth: "2026-11",
+  expenseAccountCode: "6900", openingDebitMinor: 2_500_000, approvedMinor: 0, remainingCeilingMinor: 2_500_000,
+  journalLines: [], monthlyAmountsMinor: [],
+};
+const approveButton = () => screen.queryByRole("button", { name: words().ExpPrepaidApprove });
+
+function openReviewOf(first: typeof view) {
+  mocks.preview.mockReturnValue(pendingPreview);
+  mocks.status.mockReturnValue({ pending: first, approved: [] });
+  const rendered = renderCard();
+  fireEvent.click(screen.getByRole("button", { name: words().ExpPrepaidReview }));
+  expect(within(screen.getByRole("dialog")).getAllByText(first.title).length).toBeGreaterThan(0);
+  expect(approveButton()).toBeTruthy();
+  return rendered;
+}
+
+test("when the request under review is replaced by another, the dialog closes, says so, and never approves the new one", () => {
+  const { rerender } = openReviewOf(view);
+  mocks.status.mockReturnValue({ pending: otherView, approved: [] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(approveButton()).toBeNull();
+  expect(mocks.toast.info).toHaveBeenCalledWith(words().ExpPrepaidRequestChanged);
+  expect(mocks.approve).not.toHaveBeenCalled();
+  // The new request is on the card, to be opened and read on purpose.
+  expect(screen.getByText("Heater and gas")).toBeTruthy();
+});
+
+test("when the request under review goes away and a new one arrives, the dialog does not reopen by itself", () => {
+  const { rerender } = openReviewOf(view);
+  mocks.status.mockReturnValue({ pending: null, approved: [] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  mocks.status.mockReturnValue({ pending: otherView, approved: [] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(approveButton()).toBeNull();
+  expect(mocks.approve).not.toHaveBeenCalled();
+  // The person was told once, when the request under review went away.
+  expect(mocks.toast.info).toHaveBeenCalledTimes(1);
+  expect(mocks.toast.info).toHaveBeenCalledWith(words().ExpPrepaidRequestChanged);
+});
+
+test("the person's own approval removing the request is not announced as a change", async () => {
+  let finish: (value: unknown) => void = () => undefined;
+  mocks.approve.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  const { rerender } = openReviewOf(view);
+  fireEvent.click(approveButton() as HTMLElement);
+  expect(mocks.approve).toHaveBeenCalledTimes(1);
+  // The subscription can drop the pending request before the approval's promise settles.
+  mocks.status.mockReturnValue({ pending: null, approved: [approvedView] });
+  rerender(<OpeningExpensePrepaidSection orgId={orgId} />);
+  finish({ eventId: "e", journalEntryId: "journal-9", scheduleId: "schedule-9" });
+  await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith(words().ExpPrepaidApproved));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.toast.info).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["en", 1, "1 month"], ["en", 6, "6 months"],
+  ["ar", 1, "شهر واحد"], ["ar", 2, "شهران"], ["ar", 6, "6 أشهر"], ["ar", 11, "11 شهرًا"],
+] as const)("in %s a term of %i reads %s", (locale, termMonths, expected) => {
+  mocks.locale = locale;
+  mocks.status.mockReturnValue({ pending: null, approved: [{ ...approvedView, termMonths }] });
+  renderCard();
+  expect(screen.getByText(words().ExpPrepaidTerm).nextElementSibling?.textContent).toBe(expected);
 });
 
 test("a failed read degrades to one line instead of taking the page down", () => {

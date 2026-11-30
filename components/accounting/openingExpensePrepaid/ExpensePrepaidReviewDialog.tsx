@@ -15,7 +15,7 @@ import { plannedMonthlyMinor } from "@/lib/openingExpensePrepaid";
 import type { ExpensePrepaidView } from "./expensePrepaidEntry";
 import {
   ExpenseAccountName, Figure, JournalTable, MonthlyTable, NOTICE_CLASS, REFUSAL_CLASS, expensePrepaidCodeMessage,
-  useMonthLabel, useOpeningDate, type MinorFormatter,
+  useMonthLabel, useOpeningDate, useTermLabel, type MinorFormatter,
 } from "./expensePrepaidShared";
 
 /** The preview is blocked by the pending request itself; that is the one blocker that does not stop its approval. */
@@ -29,15 +29,18 @@ const SELF_BLOCK = "EXP_PREPAID_PENDING";
  * is already waiting. Approve sends the stored title, amount, account and term shown here; the backend refuses
  * (`EXP_PREPAID_FIGURES_CHANGED`) when any differ. The requester is offered only Dismiss. There is no undo.
  */
-export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose }: Readonly<{
+export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose, onDeciding }: Readonly<{
   orgId: Id<"organizations">;
   pending: ExpensePrepaidView;
   format: MinorFormatter;
   onClose: () => void;
+  /** Told when this person's own decision starts (true) and when it is refused (false), so the card can tell it apart from someone else's change. */
+  onDeciding?: (active: boolean) => void;
 }>) {
   const { t } = useLanguage();
   const formatDate = useOpeningDate();
   const monthLabel = useMonthLabel();
+  const termLabel = useTermLabel();
   const approve = useMutation(api.openingExpenseToPrepaid.approveCorrection);
   const dismiss = useMutation(api.openingExpenseToPrepaid.dismissCorrection);
   const preview = useQuery(api.openingExpenseToPrepaid.previewCorrection, {
@@ -55,6 +58,7 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose }: 
     if (busy || (approving && !canApprove)) return;
     setBusy(true);
     setRefusal(null);
+    onDeciding?.(true);
     try {
       if (approving) {
         // Exactly the stored title, amount, account and term shown above, spelled out so each key is read at the call.
@@ -69,6 +73,7 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose }: 
       }
       onClose();
     } catch (error) {
+      onDeciding?.(false);
       // A coded refusal in the user's language; anything else is the generic refusal, never the raw error.
       setRefusal(getCodedErrorMessage(error, t) ?? expensePrepaidCodeMessage(null, t));
     } finally {
@@ -107,7 +112,7 @@ export function ExpensePrepaidReviewDialog({ orgId, pending, format, onClose }: 
             <Figure label={t("ExpPrepaidItemTitle")} value={pending.title} />
             <Figure label={t("ExpPrepaidAmount")} value={format(pending.amountMinor)} />
             <Figure label={t("ExpPrepaidExpenseAccount")} value={<ExpenseAccountName systemKey={pending.expenseSystemKey} />} />
-            <Figure label={t("ExpPrepaidTerm")} value={interpolate(t("ExpPrepaidTermValue"), { n: pending.termMonths })} />
+            <Figure label={t("ExpPrepaidTerm")} value={termLabel(pending.termMonths)} />
             <Figure label={t("ExpPrepaidStartMonth")} value={monthLabel(pending.startYearMonth)} />
             {preview && <Figure label={t("ExpPrepaidRemaining")} value={format(preview.remainingCeilingMinor)} />}
           </dl>

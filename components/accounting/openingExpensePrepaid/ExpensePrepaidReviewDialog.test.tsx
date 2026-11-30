@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
 import { dictionaries as appDictionaries } from "@/lib/i18n/dictionaries";
 import { ExpensePrepaidReviewDialog } from "./ExpensePrepaidReviewDialog";
+import { useExactMinorFormatter } from "./expensePrepaidShared";
 
 const dictionaries = appDictionaries as unknown as Record<"en" | "ar", Record<string, string>>;
 
@@ -93,6 +94,20 @@ test.each(["en", "ar"] as const)("shows in %s the stored request, the journal, t
   expect(screen.getByRole("dialog").getAttribute("dir")).toBe(locale === "ar" ? "rtl" : "ltr");
   // The pending request's own "pending" answer is not shown as a reason to refuse it.
   expect(screen.queryByText((text) => text.includes(words().ServerError_EXP_PREPAID_PENDING))).toBeNull();
+});
+
+/** The dialog as the card mounts it: with the screen's exact minor-unit formatter, not the stub above. */
+function WithExactFormatter({ amountMinor }: Readonly<{ amountMinor: number }>) {
+  const format = useExactMinorFormatter("JOD");
+  return <ExpensePrepaidReviewDialog orgId={orgId} pending={{ ...pending, amountMinor }} format={format} onClose={vi.fn()} />;
+}
+
+test.each(["en", "ar"] as const)("with the real formatter in %s the approver sees 218.200 exactly, in the figures and the journal", (locale) => {
+  mocks.locale = locale;
+  render(<WithExactFormatter amountMinor={218_200} />);
+  const shown = locale === "ar" ? "218.200 د.أ" : "218.200 JOD";
+  expect(figure(words().ExpPrepaidAmount)).toBe(shown);
+  expect(within(screen.getAllByRole("table")[0]).getAllByText(shown)).toHaveLength(2);
 });
 
 test("approve sends exactly the stored title, amount, account and term shown, once", async () => {

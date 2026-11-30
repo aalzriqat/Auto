@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { CalendarRange, Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -8,14 +8,14 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 import { useOpeningExpensePrepaidAccess } from "@/hooks/useOpeningExpensePrepaidAccess";
-import { interpolate } from "@/lib/i18n/interpolate";
 import { plannedMonthlyMinor } from "@/lib/openingExpensePrepaid";
 import { MoneySurfaceErrorBoundary } from "../MoneySurfaceErrorBoundary";
 import { ExpensePrepaidRequestDialog } from "./ExpensePrepaidRequestDialog";
 import { ExpensePrepaidReviewDialog } from "./ExpensePrepaidReviewDialog";
 import type { ExpensePrepaidStatus, ExpensePrepaidView } from "./expensePrepaidEntry";
-import { ExpenseAccountName, Figure, MonthlyTable, NOTICE_CLASS, useExactMinorFormatter, useMonthLabel, type MinorFormatter } from "./expensePrepaidShared";
+import { ExpenseAccountName, Figure, MonthlyTable, NOTICE_CLASS, useExactMinorFormatter, useMonthLabel, useTermLabel, type MinorFormatter } from "./expensePrepaidShared";
 
 /**
  * SCRUM-1054: move an item inside the posted opening entry's expense debit to Prepaid Expenses and spread it over its
@@ -76,9 +76,10 @@ function PanelBody({ orgId, currency, posted, status, canManage }: Readonly<{
 }>) {
   const { t } = useLanguage();
   const format = useExactMinorFormatter(currency);
-  const [dialog, setDialog] = useState<"request" | "review" | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const pending = status?.pending ?? null;
   const approved = status?.approved ?? [];
+  const review = usePinnedReview(pending);
 
   return (
     <div className="space-y-4">
@@ -89,14 +90,14 @@ function PanelBody({ orgId, currency, posted, status, canManage }: Readonly<{
           <CorrectionFigures view={pending} format={format} />
           {pending.requestedByMe && <p className={`text-sm ${NOTICE_CLASS}`}>{t("ExpPrepaidWaitingSecondPerson")}</p>}
           {canManage && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("review")}>{t("ExpPrepaidReview")}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => review.open(pending.correctionId)}>{t("ExpPrepaidReview")}</Button>
           )}
         </article>
       )}
       {pending && canManage && <p className="text-xs text-muted-foreground">{t("ExpPrepaidOneAtATime")}</p>}
       {posted && !pending && approved.length === 0 && <p className="text-sm text-muted-foreground">{t("ExpPrepaidNone")}</p>}
       {canManage && posted && !pending && (
-        <Button type="button" size="sm" onClick={() => setDialog("request")}>{t("ExpPrepaidRequestAction")}</Button>
+        <Button type="button" size="sm" onClick={() => setRequesting(true)}>{t("ExpPrepaidRequestAction")}</Button>
       )}
 
       {approved.length > 0 && (
@@ -110,12 +111,55 @@ function PanelBody({ orgId, currency, posted, status, canManage }: Readonly<{
       )}
 
       {!canManage && <p className="text-xs text-muted-foreground">{t("ExpPrepaidManageNeeded")}</p>}
-      {dialog === "request" && <ExpensePrepaidRequestDialog orgId={orgId} currency={currency} onClose={() => setDialog(null)} />}
-      {dialog === "review" && pending && (
-        <ExpensePrepaidReviewDialog orgId={orgId} pending={pending} format={format} onClose={() => setDialog(null)} />
+      {requesting && <ExpensePrepaidRequestDialog orgId={orgId} currency={currency} onClose={() => setRequesting(false)} />}
+      {review.request && (
+        // Keyed by the request, so no busy or refusal state can carry over to a different one.
+        <ExpensePrepaidReviewDialog key={String(review.request.correctionId)} orgId={orgId} pending={review.request} format={format}
+          onClose={review.close} onDeciding={review.deciding} />
       )}
     </div>
   );
+}
+
+type CorrectionId = ExpensePrepaidView["correctionId"];
+
+/**
+ * The review dialog is pinned to the request it was opened for. It is shown only while that same request is pending, so a
+ * dismissed request replaced by another can never be approved from a dialog opened for the first; it also never reopens by
+ * itself. When the pinned request changes or goes away because of someone else, the dialog closes and the person is told.
+ * The person's own approval or dismissal also removes the request; that is not announced as a change.
+ *
+ * The pin is cleared while rendering, the pattern React documents for adjusting state when its inputs change
+ * (react.dev/learn/you-might-not-need-an-effect); only the toast, an outside system, is shown from an effect.
+ */
+function usePinnedReview(pending: ExpensePrepaidView | null) {
+  const { t } = useLanguage();
+  const [pinnedId, setPinnedId] = useState<CorrectionId | null>(null);
+  // The request this person is approving or dismissing right now, set from the dialog's own click handler.
+  const [decidingId, setDecidingId] = useState<CorrectionId | null>(null);
+  const [changes, setChanges] = useState(0);
+  const pendingId = pending?.correctionId ?? null;
+
+  if (pinnedId !== null && pinnedId !== pendingId) {
+    setPinnedId(null);
+    setDecidingId(null);
+    if (decidingId !== pinnedId) setChanges((count) => count + 1);
+  }
+
+  const announced = useRef(0);
+  useEffect(() => {
+    if (changes <= announced.current) return;
+    announced.current = changes;
+    toast.info(t("ExpPrepaidRequestChanged"));
+  }, [changes, t]);
+
+  return {
+    // Not even the render that notices the change shows a different request under the pinned dialog.
+    request: pinnedId !== null && pinnedId === pendingId ? pending : null,
+    open: (id: CorrectionId) => { setDecidingId(null); setPinnedId(id); },
+    close: () => { setDecidingId(null); setPinnedId(null); },
+    deciding: (active: boolean) => setDecidingId(active ? pinnedId : null),
+  };
 }
 
 const BADGE_CLASS: Record<"PENDING" | "APPROVED", string> = {
@@ -132,12 +176,13 @@ function StatusBadge({ status }: Readonly<{ status: "PENDING" | "APPROVED" }>) {
 function CorrectionFigures({ view, format }: Readonly<{ view: ExpensePrepaidView; format: MinorFormatter }>) {
   const { t } = useLanguage();
   const monthLabel = useMonthLabel();
+  const termLabel = useTermLabel();
   return (
     <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
       <Figure label={t("ExpPrepaidItemTitle")} value={view?.title || "—"} />
       <Figure label={t("ExpPrepaidAmount")} value={format(view?.amountMinor)} />
       <Figure label={t("ExpPrepaidExpenseAccount")} value={<ExpenseAccountName systemKey={view?.expenseSystemKey} />} />
-      <Figure label={t("ExpPrepaidTerm")} value={interpolate(t("ExpPrepaidTermValue"), { n: view?.termMonths ?? "—" })} />
+      <Figure label={t("ExpPrepaidTerm")} value={termLabel(view?.termMonths)} />
       <Figure label={t("ExpPrepaidStartMonth")} value={monthLabel(view?.startYearMonth)} />
       {view?.status === "PENDING" && (
         <Figure label={t("ExpPrepaidRequestedBy")} value={t(view.requestedByMe ? "ExpPrepaidByYou" : "ExpPrepaidByOther")} />

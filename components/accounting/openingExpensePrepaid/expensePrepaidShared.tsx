@@ -40,6 +40,19 @@ export function useExactMinorFormatter(currency: string): MinorFormatter {
 
 const localeCode = (locale: string) => (locale === "ar" ? "ar-JO" : "en-US");
 
+/**
+ * "6 months" / "6 أشهر": the term with the plural form the language needs. Intl.PluralRules gives the CLDR category
+ * (Arabic: zero, one, two, few, many, other; English: one, other) and each category has its own message.
+ */
+export function useTermLabel(): (months: number | null | undefined) => string {
+  const { locale, t } = useLanguage();
+  return (months) => {
+    if (typeof months !== "number" || !Number.isSafeInteger(months)) return "—";
+    const category = new Intl.PluralRules(localeCode(locale)).select(months);
+    return interpolate(t(`ExpPrepaidTermValue_${category}`), { n: months });
+  };
+}
+
 /** The opening date, a UTC midnight on the server, as a calendar date in the user's locale; shown in UTC so no viewer sees the day before. */
 export function useOpeningDate(): (ms: number | null | undefined) => string {
   const { locale } = useLanguage();
