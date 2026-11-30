@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { requirePlanFeature } from "./subscriptionFeatures";
 
 /**
- * SCRUM-1057 D7: the three manual-journal doors (create, approve, reject) need the accounting plan feature and refuse
+ * SCRUM-1057 D7: the six manual-journal doors (create, approve and reject a draft; request, approve and dismiss a reversal) need the accounting plan feature and refuse
  * a support (impersonation) session, as the other money doors do. Call it right after authentication.
  */
 export async function requireManualJournalDoor(
