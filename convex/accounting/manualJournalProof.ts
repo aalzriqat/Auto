@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { assertManualJournalsEnabled } from "../utils/manualJournalContainment";
 import { auditLog } from "../utils/financialAuditWriter";
+import { assertOrgEconomicallyActive } from "../utils/orgLifecycle";
 import { canonicalManualJournalDraftId } from "../utils/manualJournalDraftId";
 import {
   MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayload,
@@ -101,6 +102,8 @@ export async function settleDraftFromPostedEvent(
   draft: Doc<"manualJournalDrafts">,
   reviewerId: Id<"users">,
 ): Promise<Id<"journalEntries"> | null> {
+  // SCRUM-1057 3a (H5): settling writes the draft and an audit row, so it refuses a suspended or purging organization like the engine does.
+  await assertOrgEconomicallyActive(ctx, draft.orgId);
   const held = await ctx.db.query("accountingEvents")
     .withIndex("by_org_idempotency", (q) => q.eq("orgId", draft.orgId).eq("idempotencyKey", manualJournalKey(draft._id))).unique();
   if (!held) return null;

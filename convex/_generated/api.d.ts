@@ -34,6 +34,7 @@ import type * as accounting_manualJournalPosting from "../accounting/manualJourn
 import type * as accounting_manualJournalProof from "../accounting/manualJournalProof.js";
 import type * as accounting_manualJournalReaderBridge from "../accounting/manualJournalReaderBridge.js";
 import type * as accounting_manualJournalReversalGuard from "../accounting/manualJournalReversalGuard.js";
+import type * as accounting_manualMark from "../accounting/manualMark.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
 import type * as accounting_openingExpenseCorrection from "../accounting/openingExpenseCorrection.js";
@@ -235,6 +236,7 @@ import type * as leadActivities from "../leadActivities.js";
 import type * as leads from "../leads.js";
 import type * as liveChat from "../liveChat.js";
 import type * as manualFinancierNames from "../manualFinancierNames.js";
+import type * as manualJournalMarkBackfill from "../manualJournalMarkBackfill.js";
 import type * as manualJournalReversal from "../manualJournalReversal.js";
 import type * as marketplaceAffordability from "../marketplaceAffordability.js";
 import type * as marketplaceBrowse from "../marketplaceBrowse.js";
@@ -679,6 +681,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/manualJournalProof": typeof accounting_manualJournalProof;
   "accounting/manualJournalReaderBridge": typeof accounting_manualJournalReaderBridge;
   "accounting/manualJournalReversalGuard": typeof accounting_manualJournalReversalGuard;
+  "accounting/manualMark": typeof accounting_manualMark;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;
   "accounting/openingExpenseCorrection": typeof accounting_openingExpenseCorrection;
@@ -880,6 +883,7 @@ declare const fullApi: ApiFromModules<{
   leads: typeof leads;
   liveChat: typeof liveChat;
   manualFinancierNames: typeof manualFinancierNames;
+  manualJournalMarkBackfill: typeof manualJournalMarkBackfill;
   manualJournalReversal: typeof manualJournalReversal;
   marketplaceAffordability: typeof marketplaceAffordability;
   marketplaceBrowse: typeof marketplaceBrowse;

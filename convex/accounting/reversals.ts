@@ -20,6 +20,7 @@ import { scaleForCurrency } from "../utils/money";
 import { simplePayloadHash, validateBalance, LineSpec } from "./postingRules";
 import { auditLog } from "../utils/financialAuditWriter";
 import { incrementAccountSnapshot } from "./accountSnapshots";
+import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
 import { requireTreasuryReversal, TREASURY_TRANSFER_EVENT } from "./treasuryTransfer";
 import { LATE_BANK_OPENING_EVENT, refuseLateBankOpening } from "./lateBankOpening";
 import { PREPAID_RECLASS_EVENT, refusePrepaidReclass } from "./prepaidReclassification";
@@ -286,7 +287,7 @@ export async function reverseAccountingEvent(
   // SCRUM-515: a held key counts only if its holder is a live reversal of THIS
   // original (holders of other obligations were already refused above).
   if (existingReversal) {
-    if (isPostedReversalOf(existingReversal, cmd.originalEventId)) {
+    if (isPostedReversalOf(existingReversal, original._id)) {
       return alreadyReversedResult(existingReversal);
     }
     throw reversalKeyConflict(
@@ -331,7 +332,7 @@ export async function reverseAccountingEvent(
 
   // Build reversal payload
   const reversalPayload = {
-    originalEventId: cmd.originalEventId.toString(),
+    originalEventId: original._id.toString(),
     originalEventType: original.eventType,
     reason: cmd.reason,
   };
@@ -350,7 +351,7 @@ export async function reverseAccountingEvent(
     payload: reversalPayload,
     payloadHash: await simplePayloadHash(reversalPayload),
     status: "PENDING",
-    reversalOfEventId: cmd.originalEventId,
+    reversalOfEventId: original._id,
     createdBy: cmd.actorId,
     createdAt: now,
   });
@@ -381,6 +382,8 @@ export async function reverseAccountingEvent(
   // (GL Phase 18) the original posting incremented — since debit/credit are
   // already swapped here, this naturally nets the reversed entry's effect
   // back out of the running balance.
+  // SCRUM-1057 3a: the mirror of a manual journal is marked, derived from the loaded original event's type (same organization, checked above).
+  const manual = original.eventType === MANUAL_JOURNAL_EVENT;
   for (let i = 0; i < invertedLines.length; i++) {
     const l = invertedLines[i];
     await ctx.db.insert("journalLines", {
@@ -404,6 +407,7 @@ export async function reverseAccountingEvent(
       bankAccountId: l.bankAccountId,
       payerNameSnapshot: l.payerNameSnapshot,
       description: l.description ? `[REVERSAL] ${l.description}` : "[REVERSAL]",
+      ...(manual ? { manualJournal: true as const } : {}),
     });
     await incrementAccountSnapshot(ctx, {
       orgId: cmd.orgId,
@@ -412,6 +416,7 @@ export async function reverseAccountingEvent(
       periodId,
       debitMinor: l.debitMinor,
       creditMinor: l.creditMinor,
+      manual,
     });
   }
 
@@ -419,7 +424,7 @@ export async function reverseAccountingEvent(
   await ctx.db.patch(reversalEventId, { status: "POSTED", journalEntryId: reversalJournalEntryId });
 
   // Mark original event as reversed and link the reversal journal
-  await ctx.db.patch(cmd.originalEventId, { status: "REVERSED", reversedByEventId: reversalEventId });
+  await ctx.db.patch(original._id, { status: "REVERSED", reversedByEventId: reversalEventId });
 
   // Mark original journal entry as reversed
   await ctx.db.patch(original.journalEntryId!, {
@@ -436,7 +441,7 @@ export async function reverseAccountingEvent(
     resourceId: reversalJournalEntryId.toString(),
     description: `Reversed ${original.eventType} (${original.sourceType}/${original.sourceId}): ${cmd.reason}`,
     before: {
-      originalEventId: cmd.originalEventId.toString(),
+      originalEventId: original._id.toString(),
       originalJournalEntryId: original.journalEntryId!.toString(),
     },
     after: { reversalEventId: reversalEventId.toString(), journalNumber },

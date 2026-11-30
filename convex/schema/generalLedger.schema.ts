@@ -173,6 +173,11 @@ export const generalLedgerTables = {
      */
     bankAccountId: v.optional(v.id("bankAccounts")),
     description: v.optional(v.string()),
+    /**
+     * SCRUM-1057 part 3a: set to true ONLY by the posting engine (manual journal post) and the reversal engine
+     * (mirror of a manual journal). Never copied from a payload. Absent = not a manual journal line.
+     */
+    manualJournal: v.optional(v.literal(true)),
   })
     .index("by_org", ["orgId"])
     .index("by_journal_entry", ["journalEntryId"])
@@ -182,7 +187,10 @@ export const generalLedgerTables = {
     .index("by_org_customer", ["orgId", "customerId"])
     // SCRUM-555 lane-B: getPostedLines date-range read without a query filter.
     .index("by_org_date", ["orgId", "accountingDate"])
-    .index("by_org_reportPosted_date", ["orgId", "reportPosted", "accountingDate"]),
+    .index("by_org_reportPosted_date", ["orgId", "reportPosted", "accountingDate"])
+    // SCRUM-1057 part 3a (R4): marked-line ranges per control account, and the close warning's early exit.
+    .index("by_org_account_manual_date", ["orgId", "accountId", "manualJournal", "accountingDate"])
+    .index("by_org_manual_date", ["orgId", "manualJournal", "accountingDate"]),
 
   journalReportEligibility: defineTable({
     orgId: v.id("organizations"),
@@ -352,10 +360,16 @@ export const generalLedgerTables = {
     shard: v.optional(v.number()),
     runningDebitMinor: v.number(),
     runningCreditMinor: v.number(),
+    /** SCRUM-1057 part 3a (R1): the part of the running totals that came from manual journals (absent = 0). */
+    manualDebitMinor: v.optional(v.number()),
+    manualCreditMinor: v.optional(v.number()),
+    /** SCRUM-1057 part 3a (R3): true while every increment of this row came from a manual journal. Absent on existing rows. */
+    manualOnly: v.optional(v.literal(true)),
     updatedAt: v.number(),
   })
     .index("by_org_account_currency_period_shard", ["orgId", "accountId", "currency", "periodId", "shard"])
-    .index("by_org_period", ["orgId", "periodId"]),
+    .index("by_org_period", ["orgId", "periodId"])
+    .index("by_org_account_manual_only", ["orgId", "accountId", "manualOnly"]),
 
   // GL Phase 17: a one-time accountant attestation that the legacy-to-GL
   // cutover for this org has been reviewed and is correct, carrying a

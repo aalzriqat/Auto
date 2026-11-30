@@ -11,7 +11,7 @@
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
 import { describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   computeCommissionPayableReconciliation, computeCustomerDepositsReconciliation, computeEmployeeAdvancesReconciliation,
@@ -20,7 +20,6 @@ import {
   computeVehicleInventoryReconciliation,
 } from "./accountingReports";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
-import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 import type { QueryCtx } from "./_generated/server";
 
@@ -118,6 +117,17 @@ async function seedJournal(w: World, over: {
   });
 }
 
+/** The R5 legacy backfill, run to its end for the organization. */
+async function backfill(w: World) {
+  let cursor: string | null = null;
+  for (let page = 0; page < 20; page += 1) {
+    const out: { isDone: boolean; continueCursor: string } = await w.t.mutation(internal.manualJournalMarkBackfill.runPage, { orgId: w.orgId, cursor });
+    if (out.isDone) return;
+    cursor = out.continueCursor;
+  }
+  throw new Error("the backfill did not finish");
+}
+
 const systemDefect: Adapter["seedDefect"] = async (w, accountId) => {
   await seedJournal(w, { accountId, side: sideOf(accountId, w), amount: DEFECT, category: "SYSTEM", sourceType: "systemFixture" });
   return [DEFECT, 0];
@@ -206,9 +216,14 @@ describe.each(ADAPTERS)("SCRUM-1057 D5 reader: $name", (a) => {
     expect(jod(out)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: MANUAL, residualMinor: 0, isReconciled: true });
   });
 
-  test("a legacy manual journal (category MANUAL, source manual, user id as source, no event) counts as manual", async () => {
+  // Part 3a: a legacy journal has no mark until the R5 backfill runs. Before it, nothing is netted (fails closed).
+  test("a legacy manual journal (category MANUAL, source manual, user id as source, no event) is not netted until the backfill marks it", async () => {
     const w = await world(`e_${a.key}_${a.name}`);
     await seedJournal(w, { accountId: control(w, a.key), side: a.side, amount: MANUAL, category: "MANUAL", sourceType: "manual" });
+    const before = await read(w, a);
+    if (a.refusesUnknownFamily) expect(before).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "SOURCE_FAMILY_UNSUPPORTED" });
+    else expect(jod(before)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: 0, residualMinor: MANUAL, isReconciled: false });
+    await backfill(w);
     const out = await read(w, a);
     expect(out.unavailableReason ?? "AVAILABLE").toBe("AVAILABLE");
     expect(jod(out)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: MANUAL, residualMinor: 0, isReconciled: true });
@@ -258,11 +273,12 @@ describe("SCRUM-1057 D5: supplier payables names a manual journal dated after th
     expect(out.isReconciled).toBe(true);
   });
 
-  test("a legacy manual journal after the cutoff is later activity too", async () => {
+  test("a legacy manual journal after the cutoff refuses until the backfill marks it, then is named like any manual journal", async () => {
     const w = await world("later2");
     await seedJournal(w, { accountId: control(w, payables.key), side: payables.side, amount: MANUAL, date: LATER_DATE, category: "MANUAL", sourceType: "manual" });
-    const out = await read(w, payables, CUTOFF_BETWEEN);
-    expect(out).toMatchObject({ status: "AVAILABLE" });
+    expect(await read(w, payables, CUTOFF_BETWEEN)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "POST_CUTOFF_ACTIVITY" });
+    await backfill(w);
+    expect(await read(w, payables, CUTOFF_BETWEEN)).toMatchObject({ status: "AVAILABLE" });
   });
 
   test("a system journal after the cutoff still refuses as post-cutoff activity", async () => {
@@ -296,18 +312,70 @@ describe("SCRUM-1057 D5: supplier receivables names a manual journal dated after
     expect(await read(w, receivables)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "ACTIVITY_AFTER_CUTOFF" });
   });
 
-  test("later activity next to more manual journals than can be read is OVER_LIMIT, not a guess either way", async () => {
+  // Part 3a (re-bound): this pinned OVER_LIMIT past 150 manual events. There is no such bound now: the verdict is the same
+  // with any number of manual journals, one indexed probe per sub-ledger account.
+  test("later system activity next to more than 150 manual journals still refuses with ACTIVITY_AFTER_CUTOFF", async () => {
     const w = await world("srLater3");
     await seedJournal(w, { accountId: control(w, receivables.key), side: receivables.side, amount: MANUAL, date: FUTURE(), category: "SYSTEM", sourceType: "systemFixture" });
     await w.t.run(async (ctx) => {
-      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
+      for (let i = 0; i <= 150; i += 1) {
         await ctx.db.insert("accountingEvents", {
           orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
           occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
         });
       }
     });
-    expect(await read(w, receivables)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "OVER_LIMIT" });
+    expect(await read(w, receivables)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "ACTIVITY_AFTER_CUTOFF" });
+  });
+});
+
+// Part 3a R3: the supplier-receivables class coverage refuses a custom ASSET account that carries GL evidence yet is not compared.
+// An account that ONLY manual journals ever touched (every line marked, every snapshot row `manualOnly`) is not such evidence.
+describe("SCRUM-1057 3a R3: manual-only activity on a custom asset account does not block the supplier-receivables comparison", () => {
+  const receivables = ADAPTERS.find((a) => a.name === "supplier receivables")!;
+  const customAsset = (w: World) => w.t.run((ctx) => ctx.db.insert("chartOfAccounts", {
+    orgId: w.orgId, code: "1997", name: "Custom asset", type: "ASSET", normalBalance: "DEBIT",
+    isControlAccount: false, allowManualPosting: true, active: true, createdAt: Date.now(), updatedAt: Date.now(),
+  }));
+  const BLOCKED = { status: "UNAVAILABLE", unavailableReason: "OPENING_SOURCE_UNAVAILABLE" };
+
+  test("a manual journal alone on the custom asset account is excused", async () => {
+    const w = await world("r3a");
+    const asset = await customAsset(w);
+    await postManual(w, asset, "DEBIT");
+    expect(await read(w, receivables)).toMatchObject({ status: "AVAILABLE" });
+  });
+
+  test("control: a system journal on the same account still refuses", async () => {
+    const w = await world("r3b");
+    const asset = await customAsset(w);
+    await seedJournal(w, { accountId: asset, side: "DEBIT", amount: MANUAL, category: "SYSTEM", sourceType: "systemFixture" });
+    expect(await read(w, receivables)).toMatchObject(BLOCKED);
+  });
+
+  test("a manual journal next to a system journal on the account still refuses", async () => {
+    const w = await world("r3c");
+    const asset = await customAsset(w);
+    await postManual(w, asset, "DEBIT");
+    await seedJournal(w, { accountId: asset, side: "DEBIT", amount: 700, category: "SYSTEM", sourceType: "systemFixture" });
+    expect(await read(w, receivables)).toMatchObject(BLOCKED);
+  });
+
+  test("a system journal that came BEFORE the manual journal still refuses (the row stops being manual-only)", async () => {
+    const w = await world("r3d");
+    const asset = await customAsset(w);
+    await seedJournal(w, { accountId: asset, side: "DEBIT", amount: 700, category: "SYSTEM", sourceType: "systemFixture" });
+    await postManual(w, asset, "DEBIT");
+    expect(await read(w, receivables)).toMatchObject(BLOCKED);
+  });
+
+  test("a legacy manual journal refuses before the backfill and, by design, after it (its snapshot row is never manual-only)", async () => {
+    const w = await world("r3e");
+    const asset = await customAsset(w);
+    await seedJournal(w, { accountId: asset, side: "DEBIT", amount: MANUAL, category: "MANUAL", sourceType: "manual" });
+    expect(await read(w, receivables)).toMatchObject(BLOCKED);
+    await backfill(w);
+    expect(await read(w, receivables)).toMatchObject(BLOCKED);
   });
 });
 

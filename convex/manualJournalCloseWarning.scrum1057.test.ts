@@ -11,7 +11,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 import { MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING, manualJournalMovementWarning } from "./utils/closeWarnings";
-import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
+import { MANUAL_WARNING_LINE_LIMIT, manualControlMovementWarnings } from "./accounting/manualJournalAmounts";
 
 const exhausted = vi.hoisted(() => ({ on: false }));
 vi.mock("./accounting/manualJournalAmounts", async (importOriginal) => {
@@ -125,18 +125,30 @@ describe("SCRUM-1057 D5: the close checklist names manual movement on a control 
     expect(out.warnings).toContain(PAYABLES_WARNING);
   });
 
-  test("more manual journals than can be read gives the fixed over-limit warning instead of silence", async () => {
+  // Part 3a: the bound is no longer a count of manual events (150) but the marked control lines of ONE period (2000); a fresh
+  // organization with more manual journals than the old bound is read in full (see the readers suite).
+  test("more marked control lines in the period than can be read gives the fixed over-limit warning instead of silence", async () => {
     const w = await world("closeG");
     await w.t.run(async (ctx) => {
-      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
-        await ctx.db.insert("accountingEvents", {
-          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
-          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+      const journalId = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, periodId: w.period._id, journalNumber: "SEED-BULK", accountingDate: JOURNAL_DATE, sourceType: "manual", sourceId: "bulk",
+        category: "MANUAL", memo: "seeded", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      for (let i = 0; i <= MANUAL_WARNING_LINE_LIMIT; i += 1) {
+        await ctx.db.insert("journalLines", {
+          orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: control(w, "ACCOUNTS_PAYABLE_SUPPLIERS"),
+          debitMinor: 0, creditMinor: 1, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE, manualJournal: true,
         });
       }
     });
     const out = await checklist(w);
     expect(out.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
+  });
+
+  test("a period with no marked line gives no warning", async () => {
+    const w = await world("closeI");
+    const out = await w.t.run((ctx) => manualControlMovementWarnings(ctx as never, w.orgId, { startDate: JOURNAL_DATE - 1, endDate: JOURNAL_DATE + 1 }));
+    expect(out).toEqual([]);
   });
 
   // Seat 1 F1: a duplicate system-key account is a state `resolveSystemAccount` tolerates; the close must not start throwing on it.

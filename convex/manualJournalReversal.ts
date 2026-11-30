@@ -90,7 +90,7 @@ export const requestManualJournalReversal = mutation({
       return { requestId: held._id, alreadyRequested: true };
     }
 
-    const { event } = await proveManualJournal(ctx, args.orgId, journal);
+    const { event, draft } = await proveManualJournal(ctx, args.orgId, journal);
     if (!Number.isSafeInteger(args.reversalDate) || Number.isNaN(new Date(args.reversalDate).getTime())) {
       throw new ConvexError("Enter a valid reversal date.");
     }
@@ -102,9 +102,9 @@ export const requestManualJournalReversal = mutation({
     if (pending) throw new ConvexError("A reversal of this manual journal is already waiting for approval.");
     await requireNoStatementMatch(ctx, journal._id);
 
-    const draftId = ctx.db.normalizeId("manualJournalDrafts", event.sourceId)!;
+    // H3 (SCRUM-1057 3a): the proven draft's own id, not the event's source-id spelling.
     const requestId = await ctx.db.insert("manualJournalReversalRequests", {
-      orgId: args.orgId, journalEntryId: journal._id, eventId: event._id, draftId, status: "PENDING",
+      orgId: args.orgId, journalEntryId: journal._id, eventId: event._id, draftId: draft._id, status: "PENDING",
       reversalDate: args.reversalDate, reason, idempotencyKey: key, requestedBy: user._id, requestedAt: Date.now(),
     });
     await auditLog(ctx, {
