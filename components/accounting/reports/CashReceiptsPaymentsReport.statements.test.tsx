@@ -2,41 +2,27 @@
  * SCRUM-1045 (owner ruling 2026-11-30, comment 26466) - the statement layout of the cash receipts and payments screen:
  * an account filter, one summary row per account with a total only when the backend sends one, and receipts beside
  * payments. Every figure is the backend's `statements` field as returned; the fixture's totals deliberately differ from
- * the sum of the lines above them, so a screen that added anything up itself fails.
+ * the sum of the lines above them, so a screen that added anything up itself fails. Cases built from the backend's own
+ * buildStatements are in CashFlowStatementView.backendShape.test.tsx.
  */
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { Id } from "@/convex/_generated/dataModel";
-import { dictionaries, type TranslationKey } from "@/lib/i18n/dictionaries";
-import { formatMinorAmount } from "./FinancialReportShared";
+import {
+  arMoney, arT, BANK, chooseAccount, DAY, enMoney, enT, footOf, FROM, installRadixPointerShims, jod, openFilter, rowsOf, TO,
+} from "@/test-utils/cashFlowStatementScreenKit";
 import { CashReceiptsPaymentsReport, type CashFlowReport } from "./CashReceiptsPaymentsReport";
 
 type StatementView = NonNullable<CashFlowReport["statements"]>[number];
 type StatementLine = StatementView["receipts"]["lines"][number];
 type StatementRow = StatementView["rows"][number];
 
-beforeAll(() => {
-  // Radix Select (components/ui/select.tsx) needs these pointer and scroll APIs, which jsdom does not implement.
-  Element.prototype.hasPointerCapture = () => false;
-  Element.prototype.setPointerCapture = () => {};
-  Element.prototype.releasePointerCapture = () => {};
-  Element.prototype.scrollIntoView = () => {};
-});
+beforeAll(installRadixPointerShims);
 afterEach(cleanup);
 
-const enT = (key: TranslationKey) => dictionaries.en[key] ?? key;
-const arT = (key: TranslationKey) => dictionaries.ar[key] ?? key;
-const enMoney = (minor: number, currency: string) => formatMinorAmount(minor, currency, "en-US");
-const arMoney = (minor: number, currency: string) => formatMinorAmount(minor, currency, "ar-JO");
-const jod = (minor: number) => enMoney(minor, "JOD");
-
-const FROM = Date.UTC(2026, 10, 1);
-const TO = Date.UTC(2026, 10, 30, 23, 59, 59, 999);
-const BANK = "bank_1" as Id<"bankAccounts">;
-
-function stLine(id: string, accountKey: string, amountMinor: number, description: string, family: string, transfer = false): StatementLine {
+function stLine(id: string, accountKey: string, amountMinor: number, description: string, family: string, transfer = false, day = 1): StatementLine {
   return {
-    lineId: id as Id<"journalLines">, journalEntryId: `je_${id}` as Id<"journalEntries">, date: FROM + 86_400_000,
+    lineId: id as Id<"journalLines">, journalEntryId: `je_${id}` as Id<"journalEntries">, date: FROM + day * DAY,
     description, family, accountKey, amountMinor, reversal: false, transfer,
   };
 }
@@ -106,35 +92,8 @@ function statementReport(): CashFlowReport {
   };
 }
 
-const summaryTable = () => screen.getByRole("table", { name: "Summary by account" });
+const summaryTable = (name = "Summary by account") => screen.getByRole("table", { name });
 const sideTable = (name: "Receipts" | "Payments") => screen.getByRole("table", { name });
-
-/** The cell texts of every body row of `table`, keyed by the column headers of its first header row. */
-function rowsOf(table: HTMLElement): Record<string, string>[] {
-  const element = table as HTMLTableElement;
-  const headers = Array.from(element.tHead?.rows[0]?.cells ?? []).map((cell) => cell.textContent ?? "");
-  return Array.from(element.tBodies).flatMap((body) => Array.from(body.rows)).map((row) => {
-    const cells = Array.from(row.cells);
-    const record: Record<string, string> = {};
-    let column = 0;
-    for (const cell of cells) {
-      record[headers[column] ?? `#${column}`] = cell.textContent ?? "";
-      column += cell.colSpan || 1;
-    }
-    return record;
-  });
-}
-
-function footOf(table: HTMLElement): string[][] {
-  const foot = (table as HTMLTableElement).tFoot;
-  return Array.from(foot?.rows ?? []).map((row) => Array.from(row.cells).map((cell) => cell.textContent ?? ""));
-}
-
-function chooseAccount(name: string) {
-  const filter = screen.getByRole("combobox", { name: "Filter by account" });
-  fireEvent.pointerDown(filter, { button: 0, ctrlKey: false, pointerType: "mouse" });
-  fireEvent.click(screen.getByRole("option", { name }));
-}
 
 describe("CashReceiptsPaymentsReport statement view", () => {
   test("all accounts: one summary row per account and the backend's total row, receipts and payments listed in the backend's order", () => {
@@ -206,10 +165,10 @@ describe("CashReceiptsPaymentsReport statement view", () => {
     render(<CashReceiptsPaymentsReport report={statementReport()} locale="en" t={enT} formatMoney={enMoney} />);
     const payments = rowsOf(sideTable("Payments"));
     expect(payments).toHaveLength(4);
-    expect(payments[3]).toMatchObject({ Description: "Other restricted payments (2)", Amount: jod(65_500) });
+    expect(payments[3]).toMatchObject({ Description: "Lines your role cannot see (2)", Amount: jod(65_500) });
     expect(footOf(sideTable("Payments"))).toEqual([["Total (5 line(s))", jod(170_503)]]);
-    // Nothing restricted on the receipts side: no remainder line there.
-    expect(within(sideTable("Receipts")).queryByText(/restricted/i)).toBeNull();
+    // Nothing hidden on the receipts side: no remainder line there.
+    expect(within(sideTable("Receipts")).queryByText(/cannot see/)).toBeNull();
   });
 
   test("all accounts: transfers between own accounts are two separate gross figures, never a net", () => {
@@ -229,10 +188,87 @@ describe("CashReceiptsPaymentsReport statement view", () => {
     expect(screen.getByRole("table", { name: "ملخص حسب الحساب" })).toBeTruthy();
     expect(screen.getByRole("table", { name: "المقبوضات" })).toBeTruthy();
     expect(screen.getByRole("table", { name: "المدفوعات" })).toBeTruthy();
-    expect(screen.getByText("مدفوعات مقيّدة أخرى (2)")).toBeTruthy();
+    expect(screen.getByText("بنود لا يتيح دورك عرضها (2)")).toBeTruthy();
     expect(container.textContent).toContain("منها تحويلات واردة");
     expect(container.textContent).toContain("منها تحويلات صادرة");
     expect(container.textContent).not.toMatch(/CashFlow|JournalSource_|Opening balance|Receipts|Payments|All accounts/);
+  });
+
+  test("Arabic: transfers in and transfers out sit under their own headers", () => {
+    render(<CashReceiptsPaymentsReport report={statementReport()} locale="ar" t={arT} formatMoney={arMoney} />);
+    const rows = rowsOf(summaryTable("ملخص حسب الحساب"));
+    expect(rows.map((row) => [row["منها تحويلات واردة"], row["منها تحويلات صادرة"]])).toEqual([
+      [arMoney(0, "JOD"), arMoney(50_000, "JOD")],
+      [arMoney(50_000, "JOD"), arMoney(0, "JOD")],
+    ]);
+  });
+
+  test("Arabic: the account filter opens right to left", () => {
+    render(<CashReceiptsPaymentsReport report={statementReport()} locale="ar" t={arT} formatMoney={arMoney} />);
+    openFilter("تصفية حسب الحساب");
+    expect(screen.getByRole("listbox").closest("[dir]")?.getAttribute("dir")).toBe("rtl");
+  });
+
+  test("payments keep the backend's order, which is neither by date nor by amount", () => {
+    const report = statementReport();
+    // Dates 3, 1, 2 and amounts 30, 50, 25 (thousandths): sorting by either would change the order.
+    const order = [stLine("p1", "cash", 30_000, "Office coffee", "EXPENSE", false, 3), stLine("p3", "cash", 50_000, "Cash to bank", "OWN_TRANSFER", true, 1),
+      stLine("p2", String(BANK), 25_000, "Supplier Nimer", "SUPPLIER", false, 2)];
+    report.statements![0] = { ...report.statements![0], payments: { ...report.statements![0].payments, lines: order } };
+    render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
+    expect(rowsOf(sideTable("Payments")).slice(0, 3).map((row) => row.Amount)).toEqual([jod(30_000), jod(50_000), jod(25_000)]);
+  });
+
+  test("the side's line count is the backend's count, not the number of rows shown", () => {
+    const report = statementReport();
+    report.statements![0] = { ...report.statements![0], payments: { ...report.statements![0].payments, count: 9 } };
+    render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
+    expect(footOf(sideTable("Payments"))).toEqual([["Total (9 line(s))", jod(170_503)]]);
+  });
+
+  test("an account row without transfer figures shows not available, never zero", () => {
+    const report = statementReport();
+    report.accounts[1] = { ...report.accounts[1], transfersInMinor: undefined, transfersOutMinor: undefined };
+    render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
+    const bank = rowsOf(summaryTable())[1];
+    expect([bank["Of which transfers in"], bank["Of which transfers out"]]).toEqual(["Not available", "Not available"]);
+  });
+
+  test("a single-account view has no gross transfer note", () => {
+    render(<CashReceiptsPaymentsReport report={statementReport()} locale="en" t={enT} formatMoney={enMoney} />);
+    chooseAccount("Cash on hand");
+    expect(screen.queryByText(/include transfers between your own accounts/)).toBeNull();
+  });
+
+  test("reversal lines and deleted accounts carry their tags", () => {
+    const report = statementReport();
+    const deletedBank = { ...bankRow, active: true, deleted: true };
+    report.statements![0] = {
+      ...report.statements![0], rows: [cashRow, deletedBank],
+      receipts: { ...report.statements![0].receipts, lines: [{ ...cashIn, reversal: true }, bankIn, transferIn] },
+    };
+    report.statements![2] = { ...report.statements![2], active: true, deleted: true, rows: [deletedBank] };
+    render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
+    expect(rowsOf(sideTable("Receipts"))[0].Description).toBe("Deposit from LaylaCustomer depositReversal");
+    expect(rowsOf(summaryTable())[1].Account).toBe("Arab Bank 0042Deleted");
+    openFilter();
+    expect(screen.getByRole("option", { name: "Arab Bank 0042 (Deleted)" })).toBeTruthy();
+  });
+
+  test("an account that leaves the report resets the filter to all accounts and does not come back by itself", () => {
+    const { rerender } = render(<CashReceiptsPaymentsReport report={statementReport()} locale="en" t={enT} formatMoney={enMoney} />);
+    chooseAccount("Arab Bank 0042 (Inactive)");
+    expect(rowsOf(summaryTable()).map((row) => row.Account)).toEqual(["Arab Bank 0042Inactive"]);
+
+    const withoutBank = statementReport();
+    withoutBank.accounts = [withoutBank.accounts[0]];
+    withoutBank.statements = [{ ...withoutBank.statements![0], rows: [cashRow] }, withoutBank.statements![1]];
+    rerender(<CashReceiptsPaymentsReport report={withoutBank} locale="en" t={enT} formatMoney={enMoney} />);
+    expect(screen.getByRole("combobox", { name: "Filter by account" }).textContent).toBe("All accounts");
+
+    rerender(<CashReceiptsPaymentsReport report={statementReport()} locale="en" t={enT} formatMoney={enMoney} />);
+    expect(screen.getByRole("combobox", { name: "Filter by account" }).textContent).toBe("All accounts");
+    expect(rowsOf(summaryTable())).toHaveLength(2);
   });
 
   test("two banks with the same stored name are told apart in the filter and the summary", () => {
@@ -247,8 +283,17 @@ describe("CashReceiptsPaymentsReport statement view", () => {
       { ...bankView, name: "Arab Bank", active: true, duplicateName: true, rows: [twin(String(BANK), BANK)] },
       { ...bankView, key: String(second), bankAccountId: second, name: "Arab Bank", active: true, duplicateName: true, rows: [twin(String(second), second)] },
     ];
+    report.accounts = [
+      report.accounts[0],
+      { ...report.accounts[1], name: "Arab Bank", active: true, transfersInMinor: 11_000, transfersOutMinor: 12_000 },
+      { ...report.accounts[1], bankAccountId: second, name: "Arab Bank", active: true, transfersInMinor: 21_000, transfersOutMinor: 22_000 },
+    ];
     render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
-    expect(rowsOf(summaryTable()).map((row) => row.Account)).toEqual(["Cash on hand", "Arab Bank (no. 1)", "Arab Bank (no. 2)"]);
+    expect(rowsOf(summaryTable()).map((row) => [row.Account, row["Of which transfers in"], row["Of which transfers out"]])).toEqual([
+      ["Cash on hand", jod(0), jod(50_000)],
+      ["Arab Bank (no. 1)", jod(11_000), jod(12_000)],
+      ["Arab Bank (no. 2)", jod(21_000), jod(22_000)],
+    ]);
     chooseAccount("Arab Bank (no. 2)");
     expect(rowsOf(summaryTable()).map((row) => row.Account)).toEqual(["Arab Bank (no. 2)"]);
   });

@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-all-accounts-transfers-gross-in-and-out",
-  "fingerprint": "efe2f30957d198a1dde85ee9f6e129c7e23dd81d25c70d026420960e1aee44fb",
+  "fingerprint": "14b4c3cc9e4da3a141926ee003235a7df10bf27180e6a725b8d53f7530d56b74",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",

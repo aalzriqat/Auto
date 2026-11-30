@@ -133,7 +133,9 @@ function SummaryTable({
         <TableBody>
           {(view.rows ?? []).map((row) => {
             const label = labels.get(row.key) ?? labelsByKey([row], t).get(row.key) ?? "";
-            if (row.status !== "OK") {
+            // The bank side without a bank account is only ever a withheld remainder (accountingCashFlow.ts
+            // unownedBankMovement): figures on it would be money no listed account owns, so none are shown.
+            if (row.status !== "OK" || row.kind === "bankSide") {
               const unattributed = cashFlowUnattributedText(row.unattributed, locale, t);
               return (
                 <TableRow key={row.key}>
@@ -192,9 +194,11 @@ function SideTable({
   const restricted = data?.restricted;
   const hasRestricted = typeof restricted?.count === "number" && restricted.count > 0;
   const columns = showAccount ? 4 : 3;
-  const totalLabel = typeof data?.totalMinor === "number" && typeof data.count === "number"
-    ? interpolate(t("CashFlowSideTotal"), { count: data.count })
-    : t("CashFlowTotalRow");
+  // The backend publishes a count (and a total) only when the view has a total. Without one, the lines are what the
+  // available accounts could list: possibly not all of them, so the side is never called empty.
+  const published = typeof data?.totalMinor === "number" && typeof data.count === "number";
+  const counted = published ? data.count : undefined;
+  const totalLabel = typeof counted === "number" ? interpolate(t("CashFlowSideTotal"), { count: counted }) : t("CashFlowTotalRow");
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
       <h4 id={headingId} className="text-sm font-semibold text-foreground">
@@ -211,7 +215,7 @@ function SideTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lines.length === 0 && !hasRestricted ? (
+            {counted === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns} className="text-muted-foreground">{t("CashFlowNoneInSection")}</TableCell>
               </TableRow>
@@ -239,12 +243,17 @@ function SideTable({
               <TableRow>
                 <TableCell />
                 <TableCell className="italic text-muted-foreground">
-                  {interpolate(t(side === "receipts" ? "CashFlowRestrictedReceipts" : "CashFlowRestrictedPayments"), { count: restricted.count })}
+                  {interpolate(t("CashFlowHiddenLines"), { count: restricted.count })}
                 </TableCell>
                 {showAccount ? <TableCell /> : null}
                 <TableCell className="whitespace-nowrap text-end tabular-nums">{formatMoney(restricted.amountMinor, currency)}</TableCell>
               </TableRow>
             ) : null}
+            {published ? null : (
+              <TableRow>
+                <TableCell colSpan={columns} className="text-amber-800 dark:text-amber-200">{t("CashFlowListIncomplete")}</TableCell>
+              </TableRow>
+            )}
           </TableBody>
           <TableFooter>
             <TableRow>
@@ -270,8 +279,10 @@ export function CashFlowStatementView({
 }: Shared & Readonly<{ views: readonly StatementView[]; accounts: readonly CashFlowAccount[] }>) {
   const filterLabelId = useId();
   const [selectedKey, setSelectedKey] = useState<string>(ALL_KEY);
+  // An account that leaves the report (another currency or period) resets the choice to all accounts, so it does not
+  // come back selected by itself. State is adjusted during render, as react.dev "You Might Not Need an Effect" advises.
+  if (selectedKey !== ALL_KEY && !views.some((candidate) => candidate.key === selectedKey)) setSelectedKey(ALL_KEY);
   const allView = views.find((candidate) => candidate.kind === "all");
-  // A key that is no longer in the report (the account left this currency or period) falls back to all accounts.
   const view = views.find((candidate) => candidate.key === selectedKey) ?? allView ?? views[0];
   if (!view) return null;
 
@@ -280,12 +291,16 @@ export function CashFlowStatementView({
   const selectable = views.filter((candidate) => candidate.kind !== "all");
   const isAll = view.kind === "all";
   const shared = { currency, locale, t, formatMoney };
+  // One withheld account has nothing to list: its wording replaces the tables, as the per-account sections do.
+  const withheldRow = isAll ? undefined : (view.rows ?? []).find((row) => row.status !== "OK");
+  const withheldDetail = withheldRow ? cashFlowUnattributedText(withheldRow.unattributed, locale, t) : null;
 
   return (
     <div className="space-y-4">
       <div className="space-y-1">
         <span id={filterLabelId} className="text-xs font-medium text-muted-foreground">{t("FilterByAccount")}</span>
-        <Select value={view.key} onValueChange={setSelectedKey}>
+        {/* No DirectionProvider wraps the app, so Radix needs the reading direction here (Select Root `dir`). */}
+        <Select dir={locale === "ar" ? "rtl" : "ltr"} value={view.key} onValueChange={setSelectedKey}>
           <SelectTrigger aria-labelledby={filterLabelId} className="h-9 w-full text-sm sm:w-80">
             <SelectValue />
           </SelectTrigger>
@@ -298,18 +313,27 @@ export function CashFlowStatementView({
         </Select>
       </div>
 
-      <SummaryTable view={view} labels={labels} transfers={transfers} {...shared} />
-      {view.total ? null : (
+      {withheldRow ? (
         <CashFlowNotice tone="danger">
-          {interpolate(t("CashFlowTotalWithheld"), { reason: cashFlowReasonText(view.totalWithheldReason, t) })}
+          <div>{interpolate(t("CashFlowWithheldAccount"), { reason: cashFlowReasonText(withheldRow.reason, t) })}</div>
+          {withheldDetail ? <div className="mt-1 text-xs">{withheldDetail}</div> : null}
         </CashFlowNotice>
-      )}
-      {isAll ? <p className="text-xs text-muted-foreground">{t("CashFlowGrossNote")}</p> : null}
+      ) : (
+        <>
+          <SummaryTable view={view} labels={labels} transfers={transfers} {...shared} />
+          {view.total ? null : (
+            <CashFlowNotice tone="danger">
+              {interpolate(t("CashFlowTotalWithheld"), { reason: cashFlowReasonText(view.totalWithheldReason, t) })}
+            </CashFlowNotice>
+          )}
+          {isAll ? <p className="text-xs text-muted-foreground">{t("CashFlowGrossNote")}</p> : null}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <SideTable side="receipts" data={view.receipts} labels={labels} showAccount={isAll} {...shared} />
-        <SideTable side="payments" data={view.payments} labels={labels} showAccount={isAll} {...shared} />
-      </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <SideTable side="receipts" data={view.receipts} labels={labels} showAccount={isAll} {...shared} />
+            <SideTable side="payments" data={view.payments} labels={labels} showAccount={isAll} {...shared} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

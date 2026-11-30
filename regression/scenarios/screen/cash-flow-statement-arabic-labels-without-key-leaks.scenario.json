@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-arabic-labels-without-key-leaks",
-  "fingerprint": "204b4e2746a0723196f2a547157813a190e025e900eab4956aeb968e7cd9873a",
+  "fingerprint": "7e3ed480e386e7dc4c68c90965c12470aac05340bb7c4fbc59a24e0509cc4e62",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",
@@ -36,7 +36,7 @@
     },
     {
       "observable": "payments.restrictedLine.label",
-      "value": "arabic"
+      "value": "arabicLinesYourRoleCannotSee"
     },
     {
       "observable": "transferColumns.label",

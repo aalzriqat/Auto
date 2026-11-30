@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-same-bank-names-told-apart",
-  "fingerprint": "268732bc7c8f0b8accdf4249a2ef690be431e4812f58bc5c5ffded9ebeeade4c",
+  "fingerprint": "cab2599e5113463067ca41e7a30f5eed17384804d798d0925d1c2653a9d65a3b",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",
@@ -27,7 +27,7 @@
     },
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.selectAccount",
@@ -43,6 +43,22 @@
         "cash",
         "bankNo1",
         "bankNo2"
+      ]
+    },
+    {
+      "observable": "summary.transfersInMinor",
+      "value": [
+        0,
+        11000,
+        21000
+      ]
+    },
+    {
+      "observable": "summary.transfersOutMinor",
+      "value": [
+        50000,
+        12000,
+        22000
       ]
     },
     {

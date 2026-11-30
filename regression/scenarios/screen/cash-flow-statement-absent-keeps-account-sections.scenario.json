@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-absent-keeps-account-sections",
-  "fingerprint": "d11f79ed1345f74e6aa785ae2914665b0e86ceca2dd30cf93d9477cca09fcd05",
+  "fingerprint": "d5f56530100ee85dff2868ba53198386de729622ab9f8d5c72763d6021bed1c1",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",

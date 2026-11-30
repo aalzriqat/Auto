@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-all-accounts-rows-total-and-lists-en",
-  "fingerprint": "70462c4995bd2c35267ee57209cdff21cbf32d7c1661da98548641de0a2aa55c",
+  "fingerprint": "3daa9be58169ba7550c5c5cd9b47baa6806d543430116fa1ef4ae6d16ffb2c3c",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",

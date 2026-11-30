@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-restricted-payments-one-remainder-line",
-  "fingerprint": "41313ca27c10549d603f190c9b54894e182da4b427b48a4c2653f8cee111fba9",
+  "fingerprint": "a711f96d58f0aed5175c88b8de9fe3b4ef343ed635e82743f00bb9435af3e0a9",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",
@@ -30,6 +30,10 @@
     {
       "observable": "payments.rows",
       "value": 4
+    },
+    {
+      "observable": "payments.restrictedLine.label",
+      "value": "linesYourRoleCannotSee"
     },
     {
       "observable": "payments.restrictedLine.count",

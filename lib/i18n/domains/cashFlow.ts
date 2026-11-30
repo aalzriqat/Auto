@@ -144,8 +144,12 @@ const messages = defineBilingualMessages({
     "Receipts and payments include transfers between your own accounts: each transfer is a payment from one account and a receipt into another.",
     "المقبوضات والمدفوعات تشمل التحويلات بين حساباتك: كل تحويل يظهر دفعةً من حساب وقبضاً في حساب آخر.",
   ],
-  CashFlowRestrictedReceipts: ["Other restricted receipts ({count})", "مقبوضات مقيّدة أخرى ({count})"],
-  CashFlowRestrictedPayments: ["Other restricted payments ({count})", "مدفوعات مقيّدة أخرى ({count})"],
+  // The same wording family as CashFlowRestricted: lines the role cannot see, with their count.
+  CashFlowHiddenLines: ["Lines your role cannot see ({count})", "بنود لا يتيح دورك عرضها ({count})"],
+  CashFlowListIncomplete: [
+    "This list may be incomplete, so its total is not shown.",
+    "قد تكون هذه القائمة غير مكتملة، لذلك لا يُعرض مجموعها.",
+  ],
   CashFlowDuplicateBankName: ["{name} (no. {number})", "{name} (رقم {number})"],
 });
 

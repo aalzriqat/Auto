@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-no-total-row-and-withheld-account-wording",
-  "fingerprint": "7b49d274e7f3044c3833074656dcd65df1a3570e418f9dbc6bf8d8ef7282f55f",
+  "fingerprint": "bb05e026f50395dcda29c02372dcfc3268b8f9bb972fc497bfdbe28557bdba79",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -12,7 +12,7 @@
   "steps": [
     {
       "actor": {
-        "role": "owner",
+        "role": "finance-with-cost",
         "org": "A"
       },
       "action": "cashFlowStatement.render",
