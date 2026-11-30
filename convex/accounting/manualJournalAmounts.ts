@@ -102,15 +102,13 @@ async function readManualJournals(ctx: OpeningReadCtx, orgId: Id<"organizations"
     );
     if (events === "OVER_LIMIT") return { status: "OVER_LIMIT" };
     for (const event of events) {
+      // An event only leads to a journal; `isManualJournal` (inside `admit`) is the proof, including that the journal points back at its event.
       const journal = event.journalEntryId ? await admitted(ctx, () => db.get(event.journalEntryId!)) : null;
-      // The journal must point back at this very event, not merely be named by it.
-      if (journal?.accountingEventId !== event._id) continue;
       await admit(ctx, orgId, journal, "POSTED", found);
       if (!event.reversedByEventId) continue;
       const mirrorEventId = event.reversedByEventId;
       const mirrorEvent = await admitted(ctx, () => db.get(mirrorEventId));
       const mirror = mirrorEvent?.journalEntryId ? await admitted(ctx, () => db.get(mirrorEvent.journalEntryId!)) : null;
-      if (mirror?.accountingEventId !== mirrorEventId || mirror.reversalOfJournalEntryId !== journal._id) continue;
       await admit(ctx, orgId, mirror, "MIRROR", found);
     }
     // Legacy journals have no event to find them by; the shared source type is only how they are discovered, never the proof.
@@ -120,7 +118,7 @@ async function readManualJournals(ctx: OpeningReadCtx, orgId: Id<"organizations"
       MANUAL_LEGACY_SCAN_LIMIT,
     );
     if (sourced === "OVER_LIMIT") return { status: "OVER_LIMIT" };
-    for (const entry of sourced) if (!entry.accountingEventId) await admit(ctx, orgId, entry, "LEGACY", found);
+    for (const entry of sourced) await admit(ctx, orgId, entry, "LEGACY", found);
   } catch (error) {
     if (error instanceof ReadHeadroomExhausted) return { status: "OVER_LIMIT" };
     throw error;
