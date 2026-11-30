@@ -28,3 +28,38 @@ export interface ClaimWrittenOffPayload {
   amountMinor: number;
   currency: string;
 }
+
+// Customer deposit payloads (moved from postingRules.ts under SCRUM-1019 for the same reason)
+
+export interface DepositReceivedPayload {
+  depositId: string;
+  amountMinor: number;
+  currency: string;
+  paymentMethod?: string;
+  bankAccountId?: string;
+  customerId: string;
+}
+
+export interface DepositAppliedPayload {
+  depositId: string;
+  amountMinor: number;
+  currency: string;
+  customerId: string;
+  saleId?: string;
+}
+
+export interface DepositRefundedPayload {
+  depositId: string;
+  amountMinor: number;
+  currency: string;
+  customerId: string;
+  paymentMethod?: string;
+  bankAccountId?: string;
+}
+
+export interface DepositForfeitedPayload {
+  depositId: string;
+  amountMinor: number;
+  currency: string;
+  customerId: string;
+}
