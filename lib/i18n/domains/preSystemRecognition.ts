@@ -47,13 +47,17 @@ const messages = defineBilingualMessages({
     "Only the net result is recorded. The gross sales and cost of those days will not be shown anywhere.",
     "يُسجَّل صافي النتيجة فقط. لن تظهر المبيعات الإجمالية ولا تكلفتها لتلك الأيام في أي مكان.",
   ],
-  PreSystemNetNotReady: [
-    "Sending only a net result is not available yet. It comes with the next system update; until then, choose “I have sales and cost”.",
-    "إرسال صافي النتيجة فقط غير متاح بعد. سيتوفر مع التحديث القادم للنظام؛ وحتى ذلك الحين اختر «لدي المبيعات والتكلفة».",
+  PreSystemNetCodeClash: [
+    "Account code 4191 is already used by another account. Move that account to a different code first. Nothing was sent.",
+    "رمز الحساب 4191 مستخدم لحساب آخر. انقل ذلك الحساب إلى رمز آخر أولاً. لم يُرسَل أي شيء.",
+  ],
+  PreSystemGrossCodeClash: [
+    "Account code 4190 or 5190 is already used by another account. Move that account to a different code first. Nothing was sent.",
+    "رمز الحساب 4190 أو 5190 مستخدم لحساب آخر. انقل ذلك الحساب إلى رمز آخر أولاً. لم يُرسَل أي شيء.",
   ],
   PreSystemApproveNotReady: [
-    "This request cannot be approved from this version of the screen yet. It can still be dismissed.",
-    "لا يمكن اعتماد هذا الطلب من هذا الإصدار من الشاشة بعد. يمكن إلغاؤه.",
+    "The figures of this request cannot be read, so it cannot be approved here. It can still be dismissed.",
+    "تعذّرت قراءة أرقام هذا الطلب، لذا لا يمكن اعتماده من هنا. يمكن إلغاؤه.",
   ],
   PreSystemWindow: ["Days covered", "الأيام المشمولة"],
   PreSystemWindowValue: ["From {start} until before {end}", "من {start} حتى ما قبل {end}"],
@@ -107,7 +111,7 @@ const messages = defineBilingualMessages({
   PreSystemJournalCredit: ["Credit", "دائن"],
   PreSystemLineRetained: ["{code} Retained earnings (margin)", "{code} الأرباح المحتجزة (هامش الربح)"],
   PreSystemLineRetainedNet: ["{code} Retained earnings (net result)", "{code} الأرباح المحتجزة (صافي النتيجة)"],
-  PreSystemLineNetResult: ["Net Result of Deals Before System Start", "صافي نتيجة الصفقات قبل بدء النظام"],
+  PreSystemLineNetResult: ["{code} Net Result of Deals Before System Start", "{code} صافي نتيجة صفقات ما قبل بدء النظام"],
   PreSystemLineCost: ["{code} Cost of sales before system start", "{code} تكلفة مبيعات ما قبل بدء النظام"],
   PreSystemLineSales: ["{code} Sales before system start", "{code} مبيعات ما قبل بدء النظام"],
   PreSystemJournalDated: ["Dated {date}, the opening entry date.", "بتاريخ {date}، وهو تاريخ قيد الافتتاح."],

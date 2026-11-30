@@ -1,7 +1,8 @@
 /**
  * SCRUM-997 part C: the second person's decision on a pending recognition or a pending undo. Approve sends exactly the
- * stored sales, cost and window that are shown; the requester (of the recognition, or of the undo) is told a different
- * person must approve and is offered only Dismiss; refusals are shown in the user's language, never raw.
+ * stored figures the row holds (its net result, or its sales and cost) and the window that are shown; the requester (of
+ * the recognition, or of the undo) is told a different person must approve and is offered only Dismiss; refusals are
+ * shown in the user's language, never raw.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConvexError } from "convex/values";
@@ -50,7 +51,8 @@ const windowStart = Date.UTC(2026, 10, 1);
 const windowEnd = Date.UTC(2026, 10, 16);
 const view = {
   recognitionId: "rec-1" as Id<"openingPreSystemRecognitions">, status: "PENDING" as "PENDING" | "UNDO_PENDING",
-  salesMinor: 12_500_000, costMinor: 10_000_000, windowStart, windowEnd, reason: "November sales before go-live",
+  salesMinor: 12_500_000 as number | null, costMinor: 10_000_000 as number | null, netResultMinor: null as number | null,
+  windowStart, windowEnd, reason: "November sales before go-live",
   requestedByMe: false, journalEntryId: null as Id<"journalEntries"> | null, undoRequestedByMe: false,
   undoReason: null as string | null, undoJournalEntryId: null as Id<"journalEntries"> | null,
 };
@@ -150,34 +152,47 @@ test.each([
   expect(onClose).not.toHaveBeenCalled();
 });
 
-// A net-only row as the backend branch is expected to store it (not on main's typed API): no sales or cost, a net result.
-const netRow = { salesMinor: undefined as unknown as number, costMinor: undefined as unknown as number, netResultMinor: 2_500_000 };
+// A net-only row as the backend stores and returns it: sales and cost null, the net result alone.
+const netRow = { salesMinor: null, costMinor: null, netResultMinor: 4_393_700 };
+const reviewedNet = { orgId, recognitionId: view.recognitionId, expectedNetResultMinor: 4_393_700, expectedWindowStart: windowStart, expectedWindowEnd: windowEnd };
 
-test.each(["en", "ar"] as const)("a net-only row shows in %s its net result only, says gross figures are not shown, and offers no approval yet", async (locale) => {
+test.each(["en", "ar"] as const)("a net-only row shows in %s its net result only, says gross figures are not shown, and is approved with the net result alone", async (locale) => {
   mocks.locale = locale;
-  mocks.dismissRecognition.mockResolvedValue(null);
-  renderDialog("recognition", netRow);
-  expect(figure(words().PreSystemNetResult)).toBe("JOD 2500.000");
+  mocks.approveRecognition.mockResolvedValue({ eventId: "e", journalEntryId: "j" });
+  const onClose = vi.fn();
+  renderDialog("recognition", netRow, onClose);
+  expect(figure(words().PreSystemNetResult)).toBe("JOD 4393.700");
   expect(within(screen.getByRole("dialog")).queryByText(words().PreSystemSales)).toBeNull();
   expect(within(screen.getByRole("dialog")).queryByText(words().PreSystemCost)).toBeNull();
   expect(screen.getByText(words().PreSystemNetNoGross)).toBeTruthy();
-  expect(screen.getByText(words().PreSystemApproveNotReady)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: words().PreSystemApprove })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: words().PreSystemDismiss }));
-  await waitFor(() => expect(mocks.dismissRecognition).toHaveBeenCalledWith({ orgId, recognitionId: view.recognitionId }));
-  expect(mocks.approveRecognition).not.toHaveBeenCalled();
+  expect(screen.queryByText(words().PreSystemApproveNotReady)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemApprove }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mocks.approveRecognition).toHaveBeenCalledTimes(1);
+  expect(mocks.approveRecognition).toHaveBeenCalledWith(reviewedNet);
 });
 
-test("a net-only undo offers no approval and never sends made-up sales or cost", () => {
-  renderDialog("undo", netRow);
-  expect(figure(words().PreSystemNetResult)).toBe("JOD 2500.000");
-  expect(screen.queryByRole("button", { name: words().PreSystemUndoApprove })).toBeNull();
-  expect(mocks.approveUndo).not.toHaveBeenCalled();
+test("a net-only undo is approved with the net result alone, never with sales or cost", async () => {
+  mocks.approveUndo.mockResolvedValue({ eventId: "e2", journalEntryId: "j2" });
+  const onClose = vi.fn();
+  renderDialog("undo", netRow, onClose);
+  expect(figure(words().PreSystemNetResult)).toBe("JOD 4393.700");
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemUndoApprove }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mocks.approveUndo).toHaveBeenCalledWith(reviewedNet);
+  expect(mocks.approveUndo.mock.calls[0][0]).not.toHaveProperty("expectedSalesMinor");
+});
+
+test("a net-only row's requester is offered only dismiss", () => {
+  renderDialog("recognition", { ...netRow, requestedByMe: true });
+  expect(screen.getByText(words().PreSystemWaitingSecondPerson)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: words().PreSystemApprove })).toBeNull();
 });
 
 test("a row with neither figures shows dashes, never zero, and offers no approval", () => {
-  renderDialog("recognition", { salesMinor: undefined as unknown as number, costMinor: undefined as unknown as number });
+  renderDialog("recognition", { salesMinor: null, costMinor: null });
   expect(figure(words().PreSystemNetResult)).toBe("—");
+  expect(screen.getByText(words().PreSystemApproveNotReady)).toBeTruthy();
   expect(document.body.textContent).not.toContain("JOD 0.000");
   expect(screen.queryByRole("button", { name: words().PreSystemApprove })).toBeNull();
 });

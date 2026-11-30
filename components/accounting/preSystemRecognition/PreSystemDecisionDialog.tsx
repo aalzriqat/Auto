@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "@/components/ui/sonner";
 import { getCodedErrorMessage } from "@/lib/errors";
 import { Figure } from "../prepaidReclassification/reclassShared";
-import { reviewedFigures, storedFigures } from "./preSystemEntry";
+import { approvalArgs, storedFigures } from "./preSystemEntry";
 import {
   NOTICE_CLASS, REFUSAL_CLASS, RecognitionFigureRows, preSystemCodeMessage, requesterLabel, type MinorFormatter, type PreSystemView,
 } from "./preSystemShared";
@@ -34,7 +34,7 @@ const WORDS = {
  * request, whichever figures it holds. Approve sends exactly the figures and window shown here; the backend compares them
  * with the stored request and refuses (`PRE_SYSTEM_FIGURES_CHANGED`) when any differ, so nothing posts on figures nobody
  * saw. The person who asked is told a different person must approve and may only dismiss; the backend refuses them
- * anyway. A row whose figures this screen cannot send back (see preSystemEntry.ts) offers no approval, only dismiss.
+ * anyway. A row that is not one valid shape (see preSystemEntry.ts) offers no approval, only dismiss.
  */
 export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: Readonly<{
   orgId: Id<"organizations">;
@@ -52,9 +52,9 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const requestedByMe = kind === "recognition" ? view.requestedByMe : view.undoRequestedByMe;
-  const figures = reviewedFigures(view);
+  const reviewed = approvalArgs(orgId, view);
   const netOnly = storedFigures(view).kind === "net";
-  const canApprove = !requestedByMe && figures !== null;
+  const canApprove = !requestedByMe && reviewed !== null;
 
   async function decide(approve: boolean) {
     if (busy || (approve && !canApprove)) return;
@@ -64,14 +64,8 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
     try {
       if (!approve) {
         await (kind === "recognition" ? dismissRecognition(target) : dismissUndo(target));
-      } else if (figures) {
-        // Exactly the stored figures and window on screen, spelled out (narrowed locals, no spreads) so the
-        // contract-skew checker can read each key's value type.
-        const { expectedSalesMinor, expectedCostMinor } = figures;
-        const reviewed = {
-          orgId, recognitionId: view.recognitionId, expectedSalesMinor, expectedCostMinor,
-          expectedWindowStart: view.windowStart, expectedWindowEnd: view.windowEnd,
-        };
+      } else if (reviewed) {
+        // Exactly the stored figures (net result, or sales and cost) and window shown here; see approvalArgs.
         await (kind === "recognition" ? approveRecognition(reviewed) : approveUndo(reviewed));
       }
       toast.success(t(approve ? words.approved : words.dismissed));
@@ -105,8 +99,8 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
           {kind === "undo" && <ReasonBlock label={t("PreSystemUndoReason")} text={view.undoReason} />}
 
           {netOnly && <p className="text-xs text-muted-foreground">{t("PreSystemNetNoGross")}</p>}
-          {!requestedByMe && figures === null && <p className={NOTICE_CLASS}>{t("PreSystemApproveNotReady")}</p>}
-          {figures !== null && <p className="text-xs text-muted-foreground">{t("PreSystemApproveNote")}</p>}
+          {!requestedByMe && reviewed === null && <p className={NOTICE_CLASS}>{t("PreSystemApproveNotReady")}</p>}
+          {reviewed !== null && <p className="text-xs text-muted-foreground">{t("PreSystemApproveNote")}</p>}
           {refusal && <p role="alert" className={REFUSAL_CLASS}>{refusal}</p>}
         </div>
 

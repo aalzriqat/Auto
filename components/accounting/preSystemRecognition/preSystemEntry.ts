@@ -1,47 +1,32 @@
 import type { FunctionArgs } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { preSystemMargin } from "@/lib/preSystemRecognition";
-import type { PreSystemView } from "./preSystemShared";
+import { PRE_SYSTEM_NET_RESULT_CODE, preSystemMargin, preSystemResult } from "@/lib/preSystemRecognition";
+import type { PreSystemPreview, PreSystemView } from "./preSystemShared";
 
 /**
  * SCRUM-997 part C: the one place the screen meets the shape of a recognition's figures. The owner has only a net result
- * for the days before the system started, so "net result only" is the default; "sales and cost" stays for an
- * organization that has both. Everything else on the screen asks this module what a row holds and what to send.
- *
- * The typed API on main accepts and stores sales and cost only. Net-only requests are being added to the backend on
- * branch agent/scrum-997-net-result-only (not merged); nothing here invents a field in the generated types. Until it
- * lands, a net-only request is not sent and a net-only row is shown but cannot be approved from this screen.
- *
- * TO WIRE when the backend lands (all in this file):
- *   1. NET_RESULT_REQUESTS_ACCEPTED = true.
- *   2. requestArgs: return the backend's net-only argument for mode "net" (likely `{ orgId, netResultMinor, reason }`).
- *   3. storedNetMinor: read the backend's typed field instead of the defensive lookup.
- *   4. reviewedFigures: return the backend's expected-net argument for a net row.
- *   5. NET_RESULT_ACCOUNT_CODE: the chart code of "Net Result of Deals Before System Start".
+ * for the days before the system started (owner ruling 2026-11-30), so "net result only" is the default; "sales and cost"
+ * stays for an organization that has both. Everything else on the screen asks this module what a row holds and what to
+ * send. A row's shape is read with the backend's own rule (`preSystemResult`), so the screen never offers to approve a
+ * row the backend would refuse as malformed.
  */
 export type EntryMode = "net" | "gross";
 export const DEFAULT_ENTRY_MODE: EntryMode = "net";
 
-/** False until the backend accepts a net-only request. */
-export const NET_RESULT_REQUESTS_ACCEPTED = false;
-
-/** The chart code of the net-result account, unknown until the backend defines it; the line then shows its name only. */
-export const NET_RESULT_ACCOUNT_CODE: string | null = null;
-
-/** The field name the backend is expected to use for a stored net result. Read defensively; not in the generated types. */
-const NET_RESULT_FIELD = "netResultMinor";
+/** The chart code of "Net Result of Deals Before System Start", the account the net-only journal credits. */
+export const NET_RESULT_ACCOUNT_CODE: string = PRE_SYSTEM_NET_RESULT_CODE;
 
 type RequestArgs = FunctionArgs<typeof api.openingPreSystemRecognition.requestRecognition>;
-/** Plain numbers (not derived from FunctionArgs) so the contract-skew checker can read the value type at the call. */
-type ReviewedFigures = { expectedSalesMinor: number; expectedCostMinor: number };
+/** The approval of a recognition and of its undo take the same reviewed figures and window. */
+type ApproveArgs = FunctionArgs<typeof api.openingPreSystemRecognition.approveRecognition>;
 
 /** What the person typed, already parsed to integer minor units (null when the text is not a valid amount). */
 export type EnteredFigures =
   | { mode: "net"; netMinor: number | null }
   | { mode: "gross"; salesMinor: number | null; costMinor: number | null };
 
-/** What a stored row holds. "unreadable" means neither shape could be read; the screen shows dashes and offers no approval. */
+/** What a stored row holds. "unreadable" means it is not one valid shape; the screen shows dashes and offers no approval. */
 export type StoredFigures =
   | { kind: "gross"; salesMinor: number; costMinor: number; marginMinor: number | null }
   | { kind: "net"; netMinor: number }
@@ -61,41 +46,53 @@ export function enteredProfitMinor(figures: EnteredFigures): number | null {
   return preSystemMargin(figures.salesMinor, figures.costMinor);
 }
 
-/** The request to send, or null when the amounts are not valid or the backend does not accept this mode yet. */
+/**
+ * Whether this shape is blocked because one of its account codes is taken by another account. Each shape has its own
+ * flag: a foreign 4191 blocks only the net result, a foreign 4190 or 5190 only sales and cost. The preview's `available`
+ * is true while either shape can go ahead, so it cannot answer this for the chosen shape.
+ */
+export function shapeCodeClash(mode: EntryMode, preview: PreSystemPreview | null | undefined): boolean {
+  return mode === "net" ? preview?.netResultCodeClash === true : preview?.codeClash === true;
+}
+
+/** The request to send, or null when the amounts are not valid. Exactly one shape is sent, never both. */
 export function requestArgs(orgId: Id<"organizations">, figures: EnteredFigures, reason: string): RequestArgs | null {
   if (!enteredAmountsValid(figures)) return null;
   if (figures.mode === "net") {
-    // TO WIRE (2): the backend's net-only argument. Main has none, so nothing is sent.
-    return null;
+    if (figures.netMinor === null) return null;
+    return { orgId, netResultMinor: figures.netMinor, reason };
   }
   if (figures.salesMinor === null || figures.costMinor === null) return null;
   return { orgId, salesMinor: figures.salesMinor, costMinor: figures.costMinor, reason };
 }
 
-function storedNetMinor(view: PreSystemView): unknown {
-  // TO WIRE (3): replace with the typed field once the generated types carry it.
-  return (view as Readonly<Record<string, unknown>>)[NET_RESULT_FIELD];
-}
-
-/** Whichever figures the row holds. A row with both a sales/cost pair and a net result is read as the pair. */
-export function storedFigures(view: PreSystemView): StoredFigures {
-  const sales: unknown = view?.salesMinor;
-  const cost: unknown = view?.costMinor;
-  if (isPositiveWhole(sales) && isPositiveWhole(cost)) {
-    return { kind: "gross", salesMinor: sales, costMinor: cost, marginMinor: preSystemMargin(sales, cost) };
+/** Whichever figures the row holds, read with the backend's rule: a net result alone, or sales and cost with no net result. */
+export function storedFigures(view: PreSystemView | null | undefined): StoredFigures {
+  const salesMinor = view?.salesMinor ?? null;
+  const costMinor = view?.costMinor ?? null;
+  const netResultMinor = view?.netResultMinor ?? null;
+  const result = preSystemResult({ salesMinor, costMinor, netResultMinor });
+  if (result === null) return { kind: "unreadable" };
+  if (result.mode === "NET_ONLY" && netResultMinor !== null) return { kind: "net", netMinor: netResultMinor };
+  if (result.mode === "SALES_AND_COST" && salesMinor !== null && costMinor !== null) {
+    return { kind: "gross", salesMinor, costMinor, marginMinor: result.marginMinor };
   }
-  const net = storedNetMinor(view);
-  if (isPositiveWhole(net)) return { kind: "net", netMinor: net };
   return { kind: "unreadable" };
 }
 
 /**
- * The stored figures an approval (of the recognition or of its undo) must send back, so the backend can refuse when they
- * changed. Null when this screen cannot state them in the backend's terms; the approve button is then not offered.
+ * The approval (of the recognition or of its undo) for exactly the stored figures and window on screen, so the backend
+ * refuses when any of them changed. Only the row's own shape is sent: the backend compares each expected figure with the
+ * stored one, and a net-only row has no sales or cost. Null when the row is not one valid shape; approval is then not offered.
  */
-export function reviewedFigures(view: PreSystemView): ReviewedFigures | null {
+export function approvalArgs(orgId: Id<"organizations">, view: PreSystemView): ApproveArgs | null {
   const figures = storedFigures(view);
-  if (figures.kind === "gross") return { expectedSalesMinor: figures.salesMinor, expectedCostMinor: figures.costMinor };
-  // TO WIRE (4): a net row's expected-net argument. Main's approval takes sales and cost only.
+  const target = { orgId, recognitionId: view.recognitionId, expectedWindowStart: view.windowStart, expectedWindowEnd: view.windowEnd };
+  if (figures.kind === "net") {
+    return { ...target, expectedNetResultMinor: figures.netMinor };
+  }
+  if (figures.kind === "gross") {
+    return { ...target, expectedSalesMinor: figures.salesMinor, expectedCostMinor: figures.costMinor };
+  }
   return null;
 }

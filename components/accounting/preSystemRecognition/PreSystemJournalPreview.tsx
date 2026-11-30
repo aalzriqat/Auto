@@ -10,8 +10,8 @@ type JournalLine = { key: string; label: string; debit: number | null; credit: n
 
 /**
  * SCRUM-997: the journal the posting rule would write for the typed figures, before anything is sent. With sales and
- * cost: Dr 3100 margin, Dr 5190 cost, Cr 4190 sales. With the net result only: Dr 3100 net, Cr "Net Result of Deals
- * Before System Start" net. The amounts are the typed ones; the margin is the backend's rule. Nothing is computed that
+ * cost: Dr 3100 margin, Dr 5190 cost, Cr 4190 sales. With the net result only: Dr 3100 net, Cr 4191 "Net Result of
+ * Deals Before System Start" net. The amounts are the typed ones; the margin is the backend's rule. Nothing is computed that
  * the backend does not compute again.
  */
 export function PreSystemJournalPreview({ figures, format, dated }: Readonly<{
@@ -51,10 +51,9 @@ function journalLines(figures: EnteredFigures, t: (key: string) => string): Jour
   const profit = enteredProfitMinor(figures);
   if (profit === null) return null;
   if (figures.mode === "net") {
-    const name = t("PreSystemLineNetResult");
     return [
       { key: "retained", label: interpolate(t("PreSystemLineRetainedNet"), { code: RETAINED_EARNINGS_CODE }), debit: profit, credit: null },
-      { key: "net", label: NET_RESULT_ACCOUNT_CODE ? `${NET_RESULT_ACCOUNT_CODE} ${name}` : name, debit: null, credit: profit },
+      { key: "net", label: interpolate(t("PreSystemLineNetResult"), { code: NET_RESULT_ACCOUNT_CODE }), debit: null, credit: profit },
     ];
   }
   if (figures.salesMinor === null || figures.costMinor === null) return null;

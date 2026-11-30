@@ -1,10 +1,10 @@
 /**
  * SCRUM-997 part C: the request dialog. The person chooses what they have: only the net result (the default) or the
  * sales and cost totals, and gives a reason; the window, ceiling and opening date are the backend's. Before submitting it
- * shows the posting rule's journal: net only, Dr 3100 / Cr "Net Result of Deals Before System Start"; sales and cost,
- * Dr 3100 margin, Dr 5190 cost, Cr 4190 sales, at the opening date. A net-only request is not sent until the backend
- * accepts one (main does not). Sales and cost are sent as integer minor units once; it cannot submit without amounts or
- * a reason, and shows a coded refusal in the user's language and anything else as the generic refusal.
+ * shows the posting rule's journal: net only, Dr 3100 / Cr 4191 "Net Result of Deals Before System Start"; sales and
+ * cost, Dr 3100 margin, Dr 5190 cost, Cr 4190 sales, at the opening date. Exactly one shape is sent, as integer minor
+ * units, once; each shape is held back only by its own account-code clash. It cannot submit without amounts or a
+ * reason, and shows a coded refusal in the user's language and anything else as the generic refusal.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConvexError } from "convex/values";
@@ -47,6 +47,7 @@ const openingDate = Date.UTC(2026, 10, 16);
 const preview = {
   available: true, blockedReason: null, openingDate, windowStart: Date.UTC(2026, 10, 1), windowEnd: openingDate,
   openingNetRetainedMinor: 9_000_000, openingExpenseMinor: 0, recognisedMarginMinor: 0, remainingCeilingMinor: 9_000_000, codeClash: false,
+  netResultCodeClash: false,
 };
 const format = (minor: number) => `JOD ${(minor / 1000).toFixed(3)}`;
 
@@ -57,8 +58,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const words = () => dictionaries[mocks.locale];
-const renderDialog = (onClose = vi.fn()) =>
-  render(<PreSystemRequestDialog orgId={orgId} currency="JOD" preview={preview} format={format} onClose={onClose} />);
+const renderDialog = (onClose = vi.fn(), shown = preview) =>
+  render(<PreSystemRequestDialog orgId={orgId} currency="JOD" preview={shown} format={format} onClose={onClose} />);
 const label = (key: string) => words()[key].replace("{currency}", "JOD");
 const chooseGross = () => fireEvent.click(screen.getByRole("radio", { name: words().PreSystemModeGross }));
 function fill(sales: string, cost: string, reason: string) {
@@ -88,25 +89,56 @@ test.each(["en", "ar"] as const)("in %s the net result only is the default, with
   fillNet("2500", "Owner's net result before go-live");
   expect(previewRows()).toEqual([
     `${words().PreSystemLineRetainedNet.replace("{code}", "3100")}JOD 2500.000`,
-    `${words().PreSystemLineNetResult}JOD 2500.000`,
+    `${words().PreSystemLineNetResult.replace("{code}", "4191")}JOD 2500.000`,
   ]);
 });
 
-test("a net-only request is not sent while the backend accepts sales and cost only, and says so", () => {
-  renderDialog();
+test("the owner's net result is sent alone, as integer minor units with the trimmed reason, once, then closes", async () => {
+  let finish: (value: unknown) => void = () => undefined;
+  mocks.request.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  const onClose = vi.fn();
+  renderDialog(onClose);
+  fillNet("4393.700", "  Net result of 1 to 9 November  ");
+  expect(submitButton().disabled).toBe(false);
+  submit();
+  expect(submitButton().disabled).toBe(true);
+  submit();
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.request).toHaveBeenCalledWith({ orgId, netResultMinor: 4_393_700, reason: "Net result of 1 to 9 November" });
+  finish({ recognitionId: "rec-1" });
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mocks.toast.success).toHaveBeenCalledWith(words().PreSystemRequested);
+});
+
+test.each(["en", "ar"] as const)("in %s a taken 4191 holds back only the net result, and says so", (locale) => {
+  mocks.locale = locale;
+  renderDialog(vi.fn(), { ...preview, netResultCodeClash: true });
   fillNet("2500", "Owner's net result before go-live");
-  expect(screen.getByText(words().PreSystemNetNotReady)).toBeTruthy();
+  expect(screen.getByText(words().PreSystemNetCodeClash)).toBeTruthy();
+  expect(submitButton().disabled).toBe(true);
+  submit();
+  expect(mocks.request).not.toHaveBeenCalled();
+  chooseGross();
+  expect(screen.queryByText(words().PreSystemNetCodeClash)).toBeNull();
+  expect(submitButton().disabled).toBe(false);
+});
+
+test("a taken 4190 or 5190 holds back only sales and cost; the net result still goes", () => {
+  renderDialog(vi.fn(), { ...preview, codeClash: true });
+  expect(screen.queryByText(words().PreSystemGrossCodeClash)).toBeNull();
+  expect(submitButton().disabled).toBe(false);
+  chooseGross();
+  expect(screen.getByText(words().PreSystemGrossCodeClash)).toBeTruthy();
   expect(submitButton().disabled).toBe(true);
   submit();
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
-test("switching to sales and cost shows their fields and lifts the not-ready notice; switching back keeps nothing sent", () => {
+test("switching to sales and cost shows their fields and hides the no-gross statement; switching back sends nothing", () => {
   renderDialog();
   chooseGross();
   expect(screen.getByLabelText(label("PreSystemSalesInput"))).toBeTruthy();
   expect(screen.queryByLabelText(label("PreSystemNetInput"))).toBeNull();
-  expect(screen.queryByText(words().PreSystemNetNotReady)).toBeNull();
   expect(screen.queryByText(words().PreSystemNetNoGross)).toBeNull();
   expect(submitButton().disabled).toBe(false);
   fireEvent.click(screen.getByRole("radio", { name: words().PreSystemModeNet }));

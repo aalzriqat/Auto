@@ -41,7 +41,7 @@ vi.mock("@/components/providers/LanguageProvider", async () => {
 const orgId = "dealer" as Id<"organizations">;
 const view = {
   recognitionId: "rec-1" as Id<"openingPreSystemRecognitions">, status: "APPROVED" as const, salesMinor: 12_500_000, costMinor: 10_000_000,
-  windowStart: Date.UTC(2026, 10, 1), windowEnd: Date.UTC(2026, 10, 16), reason: "Before go-live", requestedByMe: false,
+  netResultMinor: null, windowStart: Date.UTC(2026, 10, 1), windowEnd: Date.UTC(2026, 10, 16), reason: "Before go-live", requestedByMe: false,
   journalEntryId: "journal-77" as Id<"journalEntries">, undoRequestedByMe: false, undoReason: null, undoJournalEntryId: null,
 };
 const format = (minor: number) => `JOD ${(minor / 1000).toFixed(3)}`;

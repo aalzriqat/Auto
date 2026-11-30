@@ -18,7 +18,7 @@ import { Figure } from "../prepaidReclassification/reclassShared";
 import { parseKnownCurrencyMinor } from "../setup/openingMoneyInput";
 import { PreSystemJournalPreview } from "./PreSystemJournalPreview";
 import {
-  DEFAULT_ENTRY_MODE, NET_RESULT_REQUESTS_ACCEPTED, enteredAmountsValid, requestArgs, type EnteredFigures, type EntryMode,
+  DEFAULT_ENTRY_MODE, enteredAmountsValid, requestArgs, shapeCodeClash, type EnteredFigures, type EntryMode,
 } from "./preSystemEntry";
 import {
   NOTICE_CLASS, REFUSAL_CLASS, preSystemCodeMessage, usePreSystemDate, type MinorFormatter, type PreSystemPreview,
@@ -56,7 +56,8 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
     : { mode, salesMinor: parseKnownCurrencyMinor(sales, currency), costMinor: parseKnownCurrencyMinor(cost, currency) };
   const amountsValid = enteredAmountsValid(figures);
   const reasonValid = reason.trim().length > 0;
-  const modeNotReady = mode === "net" && !NET_RESULT_REQUESTS_ACCEPTED;
+  // The chosen shape's own account codes are taken by another account: the backend would refuse it, so it is not sent.
+  const codeClash = shapeCodeClash(mode, preview);
 
   function chooseMode(next: EntryMode) {
     setMode(next);
@@ -65,7 +66,7 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
   }
 
   async function submit() {
-    if (busy || modeNotReady) return;
+    if (busy || codeClash) return;
     setShowErrors(true);
     const args = reasonValid ? requestArgs(orgId, figures, reason.trim()) : null;
     if (!args) return;
@@ -155,13 +156,13 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
             <p className="text-xs text-muted-foreground">{t("PreSystemNoCash")}</p>
           </section>
 
-          {modeNotReady && <p className={NOTICE_CLASS}>{t("PreSystemNetNotReady")}</p>}
+          {codeClash && <p className={NOTICE_CLASS}>{t(mode === "net" ? "PreSystemNetCodeClash" : "PreSystemGrossCodeClash")}</p>}
           {refusal && <p role="alert" className={REFUSAL_CLASS}>{refusal}</p>}
         </div>
 
         <DialogFooter className="gap-2">
           <DialogFooterActions cancelLabel={t("Cancel")} confirmLabel={t("PreSystemSubmit")} onCancel={onClose}
-            onConfirm={() => void submit()} submitting={busy} disabled={modeNotReady} />
+            onConfirm={() => void submit()} submitting={busy} disabled={codeClash} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

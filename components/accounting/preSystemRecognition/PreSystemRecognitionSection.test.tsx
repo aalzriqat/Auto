@@ -63,10 +63,11 @@ const openingDate = Date.UTC(2026, 10, 16);
 const preview = {
   available: true, blockedReason: null as string | null, openingDate, windowStart, windowEnd: openingDate,
   openingNetRetainedMinor: 9_000_000, openingExpenseMinor: 0, recognisedMarginMinor: 0, remainingCeilingMinor: 9_000_000, codeClash: false,
+  netResultCodeClash: false,
 };
 const view = {
-  recognitionId: "rec-1" as Id<"openingPreSystemRecognitions">, status: "PENDING" as const, salesMinor: 12_500_000, costMinor: 10_000_000,
-  windowStart, windowEnd: openingDate, reason: "November sales before go-live", requestedByMe: false,
+  recognitionId: "rec-1" as Id<"openingPreSystemRecognitions">, status: "PENDING" as const, salesMinor: 12_500_000 as number | null, costMinor: 10_000_000 as number | null,
+  netResultMinor: null as number | null, windowStart, windowEnd: openingDate, reason: "November sales before go-live", requestedByMe: false,
   journalEntryId: null as Id<"journalEntries"> | null, undoRequestedByMe: false, undoReason: null as string | null,
   undoJournalEntryId: null as Id<"journalEntries"> | null,
 };
