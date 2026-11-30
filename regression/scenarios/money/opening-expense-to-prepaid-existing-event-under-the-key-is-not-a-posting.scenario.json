@@ -1,0 +1,87 @@
+{
+  "id": "opening-expense-to-prepaid-existing-event-under-the-key-is-not-a-posting",
+  "fingerprint": "28d23ff110d5c6daa5c6acc6929911f57e11826be12b065aa03da07641f23857",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "rows.patch",
+      "input": {
+        "correction": "status_PENDING_decidedBy_and_decidedAt_cleared_event_and_jou"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "confirms": "the_stored_figures"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.refusal",
+      "value": "The_correction_was_not_posted."
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "schedules.added",
+      "value": 0
+    },
+    {
+      "observable": "row.status",
+      "value": "PENDING"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.proofs.scrum1054.test.ts",
+    "testName": "an event that already exists under the correction's key is never taken as this approval's posting"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

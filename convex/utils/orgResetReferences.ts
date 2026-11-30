@@ -25,6 +25,7 @@ export const FINANCE_EVIDENCE_DELETION_STEPS = [
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
   // SCRUM-1057 D4: reversal requests point at the manual journal, its event and the mirror, so they go before those.
   { kind: "orgRows", table: "manualJournalReversalRequests", index: "by_org" },
+  { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
 ] as const;
 
 const SURVIVING_REFERENCE_DISPOSITIONS = {
@@ -103,6 +104,8 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   // SCRUM-997: same survivor rule as the reclassification above; the recognition's event and journal go with the ledger.
   "openingPreSystemRecognitions.eventId->accountingEvents": { required: false },
   "openingPreSystemRecognitions.journalEntryId->journalEntries": { required: false },
+  "openingExpensePrepaidCorrections.eventId->accountingEvents": { required: false },
+  "openingExpensePrepaidCorrections.journalEntryId->journalEntries": { required: false },
   "openingPreSystemRecognitions.undoEventId->accountingEvents": { required: false },
   "openingPreSystemRecognitions.undoJournalEntryId->journalEntries": { required: false },
   "partnerEquityTransactions.accountingEventId->accountingEvents": { required: false },

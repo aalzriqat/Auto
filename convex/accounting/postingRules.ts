@@ -16,11 +16,14 @@ import { ruleCorrection } from "./postCutoverCorrection";
 import { assertPayrollBankDimension } from "./payrollBankDimension";
 import { rulePrepaidReclassified } from "./prepaidReclassification";
 import { ruleVehiclePrepExpenseReclassified, type VehiclePrepExpenseReclassifiedPayload } from "./vehiclePrepExpenseRule";
+import { ruleOpeningExpenseMovedToPrepaid } from "./openingExpenseCorrection";
 import { rulePreSystemRecognised } from "./preSystemRecognition";
 import { rulePreSystemUndone } from "./preSystemUndo";
 import { ruleManualJournalPosted } from "./manualJournalPosting";
 import { financePayerDims } from "./financePayerDims";
 import { expenseAccountKeyForCategory } from "./expenseAccountKey";
+import type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
+export type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
 import {
   ruleCustodyPayableReclassified, ruleCustodyWrittenOff, type CustodyPayableReclassifiedPayload, type CustodyWrittenOffPayload,
 } from "./custodyAdjustmentRules";
@@ -86,7 +89,7 @@ export type EventType =
   | "CASH_DRAWER_DEPOSITED"
   | "TREASURY_TRANSFER"
   | "BANK_OPENING_BALANCE_LATE"
-  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION"
+  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION" | "OPENING_EXPENSE_MOVED_TO_PREPAID"
   | "MANUAL_JOURNAL_POSTED"
   | "VEHICLE_ACQUIRED"
   | "VEHICLE_LANDED_COST_CAPITALIZED"
@@ -135,7 +138,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "ASSET_CAPITALIZED", "DEPRECIATION_POSTED", "ASSET_IMPAIRED", "ASSET_DISPOSED",
   "CAPITAL_CONTRIBUTED", "PARTNER_DREW", "PROFIT_DISTRIBUTED",
   "CLAIM_SETTLED", "CLAIM_WRITTEN_OFF",
-  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION",
+  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION", "OPENING_EXPENSE_MOVED_TO_PREPAID",
   "MANUAL_JOURNAL_POSTED",
   "VEHICLE_ACQUIRED", "VEHICLE_LANDED_COST_CAPITALIZED", "VEHICLE_INVENTORY_OPENING_BALANCE",
   "VEHICLE_ACQUISITION_COST_CORRECTED", "VEHICLE_PREP_EXPENSE_RECLASSIFIED", "TRADE_IN_ACCEPTED",
@@ -176,7 +179,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
   MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: true, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: true, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
@@ -216,7 +219,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
   MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: false, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: false, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
@@ -2904,19 +2907,6 @@ export function ruleAssetDisposed(p: AssetDisposedPayload): RuleResult {
 
 // ─── GL Phase 12: partner equity movements ────────────────────────────────────
 
-/**
- * partnerId is optional metadata: journal lines carry no partner dimension,
- * and Phase 6 legacy-transaction migration posts these events for old
- * PARTNER_DRAW/CAPITAL_INJECTION rows that never recorded which partner.
- */
-export interface PartnerEquityMovementPayload {
-  partnerId?: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-}
-
 function partnerEquityBankDims(
   type: "CONTRIBUTION" | "DRAW",
   p: PartnerEquityMovementPayload
@@ -2979,20 +2969,7 @@ export function ruleProfitDistributed(p: PartnerEquityMovementPayload): RuleResu
   };
 }
 
-// ─── GL Phase 13: claim receivables ───────────────────────────────────────────
-
-export interface ClaimSettledPayload {
-  claimId: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-}
-
-export interface ClaimWrittenOffPayload {
-  claimId: string;
-  amountMinor: number;
-  currency: string;
-}
+// ─── GL Phase 13: claim receivables (payload types in ./postingPayloadTypes) ───
 
 export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
   // Finance companies settle by transfer unless told otherwise, so the
@@ -3411,6 +3388,7 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "MANUAL_JOURNAL_POSTED": return ruleManualJournalPosted(payload);
     case "PREPAID_RECLASSIFIED_TO_ADVANCES": return rulePrepaidReclassified(payload);
     case "OPENING_PRE_SYSTEM_RESULT_RECOGNISED": return rulePreSystemRecognised(payload);
+    case "OPENING_EXPENSE_MOVED_TO_PREPAID": return ruleOpeningExpenseMovedToPrepaid(payload);
     case "OPENING_PRE_SYSTEM_RESULT_UNDONE": return rulePreSystemUndone(payload);
     case "EMPLOYEE_ADVANCE_PAID": return ruleEmployeeAdvancePaid(payload as unknown as EmployeeAdvancePaidPayload);
     case "EMPLOYEE_ADVANCE_RECOVERED": return ruleEmployeeAdvanceRecovered(payload as unknown as EmployeeAdvancePaidPayload);

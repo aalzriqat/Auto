@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import { requireManualJournalPosting } from "./manualJournalProof";
 import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
+import { EXPENSE_PREPAID_EVENT, requireExpensePrepaidPosting } from "./openingExpenseCorrection";
 import { LATE_BANK_OPENING_EVENT, requireLateBankOpeningPosting } from "./lateBankOpening";
 import { POST_CUTOVER_EVENT, requirePostCutoverCorrectionPosting } from "./postCutoverCorrection";
 import { PREPAID_RECLASS_EVENT, requirePrepaidReclassPosting } from "./prepaidReclassification";
@@ -10,6 +11,7 @@ import { requireTreasuryPosting, TREASURY_TRANSFER_EVENT } from "./treasuryTrans
 
 type HookCommand =
   & Parameters<typeof requirePreSystemPosting>[1]
+  & Parameters<typeof requireExpensePrepaidPosting>[1]
   & Parameters<typeof requirePreSystemUndoPosting>[1]
   & Parameters<typeof requireTreasuryPosting>[1]
   & Parameters<typeof requireLateBankOpeningPosting>[1]
@@ -27,6 +29,7 @@ export async function requireEventPosting(ctx: MutationCtx, cmd: HookCommand): P
   if (cmd.eventType === LATE_BANK_OPENING_EVENT) await requireLateBankOpeningPosting(ctx, cmd);
   if (cmd.eventType === PREPAID_RECLASS_EVENT) await requirePrepaidReclassPosting(ctx, cmd);
   if (cmd.eventType === PRE_SYSTEM_EVENT) await requirePreSystemPosting(ctx, cmd);
+  if (cmd.eventType === EXPENSE_PREPAID_EVENT) await requireExpensePrepaidPosting(ctx, cmd);
   if (cmd.eventType === PRE_SYSTEM_UNDO_EVENT) await requirePreSystemUndoPosting(ctx, cmd);
   if (cmd.eventType === POST_CUTOVER_EVENT) await requirePostCutoverCorrectionPosting(ctx, cmd);
   if (cmd.eventType === MANUAL_JOURNAL_EVENT) await requireManualJournalPosting(ctx, cmd);

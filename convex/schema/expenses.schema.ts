@@ -31,6 +31,8 @@ export const expensesTables = {
     orgId: v.id("organizations"),
     openingBalanceDraftId: v.id("openingBalanceDrafts"),
     openingRowKey: v.string(),
+    // SCRUM-1054: set only on a schedule made by an approved opening-expense correction (row key "correction:<id>").
+    correctionId: v.optional(v.id("openingExpensePrepaidCorrections")),
     title: v.string(),
     attestedUnexpiredBenefit: v.literal(true),
     openingBalanceDate: v.number(),

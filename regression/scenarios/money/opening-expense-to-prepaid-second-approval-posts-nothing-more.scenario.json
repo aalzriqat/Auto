@@ -1,0 +1,66 @@
+{
+  "id": "opening-expense-to-prepaid-second-approval-posts-nothing-more",
+  "fingerprint": "6a1dcd1a451e7a5e1a3d3908b774e78fe084d77517cc42ca874b451cb25a550d",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "again": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "second.result",
+      "value": "equals_the_first_result"
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.engine.scrum1054.test.ts",
+    "testName": "a second approval of an approved request returns the stored result and posts nothing more"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

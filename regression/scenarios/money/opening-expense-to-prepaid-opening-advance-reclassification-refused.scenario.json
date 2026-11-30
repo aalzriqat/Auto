@@ -1,0 +1,85 @@
+{
+  "id": "opening-expense-to-prepaid-opening-advance-reclassification-refused",
+  "fingerprint": "a6d81adf34ec818f1ce49f4fbe3e016813843452c63f80286d89e06cb1e16ccd",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer",
+        "key": "GENERAL_EXPENSE",
+        "amountMinor": "FIRST_ITEM",
+        "termMonths": 6
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer",
+        "confirms": "the_stored_figures"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingPrepaidReclassification.previewPrepaidReclassificatio",
+      "input": {
+        "totalMinor": 1000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingPrepaidReclassification.prepaidReclassificationStatus",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "preview.ok",
+      "value": false
+    },
+    {
+      "observable": "preview.code",
+      "value": "PREPAID_RECLASS_INELIGIBLE"
+    },
+    {
+      "observable": "status.eligible",
+      "value": false
+    },
+    {
+      "observable": "status.blockedReason",
+      "value": "PREPAID_RECLASS_INELIGIBLE"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.guards.scrum1054.test.ts",
+    "testName": "the opening-advance reclassification (SCRUM-961) refuses a schedule that came from a correction"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

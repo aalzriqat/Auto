@@ -166,7 +166,8 @@ export async function evaluatePrepaidReclass(
 ): Promise<ReclassEvaluation> {
   const refuse = (code: PrepaidReclassCode): ReclassEvaluation => ({ ok: false, code });
   const schedule = await ctx.db.get(scheduleId);
-  if (!schedule || schedule.orgId !== orgId || schedule.kind !== "OPENING" || schedule.status !== "ACTIVE") {
+  if (!schedule || schedule.orgId !== orgId || schedule.kind !== "OPENING" || schedule.status !== "ACTIVE" ||
+      schedule.correctionId !== undefined) {
     return refuse(AppErrorCode.PREPAID_RECLASS_INELIGIBLE);
   }
   const rows = await scheduleReclassRows(ctx, orgId, scheduleId);

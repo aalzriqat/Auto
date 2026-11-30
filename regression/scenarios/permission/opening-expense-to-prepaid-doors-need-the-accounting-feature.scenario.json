@@ -1,0 +1,91 @@
+{
+  "id": "opening-expense-to-prepaid-doors-need-the-accounting-feature",
+  "fingerprint": "26fbf97faeb9d2baf15d6b89b7517bcaf25c2892f0d0f035377c90e5578d6419",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round1",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "A"
+      },
+      "action": "subscriptions.patch",
+      "input": {
+        "plan": "free"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.approve",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.dismiss",
+      "input": {
+        "person": "reviewer"
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.preview",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "viewer",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.status",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "each.refusal",
+      "value": "Upgrade_required"
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.proofs.scrum1054.test.ts",
+    "testName": "dismiss, approve, the preview and the status all need the accounting feature"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}
