@@ -105,7 +105,6 @@
     "convex/facebookEngagement.ts": 1186,
     "convex/facebookIntegrations.ts": 823,
     "convex/financeCompanyForward.ts": 766,
-    "convex/financialAudit.ts": 685,
     "convex/financingEconomics.ts": 3856,
     "convex/fixedAssets.ts": 872,
     "convex/http.ts": 2050,
@@ -592,18 +591,8 @@
     },
     {
       "rule": "no-door-import",
-      "from": "convex/accounting/postingEngine.ts",
-      "to": "convex/financialAudit"
-    },
-    {
-      "rule": "no-door-import",
       "from": "convex/accounting/reversals.ts",
       "to": "convex/accountingPeriods"
-    },
-    {
-      "rule": "no-door-import",
-      "from": "convex/accounting/reversals.ts",
-      "to": "convex/financialAudit"
     },
     {
       "rule": "no-door-import",
@@ -789,11 +778,6 @@
       "rule": "no-door-import",
       "from": "convex/changelog.ts",
       "to": "convex/adminAudit"
-    },
-    {
-      "rule": "no-door-import",
-      "from": "convex/chartOfAccounts.ts",
-      "to": "convex/financialAudit"
     },
     {
       "rule": "no-door-import",

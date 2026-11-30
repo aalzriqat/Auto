@@ -87,9 +87,8 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   // the expense and vehicle a recovery names — deepest first, as above.
   { kind: "orgRows", table: "supplierCostRecoveryReceipts", index: "by_org" },
   { kind: "orgRows", table: "supplierCostRecoveries", index: "by_org" },
-  // Ordered before `sales` and `journalEntries` for the same reason as every
-  // other child step: it holds ids into both, so removing it after them would
-  // leave rows pointing at documents that no longer exist.
+  // Ordered before `sales` and `journalEntries` like every other child step: it holds
+  // ids into both, so removing it after them would leave dangling rows.
   { kind: "orgRows", table: "consignedSaleCorrections", index: "by_org" },
   { kind: "orgRows", table: "vehiclePriceHistory", index: "by_org_vehicle" },
   { kind: "orgRows", table: "vehicleReservations", index: "by_org_vehicle" },
@@ -262,6 +261,7 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   { kind: "orgRows", table: "deliveredDealIdentityCorrections", index: "by_org_application" },
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
+  { kind: "orgRows", table: "manualJournalReversalRequests", index: "by_org" },
   { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
   { kind: "orgRows", table: "aiOrgSettings", index: "by_org" },
   { kind: "orgRows", table: "aiDrafts", index: "by_org" },
