@@ -17,7 +17,7 @@ import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture"
 import { seedManualJournal, type SeedLeg } from "../test-utils/manualJournalDirectSeed";
 import { supplierIdFor } from "../test-utils/supplierFixture";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
-import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
+import { MANUAL_EVENT_LIMIT, loadManualJournals } from "./accounting/manualJournalAmounts";
 import { manualJournalMovementWarning } from "./utils/closeWarnings";
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
@@ -115,6 +115,23 @@ describe("SCRUM-1057 B2: an unknown manual amount is never reported reconciled",
     await exceedEventBound(w);
     expect((await readers(w)).map((out) => out.isReconciled)).toEqual([true, true, true, true]);
     expect((await checklist(w)).blockers.filter((text) => AR_BLOCKER.test(text))).toEqual([]);
+  });
+});
+
+describe("SCRUM-1057 read cost: the legacy scan does not prove an event-backed journal again", () => {
+  test("loading N event-backed manual journals reads each journal and its event once, not twice", async () => {
+    const w = await world("readCost");
+    const count = 5;
+    for (let i = 0; i < count; i += 1) await seedManualJournal(w, [{ accountId: w.id("ACCOUNTS_PAYABLE_SUPPLIERS"), side: "CREDIT" }, { accountId: w.miscellaneous, side: "DEBIT" }], JOURNAL_DATE);
+    const { gets, journals } = await w.t.run(async (ctx) => {
+      let gets = 0;
+      const db = new Proxy(ctx.db, { get: (target, prop) => (prop === "get" ? (...args: unknown[]) => { gets += 1; return (target.get as (...a: unknown[]) => unknown)(...args); } : Reflect.get(target, prop, target)) });
+      const loaded = await loadManualJournals({ ...ctx, db } as never, w.orgId);
+      return { gets, journals: loaded.status === "OK" ? loaded.journals.length : -1 };
+    });
+    expect(journals).toBe(count);
+    // Per journal: the journal itself and its event. Before the change the legacy scan fetched each event a second time (3 per journal).
+    expect(gets).toBe(count * 2);
   });
 });
 

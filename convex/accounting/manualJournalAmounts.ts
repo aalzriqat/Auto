@@ -118,7 +118,8 @@ async function readManualJournals(ctx: OpeningReadCtx, orgId: Id<"organizations"
       MANUAL_LEGACY_SCAN_LIMIT,
     );
     if (sourced === "OVER_LIMIT") return { status: "OVER_LIMIT" };
-    for (const entry of sourced) await admit(ctx, orgId, entry, "LEGACY", found);
+    // An entry with an event is proven (or refused) through that event above, never as LEGACY, so it costs no further read here.
+    for (const entry of sourced) if (!entry.accountingEventId) await admit(ctx, orgId, entry, "LEGACY", found);
   } catch (error) {
     if (error instanceof ReadHeadroomExhausted) return { status: "OVER_LIMIT" };
     throw error;
