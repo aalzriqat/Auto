@@ -100,6 +100,64 @@ describe("SCRUM-795 — manual journals are off in the shipped build", () => {
     expect(pending).toEqual([]);
   });
 
+  // SCRUM-1057 D7: rejectManualJournal stays open in the shipped build (so a legacy draft can be
+  // cleared) but it sits behind the door guard. These two run with the REAL switch, unmocked.
+  async function expectRejectRefusedAndNothingWritten(
+    w: Awaited<ReturnType<typeof seedManualJournalWorld>>,
+    refusal: RegExp
+  ) {
+    const before = await dbSnapshot(w.t, ALL_TABLES);
+    await expect(
+      w.asReviewer.mutation(api.financialAudit.rejectManualJournal, {
+        orgId: w.orgId,
+        draftId: w.legacyDraftId,
+        rejectionReason: "Pilot: manual journals are off",
+      })
+    ).rejects.toThrow(refusal);
+    const draft = await w.t.run((ctx) => ctx.db.get(w.legacyDraftId));
+    expect(draft?.orgId).toBe(w.orgId);
+    expect(draft?.status).toBe("PENDING_APPROVAL");
+    expect(draft?.reviewedBy).toBeUndefined();
+    const rejectAudits = await w.t.run(async (ctx) =>
+      (await ctx.db.query("financialAuditLog").collect()).filter((r) => r.actionType === "REJECT_MANUAL_JOURNAL")
+    );
+    expect(rejectAudits).toHaveLength(0);
+    expect(await dbSnapshot(w.t, ALL_TABLES)).toEqual(before);
+  }
+
+  test("with the pilot switch on, a support (impersonation) session cannot reject a pending manual journal draft", async () => {
+    const w = await seedManualJournalWorld(MODULE_GLOB, "off_reject_imp");
+    await w.t.run(async (ctx) => {
+      const membership = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_user", (q) => q.eq("orgId", w.orgId).eq("userId", w.reviewerId))
+        .unique();
+      const grantId = await ctx.db.insert("impersonationGrants", {
+        actorUserId: w.reviewerId,
+        targetUserId: w.posterId,
+        orgId: w.orgId,
+        membershipId: membership!._id,
+        reason: "Synthetic support session",
+        grantedAt: Date.now(),
+        expiresAt: Date.now() + 60_000,
+      });
+      await ctx.db.patch(membership!._id, { impersonationGrantId: grantId });
+    });
+    await expectRejectRefusedAndNothingWritten(w, /use your own finance account/i);
+  });
+
+  test("with the pilot switch on, an organization without the accounting plan cannot reject a pending manual journal draft", async () => {
+    const w = await seedManualJournalWorld(MODULE_GLOB, "off_reject_plan");
+    await w.t.run(async (ctx) => {
+      const sub = await ctx.db
+        .query("subscriptions")
+        .withIndex("by_org", (q) => q.eq("orgId", w.orgId))
+        .unique();
+      await ctx.db.patch(sub!._id, { status: "cancelled" as never });
+    });
+    await expectRejectRefusedAndNothingWritten(w, /upgrade required/i);
+  });
+
   test("listPendingManualJournals keeps its shape for a legacy draft", async () => {
     const w = await seedManualJournalWorld(MODULE_GLOB, "off_list");
     const pending = await w.asReviewer.query(api.financialAudit.listPendingManualJournals, {

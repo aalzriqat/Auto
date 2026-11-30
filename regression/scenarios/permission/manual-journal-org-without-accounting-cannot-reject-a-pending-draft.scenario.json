@@ -1,0 +1,53 @@
+{
+  "id": "manual-journal-org-without-accounting-cannot-reject-a-pending-draft",
+  "fingerprint": "2550decf4f786c1e5a11bdd4e3caa4e64d7a1468f2fde56c3a3fa334bc3aff0b",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-reject-door",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "financialAudit.rejectManualJournal",
+      "input": {
+        "Current": null
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "upgrade-required"
+    },
+    {
+      "observable": "draft.status",
+      "value": "PENDING_APPROVAL"
+    },
+    {
+      "observable": "rejectAudit.count",
+      "value": 0
+    },
+    {
+      "observable": "step1.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-760#c22474",
+      "digest": "c2b86f2c093eb218d5181792a470347245bce150bcdb3fa778edda0c7ea64565"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalsPilotOff.scrum795.test.ts",
+    "testName": "with the pilot switch on, an organization without the accounting plan cannot reject a pending manual journal draft"
+  },
+  "matrixRow": "SCRUM-50-manual-journal-off"
+}
