@@ -1,0 +1,60 @@
+{
+  "id": "opening-claim-correction-receipt-is-bounded-by-the-corrected-amount",
+  "fingerprint": "1c6f3a5a15c4a1f7efa7202b0ddca3c3433ce05f856068047b197859008b1278",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1019-oc1-backend",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingClaimCorrection.apply",
+      "input": {
+        "item": "OC1",
+        "direction": "apply"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "supplierCostRecoveries.recordReceipt",
+      "input": {
+        "amountMinor": 1481001
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "receipt.refused",
+      "value": "more_than_still_owed"
+    },
+    {
+      "observable": "journals.added",
+      "value": 0
+    },
+    {
+      "observable": "claimRow.amountRecoveredMinor",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26457",
+      "digest": "9426760ec81956af9b198cd0a95959ed0cae547024065b03871de3da6f109095"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1019OpeningClaimCorrection.readers.test.ts",
+    "testName": "opening claim correction receipt of one minor unit above the corrected remaining is refused through the command"
+  },
+  "matrixRow": "SCRUM1019-OC1-receipt-bound"
+}
