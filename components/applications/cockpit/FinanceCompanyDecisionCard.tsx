@@ -123,7 +123,7 @@ type FinanceCompanyDecisionCardProps = {
 };
 
 /** One recorded-or-not row, with whatever action belongs to it. */
-function DecisionRow({
+export function DecisionRow({
   label,
   value,
   note,

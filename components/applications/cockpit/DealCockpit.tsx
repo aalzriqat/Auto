@@ -25,7 +25,7 @@ export {
 } from "./DealStageFocusRow";
 import { useRecordedFeedback, type RecordedModel } from "./recordedFeedback";
 import { STAGE_PARAM, type StageDeepLink } from "./dealStepView";
-import { useFinancedDealDecision } from "./useFinancedDealDecision";
+import { useFinancedDealLetterDecision } from "./useFinancedDealLetterDecision";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/convex/utils/permissions";
 import { formatDealNumber } from "@/convex/utils/dealNumberFormat";
@@ -137,7 +137,7 @@ export function DealCockpit({
       canViewDealCosts,
     });
   const { economics, economicsApp, supplierBasis, financeDecision } =
-    useFinancedDealDecision({
+    useFinancedDealLetterDecision({
       orgId,
       applicationId,
       deal,
