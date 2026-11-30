@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { addBalanceMinor } from "../utils/money";
 import { hasReadHeadroom } from "../utils/transactionReadHeadroom";
 import { SOURCE_FAMILY_BY_EVENT_TYPE, isKnownEventType } from "./journalDisplay";
-import type { AccountResult, Classified, Group, Line, Reason, ShownLine, Viewer } from "./cashFlowShapes";
+import type { AccountResult, Classified, FeedLine, Group, Line, Reason, ShownLine, Viewer } from "./cashFlowShapes";
 /** Scanned journal lines allowed per source (the cash account, and the bank control account), counted before filtering. */
 export const CASH_FLOW_LINE_SCAN_CAP = 200;
 const OWN_TRANSFER_EVENTS = new Set<string>(["TREASURY_TRANSFER", "CASH_DRAWER_DEPOSITED"]);
@@ -25,7 +25,7 @@ export async function classifyEntry(ctx: QueryCtx, orgId: Id<"organizations">, e
     }
     return events.get(String(id)) ?? null;
   };
-  const memo = entry.memo;
+  const memo = entry.memo, journalNumber = entry.journalNumber;
   const reversal = entry.category === "REVERSAL" || entry.reversalOfJournalEntryId !== undefined;
   const event = await load(entry.accountingEventId);
   let type: string | null = isKnownEventType(event?.eventType) ? event.eventType : null;
@@ -35,11 +35,11 @@ export async function classifyEntry(ctx: QueryCtx, orgId: Id<"organizations">, e
     const candidate = original?.eventType ?? payloadType;
     type = isKnownEventType(candidate) && candidate !== "JOURNAL_REVERSAL" ? candidate : null;
   }
-  if (type && OWN_TRANSFER_EVENTS.has(type)) return { family: "OWN_TRANSFER", transfer: true, reversal, memo };
-  if (type && isKnownEventType(type)) return { family: SOURCE_FAMILY_BY_EVENT_TYPE[type], transfer: false, reversal, memo };
-  if (!event && entry.category === "MANUAL") return { family: "MANUAL_JOURNAL", transfer: false, reversal, memo };
-  if (!event && entry.category === "OPENING_BALANCE") return { family: "OPENING_BALANCE", transfer: false, reversal, memo };
-  return { family: "UNCLASSIFIED", transfer: false, reversal, memo };
+  if (type && OWN_TRANSFER_EVENTS.has(type)) return { family: "OWN_TRANSFER", transfer: true, reversal, memo, journalNumber };
+  if (type && isKnownEventType(type)) return { family: SOURCE_FAMILY_BY_EVENT_TYPE[type], transfer: false, reversal, memo, journalNumber };
+  if (!event && entry.category === "MANUAL") return { family: "MANUAL_JOURNAL", transfer: false, reversal, memo, journalNumber };
+  if (!event && entry.category === "OPENING_BALANCE") return { family: "OPENING_BALANCE", transfer: false, reversal, memo, journalNumber };
+  return { family: "UNCLASSIFIED", transfer: false, reversal, memo, journalNumber };
 }
 
 /** Counted entries (POSTED or REVERSED, same organisation), classified once each. Null = the budget cannot take more. */
@@ -72,6 +72,7 @@ export function assemble(base: Pick<AccountResult, "kind" | "name" | "active" | 
   counted: Map<string, Classified>, openingMinor: number, closingMinor: number, viewer: Viewer, extra: Partial<AccountResult> = {}): AccountResult {
   const groups = new Map<string, Group>();
   const shown: ShownLine[] = [];
+  const feed: FeedLine[] = [];
   let inMinor = 0, outMinor = 0, transfersInMinor = 0, transfersOutMinor = 0;
   for (const line of lines) {
     const info = counted.get(String(line.journalEntryId));
@@ -88,10 +89,15 @@ export function assemble(base: Pick<AccountResult, "kind" | "name" | "active" | 
     group.outMinor = addBalanceMinor(group.outMinor, line.creditMinor);
     group.count += 1;
     groups.set(info.family, group);
+    const description = line.description ?? info.memo;
+    feed.push({
+      lineId: line._id, journalEntryId: line.journalEntryId, journalNumber: info.journalNumber, lineNumber: line.lineNumber,
+      date: line.accountingDate, description, family: info.family, reversal: info.reversal, transfer: info.transfer,
+      debitMinor: line.debitMinor, creditMinor: line.creditMinor, restricted,
+    });
     if (!restricted) {
       shown.push({
-        lineId: line._id, journalEntryId: line.journalEntryId, date: line.accountingDate, family: info.family,
-        description: line.description ?? info.memo,
+        lineId: line._id, journalEntryId: line.journalEntryId, date: line.accountingDate, family: info.family, description,
         inMinor: line.debitMinor, outMinor: line.creditMinor, reversal: info.reversal, transfer: info.transfer,
       });
     }
@@ -102,7 +108,7 @@ export function assemble(base: Pick<AccountResult, "kind" | "name" | "active" | 
   shown.sort((a, b) => a.date - b.date || String(a.lineId).localeCompare(String(b.lineId)));
   return {
     ...base, status: "OK", openingMinor, closingMinor, inMinor, outMinor, transfersInMinor, transfersOutMinor,
-    groups: [...groups.values()].sort((a, b) => a.family.localeCompare(b.family)), lines: shown, ...extra,
+    groups: [...groups.values()].sort((a, b) => a.family.localeCompare(b.family)), lines: shown, feed, ...extra,
   };
 }
 
