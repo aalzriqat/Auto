@@ -64,9 +64,17 @@ The reserve alternative (keep the direct insert, add an event row beside it) was
 
 ### D4. Reversal is its own two-step door
 
-`requestManualJournalReversal` (journal's event id, reversal date, reason of 1 to 500 characters, idempotency key) stores a pending reversal request; `approveManualJournalReversal` posts the mirror; `dismissManualJournalReversal` drops a pending request. Requester and approver follow D7. The reversal date is not before the original's accounting date and passes the engine's period check.
+`requestManualJournalReversal` (the journal's id; the door proves journal → event → draft itself, see "As built" below; reversal date, reason of 1 to 500 characters, idempotency key) stores a pending reversal request; `approveManualJournalReversal` posts the mirror; `dismissManualJournalReversal` drops a pending request. Requester and approver follow D7. The reversal date is not before the original's accounting date and passes the engine's period check.
 
 `reverseAccountingEvent` gains an engine-level `requireManualJournalReversal` beside the other family refusals (`reversals.ts:214-222`): an event of type `MANUAL_JOURNAL_POSTED` is reversed only for a stored, pending, approved-now reversal request whose date and reason match, and never while any of its lines is matched to a bank statement line (the treasury rule, `treasuryTransfer.ts:122-124`). So `accountingLedger.reverse`, outbox reversal rows and any other internal caller cannot reverse a manual journal outside the door. The mirror copies each line's bank (`reversals.ts:398`), is category `REVERSAL`, and marks the original REVERSED; snapshots, report eligibility and the bank trigger already count REVERSED journals. Audit: `REQUEST_`, `APPROVE_` (`REVERSE_MANUAL_JOURNAL`) and `DISMISS_` rows.
+
+As built in PR 1 (differences from the first draft of this section, each proven by a test and a killed mutant):
+
+- The handle is the journal id, because that is what the journal register shows. The door refuses unless the journal is category `MANUAL` and POSTED, its event is `MANUAL_JOURNAL_POSTED`, POSTED, of this organization and points back at the journal, and the draft that produced it is of this organization and points at the same journal.
+- A legacy manual journal (posted before D3, so it has no accounting event) cannot be reversed through this door; the refusal says so. Known limit: such a journal is corrected by a new opposite journal. PR 2 readers count legacy journals as manual (D5).
+- The pilot switch is enforced in the engine as well as at the doors: `requireManualJournalPosting` and `requireManualJournalReversal` call `assertManualJournalsEnabled()`, so no internal caller can post or reverse a manual journal while the switch is on. PR 3 removes both calls together with the door calls.
+- The engine guard authorizes only the idempotency key derived from the pending request's id, and only when exactly one pending request exists for the event, with the same date, reason and journal, and an actor who is not the requester.
+- Replaying a request key returns the stored request when it is PENDING or APPROVED with the same content and the same person; a DISMISSED one is refused ("make a new request"), and the same key from another person or for another journal is refused.
 
 ### D5. One manual-amount contract for every reconciliation
 
