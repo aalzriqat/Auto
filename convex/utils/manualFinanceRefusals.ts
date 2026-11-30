@@ -4,7 +4,7 @@ import { AppErrorCode } from "./errors";
  * SCRUM-1067 - the coded refusals of a deal financed by a finance company the
  * dealership typed from its approval letter ("Other"). No amounts, no names:
  * each message is the English entry of `ServerError_<code>` in
- * lib/i18n/domains/common.ts, and a test pins that they are equal.
+ * lib/i18n/domains/sales/settlementErrors.ts, and a test pins that they are equal.
  */
 export interface ManualFinanceRefusal {
   readonly code: (typeof AppErrorCode)[keyof typeof AppErrorCode];

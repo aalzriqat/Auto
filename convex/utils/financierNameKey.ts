@@ -16,8 +16,8 @@
  * Rules, in order: Unicode NFKC; Arabic and Persian digits to ASCII; Arabic
  * harakat (U+064B-U+065F, U+0670) and tatweel (U+0640) removed; alef with
  * hamza/madda/wasla to bare alef; teh marbuta to heh; alef maksura to yeh;
- * lower-case (full Unicode lowercasing, so Turkish dotted and German forms
- * fold the same way on every runtime); every run of anything that is not a
+ * lower-case (`String.prototype.toLowerCase`, not Unicode case folding: Turkish dotted I and
+ * German sharp s are lower-cased the same way on every runtime and are not folded to i or ss); every run of anything that is not a
  * letter, number or combining mark becomes one space; trimmed.
  *
  * Leaf module: no Convex imports, so it can be tested and reused anywhere.
