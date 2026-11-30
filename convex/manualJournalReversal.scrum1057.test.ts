@@ -637,4 +637,66 @@ describe("SCRUM-1057 (Seat 2 B2, reversal side): a request whose mirror the engi
     await dismiss(w, requestId);
     expect((await requestRows(w))[0].status).toBe("DISMISSED");
   });
+
+  // Conjunct-level tests for the guards above: each seeds the one state in which only that condition decides the outcome.
+  const seedEvent = (w: W, over: Record<string, unknown>) => w.t.run((ctx) => ctx.db.insert("accountingEvents", {
+    orgId: w.orgId, eventType: "JOURNAL_REVERSAL", sourceType: "scrum1057Test", sourceId: nextKey("seeded_source"), eventVersion: 1,
+    idempotencyKey: nextKey("seeded_key"), occurredAt: Date.now(), accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED",
+    createdBy: w.posterId, createdAt: Date.now(), ...over,
+  } as never));
+
+  test("a mirror event holding the derived key refuses the dismissal even while the original still reads POSTED", async () => {
+    const w = await world("d4n3");
+    const { eventId, requestId } = await requested(w);
+    await seedEvent(w, { idempotencyKey: manualJournalReversalKey(requestId), reversalOfEventId: eventId });
+    await expect(dismiss(w, requestId)).rejects.toThrow(/request cannot be dismissed/i);
+    expect((await requestRows(w))[0].status).toBe("PENDING");
+  });
+
+  test("an original that is already REVERSED refuses the dismissal even when no event holds the derived key", async () => {
+    const w = await world("d4n4");
+    const { eventId, requestId } = await requested(w);
+    await w.t.run((ctx) => ctx.db.patch(eventId, { status: "REVERSED" }));
+    await expect(dismiss(w, requestId)).rejects.toThrow(/request cannot be dismissed/i);
+    expect((await requestRows(w))[0].status).toBe("PENDING");
+  });
+
+  test.each([
+    ["an event of another type", () => ({ eventType: "SCRUM1057_OTHER" })],
+    ["a mirror of another event", (other: Id<"accountingEvents">) => ({ reversalOfEventId: other })],
+  ])("%s under the derived key does not stop the dismissal", async (_title, over) => {
+    const w = await world("d4n5");
+    const { eventId, requestId } = await requested(w);
+    const other = (await seedOtherFamily(w)).eventId;
+    await seedEvent(w, { idempotencyKey: manualJournalReversalKey(requestId), reversalOfEventId: eventId, ...over(other) });
+    await dismiss(w, requestId);
+    expect((await requestRows(w))[0].status).toBe("DISMISSED");
+  });
+
+  test.each([
+    ["another organization's manual journal event", async (w: W) => w.t.run(async (ctx) => {
+      const org = await ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() });
+      return ctx.db.insert("accountingEvents", {
+        orgId: org, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: "x", eventVersion: 1, idempotencyKey: "foreign_manual", occurredAt: Date.now(),
+        accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+      });
+    })],
+    ["a missing event", async (w: W) => w.t.run(async (ctx) => {
+      const id = await ctx.db.insert("accountingEvents", {
+        orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: "y", eventVersion: 1, idempotencyKey: "gone_manual", occurredAt: Date.now(),
+        accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+      });
+      await ctx.db.delete(id);
+      return id;
+    })],
+  ])("a mirror whose original is %s is not refused by the manual-journal mirror rule", async (_title, target) => {
+    const w = await world("d4m3");
+    const { eventId } = await seedOtherFamily(w);
+    const targetId = await target(w);
+    await w.t.run((ctx) => ctx.db.patch(eventId, { eventType: "JOURNAL_REVERSAL", reversalOfEventId: targetId }));
+    const done = await w.asReviewer.mutation(internal.accountingLedger.reverse, {
+      orgId: w.orgId, originalEventId: eventId, reversalDate: JOURNAL_DATE, reason: REASON, idempotencyKey: nextKey("ledger1057"),
+    });
+    expect(done.alreadyReversed).toBe(false);
+  });
 });

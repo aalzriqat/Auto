@@ -468,4 +468,17 @@ describe("SCRUM-1057 (Seat 2 B2): a draft whose journal the engine already poste
     await w.asReviewer.mutation(api.financialAudit.rejectManualJournal, { orgId: w.orgId, draftId, rejectionReason: "Not needed" });
     expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.status).toBe("REJECTED");
   });
+  test.each([
+    ["another source type", { sourceType: "other_source" }],
+    ["another source id", { sourceId: "another_source_id" }],
+  ])("an event under the draft's key that belongs to %s does not stop the rejection", async (_title, over) => {
+    const w = await world("rj3");
+    const { draftId } = await createDraft(w);
+    await w.t.run((ctx) => ctx.db.insert("accountingEvents", {
+      orgId: w.orgId, eventType: EVENT, sourceType: "manual", sourceId: String(draftId), eventVersion: 1, idempotencyKey: `manual_journal_${draftId}`,
+      occurredAt: Date.now(), accountingDate: Date.now(), currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(), ...over,
+    } as never));
+    await w.asReviewer.mutation(api.financialAudit.rejectManualJournal, { orgId: w.orgId, draftId, rejectionReason: "Not needed" });
+    expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.status).toBe("REJECTED");
+  });
 });
