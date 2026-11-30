@@ -26,7 +26,7 @@ test that calls the public door and asserts a coded refusal with nothing written
 
 ## Inventory: 448 public mutations
 
-EXCLUDED_GUARDED 32 · ENABLED_CERTIFIED 63 · UNCLASSIFIED 178 · NON_FINANCIAL 175.
+EXCLUDED_GUARDED 31 · ENABLED_CERTIFIED 63 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 175.
 
 SCRUM-635 records the first-payment confirmation and void commands against the named handover test in the
 SCRUM-486 oracle. The test exercises posted dealership receipts, independent finance-company evidence and closing
@@ -58,6 +58,7 @@ section. This classification cites serial convex-test evidence, not a live deplo
 | --- | --- | --- |
 | EXCLUDED_GUARDED | A pilot containment refuses it, or the part of it that moves excluded money | Guard symbol and file, refusal code, the test that calls the door |
 | ENABLED_CERTIFIED | In pilot scope and a cell of the SCRUM-486 oracle covers it | The certification test and the row title or oracle section |
+| ENABLED_UNCERTIFIED | Reopened by a named owner ruling, behaviour tests exist, no certification row executed on a real backend | The owner ruling, the behaviour test file, and a statement that it is not certified |
 | UNCLASSIFIED | Moves or can move money, and no ruling places it | One line on what it does to money, `ruling: "owner ruling needed"` |
 | NON_FINANCIAL | Writes no ledger, cash or subledger table and calls no posting helper | A reason; the inventory test checks the door body |
 
@@ -133,13 +134,16 @@ receipt switch (`utils/customerCreditPayoutContainment.test.ts`) and, for the pa
 All tested in `rt11DoorContainment.test.ts` with no mocks, full-table + scheduler snapshot, EN/AR text, and an
 allowed control for the neighbouring path (T+0W).
 
+Door 5, `financingEconomics.recordManualFinanceApproval`, was REOPENED by the owner on 2026-11-30 (SCRUM-1067
+comments 26402 and 26405), replacing SCRUM-760#c23862 for this door only. It has no containment code and is
+ENABLED_UNCERTIFIED (below): behaviour tests exist, no certification has been executed on a real backend.
+
 | Door | Code |
 | --- | --- |
 | `financeDealCosts.recordCustodyMovement` (finalized REVERSAL / REIMBURSED) | `CUSTODY_FINALIZED_MOVEMENT_PILOT_DISABLED` |
 | `financeDealCosts.reconcileDealCustody` (shortage write-off) | `CUSTODY_WRITEOFF_PILOT_DISABLED` |
 | `financeDealCosts.migrateLegacyCustodyToLedger` | `CUSTODY_MIGRATION_PILOT_DISABLED` |
 | `financeDealCosts.reopenDealCustody` | `CUSTODY_REOPEN_PILOT_DISABLED` |
-| `financingEconomics.recordManualFinanceApproval` | `MANUAL_FINANCE_APPROVAL_PILOT_DISABLED` |
 | `applications.correctExpectedPayment` (after payout) | `EXPECTED_PAYMENT_PAID_PILOT_DISABLED` |
 | `applications.amendSupplierDisbursementAdvice` | `SUPPLIER_ADVICE_AMENDMENT_PILOT_DISABLED` |
 | `sales.markCommissionPaid` (direct payout; payroll stays) | `DIRECT_COMMISSION_PAYOUT_PILOT_DISABLED` |

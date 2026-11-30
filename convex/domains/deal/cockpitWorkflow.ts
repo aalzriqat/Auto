@@ -10,6 +10,10 @@ import {
   forwardCancelRefusal,
 } from "../../utils/financeCompanyForward";
 import { deriveDealStages } from "../../utils/financingEconomics";
+import {
+  isManualFinanceApplication,
+  isManualLetterUnitIntact,
+} from "../../utils/manualFinancePayer";
 import { readActiveApplicationDocuments } from "../../utils/activeApplicationDocuments";
 import {
   chequesForApplication,
@@ -118,6 +122,18 @@ export async function readCockpitWorkflow(
     // Whether the split actually came out. A MANUAL approval only makes the
     // appraisal moot when the economics could be computed without one.
     fundingSplitComputed: app.financeCompanyFundedPortionMinor !== undefined,
+    // SCRUM-1067: a manual-company deal is judged on its approval letter; a
+    // configured one leaves this undefined and keeps the appraisal rules.
+    // A deal already handed over or finalized without a letter predates the
+    // letter and the handover gate that now requires it: it keeps the old rail
+    // rather than being told it is waiting on a letter it can no longer receive.
+    manualFinanceLetter: !isManualFinanceApplication(app)
+      ? undefined
+      : isManualLetterUnitIntact(app)
+        ? "INTACT"
+        : app.vehicleHandoverAt === undefined && app.finalizedSaleId === undefined
+          ? "ABSENT"
+          : undefined,
     requiredDocumentsComplete,
     // Whether this deal has a paperwork gate at all: only a REQUIRED rule
     // makes one (SCRUM-629 F-07). Without any, the stage is NOT_APPLICABLE

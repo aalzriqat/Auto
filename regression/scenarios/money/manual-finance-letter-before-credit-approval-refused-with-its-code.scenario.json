@@ -1,0 +1,46 @@
+{
+  "id": "manual-finance-letter-before-credit-approval-refused-with-its-code",
+  "fingerprint": "270fa372f152e2c14bda824c036d4c75e51ffed16edeacf93b8a4a9c5d956f9f",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1067-manual-finance",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financingEconomics.recordManualFinanceApproval",
+      "input": {
+        "Current": null
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MANUAL_FINANCE_LETTER_NOT_APPROVED"
+    },
+    {
+      "observable": "step1.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1067#c26402",
+      "digest": "9b187245d7d4da744ee3c1474628da8dedbfc8bd19efd07833a21a9efecd87fd"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualFinanceLetter.test.ts",
+    "testName": "a letter entered before the credit decision is refused with its code and writes nothing; after approval it is accepted"
+  },
+  "matrixRow": "SCRUM-1067-MANUAL-FINANCE"
+}
+

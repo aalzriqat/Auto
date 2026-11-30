@@ -5,6 +5,7 @@ import { refusalDataOf } from "../test-utils/financedDealFixture";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { ALL_PERMISSIONS } from "./utils/permissions";
+import { RT11_DOORS_PILOT_DISABLED } from "./utils/rt11DoorContainment";
 import { commonEn, commonAr } from "../lib/i18n/domains/common";
 
 // RT11-DOORS / SCRUM-760#c23862. No containment mocks: these exercise the shipped doors.
@@ -138,10 +139,21 @@ test("RT11 custody reopen refuses without writes", async () => {
   await s.as.mutation(api.financeDealCosts.reconcileDealCustody, { orgId: s.orgId, custodyId, notes: "All cash returned", idempotencyKey: crypto.randomUUID() });
   await refused(s, "CUSTODY_REOPEN_PILOT_DISABLED", () => s.as.mutation(api.financeDealCosts.reopenDealCustody, { orgId: s.orgId, custodyId, reason: "Late receipt" }));
 });
-test("RT11 manual finance approval refuses without writes", async () => {
+// Door 5 (recordManualFinanceApproval) was REOPENED by the owner on 2026-11-30 (SCRUM-1067 comments
+// 26402 and 26405), replacing SCRUM-760#c23862 for this door only. It has no containment code any
+// more; these tests run the shipped door with no switch and no mock.
+test("RT11 door 5 is open: the manual finance letter is accepted on the shipped door and stored", async () => {
   const s = await seed();
   await s.t.run(ctx => ctx.db.patch(s.applicationId, { quoteModeAtSubmission: "MANUAL_FINANCE_COMPANY", targetSellingAmountMinor: 10500000 }));
-  await refused(s, "MANUAL_FINANCE_APPROVAL_PILOT_DISABLED", () => s.as.mutation(api.financingEconomics.recordManualFinanceApproval, { orgId: s.orgId, applicationId: s.applicationId, approvedAmountMinor: 10000000, financierName: "Test financier", dealerSendsMinor: 0 }));
+  await s.as.mutation(api.financingEconomics.recordManualFinanceApproval, { orgId: s.orgId, applicationId: s.applicationId, approvedAmountMinor: 10000000, financierName: "Test financier", dealerSendsMinor: 0 });
+  const app = await s.t.run(ctx => ctx.db.get(s.applicationId));
+  expect(app?.manualApproval).toMatchObject({ approvedAmountMinor: 10000000, financierName: "Test financier", dealerSendsMinor: 0 });
+  expect(app?.approvedPurchaseBasis).toBe("MANUAL");
+});
+test("RT11 door 5 is no longer a containment code", async () => {
+  const doors: Record<string, unknown> = RT11_DOORS_PILOT_DISABLED;
+  expect(Object.keys(doors)).not.toContain("MANUAL_FINANCE_APPROVAL_PILOT_DISABLED");
+  expect(Object.keys(doors)).toHaveLength(9);
 });
 test("RT11 expected payment after dealer payout refuses without writes", async () => {
   const s = await seed();

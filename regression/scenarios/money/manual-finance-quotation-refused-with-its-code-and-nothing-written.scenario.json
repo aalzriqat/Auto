@@ -1,0 +1,46 @@
+{
+  "id": "manual-finance-quotation-refused-with-its-code-and-nothing-written",
+  "fingerprint": "f2f3990775e3dc510f506f23c3f27047c27080c63d1e92ee5cfd218735477bfe",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1067-manual-finance",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financingEconomics.recordSubmittedQuotation",
+      "input": {
+        "Current": null
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE"
+    },
+    {
+      "observable": "step1.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1067#c26402",
+      "digest": "9b187245d7d4da744ee3c1474628da8dedbfc8bd19efd07833a21a9efecd87fd"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualFinanceLetter.test.ts",
+    "testName": "recording a submitted quotation on a manual deal is refused with its own code and writes nothing"
+  },
+  "matrixRow": "SCRUM-1067-MANUAL-FINANCE"
+}
+
