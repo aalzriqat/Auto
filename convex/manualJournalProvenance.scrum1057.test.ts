@@ -19,6 +19,7 @@ import {
   manualMinorByCurrency, manualMovementInPeriod, manualControlMovementWarnings, combineWithManualOrExhaust, combineWithManualOrUnnamed,
 } from "./accounting/manualJournalAmounts";
 import { ReadHeadroomExhausted } from "./accounting/accountSnapshots";
+import { reconciledCurrencyFields } from "./accounting/manualJournalReaderBridge";
 
 vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
@@ -304,6 +305,12 @@ describe("SCRUM-1057 D5 combine: the residual", () => {
     expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 8_000, subledgerBalanceMinor: 3_000, discrepancyMinor: 5_000, manualMinor: 5_000, residualMinor: 0, isReconciled: true });
     expect(out.byCurrency.USD).toMatchObject({ discrepancyMinor: 0, manualMinor: 100, residualMinor: -100, isReconciled: false });
     expect(out.isReconciled).toBe(false);
+  });
+
+  // convex-test does not enforce a query's `returns` validator, so the validator is tied to the produced shape here.
+  test("the shared return validator names exactly the fields a reconciled currency carries", () => {
+    const produced = combineGlAndSubledger(new Map([["JOD", 1]]), new Map()).byCurrency.JOD;
+    expect(Object.keys(reconciledCurrencyFields).sort()).toEqual(Object.keys(produced).sort());
   });
 
   test("with no manual amount every figure is today's", () => {

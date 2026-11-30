@@ -20,6 +20,7 @@ import {
   computeVehicleInventoryReconciliation,
 } from "./accountingReports";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
+import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 import type { QueryCtx } from "./_generated/server";
 
@@ -293,6 +294,20 @@ describe("SCRUM-1057 D5: supplier receivables names a manual journal dated after
     const w = await world("srLater2");
     await seedJournal(w, { accountId: control(w, receivables.key), side: receivables.side, amount: MANUAL, date: FUTURE(), category: "SYSTEM", sourceType: "systemFixture" });
     expect(await read(w, receivables)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "ACTIVITY_AFTER_CUTOFF" });
+  });
+
+  test("later activity next to more manual journals than can be read is OVER_LIMIT, not a guess either way", async () => {
+    const w = await world("srLater3");
+    await seedJournal(w, { accountId: control(w, receivables.key), side: receivables.side, amount: MANUAL, date: FUTURE(), category: "SYSTEM", sourceType: "systemFixture" });
+    await w.t.run(async (ctx) => {
+      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
+        await ctx.db.insert("accountingEvents", {
+          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
+          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+        });
+      }
+    });
+    expect(await read(w, receivables)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "OVER_LIMIT" });
   });
 });
 
