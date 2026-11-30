@@ -92,7 +92,7 @@ describe("trace rows - a listed id is an overlay, the proof decides", () => {
   test.each([
     ["voucher amount differs", "voucher", { amountMinor: DEPOSIT_MINOR + 1 }],
     ["voucher currency differs", "voucher", { currency: "USD" }],
-    ["request is still PENDING", "request", { status: "VOIDED" }],
+    ["request is still PENDING", "request", { status: "PENDING" }],
     ["request amount differs", "request", { amountMinor: 1 }],
     ["request names a different customer", "request", { customerIdOther: true }],
     ["collection is not POSTED", "collection", { status: "VOIDED" }],
