@@ -1,0 +1,48 @@
+/**
+ * SCRUM-1057 stage B: the manual-journal reversal doors are OFF in the shipped build, exactly like create and approve.
+ *
+ * The pilot switch is NOT mocked here, so this suite fails if MANUAL_JOURNALS_PILOT_DISABLED is flipped without a
+ * deliberate change. The enabled-build suite is manualJournalReversal.scrum1057.test.ts.
+ */
+import { describe, expect, test } from "vitest";
+import schema from "./schema";
+import { api } from "./_generated/api";
+import { dbSnapshot } from "../test-utils/dbSnapshot";
+import { expectAppError } from "../test-utils/expectAppError";
+import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
+import { MANUAL_JOURNALS_PILOT_DISABLED } from "./utils/pilotSwitches";
+import { MANUAL_JOURNALS_DISABLED_MESSAGE } from "./utils/manualJournalContainment";
+
+const MODULE_GLOB = import.meta.glob("./**/*.*s");
+const ALL_TABLES = Object.keys(schema.tables);
+const CODE = "MANUAL_JOURNALS_DISABLED";
+
+describe("SCRUM-1057 stage B: the reversal doors are off in the shipped build", () => {
+  test("the shipped default is ON", () => {
+    expect(MANUAL_JOURNALS_PILOT_DISABLED).toBe(true);
+  });
+
+  test("request, approve and dismiss are each refused with the coded reason and write nothing", async () => {
+    const w = await seedManualJournalWorld(MODULE_GLOB, "rev_off");
+    const { journalId, requestId } = await w.t.run(async (ctx) => {
+      const periodId = w.period._id;
+      const journalId = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, journalNumber: "JE-OFF", accountingDate: Date.now(), periodId, sourceType: "manual", sourceId: "off",
+        category: "MANUAL", memo: "Off", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      const requestId = await ctx.db.insert("manualJournalReversalRequests", {
+        orgId: w.orgId, journalEntryId: journalId, draftId: w.legacyDraftId, status: "PENDING", reversalDate: Date.now(), reason: "Off",
+        idempotencyKey: "off_key", requestedBy: w.posterId, requestedAt: Date.now(),
+      } as never);
+      return { journalId, requestId };
+    });
+    const before = await dbSnapshot(w.t, ALL_TABLES);
+    await expectAppError(w.asPoster.mutation(api.manualJournalReversal.requestManualJournalReversal, {
+      orgId: w.orgId, journalEntryId: journalId, reversalDate: Date.now(), reason: "Off", idempotencyKey: "off_new",
+    }), CODE, MANUAL_JOURNALS_DISABLED_MESSAGE);
+    await expectAppError(w.asReviewer.mutation(api.manualJournalReversal.approveManualJournalReversal, { orgId: w.orgId, requestId }), CODE, MANUAL_JOURNALS_DISABLED_MESSAGE);
+    await expectAppError(w.asReviewer.mutation(api.manualJournalReversal.dismissManualJournalReversal, { orgId: w.orgId, requestId }), CODE, MANUAL_JOURNALS_DISABLED_MESSAGE);
+    expect(await dbSnapshot(w.t, ALL_TABLES)).toEqual(before);
+    expect((await w.t.run((ctx) => ctx.db.get(requestId)))?.status).toBe("PENDING");
+  });
+});
