@@ -131,6 +131,22 @@ const messages = defineBilingualMessages({
   CashFlowMoneyOut: ["Money out", "صادر"],
   CashFlowReversalTag: ["Reversal", "عكس"],
   CashFlowTransferTag: ["Own transfer", "تحويل داخلي"],
+  // Statement view (owner ruling 2026-11-30, comment 26466): components/accounting/reports/CashFlowStatementView.tsx.
+  CashFlowSummaryByAccount: ["Summary by account", "ملخص حسب الحساب"],
+  CashFlowAccountColumn: ["Account", "الحساب"],
+  CashFlowOfWhichTransfersIn: ["Of which transfers in", "منها تحويلات واردة"],
+  CashFlowOfWhichTransfersOut: ["Of which transfers out", "منها تحويلات صادرة"],
+  CashFlowTotalRow: ["Total", "المجموع"],
+  CashFlowSideTotal: ["Total ({count} line(s))", "المجموع ({count} حركة)"],
+  CashFlowNotAvailable: ["Not available", "غير متوفر"],
+  CashFlowTotalWithheld: ["The total is not shown. {reason}", "المجموع غير معروض. {reason}"],
+  CashFlowGrossNote: [
+    "Receipts and payments include transfers between your own accounts: each transfer is a payment from one account and a receipt into another.",
+    "المقبوضات والمدفوعات تشمل التحويلات بين حساباتك: كل تحويل يظهر دفعةً من حساب وقبضاً في حساب آخر.",
+  ],
+  CashFlowRestrictedReceipts: ["Other restricted receipts ({count})", "مقبوضات مقيّدة أخرى ({count})"],
+  CashFlowRestrictedPayments: ["Other restricted payments ({count})", "مدفوعات مقيّدة أخرى ({count})"],
+  CashFlowDuplicateBankName: ["{name} (no. {number})", "{name} (رقم {number})"],
 });
 
 export const cashFlowEn = messages.en;
