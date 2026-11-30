@@ -66,8 +66,10 @@ export const accountingOpeningTables = {
     orgId: v.id("organizations"),
     openingDraftId: v.id("openingBalanceDrafts"),
     status: v.union(v.literal("PENDING"), v.literal("APPROVED"), v.literal("DISMISSED"), v.literal("UNDO_PENDING"), v.literal("UNDONE")),
-    salesMinor: v.number(),
-    costMinor: v.number(),
+    // Exactly one shape: salesMinor and costMinor, or netResultMinor alone (SCRUM-997 net-only). Proven by preSystemResult.
+    salesMinor: v.optional(v.number()),
+    costMinor: v.optional(v.number()),
+    netResultMinor: v.optional(v.number()),
     currency: v.string(),
     windowStart: v.number(),
     windowEnd: v.number(),
