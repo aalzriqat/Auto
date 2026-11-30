@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
+import { financierNameKey } from "./financierNameKey";
 
 /**
  * SCRUM-27 - the ONE place that says who a MANUAL finance company is.
@@ -98,6 +99,11 @@ export function normalizeManualPayerName(raw: string): string {
   }
   if (PLACEHOLDER_NAMES.has(name.toLowerCase())) {
     throw new ConvexError("Enter the finance company's real name as it appears on its approval letter, not a placeholder.");
+  }
+  // SCRUM-1067: a name with no letter or digit ("--", "***", an emoji) has an empty comparison key, so every such
+  // name would be one payer. It is no name; refused with the same message as a blank one.
+  if (financierNameKey(name) === "") {
+    throw new ConvexError("Enter the finance company's name exactly as it appears on its approval letter.");
   }
   return name;
 }

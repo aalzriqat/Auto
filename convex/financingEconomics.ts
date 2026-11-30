@@ -1,5 +1,5 @@
 import { ConvexError, v, type Value } from "convex/values";
-import { assertRt11DoorAllowed } from "./utils/rt11DoorContainment";
+import * as ml from "./utils/manualFinanceLetter";
 import { resolveDealCurrency, settlementDeductedTotalMinor } from "./utils/settlementDeductions";
 import {
   customerPaymentEvidenceOf,
@@ -883,6 +883,7 @@ export const suggestQuotationForApplication = query({
      * rule version, the composition and the projected proceeds are accounting
      * economics and stay behind `view:finance` either way.
      */
+    if (isManualFinanceApplication(app)) return ml.noQuotationAnswer(currency);
     let solved: Awaited<ReturnType<typeof solveQuotationForApplication>>;
     try {
       solved = await solveQuotationForApplication(ctx, app, args);
@@ -1372,6 +1373,7 @@ export async function applySubmittedQuotation(
     recordedVia: QuotationRecordedVia;
   }
 ): Promise<Id<"financeApplications">> {
+  if (isManualFinanceApplication(app)) ml.refuseQuotation(); // SCRUM-1067: the one writer both callers go through
   if (financeCorrectionClosed(app)) {
     throw new ConvexError(
       "This application is closed. Its submitted quotation can no longer be changed."
@@ -3426,17 +3428,12 @@ export const recordManualFinanceApproval = mutation({
   },
   returns: v.id("financeApplications"),
   handler: async (ctx, args) => {
-    const { user } = await requireTenantAuth(ctx, args.orgId, [
-      PERMISSIONS.APPROVE_FINANCE_APPLICATION,
-    ]);
-    assertRt11DoorAllowed("MANUAL_FINANCE_APPROVAL_PILOT_DISABLED");
+    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.APPROVE_FINANCE_APPLICATION]);
     assertMinorAmount(args.approvedAmountMinor, "Approved amount");
-    if (args.approvedAmountMinor <= 0) {
-      throw new ConvexError("The approved amount must be greater than zero.");
-    }
+    if (args.approvedAmountMinor <= 0) throw new ConvexError("The approved amount must be greater than zero.");
     // 0 is a real answer ("send nothing"); a missing or malformed one is not.
     assertMinorAmount(args.dealerSendsMinor, "Amount the dealership sends the finance company");
-    const financierName = normalizeManualPayerName(args.financierName);
+    const typedName = normalizeManualPayerName(args.financierName);
 
     const app = await requireOwnedRow(
       ctx,
@@ -3445,14 +3442,10 @@ export const recordManualFinanceApproval = mutation({
       args.applicationId,
       APPLICATION_NOT_FOUND
     );
-    if (!isManualFinanceApplication(app)) {
-      throw new ConvexError(
-        "This application is financed by a configured finance company. Record its approval with the purchase-amount approval instead."
-      );
-    }
-    if (app.status === "CLOSED" || app.status === "CANCELLED") {
-      throw new ConvexError("This application is closed. Its approval can no longer be changed.");
-    }
+    if (!isManualFinanceApplication(app))
+      throw new ConvexError("This application is financed by a configured finance company. Record its approval with the purchase-amount approval instead.");
+    if (app.status === "CLOSED" || app.status === "CANCELLED") throw new ConvexError("This application is closed. Its approval can no longer be changed.");
+    const { financierName, nameKey } = await ml.payerFor(ctx, app, typedName); // SCRUM-1067: APPROVED only, one payer name
     const previous = app.manualApproval;
     // After handover and before finalize the letter is frozen EXCEPT for S alone:
     // G and the name are sealed with the handover, but S is checked against the
@@ -3462,11 +3455,8 @@ export const recordManualFinanceApproval = mutation({
       previous !== undefined &&
       previous.approvedAmountMinor === args.approvedAmountMinor &&
       previous.financierName === financierName;
-    if (app.financedSalePlanVersion !== undefined || (app.vehicleHandoverAt && !sameLetter)) {
-      throw new ConvexError(
-        "This deal has already been finalized or handed over, so the approval letter can no longer be changed. Cancel the application to reverse it instead."
-      );
-    }
+    if (app.financedSalePlanVersion !== undefined || (app.vehicleHandoverAt && !sameLetter))
+      throw new ConvexError("This deal has already been finalized or handed over, so the approval letter can no longer be changed. Cancel the application to reverse it instead.");
     assertSupportedDenomination(app.economicsCurrency, "recording this approval");
     if (user._id === app.salespersonId) {
       throw new ConvexError("You cannot approve the purchase amount on your own application.");
@@ -3475,6 +3465,7 @@ export const recordManualFinanceApproval = mutation({
     const now = Date.now();
     if (app.vehicleHandoverAt && previous !== undefined) {
       if (previous.dealerSendsMinor === args.dealerSendsMinor) return args.applicationId;
+      await ml.assertLetterChangeAllowed(ctx, app); // SCRUM-1067 F4
       // ONLY S, with the audit row and the revision; G, the gap and the split are untouched.
       await recordOverride(ctx, {
         orgId: args.orgId,
@@ -3503,6 +3494,7 @@ export const recordManualFinanceApproval = mutation({
     // approval, a legacy row) is re-derived from the letter, never left half-written.
     if (!changed && isManualLetterUnitIntact(app)) return args.applicationId;
     if (previous !== undefined) {
+      await ml.assertLetterChangeAllowed(ctx, app);
       await recordOverride(ctx, {
         orgId: args.orgId,
         applicationId: args.applicationId,
@@ -3521,11 +3513,8 @@ export const recordManualFinanceApproval = mutation({
     // for a manual deal), NOT the legal invoice, which is recorded later. It is
     // not optional: a gap measured against an unknown price would read as none.
     const salePriceMinor = app.targetSellingAmountMinor;
-    if (salePriceMinor === undefined) {
-      throw new ConvexError(
-        "This application carries no sale price, so the shortfall against the approval letter cannot be measured. Reconcile the quotation economics first."
-      );
-    }
+    if (salePriceMinor === undefined)
+      throw new ConvexError("This application carries no sale price, so the shortfall against the approval letter cannot be measured. Reconcile the quotation economics first.");
     const gapMinor = computeAppraisalGap({
       submittedQuotationMinor: salePriceMinor,
       approvedDealerPurchaseAmountMinor: args.approvedAmountMinor,
@@ -3549,7 +3538,7 @@ export const recordManualFinanceApproval = mutation({
       economicsRevision: (app.economicsRevision ?? 0) + 1,
       manualApproval: {
         approvedAmountMinor: args.approvedAmountMinor,
-        financierName,
+        financierName, financierNameKey: nameKey,
         dealerSendsMinor: args.dealerSendsMinor,
         enteredBy: user._id,
         enteredAt: now,

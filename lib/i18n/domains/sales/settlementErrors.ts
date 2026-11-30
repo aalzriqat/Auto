@@ -248,4 +248,16 @@ export const settlementErrorMessages = defineBilingualMessages({
     "This same request was already sent with a different cheque, reason, bank fee or bank account. Nothing has been changed. Close and reopen the dialog to try again.",
     "سبق إرسال هذا الطلب نفسه مع شيك أو سبب أو رسوم بنكية أو حساب مصرفي مختلف. لم يتم تغيير أي شيء. أغلق النافذة وأعد فتحها للمحاولة مرة أخرى.",
   ],
+  ServerError_MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE: [
+    "This deal is financed by a company that is not set up in the system, so it has no calculated quotation. Its figures come from the company's approval letter. Nothing has been changed.",
+    "هذه الصفقة ممولة من شركة غير مُعدّة في النظام، لذلك لا يوجد لها عرض سعر محسوب. أرقامها تأتي من كتاب موافقة الشركة. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_MANUAL_FINANCE_LETTER_NOT_APPROVED: [
+    "The approval letter can be entered only after the application has been approved. Approve the application first. Nothing has been changed.",
+    "لا يمكن إدخال كتاب الموافقة إلا بعد اعتماد الطلب. اعتمد الطلب أولاً. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_MANUAL_FINANCIER_IS_CONFIGURED_COMPANY: [
+    "This name is a finance company that is already set up in the system. Choose that company on the deal instead of typing its name. Nothing has been changed.",
+    "هذا الاسم لشركة تمويل مُعدّة في النظام بالفعل. اختر تلك الشركة في الصفقة بدلاً من كتابة اسمها. لم يتم تغيير أي شيء.",
+  ],
 });
