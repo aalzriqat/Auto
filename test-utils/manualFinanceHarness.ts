@@ -3,7 +3,7 @@
  * manual application, the letter, the finishing steps and the journal readers. Moved out of
  * convex/manualFinanceSettlement.test.ts, which may only shrink (guardrails); nothing in it changed.
  *
- * A suite passes its own `import.meta.glob("./**\/*.ts")` of the convex tree to `useConvexModules`, because a glob
+ * A suite passes its own `import.meta.glob("./**\/*.ts")` of the convex tree to `registerConvexModules`, because a glob
  * resolves relative to the file that writes it. Each suite keeps its own `vi.mock("./rateLimit", ...)`.
  */
 import { convexTestWithComponents, registerHandover, recordReconciledZeroCost } from "./convexTest";
@@ -17,11 +17,11 @@ import { seedBank } from "./bankFixture";
 
 type ConvexModules = Parameters<typeof convexTestWithComponents>[1];
 let modules: ConvexModules | undefined;
-export function useConvexModules(map: ConvexModules): void {
+export function registerConvexModules(map: ConvexModules): void {
   modules = map;
 }
 function convexModules(): ConvexModules {
-  if (modules === undefined) throw new Error("Call useConvexModules(import.meta.glob(...)) before seeding.");
+  if (modules === undefined) throw new Error("Call registerConvexModules(import.meta.glob(...)) before seeding.");
   return modules;
 }
 

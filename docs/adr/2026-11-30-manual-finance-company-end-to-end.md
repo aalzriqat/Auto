@@ -79,7 +79,7 @@ The new rules sit in modules of their own because the files they touch may not g
 ## Not proven
 
 - No real backend ran. Every figure above comes from convex-test.
-- Oracle row 463 (named manual finance company) is not executed in the trusted rehearsal. The door is therefore not certified. The oracle says so.
+- The oracle row 'Owned or sourced, named manual finance company' is not executed in the trusted rehearsal. The door is therefore not certified. The oracle says so.
 - No production data was read. D-000025's stored row was not inspected, so "D-000025 continues" rests on the code keeping the manual model and legacy deals keeping the old rail, not on its data.
 - Reports grouped by finance company were not reviewed against manual names.
 - Appraisal on a manual deal clearing the letter is kept, not redesigned.

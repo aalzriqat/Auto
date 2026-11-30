@@ -11,7 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import { deriveDealStages, economicsStamp } from "./utils/financingEconomics";
 import { financierNameKey } from "./utils/financierNameKey";
 import { payForwardBeforeFinalize } from "../test-utils/financedDealFixture";
-import { ALL_PERMS, confirmTransfer, enterLetter, finalize, finishWithoutPatches, G, GAP, LETTER_NAME, manualApplication, netByAccount, NO_DEPOSIT, readApp, record, refusalCodeOf, refusalOf, SCALE, seedDealership, takeForwardBack, unapprovedManualApplication, useConvexModules, type Seeded } from "../test-utils/manualFinanceHarness";
+import { ALL_PERMS, confirmTransfer, enterLetter, finalize, finishWithoutPatches, G, GAP, LETTER_NAME, manualApplication, netByAccount, NO_DEPOSIT, readApp, record, refusalCodeOf, refusalOf, SCALE, seedDealership, takeForwardBack, unapprovedManualApplication, registerConvexModules, type Seeded } from "../test-utils/manualFinanceHarness";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: {
@@ -21,7 +21,7 @@ vi.mock("./rateLimit", () => ({
   checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
 }));
 
-useConvexModules(import.meta.glob("./**/*.ts"));
+registerConvexModules(import.meta.glob("./**/*.ts"));
 
 describe("SCRUM-1067 - a manual-company deal has no quotation (F2)", () => {
   test("recording a submitted quotation on a manual deal is refused with its own code and writes nothing", async () => {

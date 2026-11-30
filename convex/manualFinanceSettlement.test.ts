@@ -19,7 +19,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { economicsStamp } from "./utils/financingEconomics";
-import { CASES, confirmTransfer, enterLetter, finalize, finalizedManualDeal, financeLines, finishManualDeal, G, GAP, LETTER_NAME, manualApplication, netByAccount, NO_DEPOSIT, payThenFinalize, proofOf, readyManualDeal, record, refusalOf, seedDealership, shortfallDeal, takeForwardBack, useConvexModules, type Case, type Seeded } from "../test-utils/manualFinanceHarness";
+import { CASES, confirmTransfer, enterLetter, finalize, finalizedManualDeal, financeLines, finishManualDeal, G, GAP, LETTER_NAME, manualApplication, netByAccount, NO_DEPOSIT, payThenFinalize, proofOf, readyManualDeal, record, refusalOf, seedDealership, shortfallDeal, takeForwardBack, registerConvexModules, type Case, type Seeded } from "../test-utils/manualFinanceHarness";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: {
@@ -29,7 +29,7 @@ vi.mock("./rateLimit", () => ({
   checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
 }));
 
-useConvexModules(import.meta.glob("./**/*.ts"));
+registerConvexModules(import.meta.glob("./**/*.ts"));
 
 
 describe.each(CASES)("SCRUM-27 - $name", (c) => {
