@@ -100,7 +100,6 @@ const SURVIVING_REFERENCE_DISPOSITIONS = {
   "openingPreSystemRecognitions.journalEntryId->journalEntries": { required: false },
   "openingExpensePrepaidCorrections.eventId->accountingEvents": { required: false },
   "openingExpensePrepaidCorrections.journalEntryId->journalEntries": { required: false },
-  "openingExpensePrepaidCorrections.scheduleId->prepaidExpenseSchedules": { required: false },
   "openingPreSystemRecognitions.undoEventId->accountingEvents": { required: false },
   "openingPreSystemRecognitions.undoJournalEntryId->journalEntries": { required: false },
   "partnerEquityTransactions.accountingEventId->accountingEvents": { required: false },

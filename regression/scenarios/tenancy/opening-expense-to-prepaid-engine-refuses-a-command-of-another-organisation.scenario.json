@@ -1,0 +1,60 @@
+{
+  "id": "opening-expense-to-prepaid-engine-refuses-a-command-of-another-organisation",
+  "fingerprint": "dce84820e25f7c980e078ad562ba2ce71dbb595ff0593c615967f4688ed6b513",
+  "domain": "tenancy",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1054-backend-round3",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingExpenseToPrepaid.request",
+      "input": {
+        "person": "preparer"
+      }
+    },
+    {
+      "actor": {
+        "role": "system",
+        "org": "B"
+      },
+      "action": "postingEngine.postAccountingEvent",
+      "input": {
+        "row": "the_row_of_A_named_at_the_posted_opening_of_B",
+        "command": "orgId_B_with_the_figures_of_the_row"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "refusal",
+      "value": "could_not_be_verified"
+    },
+    {
+      "observable": "ledger.counts",
+      "value": "unchanged"
+    },
+    {
+      "observable": "control.once_the_row_belongs_to_B",
+      "value": "posts_one_journal"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26355",
+      "digest": "0cffd25929a0a1512eb1660f4bbe71f67d5487130dd1e5bdb111157c86570b98"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingExpenseToPrepaid.engine.scrum1054.test.ts",
+    "testName": "the engine refuses a command from another organisation that has its own posted opening, when only the row's organisation differs"
+  },
+  "matrixRow": "SCRUM1054-expense-to-prepaid"
+}

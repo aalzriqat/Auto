@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import {
   approveArgs, approveCorrection, codeOf, FIRST_ITEM, GENERAL_DEBIT, ledgerCounts, previewCorrection, requestArgs, requestCorrection, seedExpenseToPrepaid,
-  type Seed,
+  type Seed, type SeedOptions,
 } from "../test-utils/openingExpensePrepaidFixture";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -15,9 +15,9 @@ import { postAccountingEvent } from "./accounting/postingEngine";
 import schema from "./schema";
 
 afterEach(() => { vi.useRealTimers(); });
-async function seed() {
+async function seed(options: SeedOptions = {}) {
   await import("./accountingOutbox");
-  return seedExpenseToPrepaid(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")));
+  return seedExpenseToPrepaid(convexTestWithComponents(schema, import.meta.glob("./**/*.*s")), options);
 }
 
 function command(s: Seed, correctionId: string, overrides: Record<string, unknown> = {}) {
@@ -93,6 +93,23 @@ test.each<[string, (s: Seed, id: string) => Promise<unknown>]>([
   expect(await ledgerCounts(s)).toEqual(counts);
 });
 
+test("the engine refuses a command from another organisation that has its own posted opening, when only the row's organisation differs", async () => {
+  const s = await seed({ otherOrgOpening: true });
+  const { correctionId } = await s.preparer.mutation(requestCorrection, requestArgs(s));
+  // Everything the command and the opening of the other organisation say matches the stored row except which organisation owns the row.
+  const otherDraft = await s.t.run(async (ctx) => (await ctx.db.query("openingBalanceDrafts").collect()).find((draft) => draft.orgId === s.otherOrgId));
+  if (!otherDraft) throw new Error("Missing the other organisation's posted opening");
+  await s.t.run((ctx) => ctx.db.patch(rowId(correctionId), { openingDraftId: otherDraft._id }));
+  const otherCommand = command(s, correctionId, { orgId: s.otherOrgId,
+    payload: { correctionId, openingDraftId: String(otherDraft._id), amountMinor: FIRST_ITEM, expenseSystemKey: "GENERAL_EXPENSE" } });
+  const counts = await ledgerCounts(s);
+  await expect(s.t.run((ctx) => postAccountingEvent(ctx, otherCommand))).rejects.toThrow(UNVERIFIED);
+  expect(await ledgerCounts(s)).toEqual(counts);
+  // Control: once the row itself belongs to that organisation, the same command posts, so the organisation comparison was the only thing refusing it.
+  await s.t.run((ctx) => ctx.db.patch(rowId(correctionId), { orgId: s.otherOrgId }));
+  const posted = await s.t.run((ctx) => postAccountingEvent(ctx, otherCommand));
+  expect(posted.journalEntryId).not.toBeNull();
+});
 test("approval re-checks the ceiling at decision time with its own code, and posts nothing", async () => {
   const s = await seed();
   const { correctionId } = await s.preparer.mutation(requestCorrection, requestArgs(s));

@@ -23,7 +23,7 @@ export const OPENING_VOID_REFERENCE_INDEX = {
   openingPrepaidReclassifications: "by_org",
   // SCRUM-997: a recognition names the opening it was recognised against, so it is later history that blocks a void.
   openingPreSystemRecognitions: "by_org",
-  // SCRUM-1054: a correction names the opening it moves an expense out of; a pending one is a claim, an approved one is later history.
+  // SCRUM-1054: a pending correction blocks the void here; an approved one is blocked by its ledger activity, not by this scan; a dismissed one does not block.
   openingExpensePrepaidCorrections: "by_org",
 } as const satisfies Partial<Record<TableNames, string>>;
 
