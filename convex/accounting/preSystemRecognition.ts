@@ -6,6 +6,7 @@ import { PRE_SYSTEM_CHART_ROWS, PRE_SYSTEM_KEYS } from "../utils/preSystemChart"
 import { SYSTEM_KEYS } from "../utils/defaultChart";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { loadOpeningSourceIdentity } from "../utils/openingSourceIdentity";
+import { appliedRetainedCorrectionsMinor } from "../utils/openingSupplierClaimCorrectionProof";
 import { openingJournalLines } from "../utils/openingVoidProof";
 import { checkPostingAllowed } from "../utils/postingPeriod";
 import {
@@ -187,11 +188,15 @@ export async function loadPreSystemBasis(ctx: Reader, orgId: Id<"organizations">
     .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", status)).take(PRE_SYSTEM_READ_BOUND)));
   if ([live, undoing, pending].some((rows) => rows.length >= PRE_SYSTEM_READ_BOUND)) return { ok: false, code: AppErrorCode.PRE_SYSTEM_UNAVAILABLE };
   const recognisedMarginMinor = [...live, ...undoing].reduce((sum, row) => sum + (row.netResultMinor ?? (row.salesMinor ?? 0) - (row.costMinor ?? 0)), 0);
+  // SCRUM-1019: what applied opening claim corrections debited to Retained Earnings is no longer profit that can be recognised.
+  // A proof that fails is unavailable, never zero.
+  const correctedMinor = await appliedRetainedCorrectionsMinor(ctx, orgId, draft._id);
+  if (correctedMinor === null) return { ok: false, code: AppErrorCode.PRE_SYSTEM_UNAVAILABLE };
   const period = await checkPostingAllowed(ctx, orgId, draft.asOfDate);
   return { ok: true, basis: {
     draft, openingDate: draft.asOfDate, ...windowFor(draft.asOfDate), currency: draft.currency, netRetainedMinor: Math.max(netRetainedMinor, 0),
     openingExpenseMinor: Math.max(openingExpenseMinor, 0), recognisedMarginMinor,
-    remainingCeilingMinor: Math.max(Math.max(netRetainedMinor, 0) - recognisedMarginMinor, 0),
+    remainingCeilingMinor: Math.max(Math.max(netRetainedMinor, 0) - correctedMinor - recognisedMarginMinor, 0),
     codeClash: await accountCodeClash(ctx, orgId, PRE_SYSTEM_CHART_ROWS.filter((def) => def.systemKey !== PRE_SYSTEM_KEYS.PRE_SYSTEM_NET_RESULT)),
     netResultCodeClash: await accountCodeClash(ctx, orgId, PRE_SYSTEM_CHART_ROWS.filter((def) => def.systemKey === PRE_SYSTEM_KEYS.PRE_SYSTEM_NET_RESULT)), periodOpen: period.ok, otherPending: pending.some((row) => row._id !== selfId),
   } };

@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { PREPAID_RECLASS_EVENT, PREPAID_RECLASS_SOURCE } from "../utils/prepaidReclassificationProof";
+import { OPENING_CLAIM_CORRECTION_EVENT, OPENING_CLAIM_CORRECTION_SOURCE } from "../utils/openingSupplierClaimCorrectionPayload";
 
 /**
  * Which accounting events and journal sources a control-account reconciliation may explain. Split out of
@@ -14,7 +15,8 @@ export function reconciliationEventFamilySupported(event: Doc<"accountingEvents"
     (event.eventType === "PAYROLL_PAID" && event.sourceType === "payrollItems") ||
     (event.eventType === PREPAID_RECLASS_EVENT && event.sourceType === PREPAID_RECLASS_SOURCE));
   return (event.eventType === "EXPENSE_POSTED" && event.sourceType === "expenses") ||
-    (event.eventType === "SUPPLIER_COST_RECOVERY_RECEIVED" && event.sourceType === "supplierCostRecoveryReceipts");
+    (event.eventType === "SUPPLIER_COST_RECOVERY_RECEIVED" && event.sourceType === "supplierCostRecoveryReceipts") ||
+    (event.eventType === OPENING_CLAIM_CORRECTION_EVENT && event.sourceType === OPENING_CLAIM_CORRECTION_SOURCE);
 }
 
 export const SUPPORTED_SOURCE_FAMILIES: Record<
@@ -29,7 +31,7 @@ export const SUPPORTED_SOURCE_FAMILIES: Record<
     eventSourceTypes: ["employeeAdvances", "payrollItems", PREPAID_RECLASS_SOURCE],
   },
   SUPPLIER_RECOVERABLE: {
-    journalSourceTypes: ["supplierCostRecoveryReceipts", "cutover", "expenses"],
-    eventSourceTypes: ["supplierCostRecoveryReceipts", "expenses"],
+    journalSourceTypes: ["supplierCostRecoveryReceipts", "cutover", "expenses", OPENING_CLAIM_CORRECTION_SOURCE],
+    eventSourceTypes: ["supplierCostRecoveryReceipts", "expenses", OPENING_CLAIM_CORRECTION_SOURCE],
   },
 };

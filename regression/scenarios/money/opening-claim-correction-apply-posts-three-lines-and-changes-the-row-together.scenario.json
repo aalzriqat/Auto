@@ -1,0 +1,66 @@
+{
+  "id": "opening-claim-correction-apply-posts-three-lines-and-changes-the-row-together",
+  "fingerprint": "d68964fe4ef66b883e9dee7921acb95c3b614e2ff4ce867c9917c7668c518488",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1019-oc1-backend",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingClaimCorrection.apply",
+      "input": {
+        "item": "OC1",
+        "direction": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journals.added",
+      "value": 1
+    },
+    {
+      "observable": "journal.lines.added",
+      "value": 3
+    },
+    {
+      "observable": "journal.line.retainedEarnings",
+      "value": "debit_1686000"
+    },
+    {
+      "observable": "journal.line.openingSuspense",
+      "value": "credit_582000"
+    },
+    {
+      "observable": "journal.line.supplierReceivable",
+      "value": "credit_1104000"
+    },
+    {
+      "observable": "claimRow.amountDueMinor",
+      "value": 1481000
+    },
+    {
+      "observable": "event.type",
+      "value": "OPENING_SUPPLIER_CLAIM_CORRECTED"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26457",
+      "digest": "9426760ec81956af9b198cd0a95959ed0cae547024065b03871de3da6f109095"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1019OpeningClaimCorrection.test.ts",
+    "testName": "opening claim correction apply posts the three lines and changes the row in one transaction"
+  },
+  "matrixRow": "SCRUM1019-OC1-apply"
+}
