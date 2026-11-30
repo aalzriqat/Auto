@@ -34,6 +34,7 @@ import { internalMessagingTables } from "./schema/internalMessaging.schema";
 import { marketplaceRequestsTables } from "./schema/marketplaceRequests.schema";
 import { marketplaceListingsTables } from "./schema/marketplaceListings.schema";
 import { aiTables } from "./schema/ai.schema";
+import { manualJournalReversalTables } from "./schema/manualJournalReversal.schema";
 
 // Keep these keys explicit so release and receipt guards can enumerate them from source.
 export default defineSchema({
@@ -58,6 +59,7 @@ export default defineSchema({
   financialAuditLog: generalLedgerTables.financialAuditLog,
   dealCommissionLines: payrollAndCommissionsTables.dealCommissionLines,
   manualJournalDrafts: generalLedgerTables.manualJournalDrafts,
+  manualJournalReversalRequests: manualJournalReversalTables.manualJournalReversalRequests,
   openingManagementSettlementPlans: accountingOpeningTables.openingManagementSettlementPlans,
   openingBalanceDrafts: accountingOpeningTables.openingBalanceDrafts,
   openingPrepaidReclassifications: accountingOpeningTables.openingPrepaidReclassifications,

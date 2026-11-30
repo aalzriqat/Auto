@@ -18,7 +18,7 @@ import { assertPostingAllowed } from "../accountingPeriods";
 import { OPENING_DEPOSIT_REFUND_SOURCE } from "../utils/openingDepositRefundPosting";
 import { scaleForCurrency } from "../utils/money";
 import { simplePayloadHash, validateBalance, LineSpec } from "./postingRules";
-import { auditLog } from "../financialAudit";
+import { auditLog } from "../utils/financialAuditWriter";
 import { incrementAccountSnapshot } from "./accountSnapshots";
 import { requireTreasuryReversal, TREASURY_TRANSFER_EVENT } from "./treasuryTransfer";
 import { LATE_BANK_OPENING_EVENT, refuseLateBankOpening } from "./lateBankOpening";
@@ -26,6 +26,7 @@ import { PREPAID_RECLASS_EVENT, refusePrepaidReclass } from "./prepaidReclassifi
 import { EXPENSE_PREPAID_EVENT, refuseExpensePrepaid } from "./openingExpenseCorrection";
 import { PRE_SYSTEM_EVENT, refusePreSystem } from "./preSystemRecognition";
 import { PRE_SYSTEM_UNDO_EVENT } from "./preSystemUndo";
+import { requireManualJournalReversal } from "./manualJournalReversalGuard";
 import { assertNoActiveCorrectionOn, POST_CUTOVER_EVENT, refusePostCutover } from "./postCutoverCorrection";
 import { AppErrorCode } from "../utils/errors";
 import { resolvePrepaidScheduleSource } from "../utils/openingPrepaidBasis";
@@ -224,6 +225,8 @@ export async function reverseAccountingEvent(
   // SCRUM-1019: a correction is undone through itself; an original a live correction offsets cannot be reversed under it.
   if (original.eventType === POST_CUTOVER_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
   await assertNoActiveCorrectionOn(ctx, original.orgId, original._id);
+  // SCRUM-1057 D4: a manual journal is undone only through its two-person request (engine-level, for every caller).
+  await requireManualJournalReversal(ctx, { ...original, journalEntryId: original.journalEntryId }, cmd);
 
   // ⚠️ SCRUM-249 — THE RESERVED KEY NAMESPACE IS CLOSED ON THIS DOOR TOO.
   //

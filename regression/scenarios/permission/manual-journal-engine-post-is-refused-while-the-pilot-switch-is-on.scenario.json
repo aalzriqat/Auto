@@ -1,0 +1,59 @@
+{
+  "id": "manual-journal-engine-post-is-refused-while-the-pilot-switch-is-on",
+  "fingerprint": "b8743e667ac6e4e082c2377d5543b3156f6c0999a50a64f22f3bf23d99e11010",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-pilot-off",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "accountingLedger.post",
+      "input": {
+        "eventType": "MANUAL_JOURNAL_POSTED",
+        "draft": "legacy-pending",
+        "envelope": "untampered"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MANUAL_JOURNALS_DISABLED"
+    },
+    {
+      "observable": "step1.rowsChanged",
+      "value": 0
+    },
+    {
+      "observable": "step1.journalCount",
+      "value": 0
+    },
+    {
+      "observable": "step1.eventCount",
+      "value": 0
+    },
+    {
+      "observable": "step1.outboxCount",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-760#c22474",
+      "digest": "c2b86f2c093eb218d5181792a470347245bce150bcdb3fa778edda0c7ea64565"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalEngine.pilotOff.scrum1057.test.ts",
+    "testName": "an internal engine post of an untampered envelope for a pending draft by a second person is refused and writes nothing"
+  },
+  "matrixRow": "SCRUM-50-manual-journal-off"
+}
