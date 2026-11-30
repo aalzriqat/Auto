@@ -1,0 +1,50 @@
+{
+  "id": "pre-system-net-result-approval-posts-two-lines-at-the-opening-date",
+  "fingerprint": "9c426378cb3dfad4737c43312066282da309aa235b0f7bf8dc23eb3fe2f6fcfb",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-net-result-only",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approve",
+      "input": {
+        "figures": "netResult",
+        "reportPath": "fastAndSlow"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approval.journalLines",
+      "value": 2
+    },
+    {
+      "observable": "incomeStatement.revenueRows",
+      "value": "4191Only"
+    },
+    {
+      "observable": "equity.total",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26395",
+      "digest": "f2d04c97f17d495f05e080a1db50f61058870df42c92cb30a97da5d5a9ad0c57"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemNetResult.scrum997.test.ts",
+    "testName": "a net-only approval posts one two-line journal at the opening date, shows one revenue line and leaves total equity unchanged, on the fast and the slow report path"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}

@@ -34,8 +34,7 @@ async function netRecognised(s: Seed, overrides: Parameters<typeof netRequestArg
   return { recognitionId, ...approved };
 }
 
-test.each([["fast path (report eligibility READY)", true], ["slow path (no eligibility row)", false]])(
-  "a net-only approval posts one two-line journal at the opening date, shows one revenue line and leaves total equity unchanged: %s", async (_label, ready) => {
+async function approvalPostsTwoLines(ready: boolean) {
     const s = await seed({ ready });
     const equityBefore = await equity(s);
     const before = await ledgerCounts(s);
@@ -58,7 +57,13 @@ test.each([["fast path (report eligibility READY)", true], ["slow path (no eligi
     });
     expect(codesUsed).not.toContain("4190");
     expect(codesUsed).not.toContain("5190");
-  });
+}
+
+test("a net-only approval posts one two-line journal at the opening date, shows one revenue line and leaves total equity unchanged, on the fast and the slow report path", async () => {
+  await approvalPostsTwoLines(true);
+  vi.useRealTimers();
+  await approvalPostsTwoLines(false);
+});
 
 test("a request that carries both shapes, neither, or half of the sales-and-cost shape is refused with the figures code and writes nothing", async () => {
   const s = await seed();
@@ -128,8 +133,7 @@ test("a net-only recognition with an undo waiting still counts toward the ceilin
   await s.preparer.mutation(requestRecognition, netRequestArgs(s, { netResultMinor: OPENING_RETAINED }));
 });
 
-test.each([["fast path (report eligibility READY)", true], ["slow path (no eligibility row)", false]])(
-  "the undo of a net-only recognition posts exactly the two-line mirror at the same date, restores both reports and a second approval posts nothing: %s", async (_label, ready) => {
+async function undoPostsTheMirror(ready: boolean) {
     const s = await seed({ ready });
     const incomeBefore = await income(s);
     const sheetBefore = await sheet(s);
@@ -151,7 +155,13 @@ test.each([["fast path (report eligibility READY)", true], ["slow path (no eligi
     const replay = await s.preparer.mutation(approveUndo, netApproveArgs(s, recognitionId));
     expect(replay).toEqual(undone);
     expect(await ledgerCounts(s)).toEqual(after);
-  });
+}
+
+test("the undo of a net-only recognition posts exactly the two-line mirror at the same date, restores both reports and a second approval posts nothing, on the fast and the slow report path", async () => {
+  await undoPostsTheMirror(true);
+  vi.useRealTimers();
+  await undoPostsTheMirror(false);
+});
 
 test("a net-only approval is refused when the opening month is closed, and an opening void is refused after a net-only recognition", async () => {
   const closed = await seed();
