@@ -1,4 +1,6 @@
 /**
+ * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 stage B; the switch stays on in the shipped build).
+ *
  * SCRUM-1057 stage B, Part 1: the manual-journal door must stay outside the
  * posting engine's import closure.
  *

@@ -28,10 +28,10 @@ async function world(tag: string) {
   const accounts = await w.asPoster.query(api.chartOfAccounts.list, { orgId: w.orgId });
   const bankControl = accounts.find((a) => a.systemKey === "BANK_ACCOUNT")!;
   const other = accounts.find((a) => !a.allowManualPosting && a.systemKey !== "BANK_ACCOUNT" && a.active)!;
-  const bank = await w.t.run((ctx) => ctx.db.insert("bankAccounts", {
-    orgId: w.orgId, name: "Bank JOD", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: Date.now(),
-    isActive: true, isReconciliationTarget: false, createdBy: w.posterId, createdAt: Date.now(), updatedAt: Date.now(),
-  }));
+  // Through the public door so the bank's balance aggregate exists (a raw insert leaves the book balance unavailable).
+  const bank = await w.asOwner.mutation(api.bankAccounts.create, {
+    orgId: w.orgId, name: "Bank JOD", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: Date.now(), isReconciliationTarget: true,
+  });
   return { ...w, accounts, bankControl, other, bank };
 }
 type W = Awaited<ReturnType<typeof world>>;
@@ -108,7 +108,10 @@ describe("SCRUM-1057 D4: request then approve posts one mirror", () => {
   test("request then approve posts one mirror that nets the ledger, the snapshots and the bank to zero", async () => {
     const w = await world("d4a");
     const { journalId, eventId, requestId } = await requested(w);
-    expect((await w.asOwner.query(api.bankAccounts.getBookBalance, { orgId: w.orgId, asOf: AS_OF })).balanceMinor).toBe(7_000);
+    expect((await w.asOwner.query(api.bankAccounts.getBookBalance, { orgId: w.orgId, asOf: AS_OF }))?.balanceMinor).toBe(7_000);
+    const snapshotNetOf = async (id: Id<"chartOfAccounts">) => (await w.t.run((ctx) => ctx.db.query("accountBalanceSnapshots").collect()))
+      .filter((s) => s.accountId === id).reduce((n, s) => n + s.runningDebitMinor - s.runningCreditMinor, 0);
+    expect(await snapshotNetOf(w.bankControl._id)).toBe(7_000); // control: the posted journal really moved the snapshot
     const before = await counts(w);
     const done = await approve(w, requestId);
     expect(done.alreadyReversed).toBe(false);
@@ -124,7 +127,10 @@ describe("SCRUM-1057 D4: request then approve posts one mirror", () => {
     const snapshots = await w.t.run((ctx) => ctx.db.query("accountBalanceSnapshots").collect());
     const snapshotNet = snapshots.filter((s) => s.accountId === w.bankControl._id || s.accountId === w.other._id).reduce((n, s) => n + s.runningDebitMinor - s.runningCreditMinor, 0);
     expect(snapshotNet).toBe(0);
-    for (const s of snapshots.filter((x) => x.accountId === w.bankControl._id)) expect(s.runningDebitMinor).toBe(s.runningCreditMinor);
+    // Per account too (rows are sharded, so net per account rather than per row).
+    for (const id of [w.bankControl._id, w.other._id]) {
+      expect(snapshots.filter((s) => s.accountId === id).reduce((n, s) => n + s.runningDebitMinor - s.runningCreditMinor, 0)).toBe(0);
+    }
     expect(await w.asOwner.query(api.bankAccounts.getBookBalance, { orgId: w.orgId, asOf: AS_OF })).toMatchObject({ status: "OK", balanceMinor: 0, unattributedLineCount: 0 });
     expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.reversedByEventId).toBe(done.reversalEventId);
   });

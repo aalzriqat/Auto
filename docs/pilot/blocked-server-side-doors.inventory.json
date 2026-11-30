@@ -1913,6 +1913,42 @@
   "reason": "support chat"
  },
  {
+  "door": "manualJournalReversal.approveManualJournalReversal",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/manualJournalReversal.ts",
+    "guard": "assertManualJournalsEnabled",
+    "code": "MANUAL_JOURNALS_DISABLED",
+    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
+   }
+  ]
+ },
+ {
+  "door": "manualJournalReversal.dismissManualJournalReversal",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/manualJournalReversal.ts",
+    "guard": "assertManualJournalsEnabled",
+    "code": "MANUAL_JOURNALS_DISABLED",
+    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
+   }
+  ]
+ },
+ {
+  "door": "manualJournalReversal.requestManualJournalReversal",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/manualJournalReversal.ts",
+    "guard": "assertManualJournalsEnabled",
+    "code": "MANUAL_JOURNALS_DISABLED",
+    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
+   }
+  ]
+ },
+ {
   "door": "marketplaceBuyerActions.acceptOffer",
   "class": "NON_FINANCIAL",
   "reason": "marketplace buyer interactions"

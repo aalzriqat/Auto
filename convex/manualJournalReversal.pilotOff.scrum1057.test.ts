@@ -30,10 +30,15 @@ describe("SCRUM-1057 stage B: the reversal doors are off in the shipped build", 
         orgId: w.orgId, journalNumber: "JE-OFF", accountingDate: Date.now(), periodId, sourceType: "manual", sourceId: "off",
         category: "MANUAL", memo: "Off", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
       });
+      const eventId = await ctx.db.insert("accountingEvents", {
+        orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: String(w.legacyDraftId), eventVersion: 1,
+        idempotencyKey: "off_event", occurredAt: Date.now(), accountingDate: Date.now(), currency: "JOD", payload: {}, status: "POSTED",
+        journalEntryId: journalId, createdBy: w.posterId, createdAt: Date.now(),
+      });
       const requestId = await ctx.db.insert("manualJournalReversalRequests", {
-        orgId: w.orgId, journalEntryId: journalId, draftId: w.legacyDraftId, status: "PENDING", reversalDate: Date.now(), reason: "Off",
+        orgId: w.orgId, journalEntryId: journalId, eventId, draftId: w.legacyDraftId, status: "PENDING", reversalDate: Date.now(), reason: "Off",
         idempotencyKey: "off_key", requestedBy: w.posterId, requestedAt: Date.now(),
-      } as never);
+      });
       return { journalId, requestId };
     });
     const before = await dbSnapshot(w.t, ALL_TABLES);

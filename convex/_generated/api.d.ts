@@ -28,6 +28,7 @@ import type * as accounting_journalDisplay from "../accounting/journalDisplay.js
 import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.js";
 import type * as accounting_manualJournalPosting from "../accounting/manualJournalPosting.js";
 import type * as accounting_manualJournalProof from "../accounting/manualJournalProof.js";
+import type * as accounting_manualJournalReversalGuard from "../accounting/manualJournalReversalGuard.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
 import type * as accounting_openingPartnerAllocations from "../accounting/openingPartnerAllocations.js";
@@ -225,6 +226,7 @@ import type * as journalReportEligibility from "../journalReportEligibility.js";
 import type * as leadActivities from "../leadActivities.js";
 import type * as leads from "../leads.js";
 import type * as liveChat from "../liveChat.js";
+import type * as manualJournalReversal from "../manualJournalReversal.js";
 import type * as marketplaceAffordability from "../marketplaceAffordability.js";
 import type * as marketplaceBrowse from "../marketplaceBrowse.js";
 import type * as marketplaceBuyerActions from "../marketplaceBuyerActions.js";
@@ -653,6 +655,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/lateBankOpening": typeof accounting_lateBankOpening;
   "accounting/manualJournalPosting": typeof accounting_manualJournalPosting;
   "accounting/manualJournalProof": typeof accounting_manualJournalProof;
+  "accounting/manualJournalReversalGuard": typeof accounting_manualJournalReversalGuard;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;
   "accounting/openingPartnerAllocations": typeof accounting_openingPartnerAllocations;
@@ -850,6 +853,7 @@ declare const fullApi: ApiFromModules<{
   leadActivities: typeof leadActivities;
   leads: typeof leads;
   liveChat: typeof liveChat;
+  manualJournalReversal: typeof manualJournalReversal;
   marketplaceAffordability: typeof marketplaceAffordability;
   marketplaceBrowse: typeof marketplaceBrowse;
   marketplaceBuyerActions: typeof marketplaceBuyerActions;

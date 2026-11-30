@@ -1,0 +1,51 @@
+import { ConvexError } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
+
+/**
+ * SCRUM-1057 D4: the engine-side rule for undoing a manual journal. A leaf of the posting engine's import closure: it
+ * imports no door (the doors import it). `reverseAccountingEvent` calls `requireManualJournalReversal` beside the other
+ * family refusals, so `accountingLedger.reverse`, the outbox's reversal rows and every domain hook are refused for a
+ * manual journal unless the two-person reversal door (convex/manualJournalReversal.ts) is the caller.
+ */
+export const MANUAL_JOURNAL_REVERSAL_REFUSAL =
+  "A manual journal can be reversed only through its approved reversal request. Nothing was reversed.";
+export const MANUAL_JOURNAL_STATEMENT_MATCH_REFUSAL =
+  "Unmatch the bank statement lines before reversing this manual journal.";
+
+/** The one idempotency key a request's mirror may post under: derived from the request id, never chosen by the caller. */
+export function manualJournalReversalKey(requestId: string): string {
+  return `manual_journal_reversal_${requestId}`;
+}
+
+/** The treasury rule (treasuryTransfer.ts requireTreasuryReversal): no line of the journal may be matched to a bank statement line. */
+export async function requireNoStatementMatch(ctx: MutationCtx, journalEntryId: Id<"journalEntries">): Promise<void> {
+  for await (const line of ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalEntryId))) {
+    const matched = await ctx.db.query("bankStatementLines")
+      .withIndex("by_matched_journal_line", (q) => q.eq("matchedJournalLineId", line._id)).first();
+    if (matched) throw new ConvexError(MANUAL_JOURNAL_STATEMENT_MATCH_REFUSAL);
+  }
+}
+
+/**
+ * For an event of any other type: nothing. For a manual journal: only a stored PENDING request of the same organization,
+ * for this event and journal, whose date and reason equal the call's, whose idempotency key is the one derived from the
+ * request, and whose requester is not the actor; and never while a line of the journal is matched to a bank statement.
+ */
+export async function requireManualJournalReversal(
+  ctx: MutationCtx,
+  original: Doc<"accountingEvents"> & { journalEntryId: Id<"journalEntries"> },
+  cmd: { reversalDate: number; reason: string; actorId: Id<"users">; idempotencyKey: string },
+): Promise<void> {
+  if (original.eventType !== MANUAL_JOURNAL_EVENT) return;
+  const pending = await ctx.db.query("manualJournalReversalRequests")
+    .withIndex("by_org_event_status", (q) => q.eq("orgId", original.orgId).eq("eventId", original._id).eq("status", "PENDING"))
+    .take(2);
+  const request = pending.length === 1 ? pending[0] : null;
+  if (!request || request.journalEntryId !== original.journalEntryId || request.reversalDate !== cmd.reversalDate ||
+      request.reason !== cmd.reason || request.requestedBy === cmd.actorId || cmd.idempotencyKey !== manualJournalReversalKey(request._id)) {
+    throw new ConvexError(MANUAL_JOURNAL_REVERSAL_REFUSAL);
+  }
+  await requireNoStatementMatch(ctx, original.journalEntryId);
+}
