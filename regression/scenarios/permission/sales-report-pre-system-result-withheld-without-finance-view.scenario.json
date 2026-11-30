@@ -1,0 +1,49 @@
+{
+  "id": "sales-report-pre-system-result-withheld-without-finance-view",
+  "fingerprint": "616ec0714f6f458bd6bed19d2e50dec9f71602d594348dc5274a4ba339896d02",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum997-report-pre-system-result",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "periodContainsAccountingDate": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.preSystemResult.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "report.preSystemResult.amountMinor",
+      "value": "absent"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26459",
+      "digest": "6111ceb7fb11030cdefeb8231b46ef3bc20049a4f05d5e701e05ba089689550d"
+    }
+  ],
+  "impl": {
+    "file": "convex/reports.preSystemResult.scrum997.test.ts",
+    "testName": "a reader with view:reports and view:cost_price but without view:finance gets withheld and no figure"
+  },
+  "matrixRow": "SCRUM997-pre-system",
+  "sourceGlobs": [
+    "convex/reports.ts",
+    "convex/utils/reportPreSystemResult.ts"
+  ]
+}

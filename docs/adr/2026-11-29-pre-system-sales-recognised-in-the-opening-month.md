@@ -29,7 +29,7 @@ Why two accounts and not the ordinary sales accounts. The operational sales and 
 
 Accepted differences.
 
-- The operational sales and profit reports and the dashboard do not show a recognition; the ledger Profit & Loss is the basis. The screen will say so.
+- The sales and profit report returns the live recognitions of a period as a separate figure beside its sale-row totals (owner ruling of 2026-11-30, SCRUM-997 comment 26459: the month's net profit must be readable from the reports screen). It is never added into the sale-row totals, which keep agreeing with accounts 4100 and 5100, and it is withheld from a reader without finance view. The dashboard does not show a recognition. The ledger Profit & Loss remains the basis.
 - The management settlement report's official net income includes a recognition. Distribution is off in the pilot and production has no settlement plan (read-only check, 2026-11-29).
 - Other writers to Retained Earnings exist outside the opening and are not part of the ceiling.
 
