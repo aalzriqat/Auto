@@ -1,5 +1,6 @@
 import { reportContributionFor, MAX_REPORT_SALES, type ReportDealFigures } from "./utils/reportDealFigures";
 import { loadReportFigures } from "./utils/reportFigures";
+import { readLivePreSystemRows, REPORT_PRE_SYSTEM_READS, reportPreSystemResult } from "./utils/reportPreSystemResult";
 import { v, ConvexError } from "convex/values";
 import { resolvePrepaidScheduleSource } from "./utils/openingPrepaidBasis";
 import { query, QueryCtx } from "./_generated/server";
@@ -73,6 +74,11 @@ export const getSalesAndProfitReport = query({
 
     assertReportRange(args.startDate, args.endDate);
 
+    // SCRUM-997: the live recognitions are read first and declared in the call budget below, so the per-sale reads
+    // can never be admitted on a count that leaves these out. A reader without finance view makes no such read.
+    const preSystemRead = await readLivePreSystemRows(ctx, args.orgId, role);
+    const preSystemCalls = preSystemRead.kind === "ROWS" ? REPORT_PRE_SYSTEM_READS : 0;
+
     // Both bounds belong in the index range. With only `gte(startDate)` indexed
     // and `lte(endDate)` in .filter(), the scan was proportional to everything
     // sold AFTER startDate — a one-day report on an old date walked the org's
@@ -108,7 +114,7 @@ export const getSalesAndProfitReport = query({
     let unknownSupplierSettlementSaleCount = 0;
 
     const { figures, orgCurrency } = await loadReportFigures(ctx, {
-      orgId: args.orgId, sales: salesInDateRange, callsAlreadySpent: 5,
+      orgId: args.orgId, sales: salesInDateRange, callsAlreadySpent: 5 + preSystemCalls,
     });
     let totalCommissions = 0;
     let totalNetProfitAfterCommissions = 0;
@@ -196,6 +202,11 @@ export const getSalesAndProfitReport = query({
       totalNetProfitAfterCommissions: canSeeCommissions ? totalNetProfitAfterCommissions : null,
       commissionIncompleteSaleCount: canSeeCommissions ? commissionIncompleteSaleCount : null,
       sales: enrichedSales,
+      /**
+       * SCRUM-997 (owner ruling 2026-11-30): the recognised pre-system result of the period, beside the sale rows and
+       * never inside them. It is not part of totalRevenue, totalCost or totalProfit.
+       */
+      preSystemResult: reportPreSystemResult(preSystemRead, { startDate: args.startDate, endDate: args.endDate, orgCurrency }),
     };
   },
 });
