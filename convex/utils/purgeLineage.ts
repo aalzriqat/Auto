@@ -148,7 +148,10 @@ function judge(unit: Unit, v: View): { problems: Problem[]; findings: LineageFin
     else if (root.status === "RELEASED") reason = "a RELEASED member of the lineage";
     findings.push({ rootId: root._id, claimId: null, status: text(root.status), evidenceId: null, evidence: "none", reason });
   }
+  // R2: a lineage with no CONSUMED member is a standalone released lineage: every claim of it must be RELEASED too.
+  const standalone = !unit.roots.some((r) => r.status === "CONSUMED");
   for (const claim of unit.claims) {
+    if (standalone && claim.status !== "RELEASED") problems.push({ code: "COMMITMENT_SHARED_LINEAGE", reason: "a claim of a standalone released lineage is not RELEASED" });
     const consumer = text(claim.consumedBySaleId);
     if (consumer !== "" && !v.set.has(consumer)) problems.push({ code: "COMMITMENT_SHARED_LINEAGE", reason: "a claim of the lineage was consumed by a sale that stays" });
     const made = claimFinding(claim, rootById.get(text(claim.rootId)), v, bound.has(text(claim.rootId)));

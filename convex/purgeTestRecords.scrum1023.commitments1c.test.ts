@@ -152,7 +152,10 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
         orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: app, createdAt: 1, createdBy: w.actorId,
       } as never);
     });
-    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+    // Review round 1 R2 supersedes the 1c refusal: a standalone RELEASED lineage whose every claim rests on purged evidence leaves whole.
+    const m = await preview(w, { applicationIds: [app] });
+    expect(m.refusals).toEqual([]);
+    expect(m.idsByTable.commitmentRoots?.length).toBe(1);
   });
 
   test("COMMITMENT_CURRENT_FOR_VEHICLE: an ACTIVE claim of a kept OPEN root is the car's live commitment", async () => {
@@ -168,7 +171,8 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
         orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "ACTIVE", applicationId: app, createdAt: 1, createdBy: w.actorId,
       } as never);
     });
-    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE"]);
+    // R2 (review round 1): the lineage is also judged as a standalone one, and its ACTIVE claim is not RELEASED.
+    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
 
   const keptRootClaim = async (suffix: string, rootStatus: "OPEN" | "RELEASED", claimStatus: "ACTIVE" | "RELEASED") => {
@@ -190,7 +194,7 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
   });
 
   test("single-fact twin 2: a RELEASED claim of a kept OPEN root is SHARED_LINEAGE, not the car's current commitment", async () => {
-    expect(await keptRootClaim("neg-current-twin-claim", "OPEN", "RELEASED")).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+    expect(await keptRootClaim("neg-current-twin-claim", "OPEN", "RELEASED")).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
   test("a claim whose root a KEPT sale consumed stays SHARED_WITH_LIVE (the existing join guard still holds)", async () => {
     const b = await base("neg-kept-sale");

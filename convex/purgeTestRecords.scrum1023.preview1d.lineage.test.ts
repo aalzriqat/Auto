@@ -454,6 +454,14 @@ describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member
     expect(m.ok).toBe(false);
   });
 
+  test("an ACTIVE claim in a standalone lineage (not RELEASED) keeps the whole lineage: COMMITMENT_SHARED_LINEAGE, nothing of it leaves", async () => {
+    const r = await released("r2-active-claim");
+    await r.w.t.run((ctx) => ctx.db.patch(r.ids[0], { status: "ACTIVE" }));
+    const m = await go(r);
+    expect(m.refusals.some((x) => x.code === "COMMITMENT_SHARED_LINEAGE" && x.detail.includes("standalone"))).toBe(true);
+    expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
+  });
+
   test("an OPEN member next to the RELEASED root refuses COMMITMENT_CURRENT_FOR_VEHICLE and no root leaves", async () => {
     const r = await released("r2-open");
     await r.w.t.run((ctx) => ctx.db.insert("commitmentRoots", { orgId: r.w.orgId, vehicleId: r.vehicleId, customerId: r.customerId, status: "OPEN", openedAt: 5, openedBy: r.w.actorId, restoredFromRootId: r.root }));
