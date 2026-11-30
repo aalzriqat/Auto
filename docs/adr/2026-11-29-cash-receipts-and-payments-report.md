@@ -49,3 +49,5 @@ The design (v1) was followed except: the combined figure is computed on the serv
 ## Regression records
 
 The report is read-only and posts nothing, so no certification-oracle row is added. Its six money and two permission scenarios are recorded under regression/scenarios/ against matrix row SCRUM-1045-cash-receipts-and-payments and the owner ruling SCRUM-1006#c26383.
+
+Statement view (owner ruling of 2026-11-30, SCRUM-1045 comment 26466). The query also returns ready-made views, one for all accounts and one per account, each with summary rows, a total row and two ordered lists of receipts and payments with server totals and counts, so the screen can show the owner's layout and filter by account without computing money. The total row is gross of transfers between the organisation's own accounts and states those transfer amounts; it is withheld whenever any account in the view is withheld, and for all accounts also when the bank accounts do not sum to the bank control account. The combined figures net of transfers remain in the result unchanged.

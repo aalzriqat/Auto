@@ -48,6 +48,7 @@ import { hasReadHeadroom } from "./utils/transactionReadHeadroom";
 import { getControlAccountBalancesAsOf } from "./accounting/accountSnapshots";
 import { computeBankBalances } from "./accounting/bankBookBalances";
 import { CASH_FLOW_LINE_SCAN_CAP, assemble, combine, loadCountedEntries, netOf, readLines, withheld } from "./accounting/cashFlowAssembly";
+import { buildStatements, publicAccount } from "./accounting/cashFlowStatement";
 import { reportValidator, type AccountResult, type Reason, type Viewer } from "./accounting/cashFlowShapes";
 
 /** The statements' rule (convex/supplierStatement.ts STATEMENT_PERMISSIONS); a test pins the two together. */
@@ -139,7 +140,9 @@ export const cashReceiptsAndPayments = query({
       const accounts = await buildAccounts(ctx, orgId, currency, fromDate, toDate, viewer);
       const bankControl = accounts.bankControl;
       const combined = combine(accounts.rows, bankControl);
-      return { ...head, status: "OK" as const, notYetPosted, accounts: accounts.rows, combined };
+      // Statement views (comment 26466): built in memory from the per-account results above; no further read.
+      const statements = buildStatements(accounts.rows, bankControl);
+      return { ...head, status: "OK" as const, notYetPosted, accounts: accounts.rows.map(publicAccount), combined, statements };
     } catch (error) {
       console.error(error);
       return { ...head, status: "WITHHELD" as const, reason: "UNAVAILABLE" as const, notYetPosted: empty, accounts: [] };

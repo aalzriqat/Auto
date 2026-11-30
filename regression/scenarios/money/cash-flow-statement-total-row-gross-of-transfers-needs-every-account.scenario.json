@@ -1,0 +1,79 @@
+{
+  "id": "cash-flow-statement-total-row-gross-of-transfers-needs-every-account",
+  "fingerprint": "bb61aed1b2c3de61404068a01607766c1da9198be6f396879220244d1c8391ff",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-statement-view",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "action": "database.postCashDeposit",
+      "input": { "amountMinor": 500000, "dated": "beforePeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashDeposit",
+      "input": { "amountMinor": 100000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postCashExpense",
+      "input": { "amountMinor": 30000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postBankOpening",
+      "input": { "bank": "A", "amountMinor": 400000, "dated": "beforePeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postBankCollection",
+      "input": { "bank": "A", "amountMinor": 80000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postBankSupplierPayment",
+      "input": { "bank": "A", "amountMinor": 25000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postTreasuryTransferEntry",
+      "input": { "amountMinor": 50000, "from": "cash", "to": "bank", "lines": "oneEntryCashAndBankLine" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": { "currency": "JOD", "period": "june" },
+      "actor": { "org": "A", "role": "owner" }
+    }
+  ],
+  "expected": [
+    { "observable": "all.total.openingMinor", "value": 900000 },
+    { "observable": "all.total.inMinor", "value": 230000 },
+    { "observable": "all.total.outMinor", "value": 105000 },
+    { "observable": "all.total.closingMinor", "value": 1025000 },
+    { "observable": "all.total.transfersInMinor", "value": 50000 },
+    { "observable": "all.total.transfersOutMinor", "value": 50000 },
+    { "observable": "all.receipts.totalMinor", "value": 230000 },
+    { "observable": "all.receipts.count", "value": 3 },
+    { "observable": "all.payments.totalMinor", "value": 105000 },
+    { "observable": "all.payments.count", "value": 3 },
+    { "observable": "bank.total.closingMinor", "value": 505000 },
+    { "observable": "unattributedBankLine.all.total", "value": "absent" }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.statements.test.ts",
+    "testName": "rows are the per-account figures, the total is their sum gross of transfers, lists are ordered with literal totals"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
