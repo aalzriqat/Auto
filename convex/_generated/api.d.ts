@@ -13,6 +13,8 @@ import type * as accounting_bankAggregateTriggers from "../accounting/bankAggreg
 import type * as accounting_bankBookBalances from "../accounting/bankBookBalances.js";
 import type * as accounting_bankLineAggregate from "../accounting/bankLineAggregate.js";
 import type * as accounting_bankOpeningReconciliation from "../accounting/bankOpeningReconciliation.js";
+import type * as accounting_cashFlowAssembly from "../accounting/cashFlowAssembly.js";
+import type * as accounting_cashFlowShapes from "../accounting/cashFlowShapes.js";
 import type * as accounting_chartAccountsProvision from "../accounting/chartAccountsProvision.js";
 import type * as accounting_chartAccountsRead from "../accounting/chartAccountsRead.js";
 import type * as accounting_chartLegacyAccounts from "../accounting/chartLegacyAccounts.js";
@@ -72,6 +74,7 @@ import type * as accounting_workflow_sales from "../accounting/workflow/sales.js
 import type * as accounting_workflow_supplierSettlement from "../accounting/workflow/supplierSettlement.js";
 import type * as accounting_workflow_vatAccounts from "../accounting/workflow/vatAccounts.js";
 import type * as accounting_workflowHooks from "../accounting/workflowHooks.js";
+import type * as accountingCashFlow from "../accountingCashFlow.js";
 import type * as accountingCutover from "../accountingCutover.js";
 import type * as accountingLedger from "../accountingLedger.js";
 import type * as accountingMigration from "../accountingMigration.js";
@@ -636,6 +639,8 @@ declare const fullApi: ApiFromModules<{
   "accounting/bankBookBalances": typeof accounting_bankBookBalances;
   "accounting/bankLineAggregate": typeof accounting_bankLineAggregate;
   "accounting/bankOpeningReconciliation": typeof accounting_bankOpeningReconciliation;
+  "accounting/cashFlowAssembly": typeof accounting_cashFlowAssembly;
+  "accounting/cashFlowShapes": typeof accounting_cashFlowShapes;
   "accounting/chartAccountsProvision": typeof accounting_chartAccountsProvision;
   "accounting/chartAccountsRead": typeof accounting_chartAccountsRead;
   "accounting/chartLegacyAccounts": typeof accounting_chartLegacyAccounts;
@@ -695,6 +700,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/workflow/supplierSettlement": typeof accounting_workflow_supplierSettlement;
   "accounting/workflow/vatAccounts": typeof accounting_workflow_vatAccounts;
   "accounting/workflowHooks": typeof accounting_workflowHooks;
+  accountingCashFlow: typeof accountingCashFlow;
   accountingCutover: typeof accountingCutover;
   accountingLedger: typeof accountingLedger;
   accountingMigration: typeof accountingMigration;
