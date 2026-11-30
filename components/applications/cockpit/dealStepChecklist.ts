@@ -153,7 +153,8 @@ function approvedPurchase(f: ChecklistFacts): Draft[] {
   return [
     {
       id: "approved-amount",
-      labelKey: "ChecklistApprovedAmountRecorded",
+      // SCRUM-1067: a company that is not set up answers with its approval letter.
+      labelKey: f.blocker === "NoApprovalLetter" ? "ChecklistApprovalLetterEntered" : "ChecklistApprovedAmountRecorded",
       // Positively identified: a blocker key this code does not know is NOT read as "amount recorded".
       done: f.blocker === "GapUnresolved" || f.blocker === "GapNegotiationFailed",
       destination: "financeDecision",

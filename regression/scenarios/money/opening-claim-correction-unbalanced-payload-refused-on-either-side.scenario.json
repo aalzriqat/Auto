@@ -1,0 +1,52 @@
+{
+  "id": "opening-claim-correction-unbalanced-payload-refused-on-either-side",
+  "fingerprint": "033c4b578528fdaaec52cc7f893c43ed00cf77ed9707ae5a20352b29333027f8",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum1019-oc1-backend",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "openingClaimCorrection.postGeneric",
+      "input": {
+        "item": "OC1",
+        "direction": "apply",
+        "suspenseSide": "CREDIT",
+        "retainedPlusOne": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "post.refused",
+      "value": "could_not_be_verified"
+    },
+    {
+      "observable": "journals.added",
+      "value": 0
+    },
+    {
+      "observable": "events.added",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26457",
+      "digest": "9426760ec81956af9b198cd0a95959ed0cae547024065b03871de3da6f109095"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1019OpeningClaimCorrection.sides.test.ts",
+    "testName": "opening claim correction hook refuses an unbalanced credit-side payload even when the row already holds the corrected amount"
+  },
+  "matrixRow": "SCRUM1019-OC1-unbalanced"
+}

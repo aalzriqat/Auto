@@ -5,6 +5,7 @@ import { SettlementRouteControl } from "./SettlementRouteControl";
 import { STAGE_LABEL_KEY, type DealCockpitData } from "./DealStagePresentation";
 import { panelsForStage, type WorkbenchPanel } from "./dealWorkbenchPanels";
 import { completedFinanceStageCorrections } from "./FinanceCompanyDecisionCard";
+import { manualLetterCorrections } from "./manualFinanceLetterActions";
 import { stageOwnerLabel, stageShowsMirrorNote, type buildDealCockpitStageView } from "./dealCockpitStageView";
 import type { ActiveAppraisalProvider, DealCockpitViewProps } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
@@ -13,7 +14,8 @@ import type { useDealFinanceDecision } from "./useDealFinanceDecision";
 
 type FinanceActions = Pick<
   ReturnType<typeof useDealFinanceDecision>,
-  "openRecordAppraisal" | "openQuotationCorrection" | "openReopenApproval" | "openDeliveredApprovalCorrection"
+  | "openRecordAppraisal" | "openQuotationCorrection" | "openReopenApproval" | "openDeliveredApprovalCorrection"
+  | "openManualLetter"
 >;
 
 export function buildDealStageCards({
@@ -96,7 +98,10 @@ export function buildDealStageCards({
       }
       corrections={stageCorrection?.stageKey === otherStage.key
         ? [stageCorrection]
-        : completedFinanceStageCorrections(otherStage.key, financeDecision, {
+        : financeDecision?.manual
+          // SCRUM-1067: the letter before handover, what the dealership sends after it; never the configured reopen.
+          ? manualLetterCorrections(otherStage.key, financeDecision.manual, financeActions.openManualLetter)
+          : completedFinanceStageCorrections(otherStage.key, financeDecision, {
           replaceAppraisal: financeActions.openRecordAppraisal,
           correctQuotation: financeActions.openQuotationCorrection,
           reopenApproval: financeActions.openReopenApproval,

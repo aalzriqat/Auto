@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { nextFinanceDecisionStep } from "./FinanceCompanyDecisionCard";
+import { nextManualLetterStep } from "./manualFinanceLetterActions";
 import type { FinanceDecisionWiring } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
 import type { FinancedCreditStatus } from "./useFinancedCreditDecision";
@@ -209,8 +210,15 @@ export function buildEarlyDealStep({
   if (
     liveStage?.key === "APPRAISAL" ||
     (liveStage?.key === "APPROVED_PURCHASE" &&
-      liveStage.blocker === "NoApprovedPurchaseAmount")
+      (liveStage.blocker === "NoApprovedPurchaseAmount" ||
+        liveStage.blocker === "NoApprovalLetter"))
   ) {
+    // SCRUM-1067: a finance company that is not set up answers with its
+    // approval letter. No quotation or appraisal is asked for, which the
+    // server refuses on such a deal; the card offers the same step.
+    if (financeDecision?.manual) {
+      return { stageKey: liveStage.key, ...nextManualLetterStep(financeDecision.manual) };
+    }
     if (financeDecision) {
       return {
         stageKey: liveStage.key,
@@ -226,7 +234,7 @@ export function buildEarlyDealStep({
     if (!canViewApplications) {
       return {
         stageKey: liveStage.key,
-        actionKey: "RecordApprovedPurchaseAction",
+        actionKey: liveStage.blocker === "NoApprovalLetter" ? "EnterApprovalLetterAction" : "RecordApprovedPurchaseAction",
         unavailableReasonKey: "FinanceDecisionNeedsAccess",
       };
     }

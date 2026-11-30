@@ -11,6 +11,8 @@ import { RecordApprovedPurchaseDialog, type ApprovalSubmission, type DeliveredAp
 import { ReopenApprovedPurchaseDialog } from "./ReopenApprovedPurchaseDialog";
 import { ApplyQuoteFirstPaymentDialog } from "./ApplyQuoteFirstPaymentDialog";
 import { approvalReopenedReflected, approvedPurchaseReflected, quotationReflected } from "./recordedFeedback";
+import { ManualFinanceLetterCard } from "./ManualFinanceLetterCard";
+import { useManualLetterDialog } from "./useManualLetterDialog";
 
 /** Owns finance-decision dialogs shared by the decision card and the stage actions. */
 export function useDealFinanceDecision({
@@ -97,10 +99,13 @@ export function useDealFinanceDecision({
     if (financeDecision?.facts.approvedPurchaseRecorded) openApprovalCorrection("quotation");
     else openRecordQuotation();
   };
+  // SCRUM-1067: a finance company that is not set up has an approval letter instead of a quotation and an approval.
+  const manualLetter = useManualLetterDialog(financeDecision?.manual, trackStep);
   const openFinanceDecisionDialog: Record<FinanceDecisionDialog, () => void> = {
     RECORD_QUOTATION: openRecordQuotation,
     RECORD_APPRAISAL: openRecordAppraisal,
     RECORD_APPROVAL: openRecordApproval,
+    RECORD_MANUAL_LETTER: manualLetter.open,
   };
 
   function openFirstPaymentCorrection() {
@@ -231,6 +236,9 @@ export function useDealFinanceDecision({
 
   const panel = financeDecision ? (
     <>
+      {financeDecision.manual ? (
+        <ManualFinanceLetterCard manual={financeDecision.manual} onOpenLetter={manualLetter.open} />
+      ) : (
         <FinanceCompanyDecisionCard
           facts={financeDecision.facts}
           canRecordQuotation={financeDecision.canRecordQuotation}
@@ -245,6 +253,7 @@ export function useDealFinanceDecision({
           onRecordApproved={openRecordApproval}
           onCorrectApproved={openReopenApproval}
         />
+      )}
       {financeDecision.customerPayment && (
         <CustomerFinanceCompanyPaymentCard
           key={JSON.stringify(financeDecision.firstPaymentEvidence)}
@@ -266,6 +275,7 @@ export function useDealFinanceDecision({
 
   const dialogs = financeDecision && (
     <>
+      {manualLetter.dialog}
       <RecordSubmittedQuotationDialog
         open={recordingQuotation}
         submitting={quotationSubmitting}
@@ -345,5 +355,6 @@ export function useDealFinanceDecision({
     openQuotationCorrection,
     openReopenApproval,
     openDeliveredApprovalCorrection,
+    openManualLetter: manualLetter.open,
   };
 }
