@@ -21,7 +21,7 @@ import {
   DEFAULT_ENTRY_MODE, enteredAmountsValid, requestArgs, shapeCodeClash, type EnteredFigures, type EntryMode,
 } from "./preSystemEntry";
 import {
-  NOTICE_CLASS, REFUSAL_CLASS, preSystemCodeMessage, usePreSystemDate, type MinorFormatter, type PreSystemPreview,
+  NOTICE_CLASS, REFUSAL_CLASS, formatOrDash, preSystemCodeMessage, useRefusalOutlet, usePreSystemDate, type MinorFormatter, type PreSystemPreview,
 } from "./preSystemShared";
 
 /**
@@ -48,6 +48,7 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
   const [reason, setReason] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const showRefusal = useRefusalOutlet(setRefusal);
   const [busy, setBusy] = useState(false);
   const ids = useId();
 
@@ -78,7 +79,7 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
       onClose();
     } catch (error) {
       // A coded refusal (figures, ceiling, period, pending…) in the user's language; never the raw error.
-      setRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
+      showRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
     } finally {
       setBusy(false);
     }
@@ -107,7 +108,7 @@ export function PreSystemRequestDialog({ orgId, currency, preview, format, onClo
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
             <Figure label={t("PreSystemWindow")}
               value={interpolate(t("PreSystemWindowValue"), { start: formatDate(preview?.windowStart), end: formatDate(preview?.windowEnd) })} />
-            <Figure label={t("PreSystemCeilingRemaining")} value={format(preview?.remainingCeilingMinor ?? 0)} />
+            <Figure label={t("PreSystemCeilingRemaining")} value={formatOrDash(format, preview?.remainingCeilingMinor)} />
           </dl>
 
           <fieldset disabled={busy} className="space-y-2">

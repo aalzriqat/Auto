@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { getCodedErrorMessage } from "@/lib/errors";
 import { DialogFooterActions } from "../AccountingTabShared";
-import { REFUSAL_CLASS, RecognitionFigureRows, preSystemCodeMessage, type MinorFormatter, type PreSystemView } from "./preSystemShared";
+import { REFUSAL_CLASS, RecognitionFigureRows, preSystemCodeMessage, useRefusalOutlet, type MinorFormatter, type PreSystemView } from "./preSystemShared";
 
 /**
  * SCRUM-997: ask for a posted recognition to be undone, with a required reason. The whole recognition is undone by a
@@ -29,6 +29,7 @@ export function PreSystemUndoRequestDialog({ orgId, view, format, onClose }: Rea
   const [reason, setReason] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const showRefusal = useRefusalOutlet(setRefusal);
   const [busy, setBusy] = useState(false);
   const ids = useId();
   const reasonValid = reason.trim().length > 0;
@@ -44,7 +45,7 @@ export function PreSystemUndoRequestDialog({ orgId, view, format, onClose }: Rea
       toast.success(t("PreSystemUndoRequested"));
       onClose();
     } catch (error) {
-      setRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
+      showRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
     } finally {
       setBusy(false);
     }

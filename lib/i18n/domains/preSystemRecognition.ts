@@ -6,7 +6,7 @@ import { defineBilingualMessages } from "../defineBilingualMessages";
  * the screen's own words.
  */
 const messages = defineBilingualMessages({
-  PreSystemTitle: ["Sales before the system started", "مبيعات ما قبل بدء النظام"],
+  PreSystemTitle: ["Result before the system started", "النتيجة قبل بدء النظام"],
   PreSystemHelp: [
     "When the opening entry is dated after the first day of its month, the profit of the earlier days sits inside the opening entry's retained earnings. Recognise those days' result here, as a net result or as sales and cost of sales, so the opening month's profit and loss shows it. Nothing is posted until a second authorised person approves.",
     "عندما يكون قيد الافتتاح مؤرخاً بعد أول يوم من شهره، تكون أرباح الأيام السابقة ضمن الأرباح المحتجزة في قيد الافتتاح. اعترف هنا بنتيجة تلك الأيام، كصافي نتيجة أو كمبيعات وتكلفة مبيعات، لتظهر في قائمة الدخل لشهر الافتتاح. لا يُرحَّل شيء حتى يعتمده شخص مخوّل آخر.",
@@ -25,7 +25,6 @@ const messages = defineBilingualMessages({
     "Finance management permission is needed to request or approve a recognition.",
     "تلزم صلاحية إدارة المالية لطلب الاعتراف أو اعتماده.",
   ],
-  PreSystemStatus: ["Status", "الحالة"],
   PreSystemStatus_PENDING: ["Waiting for approval", "بانتظار الاعتماد"],
   PreSystemStatus_APPROVED: ["Posted", "مُرحَّل"],
   PreSystemStatus_UNDO_PENDING: ["Undo waiting for approval", "التراجع بانتظار الاعتماد"],
@@ -40,8 +39,8 @@ const messages = defineBilingualMessages({
   PreSystemModeGross: ["I have sales and cost", "لدي المبيعات والتكلفة"],
   PreSystemNetInput: ["Net result ({currency})", "صافي النتيجة ({currency})"],
   PreSystemNetRequired: [
-    "Enter the net result as an amount above zero, with no more decimal places than the currency allows.",
-    "أدخل صافي النتيجة بمبلغ أكبر من صفر، دون تجاوز عدد المنازل العشرية للعملة.",
+    "Enter the net result as an amount above zero using digits and a decimal point only, with no thousands separators, and no more decimal places than the currency allows.",
+    "أدخل صافي النتيجة بمبلغ أكبر من صفر بالأرقام وفاصلة عشرية فقط، دون فواصل الآلاف، ودون تجاوز عدد المنازل العشرية للعملة.",
   ],
   PreSystemNetNoGross: [
     "Only the net result is recorded. The gross sales and cost of those days will not be shown anywhere.",

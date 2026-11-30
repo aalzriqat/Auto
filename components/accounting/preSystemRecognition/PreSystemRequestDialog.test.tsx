@@ -134,16 +134,27 @@ test("a taken 4190 or 5190 holds back only sales and cost; the net result still 
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
-test("switching to sales and cost shows their fields and hides the no-gross statement; switching back sends nothing", () => {
-  renderDialog();
-  chooseGross();
-  expect(screen.getByLabelText(label("PreSystemSalesInput"))).toBeTruthy();
+test("after typing sales and cost and switching back, only the net result is sent", async () => {
+  mocks.request.mockResolvedValue({ recognitionId: "rec-1" });
+  const onClose = vi.fn();
+  renderDialog(onClose);
+  fill("12500", "10000", "Owner's net result before go-live");
   expect(screen.queryByLabelText(label("PreSystemNetInput"))).toBeNull();
   expect(screen.queryByText(words().PreSystemNetNoGross)).toBeNull();
-  expect(submitButton().disabled).toBe(false);
   fireEvent.click(screen.getByRole("radio", { name: words().PreSystemModeNet }));
-  expect(screen.getByLabelText(label("PreSystemNetInput"))).toBeTruthy();
-  expect(mocks.request).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText(label("PreSystemSalesInput"))).toBeNull();
+  fireEvent.change(screen.getByLabelText(label("PreSystemNetInput")), { target: { value: "4393.700" } });
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.request).toHaveBeenCalledWith({ orgId, netResultMinor: 4_393_700, reason: "Owner's net result before go-live" });
+});
+
+test.each(["en", "ar"] as const)("in %s an unavailable ceiling is shown as a dash, never as zero", (locale) => {
+  mocks.locale = locale;
+  renderDialog(vi.fn(), { ...preview, remainingCeilingMinor: null as unknown as number });
+  const ceiling = within(screen.getByRole("dialog")).getByText(words().PreSystemCeilingRemaining).closest("dt")?.nextElementSibling?.textContent;
+  expect(ceiling).toBe("—");
 });
 
 test("cannot submit without amounts or a reason: says why on each field and sends nothing", () => {

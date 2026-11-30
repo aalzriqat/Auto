@@ -17,6 +17,7 @@ const dictionaries = appDictionaries as unknown as Record<"en" | "ar", Record<st
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   preview: vi.fn(),
+  mutate: vi.fn(),
   queryArgs: [] as unknown[],
   permissions: [] as string[],
   locale: "en" as "en" | "ar",
@@ -32,7 +33,7 @@ vi.mock("convex/react", () => ({
     if (name === "accountingCutover:openingBalanceStatus") return { currency: "JOD" };
     throw new Error(`Unexpected query ${name}`);
   },
-  useMutation: () => vi.fn(),
+  useMutation: () => mocks.mutate,
 }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-permissions", () => ({
@@ -141,6 +142,36 @@ test("the requester is told it waits for a second person, and the review opens w
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.queryByRole("button", { name: words().PreSystemApprove })).toBeNull();
   expect(dialog.getByRole("button", { name: words().PreSystemDismiss })).toBeTruthy();
+});
+
+// React keeps a component's state while it renders at the same position, unless its key changes
+// (https://react.dev/learn/preserving-and-resetting-state). The open review belongs to one request.
+test("an open review never rebinds to a newer request: it closes, and nothing is sent for the newer one", () => {
+  mocks.status.mockReturnValue({ pending: view, recognised: [] });
+  const { rerender } = renderCard();
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemReview }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  // R1 is dismissed elsewhere and R2 filed with other figures while the review of R1 is still open.
+  const second = { ...view, recognitionId: "rec-2" as Id<"openingPreSystemRecognitions">, salesMinor: 99_000_000, costMinor: 1_000_000 };
+  mocks.status.mockReturnValue({ pending: second, recognised: [] });
+  rerender(<PreSystemRecognitionSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.mutate).not.toHaveBeenCalled();
+  // Reviewing R2 takes a fresh, deliberate open, which shows R2's own figures.
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemReview }));
+  expect(figure(screen.getByRole("dialog"), words().PreSystemSales)).toBe("JOD 99000.000");
+});
+
+test("an open undo review closes when the recognition's state changes under it", () => {
+  const undoing: View = { ...view, status: "UNDO_PENDING", journalEntryId: "journal-77" as Id<"journalEntries">, undoReason: "Figures were wrong" };
+  mocks.status.mockReturnValue({ pending: null, recognised: [undoing] });
+  const { rerender } = renderCard();
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemReviewUndo }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  mocks.status.mockReturnValue({ pending: null, recognised: [{ ...undoing, status: "APPROVED", undoReason: null }] });
+  rerender(<PreSystemRecognitionSection orgId={orgId} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.mutate).not.toHaveBeenCalled();
 });
 
 test("a posted recognition shows its journal, journal date and the undo action", () => {

@@ -12,7 +12,7 @@ import { MoneySurfaceErrorBoundary } from "../MoneySurfaceErrorBoundary";
 import { Figure, useMinorFormatter } from "../prepaidReclassification/reclassShared";
 import { PendingRecognition, RecognisedItem } from "./PreSystemRecognitionItems";
 import { PreSystemRequestDialog } from "./PreSystemRequestDialog";
-import { preSystemCodeMessage, usePreSystemDate, type MinorFormatter, type PreSystemPreview, type PreSystemStatusResult } from "./preSystemShared";
+import { formatOrDash, preSystemCodeMessage, usePreSystemDate, type MinorFormatter, type PreSystemPreview, type PreSystemStatusResult } from "./preSystemShared";
 
 /**
  * SCRUM-997 part C: recognising the sales and cost of sales of the opening month's days before the system started.
@@ -90,7 +90,11 @@ function PanelBody({ orgId, currency, status, preview, canManage }: Readonly<{
       <CeilingFigures preview={preview} format={format} />
       {blocked && <p className="text-sm text-muted-foreground">{preSystemCodeMessage(preview?.blockedReason, t)}</p>}
 
-      {pending && <PendingRecognition orgId={orgId} view={pending} format={format} canManage={canManage} />}
+      {/* Keyed by the request, so an open review never rebinds to a newer request: React keeps a component's state at the
+          same position unless its key changes (https://react.dev/learn/preserving-and-resetting-state). */}
+      {pending && (
+        <PendingRecognition key={String(pending.recognitionId)} orgId={orgId} view={pending} format={format} canManage={canManage} />
+      )}
       {!pending && recognised.length === 0 && <p className="text-sm text-muted-foreground">{t("PreSystemNoRequest")}</p>}
       {canManage && !pending && preview?.available && (
         <Button type="button" size="sm" onClick={() => setRequesting(true)}>{t("PreSystemRequestAction")}</Button>
@@ -101,7 +105,8 @@ function PanelBody({ orgId, currency, status, preview, canManage }: Readonly<{
           <h4 className="text-sm font-medium text-foreground">{t("PreSystemRecognisedTitle")}</h4>
           <ul className="space-y-2">
             {recognised.map((view) => (
-              <RecognisedItem key={String(view.recognitionId)} orgId={orgId} view={view} format={format} canManage={canManage} />
+              // The state is part of the key: an undo request, review or dismissal changes it and closes any open dialog.
+              <RecognisedItem key={`${String(view.recognitionId)}:${view.status}`} orgId={orgId} view={view} format={format} canManage={canManage} />
             ))}
           </ul>
         </div>
@@ -123,9 +128,9 @@ function CeilingFigures({ preview, format }: Readonly<{ preview: PreSystemPrevie
   return (
     <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
       <Figure label={t("PreSystemOpeningDate")} value={formatDate(preview.openingDate)} />
-      <Figure label={t("PreSystemOpeningProfit")} value={format(preview.openingNetRetainedMinor ?? 0)} />
-      <Figure label={t("PreSystemRecognisedMargin")} value={format(preview.recognisedMarginMinor ?? 0)} />
-      <Figure label={t("PreSystemCeilingRemaining")} value={format(preview.remainingCeilingMinor ?? 0)} />
+      <Figure label={t("PreSystemOpeningProfit")} value={formatOrDash(format, preview.openingNetRetainedMinor)} />
+      <Figure label={t("PreSystemRecognisedMargin")} value={formatOrDash(format, preview.recognisedMarginMinor)} />
+      <Figure label={t("PreSystemCeilingRemaining")} value={formatOrDash(format, preview.remainingCeilingMinor)} />
     </dl>
   );
 }

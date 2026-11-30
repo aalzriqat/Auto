@@ -13,7 +13,7 @@ import { getCodedErrorMessage } from "@/lib/errors";
 import { Figure } from "../prepaidReclassification/reclassShared";
 import { approvalArgs, storedFigures } from "./preSystemEntry";
 import {
-  NOTICE_CLASS, REFUSAL_CLASS, RecognitionFigureRows, preSystemCodeMessage, requesterLabel, type MinorFormatter, type PreSystemView,
+  NOTICE_CLASS, REFUSAL_CLASS, RecognitionFigureRows, preSystemCodeMessage, useRefusalOutlet, requesterLabel, type MinorFormatter, type PreSystemView,
 } from "./preSystemShared";
 
 export type DecisionKind = "recognition" | "undo";
@@ -51,6 +51,7 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
   const dismissUndo = useMutation(api.openingPreSystemUndo.dismissUndo);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const showRefusal = useRefusalOutlet(setRefusal);
   const requestedByMe = kind === "recognition" ? view.requestedByMe : view.undoRequestedByMe;
   const reviewed = approvalArgs(orgId, view);
   const netOnly = storedFigures(view).kind === "net";
@@ -72,7 +73,7 @@ export function PreSystemDecisionDialog({ orgId, kind, view, format, onClose }: 
       onClose();
     } catch (error) {
       // A coded refusal in the user's language; anything else is the generic refusal, never the raw error.
-      setRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
+      showRefusal(getCodedErrorMessage(error, t) ?? preSystemCodeMessage(null, t));
     } finally {
       setBusy(false);
     }

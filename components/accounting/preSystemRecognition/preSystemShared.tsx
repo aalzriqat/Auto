@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { toast } from "@/components/ui/sonner";
 import { serverErrorMessageKey } from "@/lib/errors";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { Figure } from "../prepaidReclassification/reclassShared";
@@ -64,6 +66,28 @@ export function RecognitionFigureRows({ view, format }: Readonly<{ view: PreSyst
       />
     </>
   );
+}
+
+/**
+ * Where a dialog's refusal goes. While the dialog is open it is shown inline; if the dialog was closed while the call was
+ * in flight (for example the request it was about disappeared and the item remounted), it is shown as a toast, so a
+ * refusal is never lost.
+ */
+export function useRefusalOutlet(showInline: (message: string) => void): (message: string) => void {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  return (message) => {
+    if (mounted.current) showInline(message);
+    else toast.error(message);
+  };
+}
+
+/** A backend amount, or a dash when the backend has none: an unknown figure is never shown as zero. */
+export function formatOrDash(format: MinorFormatter, minor: number | null | undefined): string {
+  return typeof minor === "number" && Number.isFinite(minor) ? format(minor) : "—";
 }
 
 /** Who asked: the status reader says only whether it was the viewer. */

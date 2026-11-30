@@ -197,6 +197,27 @@ test("a row with neither figures shows dashes, never zero, and offers no approva
   expect(screen.queryByRole("button", { name: words().PreSystemApprove })).toBeNull();
 });
 
+test.each(["en", "ar"] as const)("in %s a refusal that arrives after the dialog closed is still shown, as a toast", async (locale) => {
+  mocks.locale = locale;
+  let refuse: (error: unknown) => void = () => undefined;
+  mocks.approveRecognition.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
+  const { unmount } = renderDialog("recognition");
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemApprove }));
+  // The request disappears while the call is in flight: the item remounts and this dialog is gone.
+  unmount();
+  refuse(new ConvexError({ code: "PRE_SYSTEM_STATE", message: "raw server text" }));
+  await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(dictionaries[locale].ServerError_PRE_SYSTEM_STATE));
+  expect(mocks.toast.success).not.toHaveBeenCalled();
+});
+
+test("while the dialog is open a refusal is shown inline, not as a toast", async () => {
+  mocks.approveRecognition.mockRejectedValue(new ConvexError({ code: "PRE_SYSTEM_STATE", message: "raw" }));
+  renderDialog("recognition");
+  fireEvent.click(screen.getByRole("button", { name: words().PreSystemApprove }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(words().ServerError_PRE_SYSTEM_STATE));
+  expect(mocks.toast.error).not.toHaveBeenCalled();
+});
+
 test("an uncoded failure shows only the generic refusal", async () => {
   mocks.approveUndo.mockRejectedValue(new Error("Uncaught ReferenceError in handler"));
   renderDialog("undo");
