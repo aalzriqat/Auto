@@ -31,8 +31,9 @@ interface Block {
 }
 interface Entry {
   door: string;
-  class: "EXCLUDED_GUARDED" | "ENABLED_CERTIFIED" | "UNCLASSIFIED" | "NON_FINANCIAL";
+  class: "EXCLUDED_GUARDED" | "ENABLED_CERTIFIED" | "ENABLED_UNCERTIFIED" | "UNCLASSIFIED" | "NON_FINANCIAL";
   blocks?: Block[];
+  reopened?: { ruling: string; test: string; certified: boolean };
   certification?: { test: string; row?: string; oracleSection?: string };
   effect?: string;
   ruling?: string;
@@ -102,6 +103,14 @@ function classEvidenceProblems(entry: Entry): string[] {
     case "ENABLED_CERTIFIED":
       if (!entry.certification?.test || !entry.certification.row) return [`${entry.door}: no certification test and row`];
       return [];
+    case "ENABLED_UNCERTIFIED": {
+      // Reopened by a named owner ruling, with behaviour tests, and honestly NOT certified.
+      const reopened = entry.reopened;
+      if (!reopened?.ruling || !reopened.test) return [`${entry.door}: no owner ruling and behaviour test`];
+      if (reopened.certified !== false) return [`${entry.door}: an uncertified door must say certified: false`];
+      if (!exists(reopened.test)) return [`${entry.door}: missing behaviour test ${reopened.test}`];
+      return callsDoor(read(reopened.test), entry.door) ? [] : [`${entry.door}: not called in ${reopened.test}`];
+    }
     case "NON_FINANCIAL":
       return (entry.reason ?? "").length >= 8 ? [] : [`${entry.door}: no reason`];
     case "UNCLASSIFIED":
@@ -212,6 +221,7 @@ describe("SCRUM-795 per-door inventory", () => {
     expect(doc).toContain(`${entries.length} public mutations`);
     expect(doc).toContain(`EXCLUDED_GUARDED ${by("EXCLUDED_GUARDED")}`);
     expect(doc).toContain(`ENABLED_CERTIFIED ${by("ENABLED_CERTIFIED")}`);
+    expect(doc).toContain(`ENABLED_UNCERTIFIED ${by("ENABLED_UNCERTIFIED")}`);
     expect(doc).toContain(`UNCLASSIFIED ${by("UNCLASSIFIED")}`);
     expect(doc).toContain(`NON_FINANCIAL ${by("NON_FINANCIAL")}`);
   });

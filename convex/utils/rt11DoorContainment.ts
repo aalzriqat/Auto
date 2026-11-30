@@ -12,7 +12,8 @@ export const RT11_DOORS_PILOT_DISABLED = {
   CUSTODY_WRITEOFF_PILOT_DISABLED: true, // 2: shortage only
   CUSTODY_MIGRATION_PILOT_DISABLED: true, // 3: migrateLegacyCustodyToLedger
   CUSTODY_REOPEN_PILOT_DISABLED: true, // 4: reopenDealCustody
-  MANUAL_FINANCE_APPROVAL_PILOT_DISABLED: true, // 5: recordManualFinanceApproval
+  // 5: recordManualFinanceApproval - REOPENED by the owner, 2026-11-30 (SCRUM-1067
+  // comments 26402, 26405), replacing SCRUM-760#c23862 for this door only.
   EXPECTED_PAYMENT_PAID_PILOT_DISABLED: true, // 6: after payout only
   SUPPLIER_ADVICE_AMENDMENT_PILOT_DISABLED: true, // 7: amendSupplierDisbursementAdvice
   DIRECT_COMMISSION_PAYOUT_PILOT_DISABLED: true, // 8: payroll stays allowed
@@ -27,7 +28,6 @@ export const RT11_DOOR_REFUSALS = {
   CUSTODY_WRITEOFF_PILOT_DISABLED: "Writing off a custody shortage is not available during the pilot. Resolve the shortage before closing the custody record. Nothing has been changed.",
   CUSTODY_MIGRATION_PILOT_DISABLED: "Migrating legacy custody to the ledger is not available during the pilot. Nothing has been changed.",
   CUSTODY_REOPEN_PILOT_DISABLED: "Reopening custody is not available during the pilot. Nothing has been changed.",
-  MANUAL_FINANCE_APPROVAL_PILOT_DISABLED: "Manual finance approval is not available during the pilot. Use a configured financier. Nothing has been changed.",
   EXPECTED_PAYMENT_PAID_PILOT_DISABLED: "Correcting an expected payment after payout is not available during the pilot. Nothing has been changed.",
   SUPPLIER_ADVICE_AMENDMENT_PILOT_DISABLED: "Amending supplier disbursement advice is not available during the pilot. Nothing has been changed.",
   DIRECT_COMMISSION_PAYOUT_PILOT_DISABLED: "Direct commission payout is not available during the pilot. Pay commissions through payroll. Nothing has been changed.",
