@@ -128,6 +128,13 @@ describe("SCRUM-997 the sales report returns the recognised pre-system result as
     expect(await report(s, noCost)).toBeNull();
   });
 
+  test("a reader holding exactly view:reports, view:cost_price and view:finance, neither owner nor finance manager, sees the figure", async () => {
+    const s = await seed();
+    await netRecognised(s);
+    const reader = await memberWith(s, "s997-finance-reader", ["view:reports", "view:cost_price", "view:finance"]);
+    expect((await report(s, reader))?.preSystemResult).toMatchObject({ status: "AVAILABLE", amountMinor: NET_RESULT, recognitionCount: 1, basis: "NET_ONLY" });
+  });
+
   test("another organisation's recognition is never read into this organisation's report", async () => {
     const s = await seed({ otherOrgOpening: true });
     await s.t.run(async (ctx) => {
