@@ -32,7 +32,7 @@ export async function requireNoStatementMatch(ctx: MutationCtx, journalEntryId: 
 }
 
 /**
- * For an event of any other type: nothing. For a manual journal: only a stored PENDING request of the same organization,
+ * The mirror of a manual journal is refused outright (Seat 2 B1). For an event of any other type: nothing. For a manual journal: only a stored PENDING request of the same organization,
  * for this event and journal, whose date and reason equal the call's, whose idempotency key is the one derived from the
  * request, and whose requester is not the actor; and never while a line of the journal is matched to a bank statement.
  */
