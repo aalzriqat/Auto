@@ -192,7 +192,7 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
     expect(await keptRootClaim("neg-current-twin-root", "RELEASED", "ACTIVE")).toEqual([]);
   });
 
-  test("single-fact twin 2: a RELEASED claim of a kept OPEN root is SHARED_LINEAGE, not the car's current commitment", async () => {
+  test("single-fact twin 2: a RELEASED claim of a kept OPEN root refuses COMMITMENT_CURRENT_FOR_VEHICLE (the OPEN root is the car's live commitment) and COMMITMENT_SHARED_LINEAGE (its lineage is not whole in the purge)", async () => {
     expect(await keptRootClaim("neg-current-twin-claim", "OPEN", "RELEASED")).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
   test("a claim whose root a KEPT sale consumed stays SHARED_WITH_LIVE (the existing join guard still holds)", async () => {

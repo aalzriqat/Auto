@@ -70,6 +70,12 @@ describe("round 2 (coordinator): the production shape, a RELEASED root whose cla
     expect(sortIds(r.m.idsByTable.vehicleCommitmentClaims ?? [])).toEqual(sortIds(r.ids));
   });
 
+  test("the owner's list words a RELEASED root as a released root of a purged lineage, not as consumed by a sale with an empty id", async () => {
+    const r = await prod("p-wording", ["FINANCE"], false);
+    const item = r.m.commitmentItems.find((i) => i.kind === "root" && i.id === r.root);
+    expect(item?.evidence).toBe("released root of a purged lineage");
+  });
+
   test("a CONSUMED claim in a lineage with no CONSUMED root is inconsistent data: refuses COMMITMENT_SHARED_LINEAGE, nothing leaves", async () => {
     const r = await prod("p-consumed-claim", ["FINANCE"], false);
     // no consumedBySaleId: only the claim status is inconsistent, so the "consumed by a sale that stays" rule cannot be what refuses

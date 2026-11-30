@@ -35,16 +35,20 @@ function minorOf(dep: Row, major: unknown): number | null {
   return Math.round(major * (dep.amountMinor / dep.amount));
 }
 
-function checkTransactions(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, out: ManifestRefusal[]): void {
+function checkTransactions(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, out: ManifestRefusal[]): void {
   const roots = new Map(purgedRoots(set, tableRows).map((d) => [d._id, d]));
   const purged = (tableRows.get("transactions") ?? []).filter((t) => set.has(t._id));
+  const depositIds = new Set((tableRows.get("deposits") ?? []).map((d) => d._id));
   let stray = 0;
   let outside = 0;
   const byRoot = new Map<string, Row[]>();
   for (const t of purged) {
     const dep = text(t.depositId);
-    if (dep === "") continue;
-    if (!roots.has(dep) || t.category !== "DEPOSIT") { stray += 1; continue; }
+    // A row is a deposit row when its `depositId` says so OR any of its text names a deposit: a row that joined by closure through a deposit
+    // id in another field must fail here, never be skipped. A row that names a deposit other than its own refuses too.
+    const named = tok.of(t).filter((id) => depositIds.has(id) && id !== dep);
+    if (dep === "" && named.length === 0) continue;
+    if (dep === "" || named.length > 0 || !roots.has(dep) || t.category !== "DEPOSIT") { stray += 1; continue; }
     if ((typeof t.saleId === "string" && !set.has(t.saleId)) || (typeof t.expenseId === "string" && !set.has(t.expenseId))) outside += 1;
     byRoot.set(dep, [...(byRoot.get(dep) ?? []), t]);
   }
@@ -64,14 +68,52 @@ function checkTransactions(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>,
   refuse(out, "DEPOSIT_TRACE_PROOF", "transactions", "the live IN rows or the live OUT rows of a deposit do not each sum to the deposit amount", unbalanced);
 }
 
+/**
+ * Every purged canonical payment that NAMES the deposit: it is the deposit's own `canonicalPaymentId`, its event names the deposit, or its
+ * row names the deposit or one of the deposit's vehicle holds (a slice refund names the HOLD: `Deposit slice refund <holdId>`, depositHelpers.ts).
+ * Naming is never narrowed by a filter: a payment of ANOTHER customer that names the deposit is counted here and FAILS the proof in
+ * `checkPayments` (B2); dropping it from the list would let it join by closure unproven.
+ */
 function paymentsOfRoot(dep: Row, set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex): Row[] {
   const events = new Map((tableRows.get("accountingEvents") ?? []).map((e) => [e._id, e]));
+  const holds = new Set((tableRows.get("depositVehicleHolds") ?? []).filter((h) => h.depositId === dep._id).map((h) => h._id));
   return (tableRows.get("canonicalPayments") ?? []).filter((p) => {
     if (!set.has(p._id)) return false;
     const event = events.get(text(p.accountingEventId));
     // The writers bind a deposit payment to its deposit by `externalReference` (`Deposit <id>`, `Deposit refund <id>`), not by an event.
-    return p._id === dep.canonicalPaymentId || (event !== undefined && tok.of(event).includes(dep._id)) || (p.customerId === dep.customerId && tok.of(p).includes(dep._id));
+    return p._id === dep.canonicalPaymentId || (event !== undefined && tok.of(event).includes(dep._id)) || tok.of(p).some((t) => t === dep._id || holds.has(t));
   });
+}
+
+const DEPOSIT_REFERENCE = /^Deposit (?:refund |slice refund )?([0-9A-Za-z;]+)$/;
+
+/**
+ * The generalisation of B2 (every manifest row is PROVEN to belong only to the purged test roots, not merely approved by id): a purged canonical
+ * payment that is deposit-shaped (it is some deposit's own payment, its `externalReference` is a deposit trace, or it names a deposit or a hold)
+ * must name ONLY purged deposit roots, and a reference that names nothing this run can resolve to a purged root refuses. Naming a root is
+ * the claim `paymentsOfRoot` proves, so a payment that names a kept deposit, an unknown id or a hold of a kept deposit is claimed by no proof.
+ */
+function unclaimedPayments(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex): number {
+  const deposits = tableRows.get("deposits") ?? [];
+  const holdOwner = new Map((tableRows.get("depositVehicleHolds") ?? []).map((h) => [h._id, text(h.depositId)]));
+  let unclaimed = 0;
+  for (const p of tableRows.get("canonicalPayments") ?? []) {
+    if (!set.has(p._id)) continue;
+    const tokens = tok.of(p);
+    const named = new Set<string>();
+    for (const d of deposits) {
+      if (d.canonicalPaymentId === p._id || tokens.includes(d._id)) named.add(d._id);
+    }
+    for (const t of tokens) {
+      const owner = holdOwner.get(t);
+      if (owner !== undefined) named.add(owner);
+    }
+    const match = DEPOSIT_REFERENCE.exec(text(p.externalReference));
+    const resolved = match ? (holdOwner.get(match[1]) ?? match[1]) : "";
+    const referenceBad = match !== null && !(set.rootIds.has(resolved) && deposits.some((d) => d._id === resolved));
+    if (referenceBad || [...named].some((id) => !set.rootIds.has(id))) unclaimed += 1;
+  }
+  return unclaimed;
 }
 
 function checkPayments(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, out: ManifestRefusal[]): void {
@@ -87,14 +129,15 @@ function checkPayments(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok
     // shape; when present it must be in the purge. The ledger binding of the deposit's money is proven by proveDeposit (purgeRootProofs.ts).
     const eventIn = (p: Row): boolean => p.accountingEventId === undefined || (typeof p.accountingEventId === "string" && set.has(p.accountingEventId));
     const ok = ins.length === 1 && ins[0]._id === dep.canonicalPaymentId && outSum === dep.amountMinor
-      && payments.every((p) => p.currency === dep.currency && p.status === "SETTLED" && eventIn(p) && linksIn(p));
+      && payments.every((p) => p.customerId === dep.customerId && p.currency === dep.currency && p.status === "SETTLED" && eventIn(p) && linksIn(p));
     if (!ok) bad += 1;
   }
+  bad += unclaimedPayments(set, tableRows, tok);
   refuse(out, "DEPOSIT_TRACE_PROOF", "canonicalPayments", "the canonical payments of a deposit are not exactly one SETTLED IN (the deposit's own) and OUT rows summing to its amount, in its currency, with every event and link in the purge", bad);
 }
 
 export function checkDepositLegacyProofs(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, out: ManifestRefusal[]): void {
-  checkTransactions(set, tableRows, out);
+  checkTransactions(set, tableRows, tok, out);
   checkPayments(set, tableRows, tok, out);
 }
 

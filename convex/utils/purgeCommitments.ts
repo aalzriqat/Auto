@@ -287,7 +287,7 @@ export function checkCommitments(set: PurgeSet, tableRows: ReadonlyMap<string, R
   const items: CommitmentItem[] = [];
   for (const root of (tableRows.get(ROOTS) ?? []).filter((r) => set.has(r._id))) {
     checkKeptLinks(scan, root, ROOTS);
-    items.push({ kind: "root", id: root._id, status: text(root.status), vehicleId: text(root.vehicleId), evidence: `consumed by purged sale ${text(root.consumedBySaleId)}`, keptOpenRootId: open.get(text(root.vehicleId)) ?? null });
+    items.push({ kind: "root", id: root._id, status: text(root.status), vehicleId: text(root.vehicleId), evidence: text(root.consumedBySaleId) === "" ? `${text(root.status).toLowerCase()} root of a purged lineage` : `consumed by purged sale ${text(root.consumedBySaleId)}`, keptOpenRootId: open.get(text(root.vehicleId)) ?? null });
   }
   for (const claim of (tableRows.get(CLAIMS) ?? []).filter((r) => set.has(r._id))) {
     const evidence = checkClaim(scan, claim);
