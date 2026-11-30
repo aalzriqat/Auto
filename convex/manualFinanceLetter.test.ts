@@ -193,7 +193,7 @@ describe("SCRUM-1067 remediation - the letter writer's separation of duties and 
     // Identical retry: accepted (a no-op), not refused for a collision that did not exist when the letter was entered.
     expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "Jordan Auto Finance" }, { S: 1_575_000 }))).toBeNull();
     // S corrected after handover: accepted.
-    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "Jordan Auto Finance" }, { S: 1_000_000 }))).toBeNull();
+    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "Jordan Auto Finance", dealerSendsMinor: 1_000_000 }))).toBeNull();
     expect((await readApp(s, applicationId))?.manualApproval?.dealerSendsMinor).toBe(1_000_000);
     // A different application typing that name as a NEW letter is still refused.
     const secondVehicleId = await s.t.run((ctx) =>
