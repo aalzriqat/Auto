@@ -64,7 +64,8 @@ export async function requireManualJournalReversal(
 /**
  * SCRUM-1057 (Seat 2 B2): the engine's internal reversal door accepts the derived key of a PENDING request, so a request can
  * be fulfilled without being approved. Dismissing it then would read DISMISSED beside a reversed journal. Refuses when a
- * reversal event holds the request's derived key, or the original event is already REVERSED.
+ * reversal event of this event holds the request's derived key, or the original event is already REVERSED (by this request
+ * or by any other, since a manual journal has only one reversal).
  */
 export async function requireReversalNotAlreadyPosted(
   ctx: MutationCtx,

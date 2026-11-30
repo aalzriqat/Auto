@@ -2,6 +2,8 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { assertManualJournalsEnabled } from "../utils/manualJournalContainment";
+import { auditLog } from "../utils/financialAuditWriter";
+import { canonicalManualJournalDraftId } from "../utils/manualJournalDraftId";
 import {
   MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayload,
 } from "../utils/manualJournalPayload";
@@ -51,8 +53,10 @@ export async function requireManualJournalPosting(
   const parsed = manualJournalPayload.safeParse(command.payload);
   if (!parsed.success) throw unverified();
   const payload = parsed.data;
-  const draftId = ctx.db.normalizeId("manualJournalDrafts", payload.draftId);
-  if (!draftId || command.sourceId !== payload.draftId || command.idempotencyKey !== manualJournalKey(payload.draftId)) throw unverified();
+  // Seat 2 B3: the id, the source id and the key must all be the CANONICAL id, never a second spelling of it.
+  const draftId = canonicalManualJournalDraftId(ctx, payload.draftId);
+  // (A null result never equals the string, so the equality below also refuses an unknown id.)
+  if (draftId !== payload.draftId || command.sourceId !== draftId || command.idempotencyKey !== manualJournalKey(draftId)) throw unverified();
   const draft = await ctx.db.get(draftId);
   if (!draft || draft.orgId !== command.orgId || draft.status !== "PENDING_APPROVAL") throw unverified();
   if (draft.createdBy === command.actorId) throw new ConvexError("Manual journal reviewer cannot be the same as the poster.");
@@ -78,7 +82,37 @@ export async function requireManualJournalPosting(
 export async function requireManualJournalNotPosted(ctx: MutationCtx, orgId: Id<"organizations">, draftId: Id<"manualJournalDrafts">): Promise<void> {
   const held = await ctx.db.query("accountingEvents")
     .withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", manualJournalKey(draftId))).unique();
-  if (held && held.sourceType === MANUAL_JOURNAL_SOURCE && held.sourceId === draftId) {
+  // Only this draft's own event blocks the rejection. An event of another family under the key is no journal of this
+  // draft, so the invariant (a live journal is never behind a REJECTED draft) holds, and rejecting is the draft's only exit.
+  if (held && held.eventType === MANUAL_JOURNAL_EVENT && held.sourceType === MANUAL_JOURNAL_SOURCE && held.sourceId === draftId) {
     throw new ConvexError("This manual journal has already been posted and cannot be rejected.");
   }
+}
+
+/**
+ * SCRUM-1057 (round 2): the internal post door can post a draft's untampered envelope and leave the draft pending. If a
+ * period then closes or an account is deactivated, approve's own precondition checks would refuse before the engine's
+ * replay, stranding a posted journal. Called right after approve's ownership, status and segregation checks: when the
+ * draft's own event is already posted, settles the draft on that journal (the writes a normal approve makes, once) and
+ * returns its id; posts nothing. Returns null when nothing holds the key. An event of another family refuses.
+ */
+export async function settleDraftFromPostedEvent(
+  ctx: MutationCtx,
+  draft: Doc<"manualJournalDrafts">,
+  reviewerId: Id<"users">,
+): Promise<Id<"journalEntries"> | null> {
+  const held = await ctx.db.query("accountingEvents")
+    .withIndex("by_org_idempotency", (q) => q.eq("orgId", draft.orgId).eq("idempotencyKey", manualJournalKey(draft._id))).unique();
+  if (!held) return null;
+  if (held.eventType !== MANUAL_JOURNAL_EVENT || held.sourceType !== MANUAL_JOURNAL_SOURCE || held.sourceId !== draft._id) {
+    throw new ConvexError("This manual journal's posting key is held by another accounting event. Nothing was changed.");
+  }
+  if ((held.status !== "POSTED" && held.status !== "REVERSED") || !held.journalEntryId) return null;
+  await ctx.db.patch(draft._id, { status: "POSTED", reviewedBy: reviewerId, decidedAt: Date.now(), journalEntryId: held.journalEntryId });
+  await auditLog(ctx, {
+    orgId: draft.orgId, actorId: reviewerId, actionType: "POST_MANUAL_JOURNAL", resourceType: "journalEntries",
+    resourceId: held.journalEntryId.toString(), description: `Manual journal posted: ${draft.memo}`,
+    after: { lines: draft.lines.length, totalDebits: draft.lines.reduce((sum, l) => sum + l.debitMinor, 0), createdBy: draft.createdBy, draftId: draft._id },
+  });
+  return held.journalEntryId;
 }

@@ -18,7 +18,7 @@ import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, ma
 import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "./utils/manualJournalValidation";
 import type { ManualJournalLine } from "./utils/manualJournalValidation";
 import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
-import { requireManualJournalNotPosted } from "./accounting/manualJournalProof";
+import { requireManualJournalNotPosted, settleDraftFromPostedEvent } from "./accounting/manualJournalProof";
 import { draftPayrollReader, projectAuditRow } from "./utils/financialAuditProjection";
 import type { AuditActionType } from "./utils/financialAuditProjection";
 import { hasPlanFeature } from "./utils/subscriptionFeatures";
@@ -302,16 +302,15 @@ export const approveManualJournal = mutation({
     if (draft.status !== "PENDING_APPROVAL") {
       throw new ConvexError("This manual journal has already been resolved.");
     }
-    // Segregation of duties: the approver must be a different, finance-authorized
-    // person from whoever created the draft. Deliberately hardcoded rather than
-    // routed through checkSegregationOfDuties/orgSettings.allowSoDBypasses — a
-    // manual journal is an arbitrary, unrestricted GL posting (the highest-risk
-    // financial control point), and this is the exact check Phase 10 exists to
-    // make unbypassable, unlike lower-risk SoD checks elsewhere that orgs may
-    // opt out of.
+    // Segregation of duties: the approver must differ from the creator. Hardcoded, not routed through
+    // checkSegregationOfDuties/allowSoDBypasses: a manual journal is the unrestricted GL posting, so this
+    // check (Phase 10) is unbypassable.
     if (draft.createdBy === user._id) {
       throw new ConvexError("Manual journal reviewer cannot be the same as the poster.");
     }
+    // Round 2: a draft whose envelope the internal door already posted settles on that journal, before any precondition.
+    const settled = await settleDraftFromPostedEvent(ctx, draft, user._id);
+    if (settled) return { resourceId: settled.toString(), journalId: settled };
 
     const totalDebits = validateManualJournalLines(draft.lines);
     requireManualJournalMemo(draft.memo);
