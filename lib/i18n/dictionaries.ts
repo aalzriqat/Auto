@@ -26,6 +26,7 @@ import { prepaidReclassificationErrorsEn, prepaidReclassificationErrorsAr } from
 import { openingExpensePrepaidErrorsEn, openingExpensePrepaidErrorsAr } from "./domains/openingExpensePrepaidErrors";
 import { openingExpensePrepaidEn, openingExpensePrepaidAr } from "./domains/openingExpensePrepaid";
 import { preSystemRecognitionErrorsEn, preSystemRecognitionErrorsAr } from "./domains/preSystemRecognitionErrors";
+import { preSystemRecognitionEn, preSystemRecognitionAr } from "./domains/preSystemRecognition";
 import { postCutoverCorrectionErrorsEn, postCutoverCorrectionErrorsAr } from "./domains/postCutoverCorrectionErrors";
 
 export type Locale = "en" | "ar";
@@ -57,6 +58,7 @@ const en = {
   ...prepaidReclassificationEn,
   ...prepaidReclassificationErrorsEn,
   ...preSystemRecognitionErrorsEn,
+  ...preSystemRecognitionEn,
   ...openingExpensePrepaidErrorsEn,
   ...openingExpensePrepaidEn,
   ...postCutoverCorrectionErrorsEn,
@@ -109,6 +111,7 @@ const ar: Record<keyof typeof en, string> = {
   ...prepaidReclassificationAr,
   ...prepaidReclassificationErrorsAr,
   ...preSystemRecognitionErrorsAr,
+  ...preSystemRecognitionAr,
   ...openingExpensePrepaidErrorsAr,
   ...openingExpensePrepaidAr,
   ...postCutoverCorrectionErrorsAr,
