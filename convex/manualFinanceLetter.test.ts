@@ -125,9 +125,14 @@ describe("SCRUM-1067 - the financier's name: key, snapping, configured-company c
     await enterLetter(s, second, { financierName: "AL AMEEN islamic finance" }, { S: 0 });
     const approval = (await readApp(s, second))?.manualApproval;
     expect(approval?.financierName).toBe("Al-Ameen Islamic Finance");
+    // Two deals of one company are offered as one name.
+    expect(await s.approver.as.query(api.manualFinancierNames.suggestManualFinancierNames, { orgId: s.orgId })).toEqual(["Al-Ameen Islamic Finance"]);
     // Control: a different company keeps its own spelling.
     await enterLetter(s, second, { financierName: "Gulf Bridge Leasing" }, { S: 0 });
     expect((await readApp(s, second))?.manualApproval?.financierName).toBe("Gulf Bridge Leasing");
+    // The application's own earlier name never pins its spelling: correcting it takes the new text.
+    await enterLetter(s, second, { financierName: "GULF bridge LEASING" }, { S: 0 });
+    expect((await readApp(s, second))?.manualApproval?.financierName).toBe("GULF bridge LEASING");
   });
 
   test("a name equal to a configured finance company's is refused with its code; a different name is accepted", async () => {

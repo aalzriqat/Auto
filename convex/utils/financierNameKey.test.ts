@@ -21,6 +21,7 @@ describe("SCRUM-1067 financierNameKey", () => {
     expect(financierNameKey("أمانة الإسلامية للتمويل")).toBe(key);
     expect(financierNameKey("امـانَة الاسلاميّة للتمويل")).toBe(key);
     expect(financierNameKey("مصرى")).toBe(financierNameKey("مصري"));
+    expect(financierNameKey("شركة")).toBe(financierNameKey("شركه"));
   });
 
   test("Arabic-Indic digits equal ASCII digits; different financiers stay different", () => {
