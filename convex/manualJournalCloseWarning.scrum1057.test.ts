@@ -139,6 +139,34 @@ describe("SCRUM-1057 D5: the close checklist names manual movement on a control 
     expect(out.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
   });
 
+  // Seat 1 F1: a duplicate system-key account is a state `resolveSystemAccount` tolerates; the close must not start throwing on it.
+  for (const key of ["ACCOUNTS_RECEIVABLE_CUSTOMERS", "PREPAID_EXPENSES"] as const) {
+    test(`a duplicate ${key} account and no manual journal gives the checklist it had before, without throwing`, async () => {
+      const w = await world(`dup${key}`);
+      const before = await checklist(w);
+      await w.t.run(async (ctx) => {
+        const original = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", w.orgId).eq("systemKey", key)).first();
+        if (!original) throw new Error("the system account is missing");
+        const { _id, _creationTime, ...copy } = original;
+        await ctx.db.insert("chartOfAccounts", { ...copy, code: `${copy.code}9` });
+      });
+      const after = await checklist(w);
+      expect({ warnings: after.warnings, blockers: after.blockers }).toEqual({ warnings: before.warnings, blockers: before.blockers });
+    });
+  }
+
+  test("a manual journal on one of two accounts sharing a system key is named", async () => {
+    const w = await world("dupNamed");
+    const duplicate = await w.t.run(async (ctx) => {
+      const original = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", w.orgId).eq("systemKey", "PREPAID_EXPENSES")).first();
+      if (!original) throw new Error("the system account is missing");
+      const { _id, _creationTime, ...copy } = original;
+      return ctx.db.insert("chartOfAccounts", { ...copy, code: `${copy.code}9` });
+    });
+    await postManual(w, duplicate, "DEBIT");
+    expect((await checklist(w)).warnings).toContain(manualJournalMovementWarning("prepaid expenses", "JOD", "5.000"));
+  });
+
   // The transaction's own read budget running out inside the helper is the platform behaviour `verifyOpeningRead` exists for
   // (the R15f suite drives it for the other opening reads); convex-test cannot exhaust it here, so the helper is made to throw it.
   test("a read budget that runs out while reading manual journals gives the fixed warning, never an error or silence", async () => {

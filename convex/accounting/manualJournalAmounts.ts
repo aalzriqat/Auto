@@ -209,6 +209,8 @@ export async function manualMovementInPeriod(
   return [...totals.values()];
 }
 
+const SYSTEM_KEY_ACCOUNT_LIMIT = 20;
+
 /** The control accounts the ten readers compare, by family, and the direction each family's balance is stated in. */
 const CONTROL_FAMILIES: ReadonlyArray<{ family: string; keys: readonly SystemKey[]; sign: "ACCOUNT" | "CREDIT" }> = [
   { family: "accounts receivable", keys: [SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_CUSTOMERS, SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES], sign: "ACCOUNT" },
@@ -235,8 +237,10 @@ export async function manualControlMovementWarnings(
   const accounts = new Map<Id<"chartOfAccounts">, { family: string; sign: "ACCOUNT" | "CREDIT"; creditNormal: boolean }>();
   for (const { family, keys, sign } of CONTROL_FAMILIES) {
     for (const systemKey of keys) {
-      const account = await openingDatabase(ctx).query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", orgId).eq("systemKey", systemKey)).unique();
-      if (account && account.orgId === orgId) accounts.set(account._id, { family, sign, creditNormal: account.normalBalance === "CREDIT" });
+      // Every account of the key, not `.unique()`: a duplicate system-key account is a state `resolveSystemAccount` tolerates.
+      const rows = await openingDatabase(ctx).query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", orgId).eq("systemKey", systemKey)).take(SYSTEM_KEY_ACCOUNT_LIMIT + 1);
+      if (rows.length > SYSTEM_KEY_ACCOUNT_LIMIT) return [MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING];
+      for (const account of rows) if (account.orgId === orgId) accounts.set(account._id, { family, sign, creditNormal: account.normalBalance === "CREDIT" });
     }
   }
   const moved = await manualMovementInPeriod(ctx, { orgId, accountIds: new Set(accounts.keys()), fromDate: period.startDate, toDate: period.endDate });
