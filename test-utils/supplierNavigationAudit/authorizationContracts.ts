@@ -166,7 +166,9 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // Superseded a6b9694d...: re-measured from the analyser at this commit.
       // SCRUM-1019 adds POST_CUTOVER_NOT_REVERSIBLE and POST_CUTOVER_OFFSET_ACTIVE refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
       // Superseded f02dc2a5...: re-measured from the analyser at this commit.
-      "c1fe1d89356a1d172c93b709cb492f70e9942c12443ca6bc8ace937b4103b19f"
+      // SCRUM-1067 adds MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE, MANUAL_FINANCE_LETTER_NOT_APPROVED and MANUAL_FINANCIER_IS_CONFIGURED_COMPANY refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
+      // Superseded c1fe1d89...: re-measured from the analyser at this commit.
+      "e300a96ddae87359cf02820fefc81f2496b0392eb1c3c1880a3f0113dcb822e3"
     ]
   },
   {
