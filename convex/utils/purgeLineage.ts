@@ -148,10 +148,12 @@ function judge(unit: Unit, v: View): { problems: Problem[]; findings: LineageFin
     else if (root.status === "RELEASED") reason = "a RELEASED member of the lineage";
     findings.push({ rootId: root._id, claimId: null, status: text(root.status), evidenceId: null, evidence: "none", reason });
   }
-  // R2: a lineage with no CONSUMED member is a standalone released lineage: every claim of it must be RELEASED too.
+  // R2: a lineage with no CONSUMED root is a standalone released lineage. The writers that release a root leave its claims ACTIVE
+  // (commitments.ts patches only the root), so ACTIVE and RELEASED are the two consistent claim states; a CONSUMED (or any other) claim
+  // under a root that was never consumed is inconsistent data. What protects a real customer is the evidence rule, not the claim status.
   const standalone = !unit.roots.some((r) => r.status === "CONSUMED");
   for (const claim of unit.claims) {
-    if (standalone && claim.status !== "RELEASED") problems.push({ code: "COMMITMENT_SHARED_LINEAGE", reason: "a claim of a standalone released lineage is not RELEASED" });
+    if (standalone && claim.status !== "ACTIVE" && claim.status !== "RELEASED") problems.push({ code: "COMMITMENT_SHARED_LINEAGE", reason: "a claim of a standalone released lineage is neither ACTIVE nor RELEASED (inconsistent data)" });
     const consumer = text(claim.consumedBySaleId);
     if (consumer !== "" && !v.set.has(consumer)) problems.push({ code: "COMMITMENT_SHARED_LINEAGE", reason: "a claim of the lineage was consumed by a sale that stays" });
     const made = claimFinding(claim, rootById.get(text(claim.rootId)), v, bound.has(text(claim.rootId)));

@@ -56,7 +56,7 @@ async function lineage(suffix: string): Promise<Lineage> {
       orgId: w.orgId, vehicleId: app.vehicleId, customerId: app.customerId, status: "RELEASED", openedAt: 3, openedBy: w.actorId, closedAt: 4, restoredFromRootId: r1,
     });
     const c2 = await ctx.db.insert("vehicleCommitmentClaims", {
-      orgId: w.orgId, rootId: r2, vehicleId: app.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: appId, createdAt: 3, createdBy: w.actorId,
+      orgId: w.orgId, rootId: r2, vehicleId: app.vehicleId, evidenceKind: "FINANCE", status: "ACTIVE", applicationId: appId, createdAt: 3, createdBy: w.actorId,
     } as never);
     return { sale, r1, r2, c2, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId };
   });
@@ -76,7 +76,7 @@ describe("a lineage leaves whole, or not at all", () => {
     expect(m.idsByTable.vehicleCommitmentClaims).toEqual([l.c2]);
     expect(m.lineageFindingsTotal).toBe(3);
     expect(m.lineageFindings.map((f) => [f.rootId, f.claimId, f.status, f.evidence])).toEqual(
-      expect.arrayContaining([[l.r2, l.c2, "RELEASED", "purged"], [l.r1, null, "CONSUMED", "none"], [l.r2, null, "RELEASED", "none"]]),
+      expect.arrayContaining([[l.r2, l.c2, "ACTIVE", "purged"], [l.r1, null, "CONSUMED", "none"], [l.r2, null, "RELEASED", "none"]]),
     );
     expect(LINEAGE_FINDING_CAP).toBeGreaterThan(0);
   });
@@ -387,7 +387,7 @@ describe("follow-up (e): once a read bound is hit every derived judgment is skip
 
 describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member) of a purged application leaves whole", () => {
   /** Deal 0 fully reversed and purged by its application; one RELEASED root with `claims` FINANCE claims on that application. */
-  async function released(suffix: string, claims = 2) {
+  async function released(suffix: string, claims = 2, status: "ACTIVE" | "RELEASED" = "ACTIVE") {
     const w = await seedWorld(suffix);
     await reverseDeal(w, 0);
     const app = w.targets[0].applicationId as Id<"financeApplications">;
@@ -396,7 +396,7 @@ describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member
       const root = await ctx.db.insert("commitmentRoots", { orgId: w.orgId, vehicleId: a.vehicleId, customerId: a.customerId, status: "RELEASED", openedAt: 1, openedBy: w.actorId, closedAt: 2 });
       const ids: Id<"vehicleCommitmentClaims">[] = [];
       for (let i = 0; i < claims; i += 1) {
-        ids.push(await ctx.db.insert("vehicleCommitmentClaims", { orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: app, createdAt: 1 + i, createdBy: w.actorId } as never));
+        ids.push(await ctx.db.insert("vehicleCommitmentClaims", { orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: status, applicationId: app, createdAt: 1 + i, createdBy: w.actorId } as never));
       }
       return { root, ids, customerId: a.customerId, vehicleId: a.vehicleId };
     });
@@ -411,6 +411,13 @@ describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member
     expect(m.ok).toBe(true);
     expect(m.idsByTable.commitmentRoots).toEqual([r.root]);
     expect([...(m.idsByTable.vehicleCommitmentClaims ?? [])].sort((a, b) => a.localeCompare(b))).toEqual([...r.ids].sort((a, b) => a.localeCompare(b)));
+  });
+
+  test("the substitution path writes RELEASED claims: a standalone lineage of RELEASED claims joins too", async () => {
+    const r = await released("r2-released-claims", 2, "RELEASED");
+    const m = await go(r);
+    expect(m.refusals).toEqual([]);
+    expect(m.idsByTable.commitmentRoots).toEqual([r.root]);
   });
 
   test("one claim of the lineage rests on KEPT evidence: the whole lineage refuses COMMITMENT_EVIDENCE_KEPT and nothing of it leaves", async () => {
@@ -432,8 +439,8 @@ describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member
       orgId: r.w.orgId, customerId: r.customerId, vehicleId: r.vehicleId, amount: 1, amountMinor: 1000, currency: "JOD", status: "REFUNDED", holdActive: false, createdBy: r.w.actorId, createdAt: 1,
     }));
     const claims = await r.w.t.run(async (ctx) => [
-      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: keptApp, createdAt: 1, createdBy: r.w.actorId } as never),
-      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "DEPOSIT", status: "RELEASED", depositId: dep, createdAt: 2, createdBy: r.w.actorId } as never),
+      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "FINANCE", status: "ACTIVE", applicationId: keptApp, createdAt: 1, createdBy: r.w.actorId } as never),
+      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "DEPOSIT", status: "ACTIVE", depositId: dep, createdAt: 2, createdBy: r.w.actorId } as never),
     ]);
     const m = await go(r, [r.root, ...claims]);
     expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
@@ -452,14 +459,6 @@ describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member
     const m = await go(r);
     expect(codes(m)).toContain("COMMITMENT_SHARED_LINEAGE");
     expect(m.ok).toBe(false);
-  });
-
-  test("an ACTIVE claim in a standalone lineage (not RELEASED) keeps the whole lineage: COMMITMENT_SHARED_LINEAGE, nothing of it leaves", async () => {
-    const r = await released("r2-active-claim");
-    await r.w.t.run((ctx) => ctx.db.patch(r.ids[0], { status: "ACTIVE" }));
-    const m = await go(r);
-    expect(m.refusals.some((x) => x.code === "COMMITMENT_SHARED_LINEAGE" && x.detail.includes("standalone"))).toBe(true);
-    expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
   });
 
   test("an OPEN member next to the RELEASED root refuses COMMITMENT_CURRENT_FOR_VEHICLE and no root leaves", async () => {
@@ -518,6 +517,3 @@ describe("round 1 (review): guards that had no test of their own", () => {
     expect(m.ok).toBe(false);
   });
 });
-
-
-

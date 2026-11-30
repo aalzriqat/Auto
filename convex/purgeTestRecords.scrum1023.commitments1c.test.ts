@@ -171,8 +171,7 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
         orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "ACTIVE", applicationId: app, createdAt: 1, createdBy: w.actorId,
       } as never);
     });
-    // R2 (review round 1): the lineage is also judged as a standalone one, and its ACTIVE claim is not RELEASED.
-    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
+    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE"]);
   });
 
   const keptRootClaim = async (suffix: string, rootStatus: "OPEN" | "RELEASED", claimStatus: "ACTIVE" | "RELEASED") => {
@@ -189,8 +188,8 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
     return codes(await preview(w, { applicationIds: [app] }));
   };
 
-  test("single-fact twin 1: an ACTIVE claim of a kept root that is NOT open (RELEASED) is SHARED_LINEAGE, not the car's current commitment", async () => {
-    expect(await keptRootClaim("neg-current-twin-root", "RELEASED", "ACTIVE")).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+  test("single-fact twin 1: an ACTIVE claim of a kept root that is NOT open (RELEASED) is not the car's current commitment; its lineage leaves whole when the evidence is purged (R2, the production shape)", async () => {
+    expect(await keptRootClaim("neg-current-twin-root", "RELEASED", "ACTIVE")).toEqual([]);
   });
 
   test("single-fact twin 2: a RELEASED claim of a kept OPEN root is SHARED_LINEAGE, not the car's current commitment", async () => {
