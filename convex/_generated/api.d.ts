@@ -32,6 +32,7 @@ import type * as accounting_openingBankIdentity from "../accounting/openingBankI
 import type * as accounting_openingExpenseCorrection from "../accounting/openingExpenseCorrection.js";
 import type * as accounting_openingPartnerAllocations from "../accounting/openingPartnerAllocations.js";
 import type * as accounting_openingSupplierAllocations from "../accounting/openingSupplierAllocations.js";
+import type * as accounting_openingSupplierClaimCorrection from "../accounting/openingSupplierClaimCorrection.js";
 import type * as accounting_outboxIngress from "../accounting/outboxIngress.js";
 import type * as accounting_payrollBankDimension from "../accounting/payrollBankDimension.js";
 import type * as accounting_periodLifecycle from "../accounting/periodLifecycle.js";
@@ -285,6 +286,7 @@ import type * as reports from "../reports.js";
 import type * as retainedCreditRefunds from "../retainedCreditRefunds.js";
 import type * as roles from "../roles.js";
 import type * as sales from "../sales.js";
+import type * as scrum1019OpeningClaimCorrection from "../scrum1019OpeningClaimCorrection.js";
 import type * as scrum1019PostCutoverCorrection from "../scrum1019PostCutoverCorrection.js";
 import type * as scrum987CancelledDealReversal from "../scrum987CancelledDealReversal.js";
 import type * as search from "../search.js";
@@ -481,6 +483,8 @@ import type * as utils_openingResetCleanup from "../utils/openingResetCleanup.js
 import type * as utils_openingSettlementBasis from "../utils/openingSettlementBasis.js";
 import type * as utils_openingSourceIdentity from "../utils/openingSourceIdentity.js";
 import type * as utils_openingSupplierBasis from "../utils/openingSupplierBasis.js";
+import type * as utils_openingSupplierClaimCorrectionPayload from "../utils/openingSupplierClaimCorrectionPayload.js";
+import type * as utils_openingSupplierClaimCorrectionProof from "../utils/openingSupplierClaimCorrectionProof.js";
 import type * as utils_openingSupplierPosting from "../utils/openingSupplierPosting.js";
 import type * as utils_openingSuspenseClassification from "../utils/openingSuspenseClassification.js";
 import type * as utils_openingUnallocatedLiabilities from "../utils/openingUnallocatedLiabilities.js";
@@ -546,6 +550,8 @@ import type * as utils_saleHelpers from "../utils/saleHelpers.js";
 import type * as utils_saleRowProjection from "../utils/saleRowProjection.js";
 import type * as utils_scrum1019Inspection from "../utils/scrum1019Inspection.js";
 import type * as utils_scrum1019Items from "../utils/scrum1019Items.js";
+import type * as utils_scrum1019OpeningClaimInspection from "../utils/scrum1019OpeningClaimInspection.js";
+import type * as utils_scrum1019OpeningClaimItems from "../utils/scrum1019OpeningClaimItems.js";
 import type * as utils_scrum987Inspection from "../utils/scrum987Inspection.js";
 import type * as utils_scrum987LedgerProof from "../utils/scrum987LedgerProof.js";
 import type * as utils_scrum987Targets from "../utils/scrum987Targets.js";
@@ -664,6 +670,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/openingExpenseCorrection": typeof accounting_openingExpenseCorrection;
   "accounting/openingPartnerAllocations": typeof accounting_openingPartnerAllocations;
   "accounting/openingSupplierAllocations": typeof accounting_openingSupplierAllocations;
+  "accounting/openingSupplierClaimCorrection": typeof accounting_openingSupplierClaimCorrection;
   "accounting/outboxIngress": typeof accounting_outboxIngress;
   "accounting/payrollBankDimension": typeof accounting_payrollBankDimension;
   "accounting/periodLifecycle": typeof accounting_periodLifecycle;
@@ -917,6 +924,7 @@ declare const fullApi: ApiFromModules<{
   retainedCreditRefunds: typeof retainedCreditRefunds;
   roles: typeof roles;
   sales: typeof sales;
+  scrum1019OpeningClaimCorrection: typeof scrum1019OpeningClaimCorrection;
   scrum1019PostCutoverCorrection: typeof scrum1019PostCutoverCorrection;
   scrum987CancelledDealReversal: typeof scrum987CancelledDealReversal;
   search: typeof search;
@@ -1113,6 +1121,8 @@ declare const fullApi: ApiFromModules<{
   "utils/openingSettlementBasis": typeof utils_openingSettlementBasis;
   "utils/openingSourceIdentity": typeof utils_openingSourceIdentity;
   "utils/openingSupplierBasis": typeof utils_openingSupplierBasis;
+  "utils/openingSupplierClaimCorrectionPayload": typeof utils_openingSupplierClaimCorrectionPayload;
+  "utils/openingSupplierClaimCorrectionProof": typeof utils_openingSupplierClaimCorrectionProof;
   "utils/openingSupplierPosting": typeof utils_openingSupplierPosting;
   "utils/openingSuspenseClassification": typeof utils_openingSuspenseClassification;
   "utils/openingUnallocatedLiabilities": typeof utils_openingUnallocatedLiabilities;
@@ -1178,6 +1188,8 @@ declare const fullApi: ApiFromModules<{
   "utils/saleRowProjection": typeof utils_saleRowProjection;
   "utils/scrum1019Inspection": typeof utils_scrum1019Inspection;
   "utils/scrum1019Items": typeof utils_scrum1019Items;
+  "utils/scrum1019OpeningClaimInspection": typeof utils_scrum1019OpeningClaimInspection;
+  "utils/scrum1019OpeningClaimItems": typeof utils_scrum1019OpeningClaimItems;
   "utils/scrum987Inspection": typeof utils_scrum987Inspection;
   "utils/scrum987LedgerProof": typeof utils_scrum987LedgerProof;
   "utils/scrum987Targets": typeof utils_scrum987Targets;

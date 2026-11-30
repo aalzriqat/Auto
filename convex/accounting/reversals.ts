@@ -27,6 +27,7 @@ import { EXPENSE_PREPAID_EVENT, refuseExpensePrepaid } from "./openingExpenseCor
 import { PRE_SYSTEM_EVENT, refusePreSystem } from "./preSystemRecognition";
 import { PRE_SYSTEM_UNDO_EVENT } from "./preSystemUndo";
 import { assertNoActiveCorrectionOn, POST_CUTOVER_EVENT, refusePostCutover } from "./postCutoverCorrection";
+import { OPENING_CLAIM_CORRECTION_EVENT } from "../utils/openingSupplierClaimCorrectionPayload";
 import { AppErrorCode } from "../utils/errors";
 import { resolvePrepaidScheduleSource } from "../utils/openingPrepaidBasis";
 import {
@@ -222,7 +223,7 @@ export async function reverseAccountingEvent(
   // SCRUM-1054: the schedule it created would stay behind a journal-only reversal.
   if (original.eventType === EXPENSE_PREPAID_EVENT) refuseExpensePrepaid(AppErrorCode.EXP_PREPAID_NOT_REVERSIBLE);
   // SCRUM-1019: a correction is undone through itself; an original a live correction offsets cannot be reversed under it.
-  if (original.eventType === POST_CUTOVER_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
+  if (original.eventType === POST_CUTOVER_EVENT || original.eventType === OPENING_CLAIM_CORRECTION_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
   await assertNoActiveCorrectionOn(ctx, original.orgId, original._id);
 
   // ⚠️ SCRUM-249 — THE RESERVED KEY NAMESPACE IS CLOSED ON THIS DOOR TOO.

@@ -13,6 +13,9 @@ import { type CashDrawerDepositedPayload, ruleCashDrawerDeposited, ruleTreasuryT
 import { assertCustodyAmount, assertCustodyBankIdentity } from "./custodyRuleGuards";
 import { ruleLateBankOpening } from "./lateBankOpening";
 import { ruleCorrection } from "./postCutoverCorrection";
+import { ruleOpeningClaimCorrection } from "./openingSupplierClaimCorrection";
+import type { DepositAppliedPayload, DepositForfeitedPayload, DepositReceivedPayload, DepositRefundedPayload } from "./postingPayloadTypes";
+export type { DepositAppliedPayload, DepositForfeitedPayload, DepositReceivedPayload, DepositRefundedPayload } from "./postingPayloadTypes";
 import { assertPayrollBankDimension } from "./payrollBankDimension";
 import { rulePrepaidReclassified } from "./prepaidReclassification";
 import { ruleVehiclePrepExpenseReclassified, type VehiclePrepExpenseReclassifiedPayload } from "./vehiclePrepExpenseRule";
@@ -87,7 +90,7 @@ export type EventType =
   | "CASH_DRAWER_DEPOSITED"
   | "TREASURY_TRANSFER"
   | "BANK_OPENING_BALANCE_LATE"
-  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION" | "OPENING_EXPENSE_MOVED_TO_PREPAID"
+  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION" | "OPENING_EXPENSE_MOVED_TO_PREPAID" | "OPENING_SUPPLIER_CLAIM_CORRECTED"
   | "VEHICLE_ACQUIRED"
   | "VEHICLE_LANDED_COST_CAPITALIZED"
   | "VEHICLE_INVENTORY_OPENING_BALANCE"
@@ -135,7 +138,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "ASSET_CAPITALIZED", "DEPRECIATION_POSTED", "ASSET_IMPAIRED", "ASSET_DISPOSED",
   "CAPITAL_CONTRIBUTED", "PARTNER_DREW", "PROFIT_DISTRIBUTED",
   "CLAIM_SETTLED", "CLAIM_WRITTEN_OFF",
-  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION", "OPENING_EXPENSE_MOVED_TO_PREPAID",
+  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION", "OPENING_EXPENSE_MOVED_TO_PREPAID", "OPENING_SUPPLIER_CLAIM_CORRECTED",
   "VEHICLE_ACQUIRED", "VEHICLE_LANDED_COST_CAPITALIZED", "VEHICLE_INVENTORY_OPENING_BALANCE",
   "VEHICLE_ACQUISITION_COST_CORRECTED", "VEHICLE_PREP_EXPENSE_RECLASSIFIED", "TRADE_IN_ACCEPTED",
   "FI_COMMISSION_RECOGNIZED",
@@ -175,7 +178,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false, OPENING_SUPPLIER_CLAIM_CORRECTED: false,
   VEHICLE_ACQUIRED: true, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: true, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -214,7 +217,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false, OPENING_SUPPLIER_CLAIM_CORRECTED: true,
   VEHICLE_ACQUIRED: false, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: false, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
   FI_COMMISSION_RECOGNIZED: false,
@@ -324,39 +327,6 @@ function line(
 }
 
 // ─── Payload interfaces ───────────────────────────────────────────────────────
-
-export interface DepositReceivedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-  customerId: string;
-}
-
-export interface DepositAppliedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-  saleId?: string;
-}
-
-export interface DepositRefundedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-}
-
-export interface DepositForfeitedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-}
 
 /**
  * One classified line of a financed settlement, already resolved to an account.
@@ -3395,7 +3365,7 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "CASH_DRAWER_DEPOSITED": return ruleCashDrawerDeposited(payload as unknown as CashDrawerDepositedPayload);
     case "TREASURY_TRANSFER": return ruleTreasuryTransfer(payload);
     case "BANK_OPENING_BALANCE_LATE": return ruleLateBankOpening(payload);
-    case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload);
+    case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload); case "OPENING_SUPPLIER_CLAIM_CORRECTED": return ruleOpeningClaimCorrection(payload);
     case "PREPAID_RECLASSIFIED_TO_ADVANCES": return rulePrepaidReclassified(payload);
     case "OPENING_PRE_SYSTEM_RESULT_RECOGNISED": return rulePreSystemRecognised(payload);
     case "OPENING_EXPENSE_MOVED_TO_PREPAID": return ruleOpeningExpenseMovedToPrepaid(payload);
