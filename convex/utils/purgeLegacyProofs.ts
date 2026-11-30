@@ -66,11 +66,11 @@ function checkTransactions(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>,
 
 function paymentsOfRoot(dep: Row, set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex): Row[] {
   const events = new Map((tableRows.get("accountingEvents") ?? []).map((e) => [e._id, e]));
-  const viaCollection = new Set((tableRows.get("collectionPayments") ?? []).filter((c) => set.has(c._id)).map((c) => text(c.canonicalPaymentId)));
   return (tableRows.get("canonicalPayments") ?? []).filter((p) => {
     if (!set.has(p._id)) return false;
     const event = events.get(text(p.accountingEventId));
-    return p._id === dep.canonicalPaymentId || (event !== undefined && tok.of(event).includes(dep._id)) || (viaCollection.has(p._id) && p.customerId === dep.customerId && tok.of(p).includes(dep._id));
+    // The writers bind a deposit payment to its deposit by `externalReference` (`Deposit <id>`, `Deposit refund <id>`), not by an event.
+    return p._id === dep.canonicalPaymentId || (event !== undefined && tok.of(event).includes(dep._id)) || (p.customerId === dep.customerId && tok.of(p).includes(dep._id));
   });
 }
 
@@ -83,8 +83,11 @@ function checkPayments(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok
     const outs = payments.filter((p) => p.direction === "OUT");
     const outSum = outs.reduce((a, p) => a + (typeof p.amountMinor === "number" ? p.amountMinor : NaN), 0);
     const linksIn = (p: Row): boolean => [p.originalPaymentId, p.reversalPaymentId].every((id) => id === undefined || (typeof id === "string" && set.has(id)));
+    // The deposit writers (depositRecording.ts, depositHelpers.ts) never set accountingEventId on a deposit payment, so ABSENT is the normal
+    // shape; when present it must be in the purge. The ledger binding of the deposit's money is proven by proveDeposit (purgeRootProofs.ts).
+    const eventIn = (p: Row): boolean => p.accountingEventId === undefined || (typeof p.accountingEventId === "string" && set.has(p.accountingEventId));
     const ok = ins.length === 1 && ins[0]._id === dep.canonicalPaymentId && outSum === dep.amountMinor
-      && payments.every((p) => p.currency === dep.currency && p.status === "SETTLED" && typeof p.accountingEventId === "string" && set.has(p.accountingEventId) && linksIn(p));
+      && payments.every((p) => p.currency === dep.currency && p.status === "SETTLED" && eventIn(p) && linksIn(p));
     if (!ok) bad += 1;
   }
   refuse(out, "DEPOSIT_TRACE_PROOF", "canonicalPayments", "the canonical payments of a deposit are not exactly one SETTLED IN (the deposit's own) and OUT rows summing to its amount, in its currency, with every event and link in the purge", bad);
@@ -102,9 +105,12 @@ export async function checkLegacyPeriods(
   const purged = (tableRows.get("transactions") ?? []).filter((t) => set.has(t._id));
   if (purged.length === 0) return [];
   if (!budget.reserve(1)) { refuse(out, "OVER_BOUND", "accountingPeriods", "the read budget was exhausted"); return []; }
-  const periods = await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", orgId)).take(Math.min(cap + 1, Math.max(1, budget.room())));
+  const limit = Math.min(cap + 1, Math.max(1, budget.room()));
+  const periods = await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", orgId)).take(limit);
   budget.record(periods.length);
-  if (periods.length > cap || budget.exhausted) { refuse(out, "OVER_BOUND", "accountingPeriods", "too many accounting periods to map legacy rows completely"); return []; }
+  // A read that filled a limit smaller than cap + 1 may have been cut short by the budget: it is not a complete period list.
+  const truncated = periods.length === limit && limit < cap + 1;
+  if (periods.length > cap || budget.exhausted || truncated) { refuse(out, "OVER_BOUND", "accountingPeriods", "too many accounting periods to map legacy rows completely"); return []; }
   const listed = new Map<string, LegacyPeriodRows>();
   let unknown = 0;
   let notOpen = 0;

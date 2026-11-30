@@ -58,13 +58,29 @@ export interface PurgeExtras {
 
 export const isOverBound = (r: { code: string }): boolean => r.code === "OVER_BOUND";
 
-/** Any purged row that IS a protected id, or names one, refuses; a protected id in an approval list is never an approval. */
-export function refuseProtected(run: Run, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, protectedIds: ReadonlySet<string>, approvals: ReadonlyArray<string>): void {
+/**
+ * Protected ids are judged against the FINAL purge set, whatever table a row came from (journal lines are read by their journal, never by a
+ * table scan, so they are not in `tableRows`): a protected id that IS in the set, or that a purged row or purged journal line names, refuses
+ * PROTECTED_ROW_IN_PURGE. A protected id that matches no row this run read refuses PROTECTED_ID_UNMATCHED (fail closed: it protects nothing
+ * we can see). A protected id in an approval list is never an approval.
+ */
+export function refuseProtected(
+  run: Run, tableRows: ReadonlyMap<string, Row[]>, lines: ReadonlyArray<Row>, tok: TokenIndex, protectedIds: ReadonlySet<string>, approvals: ReadonlyArray<string>,
+): void {
   if (protectedIds.size === 0) return;
-  for (const [table, rows] of tableRows) {
-    const hits = rows.filter((r) => run.set.has(r._id) && (protectedIds.has(r._id) || tok.of(r).some((t) => protectedIds.has(t)))).length;
-    if (hits > 0) refuseIn(run, "PROTECTED_ROW_IN_PURGE", table, "a purged row is, or names, a protected id", hits);
-  }
+  const reported = new Set<string>();
+  const judge = (table: string, rows: ReadonlyArray<Row>): void => {
+    const hits = rows.filter((r) => run.set.has(r._id) && (protectedIds.has(r._id) || tok.of(r).some((t) => protectedIds.has(t))));
+    for (const r of hits) for (const id of [r._id, ...tok.of(r)]) if (protectedIds.has(id)) reported.add(id);
+    if (hits.length > 0) refuseIn(run, "PROTECTED_ROW_IN_PURGE", table, "a purged row is, or names, a protected id", hits.length);
+  };
+  for (const [table, rows] of tableRows) judge(table, rows);
+  judge("journalLines", lines);
+  const stray = [...protectedIds].filter((id) => run.set.has(id) && !reported.has(id));
+  if (stray.length > 0) refuseIn(run, "PROTECTED_ROW_IN_PURGE", "purgeSet", "a protected id is in the purge set", stray.length);
+  const read = new Set<string>([run.orgId, ...lines.map((r) => r._id), ...[...tableRows.values()].flatMap((rows) => rows.map((r) => r._id))]);
+  const unmatched = [...protectedIds].filter((id) => !read.has(id) && !run.set.has(id));
+  if (unmatched.length > 0) refuseIn(run, "PROTECTED_ID_UNMATCHED", "protectedIds", "a protected id matches no row this run read, so it protects nothing that can be seen", unmatched.length);
   const listed = approvals.filter((id) => protectedIds.has(id)).length;
   if (listed > 0) refuseIn(run, "APPROVED_ROW_NOT_IN_PURGE", "protectedIds", "a protected id is listed in an approval list", listed);
 }

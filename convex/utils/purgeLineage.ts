@@ -158,7 +158,15 @@ function judge(unit: Unit, v: View): { problems: Problem[]; findings: LineageFin
   return { problems, findings };
 }
 
-const isCandidate = (unit: Unit, v: View): boolean => unit.roots.some((r) => r.status === "CONSUMED" && v.set.has(text(r.consumedBySaleId)));
+/**
+ * A candidate is a lineage with a CONSUMED root of a purged sale, or (R2, standalone RELEASED lineage) a lineage with NO CONSUMED member
+ * that a claim seeds through a typed evidence id that is in the purge (its application or deposit is a purged root). `judge` then demands
+ * that every member is RELEASED and every claim's evidence is purged; a lineage no claim of which rests on purged evidence never joins.
+ */
+const isCandidate = (unit: Unit, v: View): boolean => {
+  if (unit.roots.some((r) => r.status === "CONSUMED")) return unit.roots.some((r) => r.status === "CONSUMED" && v.set.has(text(r.consumedBySaleId)));
+  return unit.claims.some((c) => { const id = evidenceIdOf(c); return id !== "" && v.set.has(id); });
+};
 
 /** Inside the closure fixpoint: a candidate unit without a problem joins in full. True when the set grew. */
 export function joinLineages(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>): boolean {

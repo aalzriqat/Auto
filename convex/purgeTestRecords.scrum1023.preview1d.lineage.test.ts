@@ -384,3 +384,132 @@ describe("follow-up (e): once a read bound is hit every derived judgment is skip
     expect(m.ok).toBe(false);
   });
 });
+
+describe("round 1 (review) R2: a standalone RELEASED lineage (no CONSUMED member) of a purged application leaves whole", () => {
+  /** Deal 0 fully reversed and purged by its application; one RELEASED root with `claims` FINANCE claims on that application. */
+  async function released(suffix: string, claims = 2) {
+    const w = await seedWorld(suffix);
+    await reverseDeal(w, 0);
+    const app = w.targets[0].applicationId as Id<"financeApplications">;
+    const made = await w.t.run(async (ctx) => {
+      const a = (await ctx.db.get(app))!;
+      const root = await ctx.db.insert("commitmentRoots", { orgId: w.orgId, vehicleId: a.vehicleId, customerId: a.customerId, status: "RELEASED", openedAt: 1, openedBy: w.actorId, closedAt: 2 });
+      const ids: Id<"vehicleCommitmentClaims">[] = [];
+      for (let i = 0; i < claims; i += 1) {
+        ids.push(await ctx.db.insert("vehicleCommitmentClaims", { orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: app, createdAt: 1 + i, createdBy: w.actorId } as never));
+      }
+      return { root, ids, customerId: a.customerId, vehicleId: a.vehicleId };
+    });
+    return { w, app, ...made };
+  }
+  const go = (r: { w: World; app: Id<"financeApplications"> }, live: string[] = []) => preview(r.w, { applicationIds: [r.app] }, [], live);
+
+  test("a RELEASED-only lineage seeded by a claim on a purged application joins with all its claims: ok", async () => {
+    const r = await released("r2-ok");
+    const m = await go(r);
+    expect(m.refusals).toEqual([]);
+    expect(m.ok).toBe(true);
+    expect(m.idsByTable.commitmentRoots).toEqual([r.root]);
+    expect([...(m.idsByTable.vehicleCommitmentClaims ?? [])].sort((a, b) => a.localeCompare(b))).toEqual([...r.ids].sort((a, b) => a.localeCompare(b)));
+  });
+
+  test("one claim of the lineage rests on KEPT evidence: the whole lineage refuses COMMITMENT_EVIDENCE_KEPT and nothing of it leaves", async () => {
+    const r = await released("r2-kept-member");
+    const dep = await r.w.t.run((ctx) => ctx.db.insert("deposits", {
+      orgId: r.w.orgId, customerId: r.customerId, vehicleId: r.vehicleId, amount: 1, amountMinor: 1000, currency: "JOD", status: "REFUNDED", holdActive: false, createdBy: r.w.actorId, createdAt: 1,
+    }));
+    await r.w.t.run((ctx) => ctx.db.patch(r.ids[1], { evidenceKind: "DEPOSIT", depositId: dep, applicationId: undefined } as never));
+    const m = await go(r);
+    expect(codes(m)).toContain("COMMITMENT_EVIDENCE_KEPT");
+    expect(m.ok).toBe(false);
+    expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
+  });
+
+  test("a real customer's RELEASED root whose claims rest on a kept CANCELLED application and a kept REFUNDED deposit never joins, whatever is approved", async () => {
+    const r = await released("r2-real", 0);
+    const keptApp = r.w.targets[1].applicationId as Id<"financeApplications">;
+    const dep = await r.w.t.run((ctx) => ctx.db.insert("deposits", {
+      orgId: r.w.orgId, customerId: r.customerId, vehicleId: r.vehicleId, amount: 1, amountMinor: 1000, currency: "JOD", status: "REFUNDED", holdActive: false, createdBy: r.w.actorId, createdAt: 1,
+    }));
+    const claims = await r.w.t.run(async (ctx) => [
+      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: keptApp, createdAt: 1, createdBy: r.w.actorId } as never),
+      await ctx.db.insert("vehicleCommitmentClaims", { orgId: r.w.orgId, rootId: r.root, vehicleId: r.vehicleId, evidenceKind: "DEPOSIT", status: "RELEASED", depositId: dep, createdAt: 2, createdBy: r.w.actorId } as never),
+    ]);
+    const m = await go(r, [r.root, ...claims]);
+    expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
+    expect(m.idsByTable.vehicleCommitmentClaims ?? []).toEqual([]);
+    expect(codes(m)).toContain("APPROVED_ROW_NOT_IN_PURGE");
+    // the lineage is not touched by this purge (no claim rests on purged evidence): it must not even be judged, so no lineage refusal appears
+    expect(codes(m).filter((code) => code.startsWith("COMMITMENT_"))).toEqual([]);
+  });
+
+  test("a kept row that still names a member (a deposit's single claim pointer) refuses COMMITMENT_SHARED_LINEAGE", async () => {
+    const r = await released("r2-kept-referrer");
+    await r.w.t.run((ctx) => ctx.db.insert("deposits", {
+      orgId: r.w.orgId, customerId: r.customerId, vehicleId: r.vehicleId, amount: 1, amountMinor: 1000, currency: "JOD", status: "HELD", holdActive: false, createdBy: r.w.actorId, createdAt: 1,
+      singleVehicleCommitmentClaimId: r.ids[0],
+    }));
+    const m = await go(r);
+    expect(codes(m)).toContain("COMMITMENT_SHARED_LINEAGE");
+    expect(m.ok).toBe(false);
+  });
+
+  test("an OPEN member next to the RELEASED root refuses COMMITMENT_CURRENT_FOR_VEHICLE and no root leaves", async () => {
+    const r = await released("r2-open");
+    await r.w.t.run((ctx) => ctx.db.insert("commitmentRoots", { orgId: r.w.orgId, vehicleId: r.vehicleId, customerId: r.customerId, status: "OPEN", openedAt: 5, openedBy: r.w.actorId, restoredFromRootId: r.root }));
+    const m = await go(r);
+    expect(codes(m)).toContain("COMMITMENT_CURRENT_FOR_VEHICLE");
+    expect(m.idsByTable.commitmentRoots ?? []).toEqual([]);
+  });
+});
+
+describe("round 1 (review): guards that had no test of their own", () => {
+  test("LA/LN: a successor root CONSUMED by a KEPT sale does not join; the whole lineage stays (COMMITMENT_SHARED_LINEAGE)", async () => {
+    const l = await lineage("g-kept-successor-sale");
+    const keptSale = await l.w.t.run((ctx) => ctx.db.insert("sales", {
+      orgId: l.w.orgId, vehicleId: l.vehicleId, customerId: l.customerId, salespersonId: l.w.actorId, salePrice: 1, saleDate: 1, status: "COMPLETED",
+    } as never));
+    const r3 = await l.w.t.run((ctx) => ctx.db.insert("commitmentRoots", {
+      orgId: l.w.orgId, vehicleId: l.vehicleId, customerId: l.customerId, status: "CONSUMED", openedAt: 5, openedBy: l.w.actorId, closedAt: 6, consumedBySaleId: keptSale, restoredFromRootId: l.r2,
+    }));
+    const m = await run(l);
+    expect(codes(m)).toContain("COMMITMENT_SHARED_LINEAGE");
+    expect(m.ok).toBe(false);
+    expect(roots(m)).toEqual([]);
+    expect(roots(m)).not.toContain(r3);
+  });
+
+  test("CA: a RELEASED claim whose root row is gone refuses COMMITMENT_ROW_UNREAD on the claim itself", async () => {
+    const l = await lineage("g-unread-root");
+    const ghost = await l.w.t.run(async (ctx) => {
+      const root = await ctx.db.insert("commitmentRoots", { orgId: l.w.orgId, vehicleId: l.vehicleId, customerId: l.customerId, status: "RELEASED", openedAt: 9, openedBy: l.w.actorId, closedAt: 10 });
+      const claim = await ctx.db.insert("vehicleCommitmentClaims", { orgId: l.w.orgId, rootId: root, vehicleId: l.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: l.app, createdAt: 9, createdBy: l.w.actorId } as never);
+      await ctx.db.delete(root);
+      return claim;
+    });
+    const m = await run(l);
+    expect(m.ok).toBe(false);
+    expect(m.idsByTable.vehicleCommitmentClaims ?? []).toContain(ghost);
+    expect(m.refusals.some((r) => r.code === "COMMITMENT_ROW_UNREAD" && r.table === "vehicleCommitmentClaims")).toBe(true);
+  });
+
+  test("CF: a leaving claim that also names a KEPT live application (secondary reference) refuses COMMITMENT_EVIDENCE_LIVE", async () => {
+    const l = await lineage("g-secondary-application");
+    const deposit = await l.w.t.run((ctx) => ctx.db.insert("deposits", {
+      orgId: l.w.orgId, customerId: l.customerId, vehicleId: l.vehicleId, amount: 1, amountMinor: 1000, currency: "JOD", status: "REFUNDED", holdActive: false, createdBy: l.w.actorId, createdAt: 1,
+    }));
+    const keptApp = l.w.targets[1].applicationId as Id<"financeApplications">;
+    // the seeded deals are cancelled; a LIVE application is what the rule is about
+    await l.w.t.run((ctx) => ctx.db.patch(keptApp, { status: "APPROVED" }));
+    await l.w.t.run((ctx) => ctx.db.delete(l.c2));
+    await l.w.t.run((ctx) => ctx.db.insert("vehicleCommitmentClaims", {
+      orgId: l.w.orgId, rootId: l.r1, vehicleId: l.vehicleId, evidenceKind: "DEPOSIT", status: "ACTIVE", depositId: deposit, applicationId: keptApp, createdAt: 1, createdBy: l.w.actorId,
+    } as never));
+    const m = await run(l);
+    expect(m.refusals.some((r) => r.code === "COMMITMENT_EVIDENCE_LIVE" && r.table === "vehicleCommitmentClaims")).toBe(true);
+    expect(m.ok).toBe(false);
+  });
+});
+
+
+

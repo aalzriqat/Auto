@@ -163,7 +163,8 @@ describe("round 1 / R4 - a row joins only when nothing live still holds it", () 
     const m = await preview(w, { saleIds: [purgedSale] });
     // Phase 1d: the lineage is ONE unit (all or nothing). A successor a live sale consumed keeps the whole unit, so the
     // purged claim `first` no longer joins alone; the join guard still reports the successor (SHARED_WITH_LIVE).
-    expect(codes(m)).toContain("SHARED_WITH_LIVE");
+    // exact: the claims carry no depositId (COMMITMENT_ROW_UNREAD), the lineage stays whole (COMMITMENT_SHARED_LINEAGE), the closure holds the successor back (SHARED_WITH_LIVE)
+    expect(codes(m)).toEqual(["COMMITMENT_ROW_UNREAD", "COMMITMENT_SHARED_LINEAGE", "SHARED_WITH_LIVE"]);
     expect(m.ok).toBe(false);
     // `first` names the purged sale, so the closure still lists it; the refusal (not the listing) is what keeps ok false.
     expect(m.idsByTable.vehicleCommitmentClaims).toEqual([first]);
@@ -234,3 +235,5 @@ describe("round 1 / R5 - a reversed pair must be complete in both directions", (
     expect(codes(m)).toEqual(["JOURNAL_NOT_PAIRED"]);
   });
 });
+
+

@@ -37,13 +37,18 @@ export function makeDepositFixture(seedWorld: (suffix: string) => Promise<World>
     const source = (await dealEvents(w, 1))[0];
     const receipt = await cloneEntry(w, source._id, `dep-receipt-${suffix}`, false, { depositId, amountMinor: DEPOSIT_MINOR }, "DEPOSIT_RECEIVED");
     const refund = await cloneEntry(w, source._id, `dep-refund-${suffix}`, true, { depositId, amountMinor: DEPOSIT_MINOR }, "DEPOSIT_REFUNDED");
-    const payment = (direction: "IN" | "OUT", eventId: Id<"accountingEvents">, extra: Partial<Doc<"canonicalPayments">> = {}) =>
+    // The writers' real shape (depositRecording.ts, depositHelpers.ts via createCanonicalPayment): NO accountingEventId on a deposit
+    // payment, a `deposit_received_<id>` / `deposit_refund_<id>` key and an `externalReference` that names the deposit.
+    // A test that needs the ledger link passes `accountingEventId` in `extra`.
+    const payment = (direction: "IN" | "OUT", extra: Partial<Doc<"canonicalPayments">> = {}) =>
       w.t.run((ctx) => ctx.db.insert("canonicalPayments", {
-        orgId: w.orgId, direction, customerId: app.customerId, method: "CASH", amountMinor: DEPOSIT_MINOR, currency: "JOD", scale: 3, status: "SETTLED",
-        idempotencyKey: `pay-${direction}-${suffix}`, accountingEventId: eventId, createdBy: w.actorId, createdAt: 1, ...extra,
-      }));
-    const inPaymentId = await payment("IN", receipt.eventId);
-    const outPaymentId = await payment("OUT", refund.eventId);
+        orgId: w.orgId, direction, payerType: "CUSTOMER", customerId: app.customerId, method: "CASH", amountMinor: DEPOSIT_MINOR, currency: "JOD", scale: 3, status: "SETTLED",
+        idempotencyKey: direction === "IN" ? `deposit_received_${depositId}` : `deposit_refund_${depositId}`,
+        externalReference: direction === "IN" ? `Deposit ${depositId}` : `Deposit refund ${depositId}`,
+        receivedAt: 1, createdBy: w.actorId, createdAt: 1, ...extra,
+      } as never));
+    const inPaymentId = await payment("IN");
+    const outPaymentId = await payment("OUT");
     await w.t.run((ctx) => ctx.db.patch(depositId, { canonicalPaymentId: inPaymentId }));
     return { w, depositId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, receipt, refund, inPaymentId, outPaymentId };
   }
@@ -63,14 +68,16 @@ export function makeDepositFixture(seedWorld: (suffix: string) => Promise<World>
 
   const collection = (d: DepositWorld, extra: Record<string, unknown> = {}): Promise<Id<"collectionPayments">> =>
     d.w.t.run((ctx) => ctx.db.insert("collectionPayments", {
-      orgId: d.w.orgId, customerId: d.customerId, canonicalPaymentId: d.inPaymentId, direction: "IN", method: "CASH", amount: 50, paymentDate: 1, status: "POSTED",
+      orgId: d.w.orgId, customerId: d.customerId, canonicalPaymentId: d.inPaymentId, direction: "IN", method: "CASH", amount: 50, paymentDate: 1, paymentDateKind: "instant", status: "POSTED", idempotencyKey: `col-${d.depositId}`,
       reference: `Deposit ${d.depositId}`, cashierId: d.w.actorId, createdAt: 1, ...extra,
     } as never));
 
   /** A legacy cashflow row of the deposit, dated inside October (an OPEN period in these worlds). */
   const txn = (d: DepositWorld, type: "IN" | "OUT", amount: number, extra: Record<string, unknown> = {}): Promise<Id<"transactions">> =>
     d.w.t.run((ctx) => ctx.db.insert("transactions", {
-      orgId: d.w.orgId, type, amount, date: OCT_20, category: "DEPOSIT", description: "legacy deposit", depositId: d.depositId, isDeleted: true, ...extra,
+      orgId: d.w.orgId, type, amount, date: OCT_20, category: "DEPOSIT", description: "legacy deposit", depositId: d.depositId, isDeleted: true,
+      // writers: the IN receipt is `excludedFromRevenue: true`; the OUT refund row carries no such flag (depositRecording.ts, depositHelpers.ts)
+      ...(type === "IN" ? { excludedFromRevenue: true } : {}), idempotencyKey: `txn-${type}-${d.depositId}`, ...extra,
     } as never));
 
   /** A real row of the table a trace row's id field points at (the row is kept: only the field's rule is under test). */

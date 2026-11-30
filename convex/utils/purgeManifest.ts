@@ -206,7 +206,7 @@ export async function buildPurgeManifest(
     checkDepositLegacyProofs(run.set, tableRows, tok, run.refusals);
     checkKeptDepositReportGuard(run.set, tableRows, tok, run.refusals);
     legacyRowsByPeriod = await checkLegacyPeriods(ctx, orgId, run.budget, run.set, tableRows, run.refusals, limits.perTableCap);
-    refuseProtected(run, tableRows, tok, protectedIds, [...approvedLiveRowIds, ...approvedFieldClearIds, ...approvedTraceIds]);
+    refuseProtected(run, tableRows, [...grown.linesByJournal.values()].flat() as Row[], tok, protectedIds, [...approvedLiveRowIds, ...approvedFieldClearIds, ...approvedTraceIds]);
   }
   const events = new Map(purgedRows(run, tableRows, "accountingEvents").map((r) => [r._id, r as Doc<"accountingEvents">]));
   const journals = new Map(purgedRows(run, tableRows, "journalEntries").map((r) => [r._id, r as Doc<"journalEntries">]));

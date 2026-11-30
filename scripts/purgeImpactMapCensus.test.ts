@@ -293,6 +293,19 @@ describe("phase 1d: every id field of a trace table has a ruling, and the lineag
     expect(kinds.has("absent" as never)).toBe(true);
   });
 
+  test("the VALUE of every trace field rule is pinned (a field ruled benign instead of absent would hide a link)", () => {
+    expect(PURGE_TRACE_FIELD_RULES).toEqual({
+      paymentVouchers: { orgId: "benign", depositId: "purged", customerId: "sameAsDeposit", issuedBy: "benign" },
+      depositRequests: {
+        orgId: "benign", quoteId: "sameAsDeposit", customerId: "sameAsDeposit", vehicleId: "sameAsDeposit", requestedBy: "benign", resolvedBy: "benign", confirmedDepositId: "purged",
+      },
+      collectionPayments: {
+        orgId: "benign", bankAccountId: "absent", branchId: "benign", receivableId: "absent", customerId: "sameAsDeposit", vehicleId: "sameAsDeposit",
+        saleId: "absent", chequeId: "absent", canonicalPaymentId: "purged", paymentAllocationId: "absent", reconciliationId: "absent",
+        cashierId: "benign", voidedBy: "benign",
+      },
+    });
+  });
   test("the lineage units are built from fields that exist on the commitment tables, and only those link rows", () => {
     const pinned = new Set(allReferences().filter((r) => r.target === "commitmentRoots" || r.target === "vehicleCommitmentClaims").map((r) => `${r.table}.${r.path}`));
     for (const field of ["commitmentRoots.lineageRootId", "commitmentRoots.restoredFromRootId", "vehicleCommitmentClaims.restoredFromClaimId", "vehicleCommitmentClaims.rootId"]) {
@@ -300,3 +313,4 @@ describe("phase 1d: every id field of a trace table has a ruling, and the lineag
     }
   });
 });
+
