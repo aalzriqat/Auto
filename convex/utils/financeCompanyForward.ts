@@ -490,8 +490,8 @@ export async function assertForwardAllowsContributionChange(ctx: QueryCtx, app: 
   await refuseWhileForwardLive(ctx, app, CUSTOMER_PAYMENT_FORWARD_LIVE_REFUSAL);
 }
 
-/** The judgment both contribution guards share; only the refusal they throw differs. */
-async function refuseWhileForwardLive(ctx: QueryCtx, app: ForwardApp, refusal: ForwardCancelRefusal): Promise<void> {
+/** The judgment both contribution guards share (and a manual letter change, SCRUM-1067); only the refusal differs. */
+export async function refuseWhileForwardLive(ctx: QueryCtx, app: ForwardApp, refusal: ForwardCancelRefusal): Promise<void> {
   if (forwardIsLive(await deriveForwardState(ctx, app, FORWARD_VERSIONS_ONLY))) {
     throwAppError(refusal.code, refusal.message);
   }

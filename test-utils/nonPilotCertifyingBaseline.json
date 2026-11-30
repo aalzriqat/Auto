@@ -55,7 +55,6 @@
     "convex/financierLegNotApplicable.test.ts",
     "convex/fixedAssetLifecycleContainment.scrum560.test.ts",
     "convex/legacyCollectionRefundContainment.test.ts",
-    "convex/manualFinanceSettlement.test.ts",
     "convex/manualJournalAccountingDate.test.ts",
     "convex/manualJournalsPilotOffControl.scrum795.test.ts",
     "convex/migrateConsignedSaleBasis.test.ts",
