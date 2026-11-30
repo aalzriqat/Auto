@@ -46,6 +46,10 @@ const dealCockpitStages = defineBilingualMessages({
     "The approved purchase amount is not recorded",
     "قيمة الشراء المعتمدة غير مُسجَّلة",
   ],
+  BlockerNoApprovalLetter: [
+    "The finance company's approval letter is not entered yet",
+    "خطاب موافقة شركة التمويل لم يُدخَل بعد",
+  ],
   BlockerDocumentsIncomplete: ["Required documents are outstanding", "مستندات مطلوبة لم تُستكمل"],
   BlockerHandoverBlocked: ["The vehicle cannot be handed over yet", "لا يمكن تسليم المركبة بعد"],
   BlockerAwaitingSettlement: ["Waiting on settlement", "بانتظار التسوية"],
