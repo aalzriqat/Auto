@@ -1,0 +1,424 @@
+/**
+ * SCRUM-1045 - Cash receipts and payments report (read-only).
+ *
+ * Invariant under test (integer minor units, checked inside the query):
+ *   opening + money in - money out = closing, where closing is the ledger balance at `to`
+ *   (the Balance Sheet / bank book authority) and opening is that balance at `from - 1 ms`.
+ * An account that cannot be proven is WITHHELD with a reason and carries no figure.
+ *
+ * Oracles are independent of the module under test: balanceSheet(from - 1) and balanceSheet(to),
+ * and hard-coded fixture totals. Budget, proof and classification cases: accountingCashFlow.budgets.test.ts.
+ */
+import { describe, expect, test } from "vitest";
+import { api } from "./_generated/api";
+import { CASH_FLOW_LINE_SCAN_CAP, STATEMENT_PERMISSIONS } from "./accountingCashFlow";
+import { STATEMENT_PERMISSIONS as STATEMENTS_RULE } from "./supplierStatement";
+import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
+import { FROM, TO, Y, account, bank, day, member, put, report, seed as seedFixture, sheetNet, type Fx } from "../test-utils/cashFlowFixture";
+
+const MODULE_GLOB = import.meta.glob("./**/*.*s");
+const seed = () => seedFixture(MODULE_GLOB);
+describe("cash account", () => {
+  test("hard-coded fixture: opening, receipts, payments, closing, groups and lines with ids", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 500_000, date: day(4, 20), event: "DEPOSIT_RECEIVED" }); // before the period
+    const receipt = await put(fx, { acct: "cash", debit: 100_000, date: day(5, 10), event: "DEPOSIT_RECEIVED" });
+    const expense = await put(fx, { acct: "cash", credit: 30_000, date: day(5, 12), event: "EXPENSE_POSTED" });
+    await put(fx, { acct: "cash", debit: 7_000, date: day(6, 2), event: "DEPOSIT_RECEIVED" }); // after the period
+
+    const r = await report(fx);
+    expect(r.status).toBe("OK");
+    const cash = account(r, "cash");
+    expect(cash).toMatchObject({ status: "OK", openingMinor: 500_000, inMinor: 100_000, outMinor: 30_000, closingMinor: 570_000 });
+    expect(cash.groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ family: "DEPOSIT", inMinor: 100_000, outMinor: 0, count: 1 }),
+      expect.objectContaining({ family: "EXPENSE", inMinor: 0, outMinor: 30_000, count: 1 }),
+    ]));
+    expect(cash.lines.map((l) => l.lineId).sort()).toEqual([receipt.lineId, expense.lineId].sort());
+    expect(cash.lines.find((l) => l.lineId === receipt.lineId)).toMatchObject({
+      journalEntryId: receipt.journalEntryId, inMinor: 100_000, outMinor: 0, family: "DEPOSIT", date: day(5, 10),
+    });
+    expect(r.basis).toBe("UTC_LEDGER_POSTED");
+    expect(typeof r.generatedAt).toBe("number");
+  });
+
+  test("closing equals balanceSheet(to) and opening equals balanceSheet(from - 1 ms)", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 250_000, date: day(1, 3), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", credit: 40_000, date: day(5, 8), event: "EXPENSE_POSTED" });
+    await put(fx, { acct: "cash", debit: 90_000, date: day(5, 28), event: "COLLECTION_PAYMENT" });
+    const cash = account(await report(fx), "cash");
+    expect(cash.closingMinor).toBe(await sheetNet(fx, TO, fx.cash._id));
+    expect(cash.openingMinor).toBe(await sheetNet(fx, FROM - 1, fx.cash._id));
+    expect(cash.openingMinor! + cash.inMinor! - cash.outMinor!).toBe(cash.closingMinor);
+  });
+
+  test("boundary instants: from and to are inside the period, from-1 and to+1 are not", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 1_000, date: FROM - 1, event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", debit: 2_000, date: FROM, event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", debit: 4_000, date: TO, event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", debit: 8_000, date: TO + 1, event: "DEPOSIT_RECEIVED" });
+    expect(account(await report(fx), "cash")).toMatchObject({ openingMinor: 1_000, inMinor: 6_000, outMinor: 0, closingMinor: 7_000 });
+  });
+
+  test("opening of the next period equals closing of the previous one", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 300_000, date: day(5, 7), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", credit: 20_000, date: day(6, 9), event: "EXPENSE_POSTED" });
+    const june = account(await report(fx), "cash");
+    const july = account(await report(fx, { fromDate: TO + 1, toDate: Date.UTC(Y, 6, 31, 23, 59, 59, 999) }), "cash");
+    expect(july.openingMinor).toBe(june.closingMinor);
+    expect(july.closingMinor).toBe(280_000);
+  });
+
+  test("a closed (snapshot) period plus the open period", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 900_000, date: Date.UTC(Y - 1, 11, 20, 12), event: "DEPOSIT_RECEIVED", prior: true });
+    await put(fx, { acct: "cash", debit: 50_000, date: day(0, 15), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", credit: 10_000, date: day(1, 15), event: "EXPENSE_POSTED" });
+    const r = await report(fx, { fromDate: day(1, 1, 0), toDate: day(1, 28) });
+    expect(account(r, "cash")).toMatchObject({ openingMinor: 950_000, inMinor: 0, outMinor: 10_000, closingMinor: 940_000 });
+  });
+
+  test("DRAFT and VALIDATED entries are excluded", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 11_000, date: day(5, 9), event: "DEPOSIT_RECEIVED", status: "DRAFT" });
+    await put(fx, { acct: "cash", debit: 22_000, date: day(5, 9), event: "DEPOSIT_RECEIVED", status: "VALIDATED" });
+    await put(fx, { acct: "cash", debit: 5_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    expect(account(await report(fx), "cash")).toMatchObject({ inMinor: 5_000, closingMinor: 5_000 });
+  });
+
+  test("a reversal inside the period: both lines appear and net inside the original's group", async () => {
+    const fx = await seed();
+    const original = await put(fx, { acct: "cash", debit: 60_000, date: day(5, 10), event: "DEPOSIT_RECEIVED", status: "REVERSED" });
+    await put(fx, {
+      acct: "cash", credit: 60_000, date: day(5, 11), event: "JOURNAL_REVERSAL", category: "REVERSAL",
+      reversalOfEvent: original.eventId, reversalOfEntry: original.journalEntryId,
+    });
+    const cash = account(await report(fx), "cash");
+    expect(cash.lines).toHaveLength(2);
+    expect(cash.lines.filter((l) => l.reversal)).toHaveLength(1);
+    expect(cash.groups.filter((g) => g.family === "DEPOSIT")).toEqual([
+      expect.objectContaining({ inMinor: 60_000, outMinor: 60_000, count: 2 }),
+    ]);
+    expect(cash).toMatchObject({ openingMinor: 0, closingMinor: 0 });
+  });
+
+  test("a reversal after the period: the reversed original stays in the period, the reversal is outside", async () => {
+    const fx = await seed();
+    const original = await put(fx, { acct: "cash", debit: 60_000, date: day(5, 10), event: "DEPOSIT_RECEIVED", status: "REVERSED" });
+    await put(fx, {
+      acct: "cash", credit: 60_000, date: day(6, 3), event: "JOURNAL_REVERSAL", category: "REVERSAL",
+      reversalOfEvent: original.eventId, reversalOfEntry: original.journalEntryId,
+    });
+    expect(account(await report(fx), "cash")).toMatchObject({ inMinor: 60_000, outMinor: 0, closingMinor: 60_000 });
+  });
+
+  test("an entry with no classifiable event is its own visible group; manual and opening are labelled", async () => {
+    const fx = await seed();
+    await put(fx, { acct: "cash", debit: 3_000, date: day(5, 9) }); // SYSTEM, no event
+    await put(fx, { acct: "cash", debit: 4_000, date: day(5, 9), category: "MANUAL" });
+    await put(fx, { acct: "cash", debit: 5_000, date: day(5, 9), category: "OPENING_BALANCE" });
+    const families = account(await report(fx), "cash").groups.map((g) => g.family).sort();
+    expect(families).toEqual(["MANUAL_JOURNAL", "OPENING_BALANCE", "UNCLASSIFIED"]);
+    expect(families).not.toContain("OTHER");
+  });
+
+  test("a non-unique cash control account withholds cash with CASH_ACCOUNT_AMBIGUOUS", async () => {
+    const fx = await seed();
+    await fx.t.run((ctx) => ctx.db.insert("chartOfAccounts", { ...(({ _id, _creationTime, ...rest }) => rest)(fx.cash), code: "1199" }));
+    const cash = account(await report(fx), "cash");
+    expect(cash).toMatchObject({ status: "WITHHELD", reason: "CASH_ACCOUNT_AMBIGUOUS" });
+    expect(cash.closingMinor).toBeUndefined();
+  });
+
+  test("more scanned lines than the cap: OVER_LIMIT and no figure at all", async () => {
+    const fx = await seed();
+    await fx.t.run(async (ctx) => {
+      const base = { orgId: fx.orgId, currency: "JOD", scale: 3, accountingDate: day(5, 9) };
+      for (let i = 0; i <= CASH_FLOW_LINE_SCAN_CAP; i++) {
+        const journalEntryId = await ctx.db.insert("journalEntries", {
+          orgId: fx.orgId, periodId: fx.current._id, journalNumber: `BULK-${i}`, accountingDate: base.accountingDate,
+          sourceType: "test", sourceId: `bulk-${i}`, category: "SYSTEM", memo: "bulk", status: "POSTED", currency: "JOD",
+          postedBy: fx.userId, postedAt: base.accountingDate, createdAt: base.accountingDate,
+        });
+        await ctx.db.insert("journalLines", { ...base, journalEntryId, lineNumber: 1, accountId: fx.cash._id, debitMinor: 1, creditMinor: 0 });
+      }
+    });
+    const cash = account(await report(fx), "cash");
+    expect(cash).toMatchObject({ status: "WITHHELD", reason: "OVER_LIMIT" });
+    expect(cash.inMinor).toBeUndefined();
+    expect(cash.closingMinor).toBeUndefined();
+    expect(cash.lines).toEqual([]);
+  });
+
+  test("exactly the cap is shown", async () => {
+    const fx = await seed();
+    await fx.t.run(async (ctx) => {
+      const base = { orgId: fx.orgId, currency: "JOD", scale: 3, accountingDate: day(5, 9) };
+      for (let i = 0; i < CASH_FLOW_LINE_SCAN_CAP; i++) {
+        const journalEntryId = await ctx.db.insert("journalEntries", {
+          orgId: fx.orgId, periodId: fx.current._id, journalNumber: `AT-${i}`, accountingDate: base.accountingDate,
+          sourceType: "test", sourceId: `at-${i}`, category: "SYSTEM", memo: "bulk", status: "POSTED", currency: "JOD",
+          postedBy: fx.userId, postedAt: base.accountingDate, createdAt: base.accountingDate,
+        });
+        await ctx.db.insert("journalLines", { ...base, journalEntryId, lineNumber: 1, accountId: fx.cash._id, debitMinor: 1, creditMinor: 0 });
+        await incrementAccountSnapshot(ctx, { orgId: fx.orgId, accountId: fx.cash._id, currency: "JOD", periodId: fx.current._id, debitMinor: 1, creditMinor: 0 });
+      }
+    });
+    expect(account(await report(fx), "cash")).toMatchObject({ status: "OK", inMinor: CASH_FLOW_LINE_SCAN_CAP, closingMinor: CASH_FLOW_LINE_SCAN_CAP });
+  });
+
+  test("a posted line the balance authority does not know withholds with NOT_RECONCILED, never numbers", async () => {
+    const fx = await seed();
+    // Prior year is fully elapsed, so its balance comes from snapshots; this line has none.
+    await put(fx, { acct: "cash", debit: 1_000, date: Date.UTC(Y - 1, 5, 10, 12), event: "DEPOSIT_RECEIVED", prior: true, snapshot: false });
+    const r = await report(fx, { fromDate: Date.UTC(Y - 1, 5, 1), toDate: Date.UTC(Y - 1, 5, 30, 23, 59, 59, 999) });
+    expect(account(r, "cash")).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+    expect(account(r, "cash").closingMinor).toBeUndefined();
+  });
+});
+
+describe("bank accounts", () => {
+  test("per-bank figures, the sum of banks equals the combined, and the book balance agrees", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    const b = await bank(fx, "Bank B");
+    await put(fx, { acct: "bank", bankId: a, debit: 400_000, date: day(4, 1), event: "BANK_OPENING_BALANCE_LATE" });
+    await put(fx, { acct: "bank", bankId: a, debit: 80_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", bankId: a, credit: 25_000, date: day(5, 11), event: "SUPPLIER_PAYMENT_SETTLED" });
+    await put(fx, { acct: "bank", bankId: b, debit: 70_000, date: day(5, 12), event: "PAYMENT_LINK_RECEIVED" });
+    const r = await report(fx);
+    expect(account(r, "bank", a)).toMatchObject({ status: "OK", openingMinor: 400_000, inMinor: 80_000, outMinor: 25_000, closingMinor: 455_000 });
+    expect(account(r, "bank", b)).toMatchObject({ status: "OK", openingMinor: 0, inMinor: 70_000, outMinor: 0, closingMinor: 70_000 });
+    expect(r.combined).toMatchObject({ status: "OK", openingMinor: 400_000, inMinor: 150_000, outMinor: 25_000, closingMinor: 525_000 });
+    expect(account(r, "bank", a).closingMinor! + account(r, "bank", b).closingMinor!).toBe(await sheetNet(fx, TO, fx.bank._id));
+    expect(account(r, "bank", a).openingMinor).toBe(await sheetNet(fx, FROM - 1, fx.bank._id));
+    const book = await fx.asOwner.query(api.bankAccounts.getBookBalance, { orgId: fx.orgId, asOf: TO });
+    expect(book).toBeNull(); // neither bank is the reconciliation target; the control total above is the oracle
+  });
+
+  test("a deactivated bank with period activity is listed", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Gone");
+    await put(fx, { acct: "bank", bankId: a, debit: 5_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", bankId: a, credit: 5_000, date: day(5, 12), event: "SUPPLIER_PAYMENT_SETTLED" });
+    await fx.asOwner.mutation(api.bankAccounts.deactivate, { orgId: fx.orgId, bankAccountId: a });
+    const row = account(await report(fx), "bank", a);
+    expect(row).toMatchObject({ deleted: true, status: "OK", openingMinor: 0, inMinor: 5_000, outMinor: 5_000, closingMinor: 0 });
+  });
+
+  test("one bank line without attribution withholds every bank of that currency; cash stays", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await bank(fx, "Bank B");
+    await put(fx, { acct: "cash", debit: 9_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "bank", bankId: a, debit: 1_000, date: day(5, 10), event: "COLLECTION_PAYMENT" });
+    await put(fx, { acct: "bank", debit: 2_000, date: day(5, 15), event: "COLLECTION_PAYMENT", raw: true });
+    const r = await report(fx);
+    const banks = r.accounts.filter((x) => x.kind === "bank");
+    expect(banks).toHaveLength(2);
+    for (const b of banks) {
+      expect(b).toMatchObject({ status: "WITHHELD", reason: "UNATTRIBUTED_GL_ACTIVITY" });
+      expect(b.unattributed).toMatchObject({ count: 1, firstDate: day(5, 15) });
+      expect(b.closingMinor).toBeUndefined();
+    }
+    expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 9_000 });
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "ACCOUNT_WITHHELD" });
+  });
+
+  test("another currency is never summed in", async () => {
+    const fx = await seed();
+    const usd = await bank(fx, "Dollar", "USD");
+    await put(fx, { acct: "cash", debit: 1_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", debit: 77_00, date: day(5, 9), event: "DEPOSIT_RECEIVED", currency: "USD" });
+    await put(fx, { acct: "bank", bankId: usd, debit: 5_00, date: day(5, 9), event: "COLLECTION_PAYMENT", currency: "USD" });
+    const jod = await report(fx);
+    expect(jod.accounts.some((x) => x.kind === "bank")).toBe(false);
+    expect(account(jod, "cash").closingMinor).toBe(1_000);
+    const dollars = await report(fx, { currency: "USD" });
+    expect(account(dollars, "cash").closingMinor).toBe(77_00);
+    expect(account(dollars, "bank", usd).closingMinor).toBe(5_00);
+  });
+
+  test("another organisation's bank and lines never appear (same harness, second organisation)", async () => {
+    const fx = await seed();
+    const otherOrg = await fx.t.run((ctx) => ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() }));
+    const foreign = await fx.t.run((ctx) => ctx.db.insert("bankAccounts", {
+      orgId: otherOrg, name: "Foreign", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: 0, isActive: true,
+      isReconciliationTarget: false, createdBy: fx.userId, createdAt: 0, updatedAt: 0,
+    }));
+    // A foreign line on this organisation's own account id: the organisation prefix of every index must exclude it.
+    await fx.t.runUnwrapped(async (ctx) => {
+      const journalEntryId = await ctx.db.insert("journalEntries", {
+        orgId: otherOrg, journalNumber: "X-1", accountingDate: day(5, 10), sourceType: "test", sourceId: "x", category: "SYSTEM",
+        memo: "foreign", status: "POSTED", currency: "JOD", postedBy: fx.userId, postedAt: 1, createdAt: 1,
+      });
+      await ctx.db.insert("journalLines", {
+        orgId: otherOrg, journalEntryId, lineNumber: 1, accountId: fx.cash._id, debitMinor: 123_000, creditMinor: 0,
+        currency: "JOD", scale: 3, accountingDate: day(5, 10), bankAccountId: foreign,
+      });
+    });
+    const r = await report(fx);
+    expect(account(r, "cash")).toMatchObject({ status: "OK", closingMinor: 0, inMinor: 0 });
+    expect(r.accounts.filter((x) => x.kind === "bank")).toHaveLength(0);
+    expect(JSON.stringify(r)).not.toContain(String(foreign));
+  });
+});
+
+describe("transfers between own accounts", () => {
+  test("direction comes from the debit/credit side, not line order; combined excludes them", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "cash", debit: 200_000, date: day(5, 6), event: "DEPOSIT_RECEIVED" });
+    // Cash to bank: Cr cash, Dr bank. The money line is deliberately second on one side.
+    await put(fx, { acct: "cash", credit: 50_000, date: day(5, 10), event: "TREASURY_TRANSFER", moneyLineSecond: true });
+    await put(fx, { acct: "bank", bankId: a, debit: 50_000, date: day(5, 10), event: "TREASURY_TRANSFER" });
+    const r = await report(fx);
+    const cash = account(r, "cash");
+    const bk = account(r, "bank", a);
+    expect(cash).toMatchObject({ inMinor: 200_000, outMinor: 50_000, transfersOutMinor: 50_000, transfersInMinor: 0, closingMinor: 150_000 });
+    expect(bk).toMatchObject({ inMinor: 50_000, outMinor: 0, transfersInMinor: 50_000, closingMinor: 50_000 });
+    expect(cash.groups.find((g) => g.family === "OWN_TRANSFER")).toMatchObject({ outMinor: 50_000, inMinor: 0 });
+    expect(r.combined).toMatchObject({ status: "OK", inMinor: 200_000, outMinor: 0, transfersNetMinor: 0, closingMinor: 200_000 });
+  });
+
+  test("drawer deposit is an own-account transfer too", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "cash", debit: 90_000, date: day(5, 6), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", credit: 90_000, date: day(5, 8), event: "CASH_DRAWER_DEPOSITED" });
+    await put(fx, { acct: "bank", bankId: a, debit: 90_000, date: day(5, 8), event: "CASH_DRAWER_DEPOSITED" });
+    const r = await report(fx);
+    expect(r.combined).toMatchObject({ inMinor: 90_000, outMinor: 0, transfersNetMinor: 0 });
+  });
+});
+
+describe("payroll and commission lines (F8)", () => {
+  async function postBoth(fx: Fx) {
+    await put(fx, { acct: "cash", credit: 12_000, date: day(5, 9), event: "PAYROLL_PAID" });
+    await put(fx, { acct: "cash", credit: 3_000, date: day(5, 9), event: "COMMISSION_PAID" });
+    await put(fx, { acct: "cash", debit: 40_000, date: day(5, 9), event: "DEPOSIT_RECEIVED" });
+  }
+  const finance = ["view:finance", "view:cost_price"];
+
+  test("a statement reader without payroll/commission permission gets group totals only", async () => {
+    const fx = await seed();
+    await postBoth(fx);
+    const reader = await member(fx, "cf_finance", finance);
+    const cash = account(await reader.query(api.accountingCashFlow.cashReceiptsAndPayments, {
+      orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO }), "cash");
+    expect(cash.groups.find((g) => g.family === "PAYROLL")).toMatchObject({ outMinor: 12_000, restricted: true });
+    expect(cash.groups.find((g) => g.family === "COMMISSION")).toMatchObject({ outMinor: 3_000, restricted: true });
+    expect(cash.lines.map((l) => l.family)).toEqual(["DEPOSIT"]);
+    expect(cash.closingMinor).toBe(25_000);
+  });
+
+  test("view:payroll shows payroll lines only; view:commissions shows commission lines only", async () => {
+    const fx = await seed();
+    await postBoth(fx);
+    const pay = await member(fx, "cf_pay", [...finance, "view:payroll"]);
+    const com = await member(fx, "cf_com", [...finance, "view:commissions"]);
+    const args = { orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO };
+    const p = account(await pay.query(api.accountingCashFlow.cashReceiptsAndPayments, args), "cash");
+    const c = account(await com.query(api.accountingCashFlow.cashReceiptsAndPayments, args), "cash");
+    expect(p.lines.map((l) => l.family).sort()).toEqual(["DEPOSIT", "PAYROLL"]);
+    expect(p.groups.find((g) => g.family === "COMMISSION")?.restricted).toBe(true);
+    expect(p.groups.find((g) => g.family === "PAYROLL")?.restricted).toBe(false);
+    expect(c.lines.map((l) => l.family).sort()).toEqual(["COMMISSION", "DEPOSIT"]);
+  });
+
+  test("the owner sees everything", async () => {
+    const fx = await seed();
+    await postBoth(fx);
+    expect(account(await report(fx), "cash").lines).toHaveLength(3);
+  });
+});
+
+describe("access and arguments", () => {
+  test("the permission set is exactly the statements' rule", () => {
+    expect([...STATEMENT_PERMISSIONS]).toEqual([...STATEMENTS_RULE]);
+  });
+
+  const ARGS = (fx: Fx) => ({ orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO });
+  test("refused without view:finance", async () => {
+    const fx = await seed();
+    const caller = await member(fx, "cf_a", ["view:cost_price"]);
+    await expect(caller.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/permission/i);
+  });
+  test("refused without view:cost_price", async () => {
+    const fx = await seed();
+    const caller = await member(fx, "cf_b", ["view:finance"]);
+    await expect(caller.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/permission/i);
+  });
+  test("refused when unauthenticated", async () => {
+    const fx = await seed();
+    await expect(fx.t.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow();
+  });
+  test("refused for a member of another organisation", async () => {
+    const fx = await seed();
+    // Same harness: ids from two harnesses can collide, so the stranger owns a second organisation of this one.
+    const otherOrg = await fx.t.run((ctx) => ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() }));
+    const userId = await fx.t.run((ctx) => ctx.db.insert("users", { clerkId: "cf_stranger", email: "s@example.com", name: "S" }));
+    const roleId = await fx.t.run((ctx) => ctx.db.insert("roles", { orgId: otherOrg, name: "Owner", permissions: ["view:finance", "view:cost_price"], isSystemOwnerRole: true }));
+    await fx.t.run((ctx) => ctx.db.insert("memberships", { orgId: otherOrg, userId, roleId }));
+    const stranger = fx.t.withIdentity({ subject: "cf_stranger", clerkId: "cf_stranger" });
+    await expect(stranger.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow(/member/i);
+  });
+  test("refused without the accounting feature", async () => {
+    const fx = await seed();
+    const sub = await fx.t.run((ctx) => ctx.db.query("subscriptions").withIndex("by_org", (q) => q.eq("orgId", fx.orgId)).first());
+    await fx.t.run((ctx) => ctx.db.patch(sub!._id, { plan: "starter" }));
+    await expect(fx.asOwner.query(api.accountingCashFlow.cashReceiptsAndPayments, ARGS(fx))).rejects.toThrow();
+  });
+
+  test.each([
+    ["from after to", { fromDate: TO, toDate: FROM }],
+    ["fractional date", { fromDate: FROM + 0.5 }],
+    ["negative date", { fromDate: -5 }],
+    ["NaN date", { toDate: Number.NaN }],
+    ["fractional end date", { toDate: TO + 0.5 }],
+    ["empty currency", { currency: "" }],
+    ["unsupported currency", { currency: "ZZZ9" }],
+  ])("argument validation: %s", async (_name, over) => {
+    const fx = await seed();
+    await expect(report(fx, over)).rejects.toThrow();
+  });
+
+  test("a financial reset in progress withholds the whole report", async () => {
+    const fx = await seed();
+    await fx.t.run((ctx) => ctx.db.patch(fx.orgId, { financialResetGeneration: 2, financialResetCompletedGeneration: 1 }));
+    const r = await report(fx);
+    expect(r).toMatchObject({ status: "WITHHELD", reason: "RESET_IN_PROGRESS", accounts: [] });
+  });
+});
+
+describe("not yet posted", () => {
+  test("counts queued and failed outbox postings dated in the period, not posted ones or other dates", async () => {
+    const fx = await seed();
+    const ev = (status: "PENDING" | "POSTED" | "FAILED", accountingDate: number, n: number) =>
+      fx.t.run((ctx) => ctx.db.insert("pendingAccountingEvents", {
+        orgId: fx.orgId, kind: "POST", status, idempotencyKey: `ob-${n}`, accountingDate, actorId: fx.userId, attempts: 0, createdAt: accountingDate, sourceType: "test", sourceId: `o-${n}`,
+      } as never));
+    await ev("PENDING", day(5, 10), 1);
+    await ev("FAILED", day(5, 11), 2);
+    await ev("POSTED", day(5, 12), 3);
+    await ev("PENDING", day(8, 1), 4);
+    await ev("PENDING", day(0, 1), 5); // before the period
+    expect((await report(fx)).notYetPosted).toEqual({ count: 2, atLeast: false });
+  });
+
+  test("more queued rows than the count cap: a lower bound, flagged", async () => {
+    const fx = await seed();
+    await fx.t.run(async (ctx) => {
+      for (let i = 0; i < 201; i++) {
+        await ctx.db.insert("pendingAccountingEvents", {
+          orgId: fx.orgId, kind: "POST", status: "PENDING", idempotencyKey: `cap-${i}`, accountingDate: day(5, 10), actorId: fx.userId,
+          attempts: 0, createdAt: 1, sourceType: "test", sourceId: `c-${i}`,
+        } as never);
+      }
+    });
+    expect((await report(fx)).notYetPosted).toEqual({ count: 200, atLeast: true });
+  });
+});
