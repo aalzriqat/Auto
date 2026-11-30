@@ -699,4 +699,14 @@ describe("SCRUM-1057 (Seat 2 B2, reversal side): a request whose mirror the engi
     });
     expect(done.alreadyReversed).toBe(false);
   });
+  test("an event that is not a mirror is not refused by the mirror rule even if it points at a manual journal event", async () => {
+    const w = await world("d4m4");
+    const { eventId: manualEventId } = await postJournal(w);
+    const { eventId } = await seedOtherFamily(w);
+    await w.t.run((ctx) => ctx.db.patch(eventId, { reversalOfEventId: manualEventId }));
+    const done = await w.asReviewer.mutation(internal.accountingLedger.reverse, {
+      orgId: w.orgId, originalEventId: eventId, reversalDate: JOURNAL_DATE, reason: REASON, idempotencyKey: nextKey("ledger1057"),
+    });
+    expect(done.alreadyReversed).toBe(false);
+  });
 });
