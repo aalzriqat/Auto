@@ -18,6 +18,10 @@ const messages = defineBilingualMessages({
     "This report needs finance access and cost-price access, like the other financial statements. Ask an administrator to update your role.",
     "يحتاج هذا التقرير إلى صلاحية المالية وصلاحية عرض سعر التكلفة، مثل باقي القوائم المالية. اطلب من المسؤول تحديث دورك.",
   ],
+  CashFlowCurrencyUnknown: [
+    "This report needs the organization's currency, which could not be read: it is not set, or your role cannot view the settings. Ask an administrator.",
+    "يحتاج هذا التقرير إلى عملة المؤسسة، وتعذّرت قراءتها: إما أنها غير محددة أو أن دورك لا يتيح عرض الإعدادات. راجع المسؤول.",
+  ],
   CashFlowCurrencyUnsupported: [
     "This report cannot be shown in the organization's currency ({currency}).",
     "لا يمكن عرض هذا التقرير بعملة المؤسسة ({currency}).",
@@ -30,7 +34,6 @@ const messages = defineBilingualMessages({
   CashFlowTotalPayments: ["Total payments", "إجمالي المدفوعات"],
   CashFlowSourceColumn: ["Source", "المصدر"],
   CashFlowAmountColumn: ["Amount", "المبلغ"],
-  CashFlowLinesColumn: ["Lines", "عدد البنود"],
   CashFlowNoneInSection: ["None in this period", "لا يوجد في هذه الفترة"],
   CashFlowRestricted: ["Total only: your role cannot see these lines", "الإجمالي فقط: دورك لا يتيح عرض هذه البنود"],
   CashFlowNoMovement: [
@@ -60,8 +63,8 @@ const messages = defineBilingualMessages({
     "عدد القيود في هذه الفترة أكبر من أن يُتحقق منه. اختر فترة أقصر.",
   ],
   CashFlowReason_PROOF_TOO_LARGE: [
-    "The opening or closing balance could not be proven. Choose whole calendar months.",
-    "تعذّر إثبات الرصيد الافتتاحي أو الختامي. اختر أشهراً تقويمية كاملة.",
+    "The opening or closing balance could not be proven within this report's limits.",
+    "تعذّر إثبات الرصيد الافتتاحي أو الختامي ضمن حدود هذا التقرير.",
   ],
   CashFlowReason_UNATTRIBUTED_GL_ACTIVITY: [
     "Some bank entries are not linked to one of the listed bank accounts.",
@@ -118,6 +121,8 @@ const messages = defineBilingualMessages({
   ],
   CashFlowFamily_OWN_TRANSFER: ["Transfers between own accounts", "تحويلات بين الحسابات الخاصة"],
   CashFlowFamily_UNCLASSIFIED: ["Unclassified", "غير مصنّف"],
+  // Its own label: under the "Opening balance" row, the journal's "Opening balance" would read as the same figure.
+  CashFlowFamily_OPENING_BALANCE: ["Opening balance entries", "قيود الرصيد الافتتاحي"],
   CashFlowFamilyUnknown: ["Unrecognised source ({family})", "مصدر غير معروف ({family})"],
   CashFlowShowLines: ["Show lines ({count})", "عرض البنود ({count})"],
   CashFlowDate: ["Date", "التاريخ"],
