@@ -1,0 +1,90 @@
+{
+  "id": "cash-flow-bank-side-that-cannot-be-listed-withholds-the-combined-figure",
+  "fingerprint": "4435a6007c8ba055961eeaa63b8d63325faf0ae5ec1dfcb91e6c6660a3536bb4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "action": "database.postCashDeposit",
+      "input": {
+        "amountMinor": 4000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.createBankAccounts",
+      "input": {
+        "count": 50,
+        "currency": "USD",
+        "thenOne": "JOD"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "cash.status",
+      "value": "OK"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 4000
+    },
+    {
+      "observable": "bank.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "bank.reason",
+      "value": "PROOF_TOO_LARGE"
+    },
+    {
+      "observable": "combined.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "combined.reason",
+      "value": "ACCOUNT_WITHHELD"
+    },
+    {
+      "observable": "combined.closingMinor",
+      "value": "absent"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.bankSide.test.ts",
+    "testName": "more than 50 bank rows, none of the first 50 in the currency: banks are withheld and so is the combined figure"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+

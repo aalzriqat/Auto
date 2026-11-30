@@ -63,7 +63,7 @@ test("preview shows the opening's own figures, the server-fixed window and the c
   expect(await s.preparer.query(previewRecognition, { orgId: s.orgId })).toEqual({
     available: true, blockedReason: null, openingDate: s.asOfDate, windowStart: s.windowStart, windowEnd: s.windowEnd,
     openingNetRetainedMinor: OPENING_RETAINED, openingExpenseMinor: OPENING_EXPENSES, recognisedMarginMinor: 0,
-    remainingCeilingMinor: OPENING_RETAINED, codeClash: false });
+    remainingCeilingMinor: OPENING_RETAINED, codeClash: false, netResultCodeClash: false });
   await recogniseOnce(s);
   expect(await s.preparer.query(previewRecognition, { orgId: s.orgId })).toMatchObject({
     recognisedMarginMinor: MARGIN, remainingCeilingMinor: OPENING_RETAINED - MARGIN });
@@ -104,9 +104,10 @@ test("approval provisions the two system accounts once, and works when the organ
   expect(await accountCodes(bare)).toEqual(["PRE_SYSTEM_COST_OF_SALES:5190:COGS:false", "PRE_SYSTEM_SALES:4190:REVENUE:false"]);
   vi.useRealTimers();
   const full = await seed(false, true);
-  expect(await accountCodes(full)).toHaveLength(2);
+  // A new organisation's default chart carries the net-only account 4191 as well; a sales-and-cost approval adds nothing to it.
+  expect(await accountCodes(full)).toHaveLength(3);
   await recogniseOnce(full);
-  expect(await accountCodes(full)).toHaveLength(2);
+  expect(await accountCodes(full)).toHaveLength(3);
 });
 
 test("approval posts exactly one balanced journal of three lines at the opening date", async () => {

@@ -1,0 +1,50 @@
+{
+  "id": "pre-system-net-result-undo-posts-the-two-line-mirror",
+  "fingerprint": "10488b0b5454539de2c4876599a28c99733ee8053368c42a6894abfeb65e6f6e",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "runId": "scrum997-net-result-only",
+    "hunter": "scripted",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemUndo.approve",
+      "input": {
+        "figures": "netResult",
+        "reportPath": "fastAndSlow"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "undo.journalLines",
+      "value": 2
+    },
+    {
+      "observable": "reports",
+      "value": "restoredToBefore"
+    },
+    {
+      "observable": "secondApproval.ledgerWritten",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26395",
+      "digest": "f2d04c97f17d495f05e080a1db50f61058870df42c92cb30a97da5d5a9ad0c57"
+    }
+  ],
+  "impl": {
+    "file": "convex/openingPreSystemNetResult.scrum997.test.ts",
+    "testName": "the undo of a net-only recognition posts exactly the two-line mirror at the same date, restores both reports and a second approval posts nothing, on the fast and the slow report path"
+  },
+  "matrixRow": "SCRUM997-pre-system"
+}
