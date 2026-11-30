@@ -547,6 +547,8 @@ import type * as utils_quotedCommercialDeal from "../utils/quotedCommercialDeal.
 import type * as utils_receivableDocumentWriter from "../utils/receivableDocumentWriter.js";
 import type * as utils_reportDealFigures from "../utils/reportDealFigures.js";
 import type * as utils_reportFigures from "../utils/reportFigures.js";
+import type * as utils_reportPreSystemResult from "../utils/reportPreSystemResult.js";
+import type * as utils_reportRangeGuard from "../utils/reportRangeGuard.js";
 import type * as utils_reportRowWorking from "../utils/reportRowWorking.js";
 import type * as utils_reportSettlementEvidence from "../utils/reportSettlementEvidence.js";
 import type * as utils_retainedCreditMessages from "../utils/retainedCreditMessages.js";
@@ -1195,6 +1197,8 @@ declare const fullApi: ApiFromModules<{
   "utils/receivableDocumentWriter": typeof utils_receivableDocumentWriter;
   "utils/reportDealFigures": typeof utils_reportDealFigures;
   "utils/reportFigures": typeof utils_reportFigures;
+  "utils/reportPreSystemResult": typeof utils_reportPreSystemResult;
+  "utils/reportRangeGuard": typeof utils_reportRangeGuard;
   "utils/reportRowWorking": typeof utils_reportRowWorking;
   "utils/reportSettlementEvidence": typeof utils_reportSettlementEvidence;
   "utils/retainedCreditMessages": typeof utils_retainedCreditMessages;
