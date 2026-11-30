@@ -15,7 +15,7 @@ import {
   MANUAL_FINANCIER_IS_CONFIGURED_COMPANY_REFUSAL,
 } from "./manualFinanceRefusals";
 
-/** Most letters the name-suggestion read looks at; far above the distinct financiers one dealership uses. */
+/** Most letters the name-suggestion read looks at. It bounds letters, not distinct financiers. */
 const FINANCIER_SUGGESTION_SCAN_BOUND = 300;
 /** An organisation has a handful of configured finance companies; this bound is far above that. */
 const CONFIGURED_COMPANY_NAME_SCAN_BOUND = 200;
@@ -56,21 +56,27 @@ export async function assertLetterChangeAllowed(
  */
 export async function payerFor(
   ctx: QueryCtx,
-  app: Pick<Doc<"financeApplications">, "_id" | "orgId" | "status">,
+  app: Pick<Doc<"financeApplications">, "_id" | "orgId" | "status" | "manualApproval">,
   typedName: string
 ): Promise<{ financierName: string; nameKey: string }> {
   const orgId = app.orgId;
   assertManualLetterApproved(app);
   const nameKey = financierNameKey(typedName);
-  const configured = await ctx.db
-    .query("financeCompanies")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .take(CONFIGURED_COMPANY_NAME_SCAN_BOUND);
-  if (configured.some((company) => financierNameKey(company.name) === nameKey)) {
-    throwAppError(
-      MANUAL_FINANCIER_IS_CONFIGURED_COMPANY_REFUSAL.code,
-      MANUAL_FINANCIER_IS_CONFIGURED_COMPANY_REFUSAL.message
-    );
+  // The collision is checked for a NEW name only. A letter already holding this name was accepted when no company
+  // had it; a company configured later must not block an S correction or an identical retry on that letter.
+  const stored = app.manualApproval;
+  const storedKey = stored === undefined ? undefined : (stored.financierNameKey ?? financierNameKey(stored.financierName));
+  if (storedKey !== nameKey) {
+    const configured = await ctx.db
+      .query("financeCompanies")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .take(CONFIGURED_COMPANY_NAME_SCAN_BOUND);
+    if (configured.some((company) => financierNameKey(company.name) === nameKey)) {
+      throwAppError(
+        MANUAL_FINANCIER_IS_CONFIGURED_COMPANY_REFUSAL.code,
+        MANUAL_FINANCIER_IS_CONFIGURED_COMPANY_REFUSAL.message
+      );
+    }
   }
   const sameKey = await ctx.db
     .query("financeApplications")

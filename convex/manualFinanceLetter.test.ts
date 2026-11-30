@@ -166,6 +166,79 @@ describe("SCRUM-1067 - the financier's name: key, snapping, configured-company c
   });
 });
 
+describe("SCRUM-1067 remediation - the letter writer's separation of duties and name rules", () => {
+  test("the deal's own salesperson is refused even when they hold the approval permission; a second approver is accepted", async () => {
+    const s = await seedDealership("sod");
+    // The manager holds approve:finance_application (the sales role does not), and opens the deal.
+    const { applicationId } = await manualApplication(s, s.manager.as);
+    expect((await readApp(s, applicationId))?.salespersonId).toBe(s.manager.userId);
+    const before = await readApp(s, applicationId);
+    expect(await refusalOf(enterLetter(s, applicationId, { as: s.manager.as }, { S: 0 }))).toMatch(/own application/i);
+    expect(await readApp(s, applicationId)).toEqual(before);
+    expect(await refusalOf(enterLetter(s, applicationId, { as: s.approver.as }, { S: 0 }))).toBeNull();
+    expect((await readApp(s, applicationId))?.manualApproval?.approvedAmountMinor).toBe(G);
+  });
+
+  test("a company configured AFTER the letter does not block an S correction or an identical retry; a NEW letter with that name is still refused", async () => {
+    const s = await seedDealership("late_company");
+    const { applicationId } = await manualApplication(s);
+    await enterLetter(s, applicationId, { financierName: "Jordan Auto Finance" }, { S: 1_575_000 });
+    await finishWithoutPatches(s, applicationId);
+    await s.t.run((ctx) =>
+      ctx.db.insert("financeCompanies", {
+        orgId: s.orgId, name: "jordan auto finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0,
+        isActive: true, defaultLtvPercent: 100, adminFees: 0,
+      })
+    );
+    // Identical retry: accepted (a no-op), not refused for a collision that did not exist when the letter was entered.
+    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "Jordan Auto Finance" }, { S: 1_575_000 }))).toBeNull();
+    // S corrected after handover: accepted.
+    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "Jordan Auto Finance" }, { S: 1_000_000 }))).toBeNull();
+    expect((await readApp(s, applicationId))?.manualApproval?.dealerSendsMinor).toBe(1_000_000);
+    // A different application typing that name as a NEW letter is still refused.
+    const secondVehicleId = await s.t.run((ctx) =>
+      ctx.db.insert("vehicles", {
+        orgId: s.orgId, vin: "VIN1067LATE", make: "Kia", model: "Sportage", year: 2024, mileage: 10,
+        color: "Blue", fuelType: "Gasoline", transmission: "Automatic",
+        sellingPrice: G / SCALE, status: "AVAILABLE", sourceType: "STOCK" as const, purchasePrice: 9_000,
+      })
+    );
+    const secondQuote = await s.owner.as.mutation(api.quotes.saveQuote, {
+      orgId: s.orgId, customerId: s.customerId, vehicleId: secondVehicleId,
+      vehiclePrice: G / SCALE, downPayment: 0, termMonths: 48,
+      mode: "MANUAL_FINANCE_COMPANY", manualProviderName: "Other finance option", manualAdminFees: 0, manualProfitRate: 5,
+    });
+    const second = await s.owner.as.mutation(api.applications.createFromQuote, { orgId: s.orgId, quoteId: secondQuote });
+    await s.owner.as.mutation(api.applications.updateStatus, { orgId: s.orgId, applicationId: second, status: "UNDER_REVIEW" });
+    await s.approver.as.mutation(api.applications.updateStatus, { orgId: s.orgId, applicationId: second, status: "APPROVED" });
+    expect(await refusalCodeOf(enterLetter(s, second, { financierName: "Jordan Auto Finance" }, { S: 0 }))).toBe("MANUAL_FINANCIER_IS_CONFIGURED_COMPANY");
+  });
+
+  test("a name with no letter or digit in it (its key would be empty) is refused and writes nothing", async () => {
+    const s = await seedDealership("empty_key");
+    const { applicationId } = await manualApplication(s);
+    const before = await readApp(s, applicationId);
+    for (const symbolsOnly of ["--", "***", "...", "(*)", "\u{1F3E6}"]) {
+      expect(financierNameKey(symbolsOnly)).toBe("");
+      expect(await refusalOf(enterLetter(s, applicationId, { financierName: symbolsOnly }, { S: 0 }))).toMatch(/name/i);
+    }
+    expect(await readApp(s, applicationId)).toEqual(before);
+    expect(await refusalCodeOf(enterLetter(s, applicationId, { financierName: "A-1 Finance" }, { S: 0 }))).toBeNull();
+  });
+
+  test("a letter row whose stored key is empty is never offered as a suggestion", async () => {
+    const s = await seedDealership("empty_key_row");
+    const { applicationId } = await manualApplication(s);
+    await enterLetter(s, applicationId, { financierName: "Al-Ameen Islamic Finance" }, { S: 0 });
+    await s.t.run(async (ctx) => {
+      const app = await ctx.db.get(applicationId);
+      if (!app?.manualApproval) throw new Error("The fixture letter is missing.");
+      await ctx.db.patch(applicationId, { manualApproval: { ...app.manualApproval, financierName: "--", financierNameKey: "" } });
+    });
+    expect(await s.approver.as.query(api.manualFinancierNames.suggestManualFinancierNames, { orgId: s.orgId })).toEqual([]);
+  });
+});
+
 describe("SCRUM-1067 - name suggestions (5)", () => {
   test("lists each used name once, needs finance approval permission, and is scoped to the organisation", async () => {
     const s = await seedDealership("sug_a");
