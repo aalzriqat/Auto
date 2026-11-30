@@ -19,7 +19,6 @@ import {
   SUPPLIER_PAYABLES_RECON_OPENING_SOURCE_WARNING,
   SUPPLIER_PAYABLES_RECON_OVER_LIMIT_WARNING,
   OPENING_SUSPENSE_OPEN_WARNING,
-  MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING,
 } from "./utils/closeWarnings";
 import { computeCloseChecklist } from "./accountingPeriods";
 import { getCumulativeBalancesAsOf } from "./accounting/accountSnapshots";
@@ -1174,8 +1173,6 @@ test("R15f exhausted close headroom reports unverified suspense rather than an o
   const checklist = await owner.query(api.accountingPeriods.closeChecklist, { orgId, periodId });
   expect(checklist.warnings).not.toContain(OPENING_SUSPENSE_OPEN_WARNING);
   expect(checklist.warnings).toContain("[OPENING_SUSPENSE_UNAVAILABLE] The opening-balance suspense balance could not be verified. Review the opening source and ledger, then re-check.");
-  // SCRUM-1057 D5: the manual-journal movement read is refused by the same exhausted headroom; the close says so instead of failing or passing silently.
-  expect(checklist.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
   await owner.mutation(api.accountingPeriods.close, { orgId, periodId, acknowledgedWarnings: checklist.warnings });
   expect((await t.run(ctx => ctx.db.get(periodId)))?.status).toBe("CLOSED");
 }), 300_000);

@@ -31,6 +31,7 @@ import type * as accounting_lateBankOpening from "../accounting/lateBankOpening.
 import type * as accounting_manualJournalAmounts from "../accounting/manualJournalAmounts.js";
 import type * as accounting_manualJournalPosting from "../accounting/manualJournalPosting.js";
 import type * as accounting_manualJournalProof from "../accounting/manualJournalProof.js";
+import type * as accounting_manualJournalReaderBridge from "../accounting/manualJournalReaderBridge.js";
 import type * as accounting_manualJournalReversalGuard from "../accounting/manualJournalReversalGuard.js";
 import type * as accounting_openingAllocations from "../accounting/openingAllocations.js";
 import type * as accounting_openingBankIdentity from "../accounting/openingBankIdentity.js";
@@ -674,6 +675,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/manualJournalAmounts": typeof accounting_manualJournalAmounts;
   "accounting/manualJournalPosting": typeof accounting_manualJournalPosting;
   "accounting/manualJournalProof": typeof accounting_manualJournalProof;
+  "accounting/manualJournalReaderBridge": typeof accounting_manualJournalReaderBridge;
   "accounting/manualJournalReversalGuard": typeof accounting_manualJournalReversalGuard;
   "accounting/openingAllocations": typeof accounting_openingAllocations;
   "accounting/openingBankIdentity": typeof accounting_openingBankIdentity;

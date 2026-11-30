@@ -41,7 +41,10 @@ import { recognizedDueThroughDateMinor } from "./utils/expenseAmortization";
 import { reconciliationEventFamilySupported, SUPPORTED_SOURCE_FAMILIES, type ReconciliationControlFamily } from "./accounting/reconciliationSourceFamilies";
 import { settlementView } from "./utils/supplierSettlement";
 import { AP_AFFECTING_BY_EVENT_TYPE, SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE } from "./accounting/postingRules";
-import { MANUAL_LINE_LIMIT, combineWithManual, combineWithManualOrExhaust, combineWithManualOrUnnamed, loadManualJournals, type ReconciledCurrency } from "./accounting/manualJournalAmounts";
+import { combineWithManual, combineWithManualOrExhaust, combineWithManualOrUnnamed, type ReconciledCurrency } from "./accounting/manualJournalAmounts";
+import {
+  excuseManualJournals, laterActivityVerdict, linesOutsideManual, reconcileReceivablesWithManual, reconciledCurrencyFields, type ArReconciledCurrency,
+} from "./accounting/manualJournalReaderBridge";
 
 /**
  * GL Phase 14 note on aggregation: every aggregate below keys on
@@ -728,10 +731,7 @@ export const arAging = query({
 
 export type SubledgerReconciliationResult = {
   currencies: string[];
-  byCurrency: Record<
-    string,
-    { glArBalanceMinor: number; subledgerOutstandingMinor: number; discrepancyMinor: number; manualMinor: number; residualMinor: number; isReconciled: boolean }
-  >;
+  byCurrency: Record<string, ArReconciledCurrency>;
   isReconciled: boolean;
 };
 
@@ -784,12 +784,7 @@ export async function computeSubledgerReconciliation(
     }
 
     // SCRUM-1057 D5: the manual-journal amount is named; the blocker follows the residual (gl - sub - manual).
-    const combined = await combineWithManualOrUnnamed(ctx, { orgId, accounts: arAccountIds, sign: "DEBIT", cutoff: toDate }, glByCurrency, subByCurrency);
-    const byCurrency = Object.fromEntries(combined.currencies.map((currency) => {
-      const { glBalanceMinor: glArBalanceMinor, subledgerBalanceMinor: subledgerOutstandingMinor, ...rest } = combined.byCurrency[currency];
-      return [currency, { glArBalanceMinor, subledgerOutstandingMinor, ...rest }];
-    }));
-    return { currencies: combined.currencies, byCurrency, isReconciled: combined.isReconciled };
+    return reconcileReceivablesWithManual(ctx, { orgId, accounts: arAccountIds, cutoff: toDate }, glByCurrency, subByCurrency);
 }
 
 export const subledgerReconciliation = query({
@@ -1275,9 +1270,8 @@ async function laterApControlActivity(
   if (lines.length === 0) return "NONE";
   // SCRUM-1057 D5: a manual journal proven by its own event is named later activity. It moves no payable row, so it neither
   // marks the native sub-ledger as moved nor needs attributing; every other later line is judged exactly as before.
-  const manual = await loadManualJournals(ctx, orgId);
-  if (manual.status === "OVER_LIMIT") return "OVER_LIMIT";
-  const others = lines.filter((line) => !manual.ids.has(line.journalEntryId));
+  const others = await linesOutsideManual(ctx, orgId, lines);
+  if (others === "OVER_LIMIT") return "OVER_LIMIT";
   if (others.length === 0) return lines.length > lineLimit ? "OVER_LIMIT" : "NONE";
   if (hasNativeRow) return "UNEXPLAINED";
   if (lines.length > lineLimit) return "OVER_LIMIT";
@@ -1583,9 +1577,7 @@ const openingFamilyReconciliationValidator = v.object({
   attributionStatus: v.optional(v.union(v.literal("ATTRIBUTED"), v.literal("UNALLOCATED"), v.literal("UNAVAILABLE"))),
   heldOpeningMinor: v.optional(v.record(v.string(), v.number())),
   currencies: v.array(v.string()),
-  byCurrency: v.record(v.string(), v.object({
-    glBalanceMinor: v.number(), subledgerBalanceMinor: v.number(), discrepancyMinor: v.number(), manualMinor: v.number(), residualMinor: v.number(), isReconciled: v.boolean(),
-  })),
+  byCurrency: v.record(v.string(), v.object(reconciledCurrencyFields)),
   isReconciled: v.boolean(),
   status: v.union(v.literal("AVAILABLE"), v.literal("UNAVAILABLE")),
   unavailableReason: v.optional(v.union(v.literal("OVER_LIMIT"), v.literal("PENDING_POSTINGS"), v.literal("OPENING_SOURCE_UNAVAILABLE"), v.literal("AS_OF_DATE_UNSUPPORTED"), v.literal("SOURCE_FAMILY_UNSUPPORTED"))),
@@ -1809,9 +1801,7 @@ async function controlSourceFamilyRefusal(
   for (const id of voidJournals) distinctJournalIds.delete(id);
   if (distinctJournalIds.size === 0) return null;
   // SCRUM-1057 D5: a manual journal proven by its own event is a recognised family; its amount is named by the reader, not refused.
-  const manual = await loadManualJournals(ctx, orgId);
-  if (manual.status === "OVER_LIMIT") return "OVER_LIMIT";
-  for (const id of manual.ids) distinctJournalIds.delete(id);
+  if ((await excuseManualJournals(ctx, orgId, distinctJournalIds)) === "OVER_LIMIT") return "OVER_LIMIT";
   if (distinctJournalIds.size === 0) return null;
 
   if (3 * distinctJournalIds.size <= PROVENANCE_RANGE_BUDGET) {
@@ -2666,17 +2656,8 @@ export async function computeSupplierReceivablesReconciliation(
     // error, or a difference that is only timing. The subledger cannot be rebuilt at the cutoff (a receipt
     // carries no date), so this is refused rather than approximated.
     // SCRUM-1057 D5: later lines that all belong to PROVEN manual journals are named, not refused (they move no row).
-    const manualJournals = await loadManualJournals(ctx, orgId);
-    if (manualJournals.status === "OVER_LIMIT") return unavailable("OVER_LIMIT");
-    for (const accountId of gl.accountsWithLaterLines) {
-      if (!subledgerAccounts.has(accountId)) continue;
-      const later = await openingDatabase(ctx).query("journalLines")
-        .withIndex("by_org_account_date", (q) => q.eq("orgId", orgId).eq("accountId", accountId).gt("accountingDate", cutoff))
-        .take(MANUAL_LINE_LIMIT + 1);
-      if (later.length > MANUAL_LINE_LIMIT || later.some((line) => !manualJournals.ids.has(line.journalEntryId))) {
-        return unavailable("ACTIVITY_AFTER_CUTOFF");
-      }
-    }
+    const laterActivity = await laterActivityVerdict(ctx, { orgId, accountsWithLaterLines: gl.accountsWithLaterLines, subledgerAccounts, cutoff });
+    if (laterActivity !== "OK") return unavailable(laterActivity);
     for (const balance of gl.balances) {
       glByCurrency.set(balance.currency, addBalanceMinor(glByCurrency.get(balance.currency) ?? 0, addBalanceMinor(balance.debitMinor, -balance.creditMinor)));
     }
@@ -2714,7 +2695,7 @@ export const supplierReceivablesReconciliation = query({
     glBalanceLabel: v.object({ en: v.string(), ar: v.string() }),
     currencies: v.array(v.string()),
     byCurrency: v.record(v.string(), v.object({
-      glBalanceMinor: v.number(), subledgerBalanceMinor: v.number(), discrepancyMinor: v.number(), manualMinor: v.number(), residualMinor: v.number(), isReconciled: v.boolean(),
+      ...reconciledCurrencyFields,
       marginMinor: v.number(), recoveryMinor: v.number(), linkedMinor: v.number(), unlinkedMinor: v.number(),
     })),
     isReconciled: v.boolean(),

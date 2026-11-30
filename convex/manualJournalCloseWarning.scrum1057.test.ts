@@ -13,6 +13,12 @@ import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture"
 import { MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING, manualJournalMovementWarning } from "./utils/closeWarnings";
 import { MANUAL_EVENT_LIMIT } from "./accounting/manualJournalAmounts";
 
+const exhausted = vi.hoisted(() => ({ on: false }));
+vi.mock("./accounting/manualJournalAmounts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./accounting/manualJournalAmounts")>();
+  const { ReadHeadroomExhausted: Exhausted } = await import("./accounting/accountSnapshots");
+  return { ...real, manualControlMovementWarnings: (...args: Parameters<typeof real.manualControlMovementWarnings>) => exhausted.on ? Promise.reject(new Exhausted()) : real.manualControlMovementWarnings(...args) };
+});
 vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
@@ -131,5 +137,18 @@ describe("SCRUM-1057 D5: the close checklist names manual movement on a control 
     });
     const out = await checklist(w);
     expect(out.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
+  });
+
+  // The transaction's own read budget running out inside the helper is the platform behaviour `verifyOpeningRead` exists for
+  // (the R15f suite drives it for the other opening reads); convex-test cannot exhaust it here, so the helper is made to throw it.
+  test("a read budget that runs out while reading manual journals gives the fixed warning, never an error or silence", async () => {
+    const w = await world("closeH");
+    exhausted.on = true;
+    try {
+      const out = await checklist(w);
+      expect(out.warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
+    } finally {
+      exhausted.on = false;
+    }
   });
 });
