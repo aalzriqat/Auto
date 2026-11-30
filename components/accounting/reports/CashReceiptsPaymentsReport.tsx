@@ -40,10 +40,14 @@ export const CASH_FLOW_REASON_KEY: Record<CashFlowReason, TranslationKey> = {
   UNAVAILABLE: "CashFlowReason_UNAVAILABLE",
 };
 
-/** Families the report adds beyond the journal's source families (convex/accounting/cashFlowAssembly.ts). */
+/**
+ * Families labelled by this report rather than by the journal's `JournalSource_<family>`: the two the report adds
+ * (convex/accounting/cashFlowAssembly.ts), and OPENING_BALANCE, whose journal label would repeat the opening row's.
+ */
 export const CASH_FLOW_OWN_FAMILY_KEY: Record<string, TranslationKey> = {
   OWN_TRANSFER: "CashFlowFamily_OWN_TRANSFER",
   UNCLASSIFIED: "CashFlowFamily_UNCLASSIFIED",
+  OPENING_BALANCE: "CashFlowFamily_OPENING_BALANCE",
 };
 
 const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
@@ -82,8 +86,14 @@ function Notice({ tone, children }: Readonly<{ tone: "warning" | "danger"; child
 
 type StatementRow =
   | { kind: "amount"; id: string; label: string; note?: string; amountMinor: number | undefined; strong?: boolean }
-  | { kind: "heading"; id: string; label: string }
   | { kind: "none"; id: string; label: string };
+
+/** One row group (`tbody`) of a statement; `heading` heads every row in it (scope="rowgroup", WCAG H63). */
+type StatementBlock = { id: string; heading?: string; rows: StatementRow[] };
+
+function amountRow(id: string, label: string, amountMinor: number | undefined, strong = false): StatementRow {
+  return { kind: "amount", id, label, amountMinor, strong };
+}
 
 function groupRows(groups: readonly CashFlowGroup[], side: "in" | "out", t: Translate): StatementRow[] {
   const listed = groups.filter((group) => (side === "in" ? group.inMinor : group.outMinor) !== 0);
@@ -99,13 +109,13 @@ function groupRows(groups: readonly CashFlowGroup[], side: "in" | "out", t: Tran
 
 function StatementTable({
   caption,
-  rows,
+  blocks,
   currency,
   t,
   formatMoney,
 }: Readonly<{
   caption: string;
-  rows: readonly StatementRow[];
+  blocks: readonly StatementBlock[];
   currency: string;
   t: Translate;
   formatMoney: ReportMoneyFormatter;
@@ -120,38 +130,46 @@ function StatementTable({
             <TableHead scope="col" className="text-end">{t("CashFlowAmountColumn")}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {rows.map((row) => {
-            if (row.kind === "heading") {
-              return (
-                <TableRow key={row.id} className="bg-muted/30">
-                  <TableHead scope="colgroup" colSpan={2} className="text-foreground">{row.label}</TableHead>
-                </TableRow>
-              );
-            }
-            if (row.kind === "none") {
-              return (
-                <TableRow key={row.id}>
-                  <TableCell colSpan={2} className="text-muted-foreground">{row.label}</TableCell>
-                </TableRow>
-              );
-            }
-            return (
-              <TableRow key={row.id}>
-                <TableHead scope="row" className={row.strong ? "font-semibold text-foreground" : "font-normal text-foreground"}>
-                  <div>{row.label}</div>
-                  {row.note ? <div className="text-xs text-muted-foreground">{row.note}</div> : null}
-                </TableHead>
-                <TableCell className={`text-end tabular-nums ${row.strong ? "font-semibold" : ""}`}>
-                  {typeof row.amountMinor === "number" ? formatMoney(row.amountMinor, currency) : "—"}
-                </TableCell>
+        {blocks.map((block) => (
+          <TableBody key={block.id} className="border-b last:border-b-0">
+            {block.heading ? (
+              <TableRow className="bg-muted/30">
+                <TableHead scope="rowgroup" colSpan={2} className="text-foreground">{block.heading}</TableHead>
               </TableRow>
-            );
-          })}
-        </TableBody>
+            ) : null}
+            <StatementRows rows={block.rows} currency={currency} formatMoney={formatMoney} />
+          </TableBody>
+        ))}
       </Table>
     </AccountingTableFrame>
   );
+}
+
+function StatementRows({
+  rows,
+  currency,
+  formatMoney,
+}: Readonly<{ rows: readonly StatementRow[]; currency: string; formatMoney: ReportMoneyFormatter }>) {
+  return rows.map((row) => {
+    if (row.kind === "none") {
+      return (
+        <TableRow key={row.id}>
+          <TableCell colSpan={2} className="text-muted-foreground">{row.label}</TableCell>
+        </TableRow>
+      );
+    }
+    return (
+      <TableRow key={row.id}>
+        <TableHead scope="row" className={row.strong ? "font-semibold text-foreground" : "font-normal text-foreground"}>
+          <div>{row.label}</div>
+          {row.note ? <div className="text-xs text-muted-foreground">{row.note}</div> : null}
+        </TableHead>
+        <TableCell className={`text-end tabular-nums ${row.strong ? "font-semibold" : ""}`}>
+          {typeof row.amountMinor === "number" ? formatMoney(row.amountMinor, currency) : "—"}
+        </TableCell>
+      </TableRow>
+    );
+  });
 }
 
 function LinesTable({
@@ -261,15 +279,19 @@ function AccountSection({
             currency={currency}
             t={t}
             formatMoney={formatMoney}
-            rows={[
-              { kind: "amount", id: "opening", label: t("CashFlowOpening"), amountMinor: account.openingMinor, strong: true },
-              { kind: "heading", id: "receipts", label: t("CashFlowReceipts") },
-              ...groupRows(groups, "in", t),
-              { kind: "amount", id: "receipts-total", label: t("CashFlowTotalReceipts"), amountMinor: account.inMinor, strong: true },
-              { kind: "heading", id: "payments", label: t("CashFlowPayments") },
-              ...groupRows(groups, "out", t),
-              { kind: "amount", id: "payments-total", label: t("CashFlowTotalPayments"), amountMinor: account.outMinor, strong: true },
-              { kind: "amount", id: "closing", label: t("CashFlowClosing"), amountMinor: account.closingMinor, strong: true },
+            blocks={[
+              { id: "opening", rows: [amountRow("opening", t("CashFlowOpening"), account.openingMinor, true)] },
+              {
+                id: "receipts",
+                heading: t("CashFlowReceipts"),
+                rows: [...groupRows(groups, "in", t), amountRow("receipts-total", t("CashFlowTotalReceipts"), account.inMinor, true)],
+              },
+              {
+                id: "payments",
+                heading: t("CashFlowPayments"),
+                rows: [...groupRows(groups, "out", t), amountRow("payments-total", t("CashFlowTotalPayments"), account.outMinor, true)],
+              },
+              { id: "closing", rows: [amountRow("closing", t("CashFlowClosing"), account.closingMinor, true)] },
             ]}
           />
           {lines.length > 0 ? (
@@ -308,18 +330,33 @@ function CombinedSection({
             currency={currency}
             t={t}
             formatMoney={formatMoney}
-            rows={[
-              { kind: "amount", id: "opening", label: t("CashFlowOpening"), amountMinor: combined.openingMinor, strong: true },
-              { kind: "heading", id: "receipts", label: t("CashFlowReceipts") },
-              ...groupRows(combined.groups ?? [], "in", t),
-              { kind: "amount", id: "receipts-total", label: t("CashFlowTotalReceipts"), amountMinor: combined.inMinor, strong: true },
-              { kind: "heading", id: "payments", label: t("CashFlowPayments") },
-              ...groupRows(combined.groups ?? [], "out", t),
-              { kind: "amount", id: "payments-total", label: t("CashFlowTotalPayments"), amountMinor: combined.outMinor, strong: true },
-              { kind: "amount", id: "transfers-in", label: t("CashFlowTransfersIn"), amountMinor: combined.transfersInMinor },
-              { kind: "amount", id: "transfers-out", label: t("CashFlowTransfersOut"), amountMinor: combined.transfersOutMinor },
-              { kind: "amount", id: "transfers-net", label: t("CashFlowTransfersNet"), amountMinor: combined.transfersNetMinor },
-              { kind: "amount", id: "closing", label: t("CashFlowClosing"), amountMinor: combined.closingMinor, strong: true },
+            blocks={[
+              { id: "opening", rows: [amountRow("opening", t("CashFlowOpening"), combined.openingMinor, true)] },
+              {
+                id: "receipts",
+                heading: t("CashFlowReceipts"),
+                rows: [
+                  ...groupRows(combined.groups ?? [], "in", t),
+                  amountRow("receipts-total", t("CashFlowTotalReceipts"), combined.inMinor, true),
+                ],
+              },
+              {
+                id: "payments",
+                heading: t("CashFlowPayments"),
+                rows: [
+                  ...groupRows(combined.groups ?? [], "out", t),
+                  amountRow("payments-total", t("CashFlowTotalPayments"), combined.outMinor, true),
+                ],
+              },
+              {
+                id: "transfers",
+                rows: [
+                  amountRow("transfers-in", t("CashFlowTransfersIn"), combined.transfersInMinor),
+                  amountRow("transfers-out", t("CashFlowTransfersOut"), combined.transfersOutMinor),
+                  amountRow("transfers-net", t("CashFlowTransfersNet"), combined.transfersNetMinor),
+                ],
+              },
+              { id: "closing", rows: [amountRow("closing", t("CashFlowClosing"), combined.closingMinor, true)] },
             ]}
           />
         </>

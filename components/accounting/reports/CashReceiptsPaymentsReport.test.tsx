@@ -35,6 +35,10 @@ function line(id: string, family: string, inMinor: number, outMinor: number) {
   };
 }
 
+/**
+ * The cash account's and the combined totals and closing deliberately do NOT equal the sum of their parts, so a
+ * screen that added the groups up itself instead of showing the backend's figures fails.
+ */
 function okReport(): CashFlowReport {
   return {
     status: "OK", currency: "JOD", fromDate: FROM, toDate: TO, generatedAt: TO, basis: "UTC_LEDGER_POSTED",
@@ -42,7 +46,7 @@ function okReport(): CashFlowReport {
     accounts: [
       {
         kind: "cash", name: "Cash", active: true, deleted: false, status: "OK",
-        openingMinor: 1_000_000, closingMinor: 1_234_500, inMinor: 500_000, outMinor: 265_500,
+        openingMinor: 1_000_000, closingMinor: 1_111_111, inMinor: 512_345, outMinor: 270_001,
         transfersInMinor: 0, transfersOutMinor: 200_000,
         groups: [
           { family: "OWN_TRANSFER", inMinor: 0, outMinor: 200_000, count: 1, restricted: false },
@@ -57,6 +61,7 @@ function okReport(): CashFlowReport {
         transfersInMinor: 200_000, transfersOutMinor: 0,
         groups: [
           { family: "BRAND_NEW_FAMILY", inMinor: 90_250, outMinor: 0, count: 1, restricted: false },
+          { family: "OPENING_BALANCE", inMinor: 10_000, outMinor: 0, count: 1, restricted: false },
           { family: "OWN_TRANSFER", inMinor: 200_000, outMinor: 0, count: 1, restricted: false },
           { family: "SUPPLIER", inMinor: 0, outMinor: 120_000, count: 1, restricted: false },
         ],
@@ -64,7 +69,7 @@ function okReport(): CashFlowReport {
       },
     ],
     combined: {
-      status: "OK", openingMinor: 950_000, closingMinor: 1_354_750, inMinor: 590_250, outMinor: 185_500,
+      status: "OK", openingMinor: 950_000, closingMinor: 1_400_000, inMinor: 600_000, outMinor: 185_500,
       transfersInMinor: 200_000, transfersOutMinor: 200_000, transfersNetMinor: 0,
       groups: [
         { family: "BRAND_NEW_FAMILY", inMinor: 90_250, outMinor: 0, count: 1, restricted: false },
@@ -86,6 +91,30 @@ function amountOf(region: HTMLElement, rowLabel: string): string {
   return header.parentElement?.querySelector("td")?.textContent ?? "";
 }
 
+/** The text of `row`'s cell under the column headed `column` in `table`'s header row. */
+function cellUnder(table: HTMLTableElement, row: HTMLTableRowElement, column: string): string {
+  const headers = Array.from(table.tHead?.rows[0]?.cells ?? []).map((cell) => cell.textContent);
+  const index = headers.indexOf(column);
+  if (index < 0) throw new Error(`no column ${column}`);
+  return row.cells[index]?.textContent ?? "";
+}
+
+/**
+ * The [source, amount] rows of the row group a section heading heads. The heading is a `th scope="rowgroup"`, which
+ * applies to the rest of its own `tbody` (WCAG technique H63), so membership is read from the markup, not the order.
+ */
+function rowsUnder(region: HTMLElement, heading: string): string[][] {
+  const cell = Array.from(region.querySelectorAll<HTMLTableCellElement>('th[scope="rowgroup"]'))
+    .find((th) => th.textContent === heading);
+  if (!cell) throw new Error(`no row group ${heading}`);
+  const body = cell.closest("tbody");
+  const table = cell.closest("table");
+  if (!body || !table) throw new Error(`no row group ${heading}`);
+  return Array.from(body.rows)
+    .filter((row) => !row.contains(cell))
+    .map((row) => [cellUnder(table, row, "Source"), cellUnder(table, row, "Amount")]);
+}
+
 describe("CashReceiptsPaymentsReport", () => {
   test("renders each account and the combined figure from the backend's fields, in the backend's order", () => {
     render(<CashReceiptsPaymentsReport report={okReport()} locale="en" t={enT} formatMoney={enMoney} />);
@@ -96,25 +125,27 @@ describe("CashReceiptsPaymentsReport", () => {
     const cash = section("Cash on hand");
     expect(amountOf(cash, "Opening balance")).toBe(enMoney(1_000_000, "JOD"));
     expect(amountOf(cash, "Vehicle sale")).toBe(enMoney(500_000, "JOD"));
-    expect(amountOf(cash, "Total receipts")).toBe(enMoney(500_000, "JOD"));
+    // The backend's totals and closing, not the sum of the rows above them.
+    expect(amountOf(cash, "Total receipts")).toBe(enMoney(512_345, "JOD"));
     expect(amountOf(cash, "Transfers between own accounts")).toBe(enMoney(200_000, "JOD"));
     expect(amountOf(cash, "Payroll")).toBe(enMoney(65_500, "JOD"));
     expect(within(cash).getByText("Total only: your role cannot see these lines")).toBeTruthy();
-    expect(amountOf(cash, "Total payments")).toBe(enMoney(265_500, "JOD"));
-    expect(amountOf(cash, "Closing balance")).toBe("JOD 1,234.500");
+    expect(amountOf(cash, "Total payments")).toBe(enMoney(270_001, "JOD"));
+    expect(amountOf(cash, "Closing balance")).toBe("JOD\u00a01,111.111");
     expect(within(cash).getByText("Show lines (2)")).toBeTruthy();
 
     const bank = section("Arab Bank 0042");
     expect(within(bank).getByText("Inactive")).toBeTruthy();
-    expect(amountOf(bank, "Opening balance")).toBe("-JOD 50.000");
+    expect(amountOf(bank, "Opening balance")).toBe("-JOD\u00a050.000");
+    expect(amountOf(bank, "Opening balance entries")).toBe(enMoney(10_000, "JOD"));
     expect(amountOf(bank, "Unrecognised source (BRAND_NEW_FAMILY)")).toBe(enMoney(90_250, "JOD"));
     expect(amountOf(bank, "Supplier")).toBe(enMoney(120_000, "JOD"));
 
     const combined = section("All cash and bank accounts");
-    expect(amountOf(combined, "Total receipts")).toBe(enMoney(590_250, "JOD"));
+    expect(amountOf(combined, "Total receipts")).toBe(enMoney(600_000, "JOD"));
     expect(amountOf(combined, "Total payments")).toBe(enMoney(185_500, "JOD"));
     expect(amountOf(combined, "Net transfers between own accounts")).toBe(enMoney(0, "JOD"));
-    expect(amountOf(combined, "Closing balance")).toBe(enMoney(1_354_750, "JOD"));
+    expect(amountOf(combined, "Closing balance")).toBe(enMoney(1_400_000, "JOD"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -178,6 +209,34 @@ describe("CashReceiptsPaymentsReport", () => {
     expect(screen.getByText("CashFlowNoAccounts")).toBeTruthy();
   });
 
+  test("a source with money both in and out lands under Receipts with its money in and under Payments with its money out", () => {
+    const report = okReport();
+    report.accounts[0] = {
+      ...report.accounts[0],
+      groups: [{ family: "SALE", inMinor: 70_000, outMinor: 30_000, count: 2, restricted: false }],
+      lines: [line("l1", "SALE", 70_000, 0), line("l2", "SALE", 0, 30_000)],
+    };
+    render(<CashReceiptsPaymentsReport report={report} locale="en" t={enT} formatMoney={enMoney} />);
+    const cash = section("Cash on hand");
+
+    expect(Array.from(cash.querySelectorAll("th[scope]"), (th) => th.getAttribute("scope"))).not.toContain("colgroup");
+    expect(rowsUnder(cash, "Receipts")).toEqual([
+      ["Vehicle sale", enMoney(70_000, "JOD")],
+      ["Total receipts", enMoney(512_345, "JOD")],
+    ]);
+    expect(rowsUnder(cash, "Payments")).toEqual([
+      ["Vehicle sale", enMoney(30_000, "JOD")],
+      ["Total payments", enMoney(270_001, "JOD")],
+    ]);
+
+    const linesTable = cash.querySelectorAll("table")[1];
+    const lineRows = Array.from(linesTable.tBodies[0].rows);
+    expect(lineRows.map((row) => [cellUnder(linesTable, row, "Money in"), cellUnder(linesTable, row, "Money out")])).toEqual([
+      [enMoney(70_000, "JOD"), ""],
+      ["", enMoney(30_000, "JOD")],
+    ]);
+  });
+
   test("Arabic: every label is Arabic and no key leaks onto the screen", () => {
     const report = okReport();
     report.accounts[1] = { ...report.accounts[1], status: "WITHHELD", reason: "PROOF_TOO_LARGE", groups: [], lines: [] };
@@ -185,7 +244,7 @@ describe("CashReceiptsPaymentsReport", () => {
     const { container } = render(<CashReceiptsPaymentsReport report={report} locale="ar" t={arT} formatMoney={arMoney} />);
     expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("المقبوضات والمدفوعات النقدية");
     expect(screen.getByRole("region", { name: "النقد في الصندوق" })).toBeTruthy();
-    expect(amountOf(section("النقد في الصندوق"), "الرصيد الختامي")).toBe(arMoney(1_234_500, "JOD"));
+    expect(amountOf(section("النقد في الصندوق"), "الرصيد الختامي")).toBe(arMoney(1_111_111, "JOD"));
     expect(screen.getAllByRole("alert")[0].textContent).toContain("تعذّر إثبات الرصيد الافتتاحي أو الختامي");
     expect(container.textContent).not.toMatch(/CashFlow|JournalSource_|Opening balance|Receipts/);
   });
