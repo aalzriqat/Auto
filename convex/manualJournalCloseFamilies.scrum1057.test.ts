@@ -140,6 +140,18 @@ describe("SCRUM-1057 D5: the close warning covers every control account a reader
     expect(after.blockers).toEqual(before.blockers);
   });
 
+  test("more accounts sharing one system key than can be read gives the fixed warning, never silence", async () => {
+    const w = await world("famDup");
+    await seedManual(w, against(w, w.bySystemKey("PREPAID_EXPENSES")._id, "DEBIT"));
+    await w.t.run(async (ctx) => {
+      const original = await ctx.db.query("chartOfAccounts").withIndex("by_org_systemKey", (q) => q.eq("orgId", w.orgId).eq("systemKey", "PREPAID_EXPENSES")).first();
+      if (!original) throw new Error("the system account is missing");
+      const { _id, _creationTime, ...copy } = original;
+      for (let i = 0; i < 20; i += 1) await ctx.db.insert("chartOfAccounts", { ...copy, code: `${copy.code}${i}` });
+    });
+    expect((await checklist(w)).warnings).toContain(MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING);
+  });
+
   test("an opening whose declaration cannot be read in full gives the fixed warning, never silence", async () => {
     const w = await world("famInc");
     await seedManual(w, against(w, w.customLiability, "CREDIT"));
