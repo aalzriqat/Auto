@@ -219,6 +219,9 @@ export const generalLedgerTables = {
       v.literal("POST_MANUAL_JOURNAL"),
       v.literal("CREATE_MANUAL_JOURNAL_DRAFT"),
       v.literal("REJECT_MANUAL_JOURNAL"),
+      v.literal("REQUEST_MANUAL_JOURNAL_REVERSAL"),
+      v.literal("REVERSE_MANUAL_JOURNAL"),
+      v.literal("DISMISS_MANUAL_JOURNAL_REVERSAL"),
       v.literal("REVERSE_EVENT"),
       v.literal("OPEN_PERIOD"),
       v.literal("CLOSE_PERIOD"),
@@ -299,6 +302,8 @@ export const generalLedgerTables = {
       debitMinor: v.number(),
       creditMinor: v.number(),
       description: v.optional(v.string()),
+      // SCRUM-1057: the physical bank a bank-control line moves; absent on every other line.
+      bankAccountId: v.optional(v.id("bankAccounts")),
     })),
     // SCRUM-50: the accounting date the preparer declared for the economic
     // event. OPTIONAL only so drafts written before SCRUM-50 remain readable —
@@ -312,6 +317,8 @@ export const generalLedgerTables = {
     decidedAt: v.optional(v.number()),
     rejectionReason: v.optional(v.string()),
     journalEntryId: v.optional(v.id("journalEntries")),
+    // SCRUM-1057 D4: set when the posted journal is reversed; the request row holds who asked and who approved.
+    reversalRequestId: v.optional(v.id("manualJournalReversalRequests")),
   })
     .index("by_org_status", ["orgId", "status"])
     .index("by_org_time", ["orgId", "createdAt"])

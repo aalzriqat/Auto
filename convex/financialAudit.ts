@@ -13,9 +13,12 @@ import { MutationCtx } from "./_generated/server";
 import { requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS } from "./utils/permissions";
 import { assertManualJournalsEnabled } from "./utils/manualJournalContainment";
-import { scaleForCurrency } from "./utils/money";
-import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
-import { SYSTEM_KEYS } from "./utils/defaultChart";
+import { postAccountingEvent } from "./accounting/postingEngine";
+import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayloadOf } from "./utils/manualJournalPayload";
+import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "./utils/manualJournalValidation";
+import type { ManualJournalLine } from "./utils/manualJournalValidation";
+import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
+import { requireManualJournalNotPosted, settleDraftFromPostedEvent } from "./accounting/manualJournalProof";
 import { draftPayrollReader, projectAuditRow } from "./utils/financialAuditProjection";
 import type { AuditActionType } from "./utils/financialAuditProjection";
 import { hasPlanFeature } from "./utils/subscriptionFeatures";
@@ -132,92 +135,14 @@ const manualJournalLineValidator = v.object({
   accountId: v.id("chartOfAccounts"),
   debitMinor: v.number(),
   creditMinor: v.number(),
+  bankAccountId: v.optional(v.id("bankAccounts")),
   description: v.optional(v.string()),
 });
 
-export type ManualJournalLine = {
-  accountId: Id<"chartOfAccounts">;
-  debitMinor: number;
-  creditMinor: number;
-  description?: string;
-};
-
-// Per-line validation (safe integers, non-negative, exactly one side non-zero)
-// plus the overall balance check. Shared by draft creation and approval, since
-// approval must not trust that nothing changed since the draft was created.
-export function validateManualJournalLines(lines: ManualJournalLine[]): number {
-  for (const [idx, line] of lines.entries()) {
-    const n = idx + 1;
-    if (!Number.isSafeInteger(line.debitMinor) || !Number.isSafeInteger(line.creditMinor)) {
-      throw new ConvexError(`Line ${n}: amounts must be integer minor-unit values.`);
-    }
-    if (line.debitMinor < 0 || line.creditMinor < 0) {
-      throw new ConvexError(`Line ${n}: amounts cannot be negative.`);
-    }
-    if (line.debitMinor > 0 && line.creditMinor > 0) {
-      throw new ConvexError(`Line ${n}: a single line cannot have both debit and credit amounts.`);
-    }
-    if (line.debitMinor === 0 && line.creditMinor === 0) {
-      throw new ConvexError(`Line ${n}: must have a non-zero debit or credit amount.`);
-    }
-  }
-
-  const totalDebits = lines.reduce((s, l) => s + l.debitMinor, 0);
-  const totalCredits = lines.reduce((s, l) => s + l.creditMinor, 0);
-  if (totalDebits !== totalCredits) {
-    throw new ConvexError(`Manual journal is unbalanced: debits=${totalDebits} credits=${totalCredits}.`);
-  }
-  if (totalDebits === 0) {
-    throw new ConvexError("Manual journal must have at least one non-zero line.");
-  }
-  return totalDebits;
-}
-
-// Validates every account exists, belongs to the org, and allows manual
-// posting, and resolves the single currency + minor-unit scale for the
-// journal. Re-run at approval time in case an account changed between draft
-// creation and approval.
-async function resolveManualJournalCurrency(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  lines: ManualJournalLine[]
-): Promise<{ currency: string; scale: number }> {
-  let journalCurrency: string | null = null;
-  for (const line of lines) {
-    const account = await ctx.db.get(line.accountId);
-    if (!account || account.orgId !== orgId) {
-      throw new ConvexError(`Account ${line.accountId} not found in this org.`);
-    }
-    if (!account.active) {
-      throw new ConvexError(`Account "${account.name}" is inactive and cannot be posted to. Reactivate it first or use a different account.`);
-    }
-    // Manual journal lines have no physical bank field. Even if an older
-    // chart configuration permits manual posting, they cannot safely debit or
-    // credit the BANK_ACCOUNT control without inventing an attribution.
-    if (account.systemKey === SYSTEM_KEYS.BANK_ACCOUNT) {
-      throw new ConvexError("This manual journal cannot use the bank control account because it cannot capture a physical bank. Nothing was posted.");
-    }
-    if (!account.allowManualPosting) {
-      throw new ConvexError(`Account "${account.name}" does not allow manual posting.`);
-    }
-    const lineCurrency = account.currencyRestriction ?? null;
-    if (journalCurrency === null) {
-      journalCurrency = lineCurrency;
-    } else if (lineCurrency !== null && lineCurrency !== journalCurrency) {
-      throw new ConvexError("All manual journal lines must use the same currency.");
-    }
-  }
-
-  let effectiveCurrency = journalCurrency;
-  if (!effectiveCurrency) {
-    const settings = await ctx.db
-      .query("orgSettings")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .unique();
-    effectiveCurrency = settings?.currency ?? "JOD";
-  }
-  return { currency: effectiveCurrency, scale: scaleForCurrency(effectiveCurrency) };
-}
+// SCRUM-1057: moved unchanged (validateManualJournalLines) / rewritten (resolveManualJournalCurrency) into
+// utils/manualJournalValidation.ts so this file stays under its size ceiling; re-exported for the other doors.
+export { validateManualJournalLines } from "./utils/manualJournalValidation";
+export type { ManualJournalLine } from "./utils/manualJournalValidation";
 
 function manualJournalFingerprint(
   memo: string,
@@ -232,7 +157,7 @@ function manualJournalFingerprint(
   return JSON.stringify({
     memo,
     accountingDate,
-    lines: lines.map((l) => ({ a: l.accountId, d: l.debitMinor, c: l.creditMinor })),
+    lines: lines.map((l) => ({ a: l.accountId, b: l.bankAccountId ?? null, d: l.debitMinor, c: l.creditMinor, t: l.description ?? null })),
   });
 }
 
@@ -273,9 +198,11 @@ export const createManualJournal = mutation({
     accountingDate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
+    const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
     // SCRUM-795: off for the pilot. After authentication, before any read or write.
     assertManualJournalsEnabled();
+    await requireManualJournalDoor(ctx, args.orgId, membership);
+    requireManualJournalMemo(args.memo);
 
     // FAIL CLOSED, BEFORE ANY WRITE.
     //
@@ -363,9 +290,10 @@ export const approveManualJournal = mutation({
     draftId: v.id("manualJournalDrafts"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
+    const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
     // SCRUM-795: off for the pilot. After authentication, before any read or write.
     assertManualJournalsEnabled();
+    await requireManualJournalDoor(ctx, args.orgId, membership);
 
     const draft = await ctx.db.get(args.draftId);
     if (!draft || draft.orgId !== args.orgId) {
@@ -374,20 +302,19 @@ export const approveManualJournal = mutation({
     if (draft.status !== "PENDING_APPROVAL") {
       throw new ConvexError("This manual journal has already been resolved.");
     }
-    // Segregation of duties: the approver must be a different, finance-authorized
-    // person from whoever created the draft. Deliberately hardcoded rather than
-    // routed through checkSegregationOfDuties/orgSettings.allowSoDBypasses — a
-    // manual journal is an arbitrary, unrestricted GL posting (the highest-risk
-    // financial control point), and this is the exact check Phase 10 exists to
-    // make unbypassable, unlike lower-risk SoD checks elsewhere that orgs may
-    // opt out of.
+    // Segregation of duties: the approver must differ from the creator. Hardcoded, not routed through
+    // checkSegregationOfDuties/allowSoDBypasses: a manual journal is the unrestricted GL posting, so this
+    // check (Phase 10) is unbypassable.
     if (draft.createdBy === user._id) {
       throw new ConvexError("Manual journal reviewer cannot be the same as the poster.");
     }
+    // Round 2: a draft whose envelope the internal door already posted settles on that journal, before any precondition.
+    const settled = await settleDraftFromPostedEvent(ctx, draft, user._id);
+    if (settled) return { resourceId: settled.toString(), journalId: settled };
 
     const totalDebits = validateManualJournalLines(draft.lines);
-    const { currency: effectiveCurrency, scale: journalScale } =
-      await resolveManualJournalCurrency(ctx, args.orgId, draft.lines);
+    requireManualJournalMemo(draft.memo);
+    const { currency: effectiveCurrency } = await resolveManualJournalCurrency(ctx, args.orgId, draft.lines);
 
     // `now` is approval-time AUDIT metadata only — postedAt, decidedAt,
     // createdAt. It is deliberately NOT the accounting date (SCRUM-50). Both
@@ -444,54 +371,23 @@ export const approveManualJournal = mutation({
       throw new ConvexError(`The accounting period covering ${declaredDay} has not been opened yet.`);
     }
 
-    const journalId = await ctx.db.insert("journalEntries", {
+    // SCRUM-1057 D3: one MANUAL_JOURNAL_POSTED event through the posting engine, the single writer of journal rows.
+    // The engine's proof hook re-derives the whole envelope from the stored draft, so nothing here is trusted by it.
+    const posted = await postAccountingEvent(ctx, {
       orgId: args.orgId,
-      periodId: period._id,
-      journalNumber: "MJ-pending",
+      eventType: MANUAL_JOURNAL_EVENT,
+      sourceType: MANUAL_JOURNAL_SOURCE,
+      sourceId: draft._id,
+      eventVersion: MANUAL_JOURNAL_VERSION,
       accountingDate,
-      sourceType: "manual",
-      sourceId: draft.createdBy.toString(),
-      category: "MANUAL",
-      memo: draft.memo,
-      status: "POSTED",
-      postedBy: user._id,
-      postedAt: now,
-      createdAt: now,
+      occurredAt: now,
+      currency: effectiveCurrency,
+      idempotencyKey: manualJournalKey(draft._id),
+      payload: manualJournalPayloadOf(draft),
+      actorId: user._id,
     });
-    // Derive journal number from the inserted record ID — guaranteed unique
-    const journalNumber = `MJ-${journalId.toString().replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase()}`;
-    await ctx.db.patch(journalId, { journalNumber });
-
-    for (let i = 0; i < draft.lines.length; i++) {
-      const line = draft.lines[i];
-      await ctx.db.insert("journalLines", {
-        orgId: args.orgId,
-        journalEntryId: journalId,
-        lineNumber: i + 1,
-        accountId: line.accountId,
-        debitMinor: line.debitMinor,
-        creditMinor: line.creditMinor,
-        currency: effectiveCurrency,
-        scale: journalScale,
-        // journalLines carries its OWN accountingDate, so dating only the entry
-        // above would leave every line contradicting the entry it belongs to.
-        accountingDate,
-        description: line.description,
-      });
-      // GL Phase 18: a direct journalLines insert (not routed through
-      // postAccountingEvent), so the running snapshot needs its own update
-      // here too — same as postingEngine.ts, reversals.ts, and
-      // accountingCutover.ts's approveOpeningBalance.
-      await incrementAccountSnapshot(ctx, {
-        orgId: args.orgId,
-        accountId: line.accountId,
-        currency: effectiveCurrency,
-        periodId: period._id,
-        debitMinor: line.debitMinor,
-        creditMinor: line.creditMinor,
-      });
-    }
-
+    const journalId = posted.journalEntryId;
+    if (!journalId) throw new ConvexError("The manual journal could not be posted. Nothing was posted.");
     await ctx.db.patch(draft._id, {
       status: "POSTED",
       reviewedBy: user._id,
@@ -520,7 +416,8 @@ export const rejectManualJournal = mutation({
     rejectionReason: v.string(),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
+    const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
+    await requireManualJournalDoor(ctx, args.orgId, membership);
 
     if (!args.rejectionReason.trim()) {
       throw new ConvexError("A rejection reason is required.");
@@ -533,12 +430,11 @@ export const rejectManualJournal = mutation({
     if (draft.status !== "PENDING_APPROVAL") {
       throw new ConvexError("This manual journal has already been resolved.");
     }
-    // See the matching check in approveManualJournal for why this is hardcoded
-    // rather than routed through checkSegregationOfDuties/allowSoDBypasses.
+    // Hardcoded SoD, as in approveManualJournal (not checkSegregationOfDuties/allowSoDBypasses).
     if (draft.createdBy === user._id) {
       throw new ConvexError("Manual journal reviewer cannot be the same as the poster.");
     }
-
+    await requireManualJournalNotPosted(ctx, args.orgId, draft._id);
     const now = Date.now();
     await ctx.db.patch(draft._id, {
       status: "REJECTED",
