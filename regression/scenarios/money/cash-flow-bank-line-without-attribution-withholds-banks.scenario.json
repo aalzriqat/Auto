@@ -1,0 +1,96 @@
+{
+  "id": "cash-flow-bank-line-without-attribution-withholds-banks",
+  "fingerprint": "fd09d19d78a3e78737ebc09d89b168386d2edee1a78351a96efab33f0d5e005a",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-cash-receipts-and-payments",
+    "firstSeen": "2026-11-29"
+  },
+  "steps": [
+    {
+      "action": "database.postCashDeposit",
+      "input": {
+        "amountMinor": 9000,
+        "dated": "inPeriod"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postBankReceipt",
+      "input": {
+        "amountMinor": 1000,
+        "attributed": true
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "database.postBankReceipt",
+      "input": {
+        "amountMinor": 2000,
+        "attributed": false
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": {
+        "currency": "JOD",
+        "period": "june"
+      },
+      "actor": {
+        "org": "A",
+        "role": "owner"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "bank.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "bank.reason",
+      "value": "UNATTRIBUTED_GL_ACTIVITY"
+    },
+    {
+      "observable": "cash.status",
+      "value": "OK"
+    },
+    {
+      "observable": "cash.closingMinor",
+      "value": 9000
+    },
+    {
+      "observable": "combined.status",
+      "value": "WITHHELD"
+    },
+    {
+      "observable": "combined.reason",
+      "value": "ACCOUNT_WITHHELD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.test.ts",
+    "testName": "one bank line without attribution withholds every bank of that currency; cash stays"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}
+
