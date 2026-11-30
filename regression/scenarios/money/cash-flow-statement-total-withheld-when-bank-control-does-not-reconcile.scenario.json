@@ -1,0 +1,46 @@
+{
+  "id": "cash-flow-statement-total-withheld-when-bank-control-does-not-reconcile",
+  "fingerprint": "5bb4d118d8cb27028837cc90c06fd7412ad7f876dbb255f8f7c1de11636e80df",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-statement-view",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "action": "database.postCashDeposit",
+      "input": { "amountMinor": 4000, "dated": "inPeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "database.postBankCollectionWithoutAttribution",
+      "input": { "amountMinor": 7000, "dated": "beforePeriod" },
+      "actor": { "org": "A", "role": "owner" }
+    },
+    {
+      "action": "accountingCashFlow.cashReceiptsAndPayments",
+      "input": { "currency": "JOD", "period": "june" },
+      "actor": { "org": "A", "role": "owner" }
+    }
+  ],
+  "expected": [
+    { "observable": "all.total", "value": "absent" },
+    { "observable": "all.totalWithheldReason", "value": "NOT_RECONCILED" },
+    { "observable": "all.receipts.totalMinor", "value": "absent" },
+    { "observable": "cash.total.closingMinor", "value": 4000 }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1006#c26383",
+      "digest": "ddc571f44eb442ae8d0ede82e31caa92523bcbefe760213f5f71e524cbe6ad61"
+    }
+  ],
+  "impl": {
+    "file": "convex/accountingCashFlow.statements.test.ts",
+    "testName": "bank control activity no listed bank owns (a pre-period unattributed bank line): no total for all, cash still has its own"
+  },
+  "matrixRow": "SCRUM-1045-cash-receipts-and-payments"
+}

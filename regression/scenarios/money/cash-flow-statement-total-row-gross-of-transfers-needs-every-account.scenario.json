@@ -1,6 +1,6 @@
 {
   "id": "cash-flow-statement-total-row-gross-of-transfers-needs-every-account",
-  "fingerprint": "bb61aed1b2c3de61404068a01607766c1da9198be6f396879220244d1c8391ff",
+  "fingerprint": "7b68653aa023efbb2de7f7f0e31f136c3b3c2196c23bbe0e7c16a56c6fcd28a5",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -62,8 +62,7 @@
     { "observable": "all.receipts.count", "value": 3 },
     { "observable": "all.payments.totalMinor", "value": 105000 },
     { "observable": "all.payments.count", "value": 3 },
-    { "observable": "bank.total.closingMinor", "value": 505000 },
-    { "observable": "unattributedBankLine.all.total", "value": "absent" }
+    { "observable": "bank.row.closingMinor", "value": 505000 }
   ],
   "rulings": [
     {

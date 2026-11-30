@@ -318,6 +318,86 @@ describe("buildStatements, called directly", () => {
   });
 });
 
+describe("surviving-mutant guards (seat 2)", () => {
+  const finance = ["view:finance", "view:cost_price"];
+  const args = (fx: Fx) => ({ orgId: fx.orgId, currency: "JOD", fromDate: FROM, toDate: TO });
+
+  test("restricted payroll and commission lines stay unlisted when the view's total is withheld by another account", async () => {
+    const fx = await seed();
+    const a = await bank(fx, "Bank A");
+    await put(fx, { acct: "cash", credit: 12_000, date: day(5, 9), event: "PAYROLL_PAID" });
+    await put(fx, { acct: "cash", credit: 3_000, date: day(5, 9), event: "COMMISSION_PAID" });
+    await put(fx, { acct: "cash", credit: 5_000, date: day(5, 9), event: "EXPENSE_POSTED" });
+    await fx.t.run(async (ctx) => {
+      for (let i = 0; i <= CASH_FLOW_LINE_SCAN_CAP; i++) {
+        const journalEntryId = await ctx.db.insert("journalEntries", {
+          orgId: fx.orgId, periodId: fx.current._id, journalNumber: `BK-${i}`, accountingDate: day(5, 9), sourceType: "test",
+          sourceId: `bk-${i}`, category: "SYSTEM", memo: "bulk", status: "POSTED", currency: "JOD", postedBy: fx.userId, postedAt: 1, createdAt: 1,
+        });
+        await ctx.db.insert("journalLines", {
+          orgId: fx.orgId, journalEntryId, lineNumber: 1, accountId: fx.bank._id, debitMinor: 1, creditMinor: 0,
+          currency: "JOD", scale: 3, accountingDate: day(5, 9), bankAccountId: a,
+        });
+      }
+    });
+    const plain = await member(fx, "cf_plain", finance);
+    const payOnly = await member(fx, "cf_payonly", [...finance, "view:payroll"]);
+    const comOnly = await member(fx, "cf_comonly", [...finance, "view:commissions"]);
+    const families = async (who: typeof plain) => {
+      const all = statementView(await who.query(api.accountingCashFlow.cashReceiptsAndPayments, args(fx)), "all");
+      expect(all.total).toBeUndefined();
+      expect(all.payments.totalMinor).toBeUndefined();
+      expect(all.payments.restricted).toBeUndefined();
+      return all.payments.lines.map((l) => l.family).sort();
+    };
+    expect(await families(plain)).toEqual(["EXPENSE"]);
+    expect(await families(payOnly)).toEqual(["EXPENSE", "PAYROLL"]);
+    expect(await families(comOnly)).toEqual(["COMMISSION", "EXPENSE"]);
+  });
+
+  const feedLine = (id: string, debitMinor: number) => ({
+    lineId: id as never, journalEntryId: "e1" as never, journalNumber: "J-1", lineNumber: 1, date: 1, description: "d", family: "DEPOSIT",
+    reversal: false, transfer: false, debitMinor, creditMinor: 0, restricted: false,
+  });
+  const cashAccount = { kind: "cash" as const, name: "Cash", active: true, deleted: false, status: "OK" as const, openingMinor: 0, inMinor: 0, outMinor: 0,
+    closingMinor: 0, transfersInMinor: 0, transfersOutMinor: 0, groups: [], lines: [] };
+  const bankAccount = { ...cashAccount, kind: "bank" as const, name: "B", bankAccountId: "b1" as never, openingMinor: 100, closingMinor: 100 };
+
+  test.each([
+    ["opening differs only", { opening: 150, closing: 100 }],
+    ["closing differs only", { opening: 100, closing: 150 }],
+    ["control total unknown (null)", null],
+  ])("the all-accounts total is withheld when the bank control check fails: %s", (_name, control) => {
+    const [all] = buildStatements([cashAccount, bankAccount], control);
+    expect(all.total).toBeUndefined();
+    expect(all.totalWithheldReason).toBe("NOT_RECONCILED");
+    expect(all.receipts.totalMinor).toBeUndefined();
+  });
+  test("positive control: banks that sum to the control total give the all-accounts total", () => {
+    const [all] = buildStatements([cashAccount, bankAccount], { opening: 100, closing: 100 });
+    expect(all.total).toMatchObject({ openingMinor: 100, closingMinor: 100 });
+  });
+
+  test("two lines equal on date, journal number and line number in different accounts: cash first, whatever the line ids", () => {
+    const cash = { ...cashAccount, inMinor: 5, closingMinor: 5, feed: [feedLine("z-cash-line", 5)] };
+    const bk = { ...bankAccount, inMinor: 7, closingMinor: 107, feed: [feedLine("a-bank-line", 7)] };
+    const [all] = buildStatements([cash, bk], { opening: 100, closing: 107 });
+    expect(all.receipts.lines.map((l) => [l.lineId, l.accountKey])).toEqual([["z-cash-line", "cash"], ["a-bank-line", "b1"]]);
+  });
+
+  test("a one-legged own transfer: the all-accounts total stays gross (out 50,000, in 0) while combined is NOT_RECONCILED", async () => {
+    const fx = await seed();
+    await bank(fx, "Bank A");
+    await put(fx, { acct: "cash", debit: 200_000, date: day(5, 6), event: "DEPOSIT_RECEIVED" });
+    await put(fx, { acct: "cash", credit: 50_000, date: day(5, 10), event: "TREASURY_TRANSFER" });
+    const r = await report(fx);
+    expect(r.combined).toMatchObject({ status: "WITHHELD", reason: "NOT_RECONCILED" });
+    expect(statementView(r, "all").total).toEqual({
+      openingMinor: 0, inMinor: 200_000, outMinor: 50_000, closingMinor: 150_000, transfersInMinor: 0, transfersOutMinor: 50_000,
+    });
+  });
+});
+
 describe("read budget", () => {
   test("the statement view asks for read headroom exactly as often as before (no new read): 12 questions for the two-account fixture", async () => {
     const { fx } = await twoAccounts();
