@@ -115,6 +115,3 @@ playwright/agentic/.e2e/
 # Generated reports from the isolated opening proof.
 /opening-proof-json/
 /opening-proof-report/
-
-# graft's local graph cache — regenerable, not committed (run `graft build`).
-/graft/
