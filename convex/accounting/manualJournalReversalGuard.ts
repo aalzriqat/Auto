@@ -12,6 +12,8 @@ import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
  */
 export const MANUAL_JOURNAL_REVERSAL_REFUSAL =
   "A manual journal can be reversed only through its approved reversal request. Nothing was reversed.";
+export const MANUAL_JOURNAL_MIRROR_REFUSAL =
+  "The mirror of a manual journal cannot be reversed. Post a new manual journal instead. Nothing was reversed.";
 export const MANUAL_JOURNAL_STATEMENT_MATCH_REFUSAL =
   "Unmatch the bank statement lines before reversing this manual journal.";
 
@@ -39,6 +41,12 @@ export async function requireManualJournalReversal(
   original: Doc<"accountingEvents"> & { journalEntryId: Id<"journalEntries"> },
   cmd: { reversalDate: number; reason: string; actorId: Id<"users">; idempotencyKey: string },
 ): Promise<void> {
+  // SCRUM-1057 (Seat 2 B1): reversing the mirror would put the journal back with no second person. The mirror is a
+  // JOURNAL_REVERSAL event pointing at the manual journal event; a mirror of any other family is reversible as before.
+  if (original.eventType === "JOURNAL_REVERSAL" && original.reversalOfEventId) {
+    const target = await ctx.db.get(original.reversalOfEventId);
+    if (target && target.orgId === original.orgId && target.eventType === MANUAL_JOURNAL_EVENT) throw new ConvexError(MANUAL_JOURNAL_MIRROR_REFUSAL);
+  }
   if (original.eventType !== MANUAL_JOURNAL_EVENT) return;
   // SCRUM-795/1057: the pilot switch holds for every caller of the engine, not only the public doors.
   assertManualJournalsEnabled();

@@ -546,8 +546,13 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
     const w = await world("d4w");
     const { eventId, requestId } = await requested(w);
     await dismiss(w, requestId);
-    await expect(viaLedger(w, eventId)).rejects.toThrow(/only through its approved reversal request/i);
+    const before = await counts(w);
+    // The derived key, the request's own date and reason and a non-requester: only the request's DISMISSED status can refuse.
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId) })).rejects.toThrow(refusal);
+    expect(await counts(w)).toEqual(before);
+    expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("POSTED");
   });
+
 
   test("a matching request authorizes only the key derived from that request", async () => {
     const w = await world("d4x");
@@ -561,10 +566,14 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
 
   test("a statement match that appears after the request refuses the engine even for the approver", async () => {
     const w = await world("d4y");
-    const { journalId, eventId } = await requested(w);
+    const { journalId, eventId, requestId } = await requested(w);
     await matchStatementLine(w, journalId);
-    await expect(viaLedger(w, eventId)).rejects.toThrow();
+    const before = await counts(w);
+    // The derived key, the request's own date and reason and a non-requester: only the statement match can refuse.
+    await expect(viaLedger(w, eventId, { idempotencyKey: manualJournalReversalKey(requestId) })).rejects.toThrow(/Unmatch the bank statement lines/i);
+    expect(await counts(w)).toEqual(before);
     expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("POSTED");
+
   });
 
   test("control: another event family still reverses through accountingLedger.reverse", async () => {
@@ -573,5 +582,29 @@ describe("SCRUM-1057 D4: the engine guard (reverseAccountingEvent)", () => {
     const done = await viaLedger(w, eventId);
     expect(done.alreadyReversed).toBe(false);
     expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("REVERSED");
+  });
+  // Seat 2 B1: the mirror of a manual journal is a JOURNAL_REVERSAL event, so the manual-journal guard returned at once for it
+  // and reversing the mirror put the journal back with no second person.
+  test("reversing the mirror of a reversed manual journal is refused for every caller and posts nothing", async () => {
+    const w = await world("d4m1");
+    const { draftId, journalId, eventId, requestId } = await requested(w);
+    const done = await approve(w, requestId);
+    const before = await counts(w);
+    await expect(viaLedger(w, done.reversalEventId, { reversalDate: JOURNAL_DATE })).rejects.toThrow(/mirror of a manual journal cannot be reversed/i);
+    await expect(viaLedger(w, done.reversalEventId, { reversalDate: JOURNAL_DATE }, "asPoster")).rejects.toThrow(/mirror of a manual journal cannot be reversed/i);
+    expect(await counts(w)).toEqual(before);
+    expect((await w.t.run((ctx) => ctx.db.get(eventId)))?.status).toBe("REVERSED");
+    expect((await w.t.run((ctx) => ctx.db.get(done.reversalEventId)))?.status).toBe("POSTED");
+    expect((await w.t.run((ctx) => ctx.db.get(journalId)))?.status).toBe("REVERSED");
+    expect((await w.t.run((ctx) => ctx.db.get(draftId)))?.reversalRequestId).toBe(requestId);
+  });
+
+  test("control: the mirror of another event family can still be reversed (R1 -> R2)", async () => {
+    const w = await world("d4m2");
+    const { eventId } = await seedOtherFamily(w);
+    const r1 = await viaLedger(w, eventId);
+    const r2 = await viaLedger(w, r1.reversalEventId, { reversalDate: JOURNAL_DATE });
+    expect(r2.alreadyReversed).toBe(false);
+    expect((await w.t.run((ctx) => ctx.db.get(r1.reversalEventId)))?.status).toBe("REVERSED");
   });
 });
