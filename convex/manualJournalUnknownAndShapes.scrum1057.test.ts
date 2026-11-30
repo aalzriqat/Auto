@@ -17,6 +17,7 @@ import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture"
 import { seedManualJournal, type SeedLeg } from "../test-utils/manualJournalDirectSeed";
 import { supplierIdFor } from "../test-utils/supplierFixture";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
+import { computeSubledgerReconciliation } from "./accountingReports";
 import { MANUAL_EVENT_LIMIT, loadManualJournals } from "./accounting/manualJournalAmounts";
 import { manualJournalMovementWarning } from "./utils/closeWarnings";
 
@@ -115,6 +116,46 @@ describe("SCRUM-1057 B2: an unknown manual amount is never reported reconciled",
     await exceedEventBound(w);
     expect((await readers(w)).map((out) => out.isReconciled)).toEqual([true, true, true, true]);
     expect((await checklist(w)).blockers.filter((text) => AR_BLOCKER.test(text))).toEqual([]);
+  });
+});
+
+// Round 2, both seats, follow-up 1: a transaction already short of read headroom must not turn "no manual journal" into "unknown".
+describe("SCRUM-1057 B2 under exhausted read headroom: only an organization WITH manual journals is unknown", () => {
+  const NONE_LEFT = { remaining: 0 };
+  const exhausted = <C extends object>(ctx: C) => ({ ...ctx, meta: { getTransactionMetrics: async () => ({ bytesRead: NONE_LEFT, documentsRead: NONE_LEFT, databaseQueries: NONE_LEFT }) } });
+  const readAr = (w: World, short: boolean) => w.t.run((ctx) => computeSubledgerReconciliation((short ? exhausted(ctx) : ctx) as never, w.orgId, undefined));
+
+  test("no manual journal: the same result as with headroom, whatever is left", async () => {
+    const w = await world("shortNone");
+    await seedSystemJournal(w, { accountId: w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS"), side: "DEBIT", amount: 5_000, sourceType: "systemFixture", sourceId: "d" });
+    await seedSystemJournal(w, { accountId: w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS"), side: "CREDIT", amount: 5_000, sourceType: "systemFixture", sourceId: "c" });
+    const normal = await readAr(w, false);
+    expect(normal.isReconciled).toBe(true);
+    expect(await readAr(w, true)).toEqual(normal);
+  });
+
+  test("one manual journal: past the headroom the manual amount is unknown, so not reconciled", async () => {
+    const w = await world("shortSome");
+    await seedManualJournal(w, both(w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS")), JOURNAL_DATE);
+    expect((await readAr(w, false)).isReconciled).toBe(true);
+    const short = await readAr(w, true);
+    expect(short.isReconciled).toBe(false);
+    expect(Object.values(short.byCurrency).every((row) => !row.isReconciled)).toBe(true);
+  });
+
+  test("a legacy manual journal (no event) counts as a manual journal for the probe too", async () => {
+    const w = await world("shortLegacy");
+    await w.t.run(async (ctx) => {
+      const period = (await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect())[0];
+      const journalId = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, periodId: period._id, journalNumber: "LEG-1", accountingDate: JOURNAL_DATE, sourceType: "manual", sourceId: "legacy",
+        category: "MANUAL", memo: "legacy", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      for (const [i, [debitMinor, creditMinor]] of [[5_000, 0], [0, 5_000]].entries()) {
+        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS"), debitMinor, creditMinor, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE });
+      }
+    });
+    expect((await readAr(w, true)).isReconciled).toBe(false);
   });
 });
 

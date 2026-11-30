@@ -94,6 +94,11 @@ async function admit(ctx: OpeningReadCtx, orgId: Id<"organizations">, entry: Doc
 async function readManualJournals(ctx: OpeningReadCtx, orgId: Id<"organizations">): Promise<ManualJournals> {
   const db = openingDatabase(ctx);
   const found = new Map<Id<"journalEntries">, ManualJournal>();
+  // Existence first, with at most two single-document reads that need no headroom check: an organization with no manual journal
+  // is KNOWN to have none however little headroom is left, so it keeps exactly the readers' results it had before PR 2.
+  const anyEvent = await db.query("accountingEvents").withIndex("by_org_eventType_date", (q) => q.eq("orgId", orgId).eq("eventType", MANUAL_JOURNAL_EVENT)).first();
+  const anySourced = anyEvent ? anyEvent : await db.query("journalEntries").withIndex("by_org_source", (q) => q.eq("orgId", orgId).eq("sourceType", MANUAL_JOURNAL_SOURCE)).first();
+  if (!anySourced) return { status: "OK", journals: [], ids: new Set() };
   try {
     const events = await readBoundedDocuments(
       ctx,
