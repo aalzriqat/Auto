@@ -233,6 +233,9 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
     doors: [
       whole("financialAudit.createManualJournal", "assertManualJournalsEnabled"),
       whole("financialAudit.approveManualJournal", "assertManualJournalsEnabled"),
+      whole("manualJournalReversal.requestManualJournalReversal", "assertManualJournalsEnabled"),
+      whole("manualJournalReversal.approveManualJournalReversal", "assertManualJournalsEnabled"),
+      whole("manualJournalReversal.dismissManualJournalReversal", "assertManualJournalsEnabled"),
     ],
     uiCallers: [
       {
