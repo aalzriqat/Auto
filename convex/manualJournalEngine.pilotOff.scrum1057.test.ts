@@ -32,7 +32,7 @@ describe("SCRUM-1057 engine: the pilot switch holds for internal callers", () =>
     const counts = await w.t.run(async (ctx) => ({
       journals: (await ctx.db.query("journalEntries").take(5)).length,
       events: (await ctx.db.query("accountingEvents").take(5)).length,
-      outbox: (await ctx.db.query("accountingOutbox").take(5)).length,
+      outbox: (await ctx.db.query("pendingAccountingEvents").take(5)).length,
     }));
     expect(counts).toEqual({ journals: 0, events: 0, outbox: 0 });
   });
