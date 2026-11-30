@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dictionaries, type TranslationKey } from "@/lib/i18n/dictionaries";
 import { interpolate } from "@/lib/i18n/interpolate";
-import { AccountingTableFrame } from "../AccountingTabShared";
+import { amountRow, StatementTable, type StatementRow } from "./CashFlowStatementTable";
 import type { ReportMoneyFormatter } from "./FinancialReportShared";
 
 /**
@@ -84,17 +84,6 @@ function Notice({ tone, children }: Readonly<{ tone: "warning" | "danger"; child
   );
 }
 
-type StatementRow =
-  | { kind: "amount"; id: string; label: string; note?: string; amountMinor: number | undefined; strong?: boolean }
-  | { kind: "none"; id: string; label: string };
-
-/** One row group (`tbody`) of a statement; `heading` heads every row in it (scope="rowgroup", WCAG H63). */
-type StatementBlock = { id: string; heading?: string; rows: StatementRow[] };
-
-function amountRow(id: string, label: string, amountMinor: number | undefined, strong = false): StatementRow {
-  return { kind: "amount", id, label, amountMinor, strong };
-}
-
 function groupRows(groups: readonly CashFlowGroup[], side: "in" | "out", t: Translate): StatementRow[] {
   const listed = groups.filter((group) => (side === "in" ? group.inMinor : group.outMinor) !== 0);
   if (listed.length === 0) return [{ kind: "none", id: `${side}-none`, label: t("CashFlowNoneInSection") }];
@@ -105,71 +94,6 @@ function groupRows(groups: readonly CashFlowGroup[], side: "in" | "out", t: Tran
     note: group.restricted ? t("CashFlowRestricted") : undefined,
     amountMinor: side === "in" ? group.inMinor : group.outMinor,
   }));
-}
-
-function StatementTable({
-  caption,
-  blocks,
-  currency,
-  t,
-  formatMoney,
-}: Readonly<{
-  caption: string;
-  blocks: readonly StatementBlock[];
-  currency: string;
-  t: Translate;
-  formatMoney: ReportMoneyFormatter;
-}>) {
-  return (
-    <AccountingTableFrame>
-      <Table>
-        <TableCaption className="sr-only">{caption}</TableCaption>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead scope="col">{t("CashFlowSourceColumn")}</TableHead>
-            <TableHead scope="col" className="text-end">{t("CashFlowAmountColumn")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        {blocks.map((block) => (
-          <TableBody key={block.id} className="border-b last:border-b-0">
-            {block.heading ? (
-              <TableRow className="bg-muted/30">
-                <TableHead scope="rowgroup" colSpan={2} className="text-foreground">{block.heading}</TableHead>
-              </TableRow>
-            ) : null}
-            <StatementRows rows={block.rows} currency={currency} formatMoney={formatMoney} />
-          </TableBody>
-        ))}
-      </Table>
-    </AccountingTableFrame>
-  );
-}
-
-function StatementRows({
-  rows,
-  currency,
-  formatMoney,
-}: Readonly<{ rows: readonly StatementRow[]; currency: string; formatMoney: ReportMoneyFormatter }>) {
-  return rows.map((row) => {
-    if (row.kind === "none") {
-      return (
-        <TableRow key={row.id}>
-          <TableCell colSpan={2} className="text-muted-foreground">{row.label}</TableCell>
-        </TableRow>
-      );
-    }
-    return (
-      <TableRow key={row.id}>
-        <TableHead scope="row" className={row.strong ? "font-semibold text-foreground" : "font-normal text-foreground"}>
-          <div>{row.label}</div>
-          {row.note ? <div className="text-xs text-muted-foreground">{row.note}</div> : null}
-        </TableHead>
-        <TableCell className={`text-end tabular-nums ${row.strong ? "font-semibold" : ""}`}>
-          {typeof row.amountMinor === "number" ? formatMoney(row.amountMinor, currency) : "—"}
-        </TableCell>
-      </TableRow>
-    );
-  });
 }
 
 function LinesTable({
