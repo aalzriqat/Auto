@@ -93,7 +93,8 @@ describe("round 1 F3 - 'consumed by a purged sale' finishes a claim only when th
     await claim(b, "" as Id<"deposits">, { evidenceKind: "RESERVATION", reservationId, depositId: undefined, consumedBySaleId: other });
     await b.w.t.run((ctx) => ctx.db.delete(reservationId));
     const m = await preview(b.w, { saleIds: [b.sale, other] });
-    expect(codes(m)).toEqual(["COMMITMENT_EVIDENCE_LIVE"]);
+    // Phase 1d follow-up (d): the unread reservation row ALSO refuses COMMITMENT_ROW_UNREAD for every claim status.
+    expect(codes(m)).toEqual(["COMMITMENT_EVIDENCE_LIVE", "COMMITMENT_ROW_UNREAD"]);
     expect(m.ok).toBe(false);
   });
 
@@ -127,14 +128,14 @@ describe("round 1 F3 - 'consumed by a purged sale' finishes a claim only when th
     expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_EVIDENCE_LIVE"]);
   });
 
-  test("control: the same claim consumed by the root's own purged sale leaves when its reservation row was not read (deleted): nothing live is shown", async () => {
+  test("phase 1d (d): the same claim consumed by the root's own purged sale REFUSES when its reservation row was not read (deleted): a claim that cannot be judged never leaves", async () => {
     const b = await base("f3-own-sale");
     const reservationId = await reservation(b);
-    const id = await claim(b, "" as Id<"deposits">, { evidenceKind: "RESERVATION", reservationId, depositId: undefined, consumedBySaleId: b.sale });
+    await claim(b, "" as Id<"deposits">, { evidenceKind: "RESERVATION", reservationId, depositId: undefined, consumedBySaleId: b.sale });
     await b.w.t.run((ctx) => ctx.db.delete(reservationId));
     const m = await preview(b.w, { saleIds: [b.sale] });
-    expect(m.refusals).toEqual([]);
-    expect(m.idsByTable.vehicleCommitmentClaims).toEqual([id]);
+    expect(codes(m)).toEqual(["COMMITMENT_ROW_UNREAD"]);
+    expect(m.ok).toBe(false);
   });
 
   test("an ACTIVE FINANCE claim consumed by the root's own purged sale that names a kept APPROVED application refuses COMMITMENT_EVIDENCE_LIVE", async () => {
@@ -161,29 +162,29 @@ describe("round 1 F3 - 'consumed by a purged sale' finishes a claim only when th
 });
 
 describe("characterizations disclosed in the packet (not proven safe, pinned so a change is noticed)", () => {
-  test("a RELEASED claim whose evidence id names a row that is not read (deleted) is NOT refused, while the same ACTIVE claim is", async () => {
+  test("phase 1d (d): a claim whose evidence id names a row that is not read (deleted) refuses COMMITMENT_ROW_UNREAD for EVERY status (a RELEASED one used to leave)", async () => {
     const released = await base("char-released-not-read");
     const d1 = await deposit(released);
     await claim(released, d1, { status: "RELEASED" });
     await released.w.t.run((ctx) => ctx.db.delete(d1));
-    expect((await preview(released.w, { saleIds: [released.sale] })).refusals).toEqual([]);
+    expect(codes(await preview(released.w, { saleIds: [released.sale] }))).toEqual(["COMMITMENT_ROW_UNREAD"]);
     const active = await base("char-active-not-read");
     const d2 = await deposit(active);
     await claim(active, d2, { status: "ACTIVE" });
     await active.w.t.run((ctx) => ctx.db.delete(d2));
-    expect(codes(await preview(active.w, { saleIds: [active.sale] }))).toEqual(["COMMITMENT_EVIDENCE_LIVE"]);
+    expect(codes(await preview(active.w, { saleIds: [active.sale] }))).toEqual(["COMMITMENT_EVIDENCE_LIVE", "COMMITMENT_ROW_UNREAD"]);
   });
 
-  test("a secondary reference is not judged: a RELEASED RESERVATION claim (reservation row deleted) whose depositId names a kept HELD deposit leaves", async () => {
+  test("phase 1d (b)+(d): a secondary reference is judged: a RELEASED RESERVATION claim (reservation row deleted) whose depositId names a kept HELD deposit REFUSES", async () => {
     const b = await base("char-secondary-ref");
     const held = await deposit(b, "HELD", { holdActive: false });
     const reservationId = await b.w.t.run((ctx) => ctx.db.insert("vehicleReservations", {
       orgId: b.w.orgId, vehicleId: b.vehicleId, customerId: b.customerId, status: "ACTIVE", reservedBy: b.w.actorId, reservedAt: 1,
     }));
-    const id = await claim(b, held, { evidenceKind: "RESERVATION", reservationId, status: "RELEASED" });
+    await claim(b, held, { evidenceKind: "RESERVATION", reservationId, status: "RELEASED" });
     await b.w.t.run((ctx) => ctx.db.delete(reservationId));
     const m = await preview(b.w, { saleIds: [b.sale] });
-    expect(m.refusals).toEqual([]);
-    expect(m.idsByTable.vehicleCommitmentClaims).toEqual([id]);
+    expect(codes(m)).toEqual(["COMMITMENT_EVIDENCE_LIVE", "COMMITMENT_ROW_UNREAD"]);
+    expect(m.ok).toBe(false);
   });
 });

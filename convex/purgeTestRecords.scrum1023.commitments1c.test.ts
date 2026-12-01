@@ -92,7 +92,8 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
   test("COMMITMENT_EVIDENCE_LIVE: an approval of the claim's id does not lift it", async () => {
     const b = await base("neg-evidence-approved");
     const id = await claim(b, await deposit(b, "HELD", { holdActive: true }));
-    expect(codes(await preview(b.w, { saleIds: [b.sale] }, [], [id]))).toEqual(["COMMITMENT_EVIDENCE_LIVE"]);
+    // Phase 1d (f): the approval lifted nothing, so it ALSO gives APPROVED_ROW_NOT_IN_PURGE; the evidence refusal stays.
+    expect(codes(await preview(b.w, { saleIds: [b.sale] }, [], [id]))).toEqual(["APPROVED_ROW_NOT_IN_PURGE", "COMMITMENT_EVIDENCE_LIVE"]);
   });
 
   test("COMMITMENT_ACTIVE_HOLD: an ACTIVE deposit hold still points at the claim", async () => {
@@ -128,12 +129,14 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
     expect(codes(await preview(o.w, { saleIds: [o.sale] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
   });
 
-  test("COMMITMENT_SHARED_LINEAGE: another root of the same lineage is kept (a successor that is not consumed by this purge)", async () => {
+  test("COMMITMENT_SHARED_LINEAGE: another root of the same lineage is kept (an OPEN successor is the car's live commitment, so the whole lineage stays)", async () => {
     const b = await base("neg-kept-successor");
     await b.w.t.run((ctx) => ctx.db.insert("commitmentRoots", {
       orgId: b.w.orgId, vehicleId: b.vehicleId, customerId: b.customerId, status: "OPEN", openedAt: 3, openedBy: b.w.actorId, restoredFromRootId: b.root,
     }));
-    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+    // Phase 1d: the successor is a MEMBER of the lineage unit; an OPEN member refuses the unit (CURRENT_FOR_VEHICLE) and the
+    // purged root, whose sibling stays, is SHARED_LINEAGE.
+    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
 
   test("COMMITMENT_SHARED_LINEAGE: the claim's root is a KEPT root that is already finished (history of another lineage)", async () => {
@@ -149,7 +152,10 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
         orgId: w.orgId, rootId: root, vehicleId: a.vehicleId, evidenceKind: "FINANCE", status: "RELEASED", applicationId: app, createdAt: 1, createdBy: w.actorId,
       } as never);
     });
-    expect(codes(await preview(w, { applicationIds: [app] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+    // Review round 1 R2 supersedes the 1c refusal: a standalone RELEASED lineage whose every claim rests on purged evidence leaves whole.
+    const m = await preview(w, { applicationIds: [app] });
+    expect(m.refusals).toEqual([]);
+    expect(m.idsByTable.commitmentRoots?.length).toBe(1);
   });
 
   test("COMMITMENT_CURRENT_FOR_VEHICLE: an ACTIVE claim of a kept OPEN root is the car's live commitment", async () => {
@@ -182,12 +188,12 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
     return codes(await preview(w, { applicationIds: [app] }));
   };
 
-  test("single-fact twin 1: an ACTIVE claim of a kept root that is NOT open (RELEASED) is SHARED_LINEAGE, not the car's current commitment", async () => {
-    expect(await keptRootClaim("neg-current-twin-root", "RELEASED", "ACTIVE")).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+  test("single-fact twin 1: an ACTIVE claim of a kept root that is NOT open (RELEASED) is not the car's current commitment; its lineage leaves whole when the evidence is purged (R2, the production shape)", async () => {
+    expect(await keptRootClaim("neg-current-twin-root", "RELEASED", "ACTIVE")).toEqual([]);
   });
 
-  test("single-fact twin 2: a RELEASED claim of a kept OPEN root is SHARED_LINEAGE, not the car's current commitment", async () => {
-    expect(await keptRootClaim("neg-current-twin-claim", "OPEN", "RELEASED")).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+  test("single-fact twin 2: a RELEASED claim of a kept OPEN root refuses COMMITMENT_CURRENT_FOR_VEHICLE (the OPEN root is the car's live commitment) and COMMITMENT_SHARED_LINEAGE (its lineage is not whole in the purge)", async () => {
+    expect(await keptRootClaim("neg-current-twin-claim", "OPEN", "RELEASED")).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
   test("a claim whose root a KEPT sale consumed stays SHARED_WITH_LIVE (the existing join guard still holds)", async () => {
     const b = await base("neg-kept-sale");
@@ -195,7 +201,8 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
       orgId: b.w.orgId, vehicleId: b.vehicleId, customerId: b.customerId, salespersonId: b.w.actorId, salePrice: 1, saleDate: 1, status: "COMPLETED",
     } as never));
     await claim(b, await deposit(b), { status: "CONSUMED", consumedBySaleId: keptSale });
-    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toContain("SHARED_WITH_LIVE");
+    // Phase 1d: the lineage judges the claim first (it never joins), so the same fact is COMMITMENT_SHARED_LINEAGE.
+    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
   });
 
   test("COMMITMENT_ACTIVE_HOLD: a legacy ACTIVE hold (no claim pointer) of the same deposit and vehicle still backs the claim", async () => {
@@ -206,13 +213,14 @@ describe("refusals - one condition each (distinct codes, fail closed)", () => {
     expect(codes(await preview(o.w, { saleIds: [o.sale] }))).toEqual(["COMMITMENT_ACTIVE_HOLD"]);
   });
 
-  test("COMMITMENT_SHARED_LINEAGE: the purged root was restored from a KEPT root (its predecessor lives on)", async () => {
+  test("COMMITMENT_SHARED_LINEAGE: the purged root was restored from a KEPT OPEN root (its predecessor lives on)", async () => {
     const b = await base("neg-kept-predecessor");
     const before = await b.w.t.run((ctx) => ctx.db.insert("commitmentRoots", {
-      orgId: b.w.orgId, vehicleId: b.vehicleId, customerId: b.customerId, status: "RELEASED", openedAt: 0, openedBy: b.w.actorId,
+      orgId: b.w.orgId, vehicleId: b.vehicleId, customerId: b.customerId, status: "OPEN", openedAt: 0, openedBy: b.w.actorId,
     }));
     await b.w.t.run((ctx) => ctx.db.patch(b.root, { restoredFromRootId: before }));
-    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_SHARED_LINEAGE"]);
+    // Phase 1d: a RELEASED predecessor is a dead member and joins the lineage; an OPEN one refuses the whole unit.
+    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_CURRENT_FOR_VEHICLE", "COMMITMENT_SHARED_LINEAGE"]);
   });
 
   test("a CONSUMED root consumed by a KEPT sale never joins the purge of another sale (and is no refusal)", async () => {
@@ -312,7 +320,8 @@ describe("binding - the evidence row must be THIS claim's evidence, not merely s
     const depositId = await deposit(b);
     await claim(b, depositId);
     await b.w.t.run((ctx) => ctx.db.delete(depositId));
-    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_EVIDENCE_LIVE"]);
+    // Phase 1d (d): the unread row also refuses COMMITMENT_ROW_UNREAD.
+    expect(codes(await preview(b.w, { saleIds: [b.sale] }))).toEqual(["COMMITMENT_EVIDENCE_LIVE", "COMMITMENT_ROW_UNREAD"]);
   });
 });
 describe("self-attack A - a root is bound to the exact sale that consumed it", () => {

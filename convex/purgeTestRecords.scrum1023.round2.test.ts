@@ -149,11 +149,13 @@ describe("round 2 / B - a journal reached only through a purged event's journalE
 describe("round 2 / E - a legacy transactions row that would join must be deleted, or the owner names it", () => {
   const txn = (w: World, saleId: Id<"sales">, extra: Record<string, unknown> = {}) =>
     w.t.run((ctx) => ctx.db.insert("transactions", {
-      orgId: w.orgId, type: "IN", amount: 1, date: 1, category: "VEHICLE_SALE", description: "legacy", saleId, ...extra,
+      // Phase 1d: a purged legacy row must fall in an OPEN period (it feeds that period's profit and loss), so the row is dated inside October.
+      orgId: w.orgId, type: "IN", amount: 1, date: OCT_20, category: "VEHICLE_SALE", description: "legacy", saleId, ...extra,
     } as never));
 
   test("a non-deleted row refuses, a deleted one joins, and an approved id joins", async () => {
     const { w, saleId } = await saleWorld("legacy-txn");
+    await openOctober(w);
     const live = await txn(w, saleId);
     const refused = await preview(w, { saleIds: [saleId] });
     expect(codes(refused)).toEqual(["LEGACY_TRANSACTION_ROW"]);

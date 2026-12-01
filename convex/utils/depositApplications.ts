@@ -50,7 +50,7 @@ export type DepositApplicationTreatment =
   | "FINANCED_SALE_CONSIDERATION";
 
 /** Statuses that still hold a claim on the deposit — the money is not back. */
-const LIVE_APPLICATION_STATUSES = new Set(["APPLIED", "REVERSING"]);
+export const LIVE_APPLICATION_STATUSES: ReadonlySet<string> = new Set(["APPLIED", "REVERSING"]);
 
 function identityFor(args: {
   depositId: Id<"deposits">;

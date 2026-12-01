@@ -44,7 +44,19 @@ export type ManifestRefusalCode =
   | "COMMITMENT_EVIDENCE_LIVE"
   | "COMMITMENT_ACTIVE_HOLD"
   | "COMMITMENT_SHARED_LINEAGE"
-  | "COMMITMENT_CURRENT_FOR_VEHICLE";
+  | "COMMITMENT_CURRENT_FOR_VEHICLE"
+  // Phase 1d (SCRUM-1023): trace rows, legacy proofs, protected rows, commitment lineage
+  | "TRACE_ROW_NOT_PURGEABLE"
+  | "DEPOSIT_TRACE_PROOF"
+  | "KEPT_DEPOSIT_REPORT_SHIFT"
+  | "LIVE_APPLICATION_ON_KEPT_DEPOSIT"
+  | "PROTECTED_ROW_IN_PURGE"
+  | "PROTECTED_ID_UNMATCHED"
+  | "COMMITMENT_EVIDENCE_KEPT"
+  | "COMMITMENT_QUOTE_READER_BLIND"
+  | "COMMITMENT_ROW_UNREAD"
+  // Phase 1d round 4 (B4): a purged row names a kept row of a purge-target table
+  | "OUTBOUND_REFERENCE_KEPT";
 
 export interface ManifestRefusal {
   code: ManifestRefusalCode;
@@ -258,7 +270,7 @@ export function findSurvivors(
  * does not cover it, so it refuses the same way.
  */
 export function checkLiveStates(
-  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[],
+  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[], settled: Set<string> = new Set<string>(),
 ): void {
   const approved = new Set(approvedLiveRowIds);
   for (const [table, rule] of Object.entries(PURGE_LIVE_STATES)) {
@@ -266,20 +278,21 @@ export function checkLiveStates(
     if (rule.code) continue;
     const purged = set.byTable.get(table);
     if (!purged) continue;
-    const live = (tableRows.get(table) ?? []).filter((r) => purged.has(r._id) && rule.values.includes(String(r[rule.field])) && !approved.has(r._id));
+    const inLiveState = (tableRows.get(table) ?? []).filter((r) => purged.has(r._id) && rule.values.includes(String(r[rule.field])));
+    for (const r of inLiveState) if (approved.has(r._id)) settled.add(r._id);
+    const live = inLiveState.filter((r) => !approved.has(r._id));
     if (live.length > 0) {
       out.push({ code: "LIVE_STATE_ROW", table, detail: `a purged row is still ${rule.values.join("/")}: only an owner-approved id may be purged in that state`, count: live.length });
     }
   }
   const purgedTransactions = set.byTable.get("transactions");
-  const liveTransactions = (tableRows.get("transactions") ?? []).filter((r) => purgedTransactions?.has(r._id) && r.isDeleted !== true && !approved.has(r._id));
+  const notDeleted = (tableRows.get("transactions") ?? []).filter((r) => purgedTransactions?.has(r._id) && r.isDeleted !== true);
+  for (const r of notDeleted) if (approved.has(r._id)) settled.add(r._id);
+  const liveTransactions = notDeleted.filter((r) => !approved.has(r._id));
   if (liveTransactions.length > 0) {
     out.push({ code: "LEGACY_TRANSACTION_ROW", table: "transactions", detail: "a purged legacy transaction is not deleted: it feeds the profit and loss report, so only an owner-approved id may be purged", count: liveTransactions.length });
   }
-  const stale = approvedLiveRowIds.filter((id) => !set.has(id));
-  if (stale.length > 0) {
-    out.push({ code: "APPROVED_ROW_NOT_IN_PURGE", table: "approvedLiveRowIds", detail: "an approved live row id is not in the purge set", count: stale.length });
-  }
+  // A stale approval (an id that lifted nothing, in the purge or not) is refused by the manifest from the `settled` ledger.
 }
 
 /**
