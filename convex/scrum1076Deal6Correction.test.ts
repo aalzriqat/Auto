@@ -120,7 +120,7 @@ describe("the dated correction", () => {
     const before = await dbSnapshot(w.t, allTables);
     await wrappedDated(w);
     const after = await dbSnapshot(w.t, allTables);
-    const changed = allTables.filter((name) => JSON.stringify(before[name]) !== JSON.stringify(after[name])).sort();
+    const changed = allTables.filter((name) => JSON.stringify(before[name]) !== JSON.stringify(after[name])).sort((a, b) => a.localeCompare(b));
     const ALLOWED = [
       "accountBalanceSnapshots", "accountingEvents", "adminAuditLog", "financeDealCustody", "financeDealCustodyEntries",
       "financeDealFees", "financialAuditLog", "journalEntries", "journalLines",
@@ -132,8 +132,8 @@ describe("the dated correction", () => {
     const feeBefore = feesBefore.find((f) => f._id === w.target.feeId)!;
     const feeAfter = feesAfter.find((f) => f._id === w.target.feeId)!;
     const keys = new Set([...Object.keys(feeBefore), ...Object.keys(feeAfter)]);
-    const differing = [...keys].filter((k) => JSON.stringify(feeBefore[k]) !== JSON.stringify(feeAfter[k])).sort();
-    expect(differing).toEqual(["custodyPosted", "updatedAt", "voidReason", "voidedAt", "voidedBy"]);
+    const differing = [...keys].filter((k) => JSON.stringify(feeBefore[k]) !== JSON.stringify(feeAfter[k])).sort((a, b) => a.localeCompare(b));
+    expect(differing).toEqual(["custodyPosted", "updatedAt", "voidReason", "voidedAt", "voidedBy"].sort((a, b) => a.localeCompare(b)));
     // Every other fee row and every other custody row is byte-identical.
     expect(feesAfter.filter((f) => f._id !== w.target.feeId)).toEqual(feesBefore.filter((f) => f._id !== w.target.feeId));
     expect(after.financeApplications).toEqual(before.financeApplications);
@@ -187,7 +187,7 @@ describe("the dated correction", () => {
     // _creationTime is a process-wide monotonic stamp in convex-test, so two worlds seeded one after the other differ in it.
     // Ids come from a process-wide counter too ("<digits><table>"), so they are renumbered to "#<table>" on both sides.
     const plain = (rows: unknown[], relabel = false) =>
-      JSON.stringify((rows as Row[]).map((r) => ({ ...r, _creationTime: null, ...(relabel ? { action: null } : {}) }))).replace(/\d{4,}([A-Za-z]+)/g, "#$1");
+      JSON.stringify((rows as Row[]).map((r) => ({ ...r, _creationTime: null, ...(relabel ? { action: null } : {}) }))).replace(/\d{4,}(?=[A-Za-z])/g, "#");
     expect(plain(a.adminAuditLog, true)).toEqual(plain(b.adminAuditLog, true));
     // Snapshot rows are spread over random shards, so they are compared as per-account-and-period totals.
     const totals = (rows: unknown[]) => {
@@ -197,7 +197,7 @@ describe("the dated correction", () => {
         const [d, c] = sums.get(key) ?? [0, 0];
         sums.set(key, [d + Number(r.runningDebitMinor), c + Number(r.runningCreditMinor)]);
       }
-      return [...sums.values()].map(([d, c]) => `${d}:${c}`).sort();
+      return [...sums.values()].map(([d, c]) => `${d}:${c}`).sort((a, b) => a.localeCompare(b));
     };
     expect(totals(a.accountBalanceSnapshots)).toEqual(totals(b.accountBalanceSnapshots));
     for (const name of allTables.filter((n) => n !== "adminAuditLog" && n !== "accountBalanceSnapshots")) expect(plain(a[name])).toEqual(plain(b[name]));

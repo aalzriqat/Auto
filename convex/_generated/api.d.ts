@@ -568,6 +568,9 @@ import type * as utils_scrum1019Inspection from "../utils/scrum1019Inspection.js
 import type * as utils_scrum1019Items from "../utils/scrum1019Items.js";
 import type * as utils_scrum1019OpeningClaimInspection from "../utils/scrum1019OpeningClaimInspection.js";
 import type * as utils_scrum1019OpeningClaimItems from "../utils/scrum1019OpeningClaimItems.js";
+import type * as utils_scrum1076Dated from "../utils/scrum1076Dated.js";
+import type * as utils_scrum1076Report from "../utils/scrum1076Report.js";
+import type * as utils_scrum1076Targets from "../utils/scrum1076Targets.js";
 import type * as utils_scrum987Inspection from "../utils/scrum987Inspection.js";
 import type * as utils_scrum987LedgerProof from "../utils/scrum987LedgerProof.js";
 import type * as utils_scrum987Targets from "../utils/scrum987Targets.js";
@@ -1222,6 +1225,9 @@ declare const fullApi: ApiFromModules<{
   "utils/scrum1019Items": typeof utils_scrum1019Items;
   "utils/scrum1019OpeningClaimInspection": typeof utils_scrum1019OpeningClaimInspection;
   "utils/scrum1019OpeningClaimItems": typeof utils_scrum1019OpeningClaimItems;
+  "utils/scrum1076Dated": typeof utils_scrum1076Dated;
+  "utils/scrum1076Report": typeof utils_scrum1076Report;
+  "utils/scrum1076Targets": typeof utils_scrum1076Targets;
   "utils/scrum987Inspection": typeof utils_scrum987Inspection;
   "utils/scrum987LedgerProof": typeof utils_scrum987LedgerProof;
   "utils/scrum987Targets": typeof utils_scrum987Targets;

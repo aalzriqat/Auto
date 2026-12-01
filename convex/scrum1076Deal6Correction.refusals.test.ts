@@ -8,6 +8,7 @@ import type { Id } from "./_generated/dataModel";
 import { POST_CUTOVER_APPLY_VERSION, POST_CUTOVER_EVENT, POST_CUTOVER_SOURCE } from "./utils/postCutoverCorrectionPayload";
 import { applyCorrection, datedBatchConfig } from "./scrum987CancelledDealReversal";
 import { describeDatedPlan } from "./utils/scrum1076Report";
+import { inspectTarget } from "./utils/scrum987Inspection";
 import { SCRUM987_ORG_ID } from "./utils/scrum987Targets";
 import { SCRUM1076_CONFIRM, SCRUM1076_POLICY, SCRUM1076_REASON } from "./utils/scrum1076Targets";
 /**
@@ -191,6 +192,105 @@ describe("state of the rows", () => {
     } as never));
     await refused(w, ORIGINAL);
     expect((await problemsOf(w)).problems.join(" ")).toMatch(/active correction/);
+  });
+});
+
+/** Mutation-run follow-ups: each pin and each applied-state date check must show in the owner-readable plan. */
+describe("the plan names every pin and every date it checks", () => {
+  const eventOf = (w: World6, key: "feeEventId" | "issueEventId") => w.target.pins![key] as Id<"accountingEvents">;
+  const journalOf = async (w: World6, key: "feeEventId" | "issueEventId") =>
+    w.t.run(async (ctx) => (await ctx.db.get(eventOf(w, key)))!.journalEntryId!);
+  const text = async (w: World6) => (await problemsOf(w)).problems.join(" | ");
+
+  test("a policy date before the period start refuses even when it is after the original", async () => {
+    const w = await seed("beforestart");
+    await refused(w, /not inside the pinned period/, {
+      dated: { ...w.policy, originalAccountingDateMs: Date.UTC(2026, 9, 1), accountingDateMs: Date.UTC(2026, 9, 15) },
+    });
+  });
+  test("an event in another currency is named", async () => {
+    const w = await seed("evcur");
+    await w.t.run((ctx) => ctx.db.patch(eventOf(w, "feeEventId"), { currency: "USD" } as never));
+    expect(await text(w)).toMatch(/fee event currency is USD/);
+  });
+  test("an event dated other than the original is named", async () => {
+    const w = await seed("evdate");
+    await w.t.run((ctx) => ctx.db.patch(eventOf(w, "issueEventId"), { accountingDate: NOV_19 + 86_400_000 }));
+    expect(await text(w)).toMatch(/issue event is dated/);
+  });
+  test("an original journal that is not POSTED is named", async () => {
+    const w = await seed("jstatus");
+    const journalId = await journalOf(w, "feeEventId");
+    await w.t.run((ctx) => ctx.db.patch(journalId, { status: "REVERSED" } as never));
+    expect(await text(w)).toMatch(/fee journal is REVERSED, expected POSTED/);
+  });
+  test("an original journal outside the pinned period is named", async () => {
+    const w = await seed("jperiod");
+    const journalId = await journalOf(w, "issueEventId");
+    await w.t.run(async (ctx) => {
+      const other = await ctx.db.insert("accountingPeriods", {
+        orgId: w.orgId, fiscalYear: 2026, periodNumber: 10, startDate: Date.UTC(2026, 9, 1), endDate: Date.UTC(2026, 9, 31, 23, 59, 59, 999), status: "OPEN", createdAt: NOV_24,
+      });
+      await ctx.db.patch(journalId, { periodId: other });
+    });
+    expect(await text(w)).toMatch(/issue journal is not in the pinned period/);
+  });
+  test("a line dated other than the original, or in another currency, is named", async () => {
+    const w = await seed("linedate");
+    const journalId = await journalOf(w, "feeEventId");
+    const [line] = await w.t.run((ctx) => ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalId)).take(1));
+    await w.t.run((ctx) => ctx.db.patch(line._id, { accountingDate: NOV_19 + 86_400_000 }));
+    expect(await text(w)).toMatch(/a line of the fee journal is dated/);
+    await w.t.run((ctx) => ctx.db.patch(line._id, { accountingDate: NOV_19, currency: "USD" } as never));
+    expect(await text(w)).toMatch(/a line of the fee journal is in USD/);
+  });
+  test("a CLOSED period is named by the plan itself", async () => {
+    const w = await seed("plan-closed");
+    await w.t.run((ctx) => ctx.db.patch(w.novPeriodId, { status: "CLOSED" }));
+    expect(await text(w)).toMatch(/is CLOSED; the correction posts only into an OPEN period/);
+  });
+
+  describe("after the correction, a moved date or version is named", () => {
+    const applied = async (suffix: string) => {
+      const w = await seed(suffix);
+      await applyDated(w);
+      expect((await problemsOf(w)).problems).toEqual([]);
+      return w;
+    };
+    const appliedText = async (w: World6) => {
+      const a = datedArgs(w);
+      const r = await w.t.run((ctx) => inspectTarget(ctx, a.orgId as Id<"organizations">, a.actorId, a.targets[0], w.novPeriodId, a.reason, a.dated));
+      expect(r.state).toBe("INVALID");
+      return (r as { appliedProblems: string[] }).appliedProblems.join(" | ");
+    };
+    const reversalEvents = (w: World6) => w.t.run(async (ctx) => (await ctx.db.query("accountingEvents").collect()).filter((e) => e.eventType === "JOURNAL_REVERSAL"));
+    test("fee posting version", async () => {
+      const w = await applied("a-version");
+      await w.t.run((ctx) => ctx.db.patch(w.target.feeId as Id<"financeDealFees">, { custodyPostingVersion: 99 } as never));
+      expect(await appliedText(w)).toMatch(/fee posting version is 99/);
+    });
+    test("custody REVERSAL entry date", async () => {
+      const w = await applied("a-entry");
+      await w.t.run(async (ctx) => {
+        const entries = await ctx.db.query("financeDealCustodyEntries").collect();
+        const reversal = entries.find((e) => e.kind === "REVERSAL")!;
+        await ctx.db.patch(reversal._id, { occurredAt: NOV_24 });
+      });
+      expect(await appliedText(w)).toMatch(/custody REVERSAL entry is not dated at the accounting date/);
+    });
+    test("reversal event, journal and line dates", async () => {
+      const w = await applied("a-dates");
+      const [event] = await reversalEvents(w);
+      await w.t.run((ctx) => ctx.db.patch(event._id, { accountingDate: NOV_24 }));
+      expect(await appliedText(w)).toMatch(/reversal event is not dated at the accounting date/);
+      await w.t.run((ctx) => ctx.db.patch(event._id, { accountingDate: NOV_30 }));
+      await w.t.run((ctx) => ctx.db.patch(event.journalEntryId!, { accountingDate: NOV_24 }));
+      expect(await appliedText(w)).toMatch(/reversal journal is not dated at the accounting date/);
+      await w.t.run((ctx) => ctx.db.patch(event.journalEntryId!, { accountingDate: NOV_30 }));
+      const [line] = await w.t.run((ctx) => ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", event.journalEntryId!)).take(1));
+      await w.t.run((ctx) => ctx.db.patch(line._id, { accountingDate: NOV_24 }));
+      expect(await appliedText(w)).toMatch(/a reversal line is not dated at the accounting date/);
+    });
   });
 });
 

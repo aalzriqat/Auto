@@ -92,6 +92,27 @@ async function balanceOf(ctx: Ctx, orgId: Id<"organizations">, code: string): Pr
   return lines.reduce((sum, line) => sum + line.debitMinor - line.creditMinor, 0);
 }
 
+/** The two journals the correction will post, mirrored from the originals; adds their net effect per account to `a.delta`. */
+async function plannedJournals(
+  ctx: Ctx,
+  a: { orgId: Id<"organizations">; ids: { feeId: string; entryId: string }; dated: DatedPolicy; names: Record<string, string>; delta: Record<string, number> }
+): Promise<PlannedJournal[]> {
+  const [feeEvents, issueEvents] = await Promise.all([
+    eventsFor(ctx, a.orgId, "financeDealFees", a.ids.feeId),
+    eventsFor(ctx, a.orgId, "financeDealCustodyEntries", a.ids.entryId),
+  ]);
+  const steps = [
+    { what: "void the execution fee", journalId: feeEvents.find((e) => e.eventType === "CUSTODY_FEE_PAID")?.journalEntryId },
+    { what: "reverse the custody issuance", journalId: issueEvents.find((e) => e.eventType === "CUSTODY_CASH_ISSUED")?.journalEntryId },
+  ];
+  const journals: PlannedJournal[] = [];
+  for (const [index, step] of steps.entries()) {
+    const lines = await mirrored(ctx, step.journalId, a.names);
+    for (const line of lines) a.delta[line.account] = (a.delta[line.account] ?? 0) + line.debitMinor - line.creditMinor;
+    journals.push({ step: index + 1, what: step.what, lines, date: day(a.dated.accountingDateMs) });
+  }
+  return journals;
+}
 export async function describeDatedPlan(
   ctx: Ctx,
   args: { orgId: string; targets: ReadonlyArray<CorrectionTarget>; dated: DatedPolicy; now: number; actorId?: Id<"users"> }
@@ -126,29 +147,14 @@ export async function describeDatedPlan(
   }
   await attempt(problems, () => assertDatedClock(args.now, dated));
 
-  let delta: Record<string, number> = {};
+  const delta: Record<string, number> = {};
   const states: string[] = [];
   for (const target of args.targets) {
     const inspected = await inspectTarget(ctx, orgId, args.actorId ?? dated.ownerUserId as Id<"users">, target, period?._id, SCRUM1076_REASON, dated);
     states.push(inspected.state);
     if (inspected.state === "INVALID") problems.push(...inspected.problems.map((p) => `${target.label}: ${p}`));
     const app = inspected.ids === undefined ? null : await ctx.db.get(inspected.ids.applicationId);
-    const journals: PlannedJournal[] = [];
-    if (inspected.state === "ORIGINAL") {
-      const [feeEvents, issueEvents] = await Promise.all([
-        eventsFor(ctx, orgId, "financeDealFees", inspected.ids.feeId),
-        eventsFor(ctx, orgId, "financeDealCustodyEntries", inspected.ids.entryId),
-      ]);
-      const steps = [
-        { what: "void the execution fee", journalId: feeEvents.find((e) => e.eventType === "CUSTODY_FEE_PAID")?.journalEntryId },
-        { what: "reverse the custody issuance", journalId: issueEvents.find((e) => e.eventType === "CUSTODY_CASH_ISSUED")?.journalEntryId },
-      ];
-      for (const [index, step] of steps.entries()) {
-        const lines = await mirrored(ctx, step.journalId, names);
-        for (const line of lines) delta = { ...delta, [line.account]: (delta[line.account] ?? 0) + line.debitMinor - line.creditMinor };
-        journals.push({ step: index + 1, what: step.what, lines, date: day(dated.accountingDateMs) });
-      }
-    }
+    const journals = inspected.state === "ORIGINAL" ? await plannedJournals(ctx, { orgId, ids: inspected.ids, dated, names, delta }) : [];
     report.targets.push({
       label: target.label, dealNumber: app?.dealNumber ?? null, amountMinor: target.amountMinor,
       cashNoCostCloseoutPresent: app?.cashNoCostCloseout !== undefined, inspection: inspected.state,

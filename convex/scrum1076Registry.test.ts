@@ -33,7 +33,7 @@ describe("production pins", () => {
       dealNumber: 6, feeVersion: 1, feeEventId: "jd74j4gg0e64x5n3p37fepsb7h8jt5wc", issueEventId: "jd71ybm4bp2nh06547a5asggsn8jtf2e",
       feeJournalNumber: "JE-P8KD8JVC9C", issueJournalNumber: "JE-DPVS8JTXXP",
     });
-    for (const id of [t.applicationId, t.feeId, t.custodyId, t.entryId]) expect(id).toHaveLength(32);
+    for (const id of [t.applicationId, t.feeId, t.custodyId, t.entryId]) expect(id).toMatch(/^[a-z0-9]{32}$/);
   });
   test("it shares no row with the SCRUM-987 batches", () => {
     const used = new Set([...SCRUM987_TARGETS, ...SCRUM987_D21_TARGETS].flatMap((x) => [x.applicationId, x.feeId, x.custodyId, x.entryId]));

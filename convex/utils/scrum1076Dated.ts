@@ -100,35 +100,50 @@ export async function datedTargetProblems(
     { what: "fee", event: a.feeEvents.find((e) => e.eventType === "CUSTODY_FEE_PAID"), eventId: pins.feeEventId, number: pins.feeJournalNumber },
     { what: "issue", event: a.entryEvents.find((e) => e.eventType === "CUSTODY_CASH_ISSUED"), eventId: pins.issueEventId, number: pins.issueJournalNumber },
   ];
-  for (const side of sides) {
-    const { event } = side;
-    if (event === undefined || String(event._id) !== side.eventId) {
-      common.push(`pin: the ${side.what} event is not the pinned one`);
-      continue;
-    }
-    if (event.currency !== dated.currency) common.push(`pin: the ${side.what} event currency is ${event.currency}, expected ${dated.currency}`);
-    if (event.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: the ${side.what} event is dated ${day(event.accountingDate)}, expected ${day(dated.originalAccountingDateMs)}`);
-    try {
-      await assertNoActiveCorrectionOn(ctx, event.orgId, event._id);
-    } catch {
-      common.push(`an active correction (post-cutover) stands on the ${side.what} event; the engine would refuse its reversal`);
-    }
-    const journal = event.journalEntryId === undefined ? null : await ctx.db.get(event.journalEntryId);
-    if (journal === null) {
-      common.push(`pin: the ${side.what} event has no journal`);
-      continue;
-    }
-    if (journal.journalNumber !== side.number) common.push(`pin: the ${side.what} journal is ${journal.journalNumber}, expected ${side.number}`);
-    if (journal.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: the ${side.what} journal is dated ${day(journal.accountingDate)}, expected ${day(dated.originalAccountingDateMs)}`);
-    if (journal.currency !== undefined && journal.currency !== dated.currency) common.push(`pin: the ${side.what} journal currency is ${journal.currency}`);
-    if (journal.status !== "POSTED") original.push(`pin: the ${side.what} journal is ${journal.status}, expected POSTED`);
-    if (a.periodId !== undefined && journal.periodId !== a.periodId) original.push(`pin: the ${side.what} journal is not in the pinned period`);
-    const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journal._id)).take(50);
-    for (const line of lines) {
-      if (line.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: a line of the ${side.what} journal is dated ${day(line.accountingDate)}`);
-      if (line.currency !== dated.currency) common.push(`pin: a line of the ${side.what} journal is in ${line.currency}`);
-      if (line.bankAccountId !== undefined) common.push(`a line of the ${side.what} journal is tied to a bank account; this correction does not handle that`);
-    }
+  for (const side of sides) await sideProblems(ctx, { dated, side, periodId: a.periodId }, common, original);  return { common, original, applied };
+}
+
+interface PinnedSide {
+  what: string;
+  event: Doc<"accountingEvents"> | undefined;
+  eventId: string;
+  number: string;
+}
+
+/** One side (fee or issuance): its event, journal and lines against the pins. Appends to `common` / `original`. */
+async function sideProblems(
+  ctx: Ctx,
+  a: { dated: DatedPolicy; side: PinnedSide; periodId: Id<"accountingPeriods"> | undefined },
+  common: string[],
+  original: string[]
+): Promise<void> {
+  const { dated, side } = a;
+  const { event } = side;
+  if (event === undefined || String(event._id) !== side.eventId) {
+    common.push(`pin: the ${side.what} event is not the pinned one`);
+    return;
   }
-  return { common, original, applied };
+  if (event.currency !== dated.currency) common.push(`pin: the ${side.what} event currency is ${event.currency}, expected ${dated.currency}`);
+  if (event.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: the ${side.what} event is dated ${day(event.accountingDate)}, expected ${day(dated.originalAccountingDateMs)}`);
+  try {
+    await assertNoActiveCorrectionOn(ctx, event.orgId, event._id);
+  } catch {
+    common.push(`an active correction (post-cutover) stands on the ${side.what} event; the engine would refuse its reversal`);
+  }
+  const journal = event.journalEntryId === undefined ? null : await ctx.db.get(event.journalEntryId);
+  if (journal === null) {
+    common.push(`pin: the ${side.what} event has no journal`);
+    return;
+  }
+  if (journal.journalNumber !== side.number) common.push(`pin: the ${side.what} journal is ${journal.journalNumber}, expected ${side.number}`);
+  if (journal.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: the ${side.what} journal is dated ${day(journal.accountingDate)}, expected ${day(dated.originalAccountingDateMs)}`);
+  if (journal.currency !== undefined && journal.currency !== dated.currency) common.push(`pin: the ${side.what} journal currency is ${journal.currency}`);
+  if (journal.status !== "POSTED") original.push(`pin: the ${side.what} journal is ${journal.status}, expected POSTED`);
+  if (a.periodId !== undefined && journal.periodId !== a.periodId) original.push(`pin: the ${side.what} journal is not in the pinned period`);
+  const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journal._id)).take(50);
+  for (const line of lines) {
+    if (line.accountingDate !== dated.originalAccountingDateMs) common.push(`pin: a line of the ${side.what} journal is dated ${day(line.accountingDate)}`);
+    if (line.currency !== dated.currency) common.push(`pin: a line of the ${side.what} journal is in ${line.currency}`);
+    if (line.bankAccountId !== undefined) common.push(`a line of the ${side.what} journal is tied to a bank account; this correction does not handle that`);
+  }
 }
