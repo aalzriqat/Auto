@@ -9,6 +9,8 @@
  *         liability paid on it (PURGE_PAYROLL_PAYMENT_TABLES);
  *       - a POSTED accounting event that names the run or a payslip and was never reversed (PAYROLL_ACCRUED /
  *         PAYROLL_PAID). A complete reversed pair is acceptable history and goes through the normal pair + net-zero proof.
+ *     Approval fields of the run or of a payslip are payment evidence too (phase 1e-A), and a payslip that lists a KEPT deal commission
+ *     line refuses PAYROLL_ITEM_LINE_SETTLED when that line carries payrollItemId, paidAt or paidBy (settledKeptLines).
  *     The payslips leave with the run even when they name a real sale (that is the point of the ruling); any OTHER kept
  *     row that names the run or a payslip is a surviving reference (the survivor mechanism, not this module).
  *  C. A fully REFUNDED deposit (`depositIds`). The deposit row must say so (status REFUNDED, refunded == amount ==
@@ -75,14 +77,43 @@ const refuse = (out: ManifestRefusal[], code: ManifestRefusal["code"], table: st
 const eventsNaming = (tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, ids: ReadonlySet<string>): Row[] =>
   (tableRows.get("accountingEvents") ?? []).filter((e) => tok.of(e).some((t) => ids.has(t)));
 
+/** Approval is payment evidence: an approved run froze the figures a payment is checked against (convex/schema/payrollAndCommissions.schema.ts). */
+const RUN_APPROVAL_FIELDS: readonly string[] = ["approvedAt", "approvedBy", "approvedGrossMinor", "approvedNetMinor"];
+const ITEM_APPROVAL_FIELDS: readonly string[] = ["approvedGrossMinor", "approvedNetMinor"];
+const isSet = (row: Row, field: string): boolean => row[field] !== undefined && row[field] !== null;
+
+/**
+ * 1e-A. A purged payslip may list a KEPT deal commission line (the line then stays; the other CANCELLED runs that list it are
+ * kept). That is only harmless while the line is UNSETTLED: a line with `payrollItemId`, `paidAt` or `paidBy` records that a
+ * payslip paid it, and deleting the payslip would change what that line means. Every id-shaped token of the payslip is judged, not
+ * only `commissionLineIds`: the rule reads tokens (purgeOutbound.ts) and cannot tell which field a token came from. Without this
+ * refusal the covered entry payrollItems -> dealCommissionLines would be a waiver (doc 14.2).
+ */
+function settledKeptLines(items: ReadonlySet<string>, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, set: PurgeSet): number {
+  const lines = new Map((tableRows.get("dealCommissionLines") ?? []).filter((l) => !set.has(l._id)).map((l) => [l._id, l]));
+  const settled = new Set<string>();
+  for (const item of (tableRows.get("payrollItems") ?? []).filter((i) => items.has(i._id))) {
+    for (const t of tok.of(item)) {
+      const line = lines.get(t);
+      if (line && (isSet(line, "payrollItemId") || isSet(line, "paidAt") || isSet(line, "paidBy"))) settled.add(line._id);
+    }
+  }
+  return settled.size;
+}
+
 function provePayrollRun(
-  run: Row, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, out: ManifestRefusal[],
+  run: Row, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, set: PurgeSet, out: ManifestRefusal[],
 ): RootProof {
-  const itemIds = (tableRows.get("payrollItems") ?? []).filter((i) => i.runId === run._id).map((i) => i._id).sort(byText);
+  const itemRows = (tableRows.get("payrollItems") ?? []).filter((i) => i.runId === run._id);
+  const itemIds = itemRows.map((i) => i._id).sort(byText);
   const items = new Set(itemIds);
   const named = new Set([run._id, ...itemIds]);
-  const paidFields = ["paidAt", "paidBy", "paidMethod", "paidBankAccountId"].filter((f) => run[f] !== undefined && run[f] !== null);
+  const paidFields = ["paidAt", "paidBy", "paidMethod", "paidBankAccountId"].filter((f) => isSet(run, f));
   refuse(out, "PAYROLL_RUN_PAYMENT_EVIDENCE", "payrollRuns", `the run carries paid fields (${paidFields.join(", ")}): it was paid`, paidFields.length > 0 ? 1 : 0);
+  const approvedFields = RUN_APPROVAL_FIELDS.filter((f) => isSet(run, f));
+  refuse(out, "PAYROLL_RUN_PAYMENT_EVIDENCE", "payrollRuns", `the run carries approval fields (${approvedFields.join(", ")}): it was approved, so a payment was authorized against it`, approvedFields.length > 0 ? 1 : 0);
+  refuse(out, "PAYROLL_RUN_PAYMENT_EVIDENCE", "payrollItems", "a payslip of this run carries an approved gross or net figure: it was approved", itemRows.filter((i) => ITEM_APPROVAL_FIELDS.some((f) => isSet(i, f))).length);
+  refuse(out, "PAYROLL_ITEM_LINE_SETTLED", "dealCommissionLines", "a payslip of this run names a KEPT deal commission line that carries payrollItemId, paidAt or paidBy: a payslip paid it, so deleting the payslip would change what that line means", settledKeptLines(items, tableRows, tok, set));
   for (const table of PURGE_PAYROLL_PAYMENT_TABLES) {
     const hits = (tableRows.get(table) ?? []).filter((r) => tok.of(r).some((t) => items.has(t))).length;
     refuse(out, "PAYROLL_RUN_PAYMENT_EVIDENCE", table, "a row records a payment or deduction made on a payslip of this run", hits);
@@ -181,7 +212,7 @@ export function proveExplicitRoots(
   const result: RootProofResult = { refusals: [], proofs: [], exemptEventIds: new Set(), exemptJournalIds: new Set() };
   const exempt = { events: result.exemptEventIds, journals: result.exemptJournalIds };
   for (const run of tableRows.get("payrollRuns") ?? []) {
-    if (set.rootIds.has(run._id)) result.proofs.push(provePayrollRun(run, tableRows, tok, result.refusals));
+    if (set.rootIds.has(run._id)) result.proofs.push(provePayrollRun(run, tableRows, tok, set, result.refusals));
   }
   for (const d of tableRows.get("deposits") ?? []) {
     if (set.rootIds.has(d._id)) result.proofs.push(proveDeposit(d, tableRows, tok, set, rootClassIds, result.refusals, exempt));

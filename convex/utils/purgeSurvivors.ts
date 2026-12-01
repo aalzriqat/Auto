@@ -33,6 +33,7 @@ export type ManifestRefusalCode =
   // Phase 1b (owner rulings 2026-11-27, second set)
   | "AUDIT_MIXED_SUBJECT"
   | "PAYROLL_RUN_PAYMENT_EVIDENCE"
+  | "PAYROLL_ITEM_LINE_SETTLED"
   | "PAYROLL_RUN_LEDGER_EFFECT"
   | "DEPOSIT_NOT_REFUNDED"
   | "DEPOSIT_REFUND_PROOF"
