@@ -58,7 +58,7 @@ const topFieldKinds = (table: string): Record<string, string> => {
   const top = (x: ValidatorLike): Array<[string, ValidatorLike]> =>
     x.kind === "object" ? Object.entries(x.fields ?? {}) : x.kind === "union" ? (x.members ?? []).flatMap(top) : [];
   const out: Record<string, string> = {};
-  for (const [name, f] of top(v)) out[name] = f.kind === "union" ? (f.members ?? []).map((m) => m.kind).sort().join("|") : f.kind;
+  for (const [name, f] of top(v)) out[name] = f.kind === "union" ? (f.members ?? []).map((m) => m.kind).sort((a, b) => Number(a > b) - Number(a < b)).join("|") : f.kind;
   return out;
 };
 

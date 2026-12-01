@@ -100,7 +100,7 @@ export function checkOutboundReferences(
     if (count > 0) {
       out.push({
         code: "OUTBOUND_REFERENCE_KEPT", table, count,
-        detail: `a purged row names a KEPT row of ${[...targets].sort().join(", ")}: deleting it would change what that row means, and no approval lifts this`,
+        detail: `a purged row names a KEPT row of ${[...targets].sort((a, b) => Number(a > b) - Number(a < b)).join(", ")}: deleting it would change what that row means, and no approval lifts this`,
       });
     }
   }
