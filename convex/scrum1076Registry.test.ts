@@ -10,7 +10,7 @@ describe("production pins", () => {
     expect(SCRUM1076_POLICY.confirm).toBe(SCRUM1076_CONFIRM);
     expect(SCRUM1076_POLICY.accountingDateMs).toBe(1_795_996_800_000);
     expect(SCRUM1076_POLICY.originalAccountingDateMs).toBe(Date.UTC(2026, 10, 19));
-    expect(SCRUM1076_POLICY.period).toEqual({ fiscalYear: 2026, periodNumber: 11, startMs: 1_793_491_200_000, endMs: 1_796_083_199_999 });
+    expect(SCRUM1076_POLICY.period).toEqual({ fiscalYear: 2026, periodNumber: 2, startMs: 1_793_491_200_000, endMs: 1_796_083_199_999 });
     expect(SCRUM1076_POLICY.period.startMs).toBe(Date.UTC(2026, 10, 1));
     expect(SCRUM1076_POLICY.period.endMs).toBe(Date.UTC(2026, 11, 1) - 1);
     expect(SCRUM1076_POLICY.accountingDateMs).toBeGreaterThanOrEqual(SCRUM1076_POLICY.period.startMs);

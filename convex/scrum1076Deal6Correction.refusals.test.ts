@@ -319,6 +319,17 @@ describe("the door (L6) and the production pins", () => {
   test("the pinned production org is the 987 one", () => {
     expect(SCRUM987_ORG_ID).toBe("pd7pw6zrrz9q9ke4sdv6xtw6tn8g8v5n");
   });
+  test("the shipped policy accepts the periods exactly as production numbers them (Oct 2026 = 1, CLOSED; Nov 2026 = 2, OPEN)", async () => {
+    const w = await seed("production-numbering");
+    await w.t.run(async (ctx) => {
+      const [oct] = await ctx.db.query("accountingPeriods").withIndex("by_org_startDate", (q) => q.eq("orgId", w.orgId).eq("startDate", Date.UTC(2026, 9, 1))).take(1);
+      await ctx.db.patch(oct._id, { status: "CLOSED" });
+    });
+    const shipped = { ...SCRUM1076_POLICY, ownerUserId: w.actorId };
+    expect(shipped.period).toEqual({ fiscalYear: 2026, periodNumber: 2, startMs: 1_793_491_200_000, endMs: 1_796_083_199_999 });
+    expect((await planDated(w, { dated: shipped })).kind).toBe("READY");
+    await expect(applyDated(w, { dated: shipped })).resolves.toBeDefined();
+  });
   test("plan of a healthy world is READY (control for every refusal above)", async () => {
     const w = await seed("control");
     expect((await planDated(w)).kind).toBe("READY");

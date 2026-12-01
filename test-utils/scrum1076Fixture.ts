@@ -52,14 +52,14 @@ export async function seedDeal6(modules: Record<string, () => Promise<unknown>>,
   vi.setSystemTime(new Date(NOV_24));
   await asActor.mutation(api.chartOfAccounts.initialize, { orgId });
   await asActor.mutation(api.accountingPeriods.create, {
-    orgId, fiscalYear: 2026, periodNumber: 10, startDate: Date.UTC(2026, 9, 1), endDate: Date.UTC(2026, 9, 31, 23, 59, 59, 999), openImmediately: true,
+    orgId, fiscalYear: 2026, periodNumber: 1, startDate: Date.UTC(2026, 9, 1), endDate: Date.UTC(2026, 9, 31, 23, 59, 59, 999), openImmediately: true,
   });
   await asActor.mutation(api.accountingPeriods.create, {
-    orgId, fiscalYear: 2026, periodNumber: 11, startDate: Date.UTC(2026, 10, 1), endDate: Date.UTC(2026, 10, 30, 23, 59, 59, 999), openImmediately: true,
+    orgId, fiscalYear: 2026, periodNumber: 2, startDate: Date.UTC(2026, 10, 1), endDate: Date.UTC(2026, 10, 30, 23, 59, 59, 999), openImmediately: true,
   });
   const periods = await t.run((ctx) => ctx.db.query("accountingPeriods").collect());
-  const octPeriodId = periods.find((p) => p.periodNumber === 10)!._id;
-  const novPeriodId = periods.find((p) => p.periodNumber === 11)!._id;
+  const octPeriodId = periods.find((p) => p.periodNumber === 1)!._id;
+  const novPeriodId = periods.find((p) => p.periodNumber === 2)!._id;
 
   const { applicationId } = await t.run(async (ctx) => {
     const vehicleId = await ctx.db.insert("vehicles", {
@@ -109,7 +109,7 @@ export async function seedDeal6(modules: Record<string, () => Promise<unknown>>,
   };
   const policy: DatedPolicy = {
     confirm: "SCRUM-1076", accountingDateMs: NOV_30, originalAccountingDateMs: NOV_19,
-    period: { fiscalYear: 2026, periodNumber: 11, startMs: Date.UTC(2026, 10, 1), endMs: Date.UTC(2026, 10, 30, 23, 59, 59, 999) },
+    period: { fiscalYear: 2026, periodNumber: 2, startMs: Date.UTC(2026, 10, 1), endMs: Date.UTC(2026, 10, 30, 23, 59, 59, 999) },
     allowedUtcMonths: ["2026-11", "2026-12"], ownerUserId: actorId, currency: "JOD",
   };
   // October closes behind the postings; the clock moves to the correction day.

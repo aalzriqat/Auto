@@ -46,7 +46,7 @@ function ledgerSide(tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex): { i
 }
 
 export function checkConfirmedPaymentEvidence(
-  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[],
+  set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, tok: TokenIndex, approvedLiveRowIds: ReadonlyArray<string>, out: ManifestRefusal[], settled: Set<string> = new Set<string>(),
 ): ConfirmedPaymentEvidence[] {
   const rule = PURGE_LIVE_STATES[TABLE];
   const purged = set.byTable.get(TABLE);
@@ -60,6 +60,7 @@ export function checkConfirmedPaymentEvidence(
     if (!purged.has(row._id) || !rule.values.includes(String(row[rule.field]))) continue;
     const applicationId = typeof row.applicationId === "string" ? row.applicationId : "";
     const isApproved = approved.has(row._id);
+    if (isApproved) settled.add(row._id);
     const hasLink = side.tokens.has(row._id) || tok.of(row).some((t) => side.ids.has(t));
     if (hasLink) linked += 1;
     else if (!isApproved) unapproved += 1;

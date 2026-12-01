@@ -33,7 +33,7 @@ export const SCRUM1076_POLICY: DatedPolicy = {
   confirm: SCRUM1076_CONFIRM,
   accountingDateMs: Date.UTC(2026, 10, 30),
   originalAccountingDateMs: 1_795_046_400_000, // 2026-11-19 00:00 UTC
-  period: { fiscalYear: 2026, periodNumber: 11, startMs: 1_793_491_200_000, endMs: 1_796_083_199_999 },
+  period: { fiscalYear: 2026, periodNumber: 2, startMs: 1_793_491_200_000, endMs: 1_796_083_199_999 },
   allowedUtcMonths: ["2026-11", "2026-12"],
   ownerUserId: "kd7v4m3cethfff28gkt49rccq58g98nt",
   currency: "JOD",

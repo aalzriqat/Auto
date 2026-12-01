@@ -51,6 +51,11 @@ export const previewPurge = internalQuery({
     approvedLiveRowIds: v.optional(v.array(v.string())),
     // Kept-row ids whose link field the owner approved to be emptied (deposits.resolutionSaleId changes behaviour, so it needs this).
     approvedFieldClearIds: v.optional(v.array(v.string())),
+    // Phase 1d: ids of collectionPayments / depositRequests / paymentVouchers the owner lists as trace rows of a purged deposit.
+    // A listing is an id overlay, never a proof: each listed row must still be proven bound to a purged deposit root.
+    approvedTraceIds: v.optional(v.array(v.string())),
+    // Phase 1d: ids of rows that must never be purged (the three real refunded deposits and their rows).
+    protectedIds: v.optional(v.array(v.string())),
   },
   // The manifest is a large nested report typed by `PurgeManifest`; v.any() here is
   // deliberate, the success/failure envelope is what the validator pins.
@@ -74,6 +79,8 @@ export const previewPurge = internalQuery({
         args.approvedExceptions,
         args.approvedLiveRowIds ?? [],
         args.approvedFieldClearIds ?? [],
+        undefined,
+        { approvedTraceIds: args.approvedTraceIds ?? [], protectedIds: args.protectedIds ?? [] },
       );
       return { success: true, manifest };
     } catch (error) {
