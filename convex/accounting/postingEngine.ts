@@ -18,7 +18,7 @@ import { supplierPayableVatReclassAllowed } from "../utils/vehicleOwnership";
 import { ConvexError } from "convex/values";
 import { Id } from "../_generated/dataModel";
 import { MutationCtx } from "../_generated/server";
-import { assertPostingAllowed } from "../accountingPeriods";
+import { assertPostingAllowed } from "../utils/postingPeriod";
 import { resolveSystemAccount } from "../chartOfAccounts";
 import { scaleForCurrency, assertValidMinorAmount } from "../utils/money";
 import { SYSTEM_KEYS } from "../utils/defaultChart";
