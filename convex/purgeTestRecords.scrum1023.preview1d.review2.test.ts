@@ -139,11 +139,11 @@ describe("B2 generalisation: a purged deposit-shaped payment claimed by no root'
     expect(tableCodes(m, "canonicalPayments")).toContain("DEPOSIT_TRACE_PROOF");
   });
 
-  test("control: a payment that names no deposit at all is not a deposit proof's business", async () => {
+  test("a payment that names no deposit at all is claimed by no root and refuses (round 3 reverses the round-2 control: that claim was false)", async () => {
     const d = await world("gen-plain");
     const extra = await payment(d, "OUT", "gen-plain-extra", { originalPaymentId: d.outPaymentId, externalReference: "plain refund" });
     const m = await run(d, [...base(d), extra]);
-    expect(tableCodes(m, "canonicalPayments")).not.toContain("DEPOSIT_TRACE_PROOF");
+    expect(tableCodes(m, "canonicalPayments")).toContain("DEPOSIT_TRACE_PROOF");
   });
 });
 
