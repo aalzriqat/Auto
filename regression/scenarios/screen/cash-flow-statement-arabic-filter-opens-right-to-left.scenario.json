@@ -1,0 +1,58 @@
+{
+  "id": "cash-flow-statement-arabic-filter-opens-right-to-left",
+  "fingerprint": "03aa10a6910b51688fadc725d9172fbb392e1ae5c084fc185b0da5e9164bd5a3",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-statement-screen",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance-with-cost",
+        "org": "A"
+      },
+      "action": "cashFlowStatement.render",
+      "input": {
+        "renderer": "jsdom",
+        "currency": "JOD",
+        "locale": "ar",
+        "accounts": 2,
+        "statements": "present"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-with-cost",
+        "org": "A"
+      },
+      "action": "cashFlowStatement.openFilter",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "filter.listbox.dir",
+      "value": "rtl"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-760#c22465",
+      "digest": "689dad8b9d6c5ccb59e1cf37e13e0439e09ad0712b13facbfd4305bd325c2519"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/reports/CashReceiptsPaymentsReport.statements.test.tsx",
+    "testName": "Arabic: the account filter opens right to left"
+  },
+  "sourceGlobs": [
+    "components/accounting/reports/CashFlowStatementView.tsx",
+    "components/accounting/reports/CashFlowShared.tsx",
+    "components/accounting/reports/CashReceiptsPaymentsReport.tsx",
+    "lib/i18n/domains/cashFlow.ts"
+  ]
+}

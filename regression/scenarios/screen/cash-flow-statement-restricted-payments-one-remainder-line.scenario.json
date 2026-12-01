@@ -1,0 +1,75 @@
+{
+  "id": "cash-flow-statement-restricted-payments-one-remainder-line",
+  "fingerprint": "a711f96d58f0aed5175c88b8de9fe3b4ef343ed635e82743f00bb9435af3e0a9",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1045-statement-screen",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance-with-cost",
+        "org": "A"
+      },
+      "action": "cashFlowStatement.render",
+      "input": {
+        "renderer": "jsdom",
+        "currency": "JOD",
+        "locale": "en",
+        "accounts": 2,
+        "statements": "present",
+        "restrictedPayments": 2
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "payments.rows",
+      "value": 4
+    },
+    {
+      "observable": "payments.restrictedLine.label",
+      "value": "linesYourRoleCannotSee"
+    },
+    {
+      "observable": "payments.restrictedLine.count",
+      "value": 2
+    },
+    {
+      "observable": "payments.restrictedLine.amountMinor",
+      "value": 65500
+    },
+    {
+      "observable": "payments.totalMinor",
+      "value": 170503
+    },
+    {
+      "observable": "payments.count",
+      "value": 5
+    },
+    {
+      "observable": "receipts.restrictedLine",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-760#c22465",
+      "digest": "689dad8b9d6c5ccb59e1cf37e13e0439e09ad0712b13facbfd4305bd325c2519"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/reports/CashReceiptsPaymentsReport.statements.test.tsx",
+    "testName": "restricted payments are one labelled remainder line with the backend's amount, never listed"
+  },
+  "sourceGlobs": [
+    "components/accounting/reports/CashFlowStatementView.tsx",
+    "components/accounting/reports/CashFlowShared.tsx",
+    "components/accounting/reports/CashReceiptsPaymentsReport.tsx",
+    "lib/i18n/domains/cashFlow.ts"
+  ]
+}

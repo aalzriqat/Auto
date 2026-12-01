@@ -131,6 +131,26 @@ const messages = defineBilingualMessages({
   CashFlowMoneyOut: ["Money out", "صادر"],
   CashFlowReversalTag: ["Reversal", "عكس"],
   CashFlowTransferTag: ["Own transfer", "تحويل داخلي"],
+  // Statement view (owner ruling 2026-11-30, comment 26466): components/accounting/reports/CashFlowStatementView.tsx.
+  CashFlowSummaryByAccount: ["Summary by account", "ملخص حسب الحساب"],
+  CashFlowAccountColumn: ["Account", "الحساب"],
+  CashFlowOfWhichTransfersIn: ["Of which transfers in", "منها تحويلات واردة"],
+  CashFlowOfWhichTransfersOut: ["Of which transfers out", "منها تحويلات صادرة"],
+  CashFlowTotalRow: ["Total", "المجموع"],
+  CashFlowSideTotal: ["Total ({count} line(s))", "المجموع ({count} حركة)"],
+  CashFlowNotAvailable: ["Not available", "غير متوفر"],
+  CashFlowTotalWithheld: ["The total is not shown. {reason}", "المجموع غير معروض. {reason}"],
+  CashFlowGrossNote: [
+    "Receipts and payments include transfers between your own accounts: each transfer is a payment from one account and a receipt into another.",
+    "المقبوضات والمدفوعات تشمل التحويلات بين حساباتك: كل تحويل يظهر دفعةً من حساب وقبضاً في حساب آخر.",
+  ],
+  // The same wording family as CashFlowRestricted: lines the role cannot see, with their count.
+  CashFlowHiddenLines: ["Lines your role cannot see ({count})", "بنود لا يتيح دورك عرضها ({count})"],
+  CashFlowListIncomplete: [
+    "This list may be incomplete, so its total is not shown.",
+    "قد تكون هذه القائمة غير مكتملة، لذلك لا يُعرض مجموعها.",
+  ],
+  CashFlowDuplicateBankName: ["{name} (no. {number})", "{name} (رقم {number})"],
 });
 
 export const cashFlowEn = messages.en;
