@@ -301,6 +301,18 @@ overrides:
   #
   # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
   node-forge: 1.4.1
+  # SCRUM-1077: GHSA-ghv9-86vm-4v8m (CRITICAL, Windows command injection when
+  # spawning batch files). Vulnerable >=7.0.0 <7.1.0, patched floor 7.1.0,
+  # published 2026-11-28. Resolved 7.0.6 transitively (shadcn > execa and many
+  # tooling paths). 7.1.1 (2026-11-28) fixes a further batch-file detection
+  # bypass (GHSA-w3gc-668g-rf8f) and 7.1.2 (2026-11-29) restores %~dp0 for
+  # batch files found on PATH, so 7.1.2 is pinned rather than the bare floor.
+  # All three are older than the 24h minimumReleaseAge gate. Held inside 7.x:
+  # 8.0.0 is ESM-only with named exports and requires Node >=22.13, which is
+  # not a drop-in for the CommonJS consumers. Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  "cross-spawn@7": 7.1.2
 # GHSA-mh99 (brace-expansion unbounded-expansion DoS) is patched by the pins
 # above. Separate per-major overrides remain necessary because minimatch@3's
 # old-API CommonJS consumers are incompatible with the 5.x export shape.
