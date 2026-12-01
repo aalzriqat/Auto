@@ -3,6 +3,8 @@ import { seedWorld as seedWorldWith, OCT_20 } from "../test-utils/scrum987Fixtur
 import { makeDepositFixture, DEPOSIT_MINOR, type DepositWorld } from "../test-utils/purgeDeposits1dFixture";
 import { codes, preview, type Manifest } from "../test-utils/purgePreview";
 import { traceWhy } from "./utils/purgeTraceRows";
+import { sealReceiptMovement } from "./accounting/receiptMovement";
+import { directCollectionReceipt } from "./accounting/receiptOccurrence";
 import type { Id } from "./_generated/dataModel";
 
 /**
@@ -138,10 +140,10 @@ describe("trace rows - a listed id is an overlay, the proof decides", () => {
   test("a kept receiptMovements row and a kept paymentIntents row naming a listed collection payment refuse (the row would be stranded)", async () => {
     const d = await world("kept-readers");
     const c = await collection(d);
-    await d.w.t.run((ctx) => ctx.db.insert("receiptMovements", {
-      orgId: d.w.orgId, collectionPaymentId: c, canonicalPaymentId: d.inPaymentId, customerId: d.customerId, currency: "JOD", receivedMinor: DEPOSIT_MINOR,
-      initialAppliedMinor: 0, initialUnappliedMinor: DEPOSIT_MINOR, initialAllocationIds: [], occurrence: { eventType: "x", sourceType: "y", sourceId: "z", eventVersion: 1 },
-      receiptPayloadVersion: 1, liabilityTreatment: "UNAPPLIED_CUSTOMER_RECEIPTS", actorId: d.w.actorId, createdAt: 1,
+    // The row is minted by the owner module's own sealing function (the receipt-authority ratchet R6 forbids a literal insert).
+    await d.w.t.run((ctx) => sealReceiptMovement(ctx, {
+      identity: directCollectionReceipt({ orgId: d.w.orgId, paymentId: c }), orgId: d.w.orgId, collectionPaymentId: c,
+      canonicalPaymentId: d.inPaymentId, customerId: d.customerId, currency: "JOD", allocationIds: [], actorId: d.w.actorId,
     }));
     const m = await run(d, [c]);
     expect(m.ok).toBe(false);
