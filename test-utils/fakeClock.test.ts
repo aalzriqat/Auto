@@ -63,4 +63,50 @@ describe("advanceUntilSettled", () => {
     expect(vi.getRealSystemTime() - realBefore).toBeLessThan(3_000);
     expect(Date.now() - before).toBeLessThanOrEqual(300);
   });
+
+  test("work that needs real time longer than a pass budget still settles while a long timer is already pending", async () => {
+    const hourTimer = setTimeout(() => undefined, 3_600_000);
+    const work = (async (): Promise<string> => {
+      await realDelay(2_000);
+      return await fakeDelay(500);
+    })();
+    await expect(advanceUntilSettled(work)).resolves.toBe("done");
+    clearTimeout(hourTimer);
+  });
+
+  test("the fake clock does not move while no fake timer is pending", async () => {
+    const before = Date.now();
+    await advanceUntilSettled(realDelay(300));
+    expect(Date.now() - before).toBe(0);
+  });
+
+  test("a named node:timers/promises import is a real delay under fake timers", async () => {
+    const fakeBefore = Date.now();
+    const realBefore = vi.getRealSystemTime();
+    await realDelay(50);
+    expect(vi.getRealSystemTime() - realBefore).toBeGreaterThanOrEqual(40);
+    expect(Date.now() - fakeBefore).toBe(0);
+  });
+});
+
+describe("advanceUntilSettled after its caller was abandoned", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("first test starts the helper on never-settling work and returns without awaiting it", () => {
+    setTimeout(() => undefined, 3_600_000);
+    advanceUntilSettled(new Promise<string>(() => undefined)).catch(() => undefined);
+  });
+
+  test("the next test's fake clock is not moved by the earlier helper's loop", async () => {
+    const hourTimer = setTimeout(() => undefined, 3_600_000);
+    const before = Date.now();
+    await realDelay(300);
+    clearTimeout(hourTimer);
+    expect(Date.now() - before).toBe(0);
+  });
 });
