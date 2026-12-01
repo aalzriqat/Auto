@@ -60,6 +60,10 @@ export const OUTBOUND_COVERED: Readonly<Record<string, CoveredEdge>> = {
     proof: "purgeRootProofs.ts provePayrollRun:78 (ruling B: a cancelled run's item only describes a sale; paid fields, payment rows and live ledger events of the run or its items refuse: PAYROLL_RUN_PAYMENT_EVIDENCE, PAYROLL_RUN_LEDGER_EFFECT)",
     fields: ["commissionSaleIds[]"],
   },
+  "payrollItems->dealCommissionLines": {
+    proof: "purgeRootProofs.ts provePayrollRun settledKeptLines (1e-A: PAYROLL_ITEM_LINE_SETTLED when ANY token of a purged payslip is a KEPT line with payrollItemId, paidAt or paidBy; a line naming the purged payslip is PAYROLL_RUN_PAYMENT_EVIDENCE); a kept UNSETTLED line only gets listed by a payslip that goes",
+    fields: ["commissionLineIds[]"],
+  },
 };
 const MUST_REASON = "a purge deletes rows of this table, so a kept one would change meaning";
 
