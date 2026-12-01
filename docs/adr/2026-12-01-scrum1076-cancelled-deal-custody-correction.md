@@ -14,7 +14,7 @@ Owner ruling 2026-12-01: custody on cancelled deals never left the cash box. Fin
 | issue event / journal | `jd71ybm4bp2nh06547a5asggsn8jtf2e` / JE-DPVS8JTXXP | POSTED, accounting date 19 Nov; Dr 1250 468.500, Cr 1100 468.500 |
 | fee event / journal | `jd74j4gg0e64x5n3p37fepsb7h8jt5wc` / JE-P8KD8JVC9C | POSTED, accounting date 19 Nov; Dr 6860 468.500 (vehicle dimension), Cr 1250 468.500 |
 
-No accounting event has the custody row as its source. Every fact above was re-read from the export files, and the code facts were re-checked against `origin/main` at `dc35c9ab9`; the stated facts all held. Not checked (no export): outbox rows of the three sources, and the status of the November accounting period.
+No accounting event has the custody row as its source. Every fact above was re-read from the export files, and the code facts were re-checked against `origin/main` at `dc35c9ab9`; the stated facts all held. Not checked (no export): outbox rows of the three sources. The coordinator read production ccountingPeriods on 2026-12-01: exactly two rows, October (1790812800000 to 1793491199999) CLOSED and November (1793491200000 to 1796083199999) OPEN, no December row; deal 6 has no cashNoCostCloseout and no inalizedSaleId.
 
 Wanted end state, dated 30 Nov 2026 by owner approval and applied in December: fee voided first (Dr 1250 / Cr 6860 468.500), then the issuance reversed (Dr 1100 / Cr 1250 468.500). Custody stays RECONCILED with `issuedMinor` 0, gets one REVERSAL entry that names the ISSUED entry, and nothing else changes. The product doors refuse this row: custody must be OPEN (`custodyMovement.ts:137-141`), reopen is pilot-disabled (`rt11DoorContainment.ts:14`), and a fee void refuses a closed custody (`feeCustody.ts:75-78`).
 
@@ -26,7 +26,7 @@ Causal invariant of the precedent, which is why it is safe: every effect goes th
 
 Dropped as incidental: the three pinned deals and D-000021, the 2026-11-23/24 reason strings, the rule that "now" must be in 2026-11 (`SCRUM987_EXPECTED_UTC_MONTH`, which would refuse in December), "dated now" for both reversals, and the `finalized` flag (deal 6 was never finalized).
 
-Built new: dating. `syncCustodyFeePosting` takes `Date.now()` itself for its reversal (`custodyPosting.ts:183,195`), so the 987 void cannot be dated. The `target === null` branch of that function (lines 177-208) is short: link proof, `hookCustodyFeeReversed(... reversalDate)`, clear `custodyPosted`, `syncCustodyPayable`. The dated batch inlines exactly that branch with the pinned date. The entry reversal already accepts a date (`hookCustodyCashReversed.reversalDate`).
+Built new: dating. `syncCustodyFeePosting` takes `Date.now()` itself for its reversal (`custodyPosting.ts:183,195`), so the 987 void cannot be dated. The `target === null` branch of that function (lines 177-208) is short: link proof, `hookCustodyFeeReversed(... reversalDate)`, clear `custodyPosted`, `syncCustodyPayable`. The dated batch passes the pinned date through a new optional parameter of that function (see Accepted changes, M4); nothing is copied. The entry reversal already accepts a date (`hookCustodyCashReversed.reversalDate`).
 
 ## 2. Invariant
 
@@ -112,3 +112,29 @@ Files expected to touch: `convex/scrum987CancelledDealReversal.ts`, `convex/util
 Checked: Convex docs on internal functions (callable only by other functions, run by an operator through the dashboard or `convex run`) and mutations (all writes commit together; a throw commits none), https://docs.convex.dev/functions/internal-functions and https://docs.convex.dev/functions/mutation-functions. Accounting practice (reverse a posted entry with a dated counter-entry in an open period, never edit the original) was applied from the repository's own ledger rules and general practice; the one external page I tried (accountingtools.com) returned 404, so no external accounting source was read. Documentation supports the design; the tests above prove it.
 
 Not verified: production period status, outbox rows of the three sources, the behavior of every screen after the change, the tooling suites listed in 4d, and the full text of the rehearsal case file.
+
+## Accepted changes after the design attack (2026-12-01)
+
+One reviewer attack on the packet found nothing CRITICAL or HIGH. The coordinator validated and accepted the following; they override earlier text where they differ.
+
+**M1, the write set is an allow-list.** One apply may change only these tables, and a test snapshots every table before and after and fails on any other difference: `financeDealFees` (the one fee: void fields, `custodyPosted` cleared, `updatedAt`); `financeDealCustody` (`issuedMinor`, `updatedAt` and the fields `recomputeCustodyTotals` derives; status and sign-off fields equal); `financeDealCustodyEntries` (+1 REVERSAL); `accountingEvents` (+2 JOURNAL_REVERSAL, the 2 originals PENDING/POSTED to REVERSED with `reversedByEventId`); `journalEntries` (+2, the 2 originals REVERSED with `reversedByJournalEntryId`); `journalLines` (+4); `accountBalanceSnapshots` (increments for 1100, 1250, 6860 in the November period, `reversals.ts:409-416`); the journal report-eligibility rows written by the `reportPosted` trigger (`utils/journalReportEligibility.ts:32-43`) if the trigger fires for these journals; `financialAuditLog` (REVERSE_EVENT rows, `reversals.ts:420-445`); `adminAuditLog` (+1); and the aggregate and bank-aggregate tables that the production triggers maintain (named by the test after it measures which actually change). `cashCloseoutTriggers.ts` invalidates `cashNoCostCloseout` when it exists, so the planner reports its presence and **refuses if present** (it is absent on deal 6). The test compares against a measured, listed set; an unlisted table that changes fails it.
+
+**M2, fixture.** Deal 6's issuance and fee are seeded on 19 Nov with November OPEN and October CLOSED. Assertions are deltas: overall net of 1100, 1250 and 6860 is 0 change from the pre-correction books to the corrected books for the originals-plus-reversals pair (cash back, expense gone), October lines and snapshots byte-identical, November lines gain exactly the two reversals.
+
+**M3, DEFERRED path.** A test forces the write path past the planner with November CLOSED, and with no period, and shows the read-back throws and the database is identical (`accounting/workflow/reversal.ts:136-147`).
+
+**M4, one fee-void path.** `syncCustodyFeePosting` gains an optional fifth parameter, the reversal date. When omitted the function computes exactly what it did (`Date.now()`), so `slice1` and `d21` keep identical behavior; this is preferred to a copy because a copy can drift from the product. A test runs the undated 987 path on one deal-6 fixture and the dated path on an identical one and compares every row except dates and ids.
+
+**M5, period pin.** Fiscal year 2026, period 11, start 1793491200000, end 1796083199999. The run refuses if the date is covered by more than one period or any pin differs. The plan prints the boundaries and status. The read-back checks `accountingDate` on both events, both journals and all four lines, the period id, and the custody REVERSAL entry's `occurredAt`.
+
+**M6, actor.** The dated batch needs the actor to be the pinned owner user id `kd7v4m3cethfff28gkt49rccq58g98nt` (the user who created and reconciled the custody; not the custodian `kd7zsfs5s9ccysz0dscnp2kyfh8g8zce`) and to hold `MANAGE_FINANCE`, on top of the 987 proof.
+
+**M7, more pins.** `custodyPosted.version` 1; originals POSTED, accounting date 19 Nov (1795046400000), in the November period; currency JOD; no bank account on the cash line; deal number 6; the two event ids and the two journal numbers. A reversal dated before its original is refused.
+
+**M8.** The 987 signatures and tests are unchanged; the dated policy is an optional argument. The existing 987 suites run without edits.
+
+**L1.** The plan reports the engine-side refusals it can predict (active correction on the source, organization active) before READY. **L2.** Reversal of a custody REVERSAL is refused by the custody layer only (`custodyLedger.ts:33-35`); the generic door `accountingLedger.reverse` is internal and needs MANAGE_FINANCE. A test records what it does with a JOURNAL_REVERSAL event. **L6.** A `confirm` that does not match the batch is refused.
+
+**Known effects (disclosed, not fixed).** L3: daily positions from 19 to 29 Nov still show the cash out; only from 30 Nov does cash read as returned, because the owner chose 30 Nov. L4: the reversal events, journals and the custody REVERSAL row carry December creation and posting times; only `accountingDate` (and the custody entry's `occurredAt`) is 30 Nov.
+
+**Trigger firing.** The apply tests run through the registered wrapped harness (`makeFunctionReference` to an `internalMutation` from `convex/functions`), the production builder. Whether `t.run` fires the production triggers is checked by a test that compares the eligibility rows written by both paths and is stated in the evidence.
