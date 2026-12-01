@@ -19,6 +19,7 @@
  */
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
+import { LIVE_APPLICATION_STATUSES } from "./depositApplications";
 import type { ReadBudget } from "./purgeBudget";
 import { moneyKindOf, ownPayments, transactionNamesForeign } from "./purgePaymentOwnership";
 import type { ManifestRefusal, PurgeSet, Row, TokenIndex } from "./purgeSurvivors";
@@ -129,6 +130,17 @@ export async function checkLegacyPeriods(
   refuse(out, "PERIOD_UNKNOWN", "transactions", "a purged legacy transaction falls in no accounting period", unknown);
   refuse(out, "CLOSED_PERIOD", "transactions", "a purged legacy transaction is in a period that is not OPEN", notOpen);
   return [...listed.values()].map((e) => ({ ...e, transactionIds: e.transactionIds.toSorted((a, b) => a.localeCompare(b)) })).toSorted((a, b) => a.periodId.localeCompare(b.periodId));
+}
+
+/**
+ * A purged depositApplications row of a KEPT deposit whose status is LIVE (the reader's own set, `LIVE_APPLICATION_STATUSES`,
+ * summed by `liveAppliedMinorForDeposit`) would change that deposit's live applied amount: it refuses, with no approval input.
+ * Only a row outside that sum (REVERSED) may leave, and then `checkKeptDepositReportGuard` still judges the report.
+ */
+export function checkLiveApplicationOnKeptDeposit(set: PurgeSet, tableRows: ReadonlyMap<string, Row[]>, out: ManifestRefusal[]): void {
+  const keptDeposits = new Set((tableRows.get("deposits") ?? []).filter((d) => !set.has(d._id)).map((d) => d._id));
+  const live = (tableRows.get("depositApplications") ?? []).filter((a) => set.has(a._id) && keptDeposits.has(text(a.depositId)) && LIVE_APPLICATION_STATUSES.has(text(a.status)));
+  refuse(out, "LIVE_APPLICATION_ON_KEPT_DEPOSIT", "depositApplications", "a purged deposit application is still APPLIED or REVERSING on a KEPT deposit: deleting it would change the deposit's live applied amount, and no approval lifts this", live.length);
 }
 
 /** A purged depositApplications row or DEPOSIT_FORFEITED event of a KEPT deposit: the deposit's IN receipts must already be out of revenue. */

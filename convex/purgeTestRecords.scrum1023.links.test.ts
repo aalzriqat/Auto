@@ -198,7 +198,8 @@ describe("round 1 / R5 - a reversed pair must be complete in both directions", (
     const outside = await cloneEntry(w, reversals[0]._id, "outside-reverser", true, {});
     await w.t.run((ctx) => ctx.db.patch(reversals[0]._id, { status: "REVERSED", reversedByEventId: outside.eventId }));
     const m = await preview(w, { applicationIds: [app] });
-    expect(codes(m)).toEqual(["INCOMPLETE_REVERSAL_PAIR"]);
+    // Round 5: the reverser is a KEPT event, so the outbound rule refuses the same fact once more (no covered entry for events).
+    expect(codes(m)).toEqual(["INCOMPLETE_REVERSAL_PAIR", "OUTBOUND_REFERENCE_KEPT"]);
   });
 
   test("an original and a reversal that do not point at each other are INCOMPLETE_REVERSAL_PAIR", async () => {

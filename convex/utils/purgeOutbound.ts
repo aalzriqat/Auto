@@ -5,14 +5,15 @@
  * does not prove that everything the row names also goes. A purged payment allocation that names a KEPT receivable
  * document changes that document's outstanding figure the moment it is deleted.
  *
- * Invariant: every typed id a purged row of a purge-target table holds names a row that is also in the purge set, unless
- * the edge (source table -> target table) is DESCRIPTIVE (the purged row only describes the target; deleting it leaves the
- * target's meaning unchanged) or COVERED by a named proof that judges that exact edge. No approval lifts this refusal:
- * there is deliberately no approval parameter.
+ * Invariant: every id-shaped token a purged row of a purge-target table holds names a row that is also in the purge set,
+ * unless the edge (source table -> target table) is DESCRIPTIVE (the purged row only describes the target; deleting it
+ * leaves the target's meaning unchanged) or COVERED by a named proof that judges the exact fields of that edge. No approval
+ * lifts this refusal: there is deliberately no approval parameter.
  *
- * "Typed id" is read as every id-shaped token of the row (the same superset the closure uses), so a typed STRING id
- * (sourceId, eventSourceId) and an id inside a nested object or array are covered without a per-field list that could
- * miss a new field. The enumeration of edges lives in scripts/purgeOutboundEdges.ts and is pinned to the schema.
+ * The rule READS every id-shaped token of the row (the same superset the closure uses, so a typed string id such as
+ * sourceId and an id inside a nested object or array are covered without a per-field list that could miss a new field);
+ * it is not limited to the schema's typed `v.id` fields. The enumeration of the typed edges lives in
+ * scripts/purgeOutboundEdges.ts and is pinned to the schema.
  */
 import { PURGE_IMPACT_MAP, PURGE_TARGET_CLASSES, type PurgeImpactClass } from "./purgeImpactMap";
 import type { ManifestRefusal, PurgeSet, Row, TokenIndex } from "./purgeSurvivors";
@@ -29,18 +30,37 @@ export const DESCRIPTIVE_CLASS_REASON: Readonly<Partial<Record<PurgeImpactClass,
   FORWARD_LINKED: "a commercial deal a live row also holds simply stays (round 1 R7, scope.test.ts); only deals held by nothing live leave (joinForwardLinked)",
 };
 
-/**
- * Edges between two purge-target tables that ANOTHER proof judges, each tied to the proof. An entry is not a waiver: the
- * named proof must refuse the unsafe shapes of exactly that edge, or the entry is wrong.
- */
-export const OUTBOUND_COVERED: Readonly<Record<string, string>> = {
-  "vehicleCommitmentClaims->deposits": "purgeCommitments.ts checkCommitments:284 judges every kept row a leaving claim names (COMMITMENT_EVIDENCE_LIVE / _KEPT / _SHARED_LINEAGE / _ROW_UNREAD)",
-  "vehicleCommitmentClaims->financeApplications": "purgeCommitments.ts checkCommitments:284 (same proof, application evidence)",
-  "depositApplications->deposits": "purgeLegacyProofs.ts checkKeptDepositReportGuard:135 (a purged application of a KEPT deposit may not shift convex/reports.ts)",
-  "payrollItems->sales": "purgeRootProofs.ts joinOwnedChildren:48 + proveExplicitRoots:178 (ruling B: a cancelled run's item only describes a sale; payment and ledger effects refuse)",
-  "accountingEvents->accountingEvents": "purgeManifestPairs.ts checkPairs:65 (INCOMPLETE_REVERSAL_PAIR: a reversal pair leaves whole or not at all)",
-};
+export interface CoveredEdge {
+  /** The proof (file and function) that judges these fields, and the refusal codes it gives. */
+  readonly proof: string;
+  /** The EXACT schema fields of the source table that name the target table; the census pins this list to the schema. */
+  readonly fields: readonly string[];
+}
 
+/**
+ * Edges between two purge-target tables that ANOTHER proof judges, each tied to the proof and to the exact fields it judges.
+ * An entry is not a waiver: the named proof must refuse the unsafe shape of exactly those fields (a behavioural test builds
+ * it: convex/purgeTestRecords.scrum1023.preview1d.review5b.test.ts), or the entry is wrong and is deleted so the edge fails
+ * closed. A new field of the source table that names the target fails the census until it is judged.
+ */
+export const OUTBOUND_COVERED: Readonly<Record<string, CoveredEdge>> = {
+  "vehicleCommitmentClaims->deposits": {
+    proof: "purgeCommitments.ts checkClaimReferences:231 / checkClaim:267: the claim's depositId evidence is judged live-or-terminal (COMMITMENT_EVIDENCE_LIVE, COMMITMENT_ROW_UNREAD), no approval lifts it",
+    fields: ["depositId"],
+  },
+  "vehicleCommitmentClaims->financeApplications": {
+    proof: "purgeCommitments.ts checkClaimReferences:231 / checkClaim:267: the claim's applicationId evidence is judged live-or-terminal (COMMITMENT_EVIDENCE_LIVE, COMMITMENT_ROW_UNREAD)",
+    fields: ["applicationId"],
+  },
+  "depositApplications->deposits": {
+    proof: "purgeLegacyProofs.ts checkLiveApplicationOnKeptDeposit (LIVE_APPLICATION_ON_KEPT_DEPOSIT: APPLIED or REVERSING refuses, no approval) and checkKeptDepositReportGuard:135 (KEPT_DEPOSIT_REPORT_SHIFT)",
+    fields: ["depositId"],
+  },
+  "payrollItems->sales": {
+    proof: "purgeRootProofs.ts provePayrollRun:78 (ruling B: a cancelled run's item only describes a sale; paid fields, payment rows and live ledger events of the run or its items refuse: PAYROLL_RUN_PAYMENT_EVIDENCE, PAYROLL_RUN_LEDGER_EFFECT)",
+    fields: ["commissionSaleIds[]"],
+  },
+};
 const MUST_REASON = "a purge deletes rows of this table, so a kept one would change meaning";
 
 /** The verdict for one edge. File storage (no impact class) is judged by the storage list, not here. */
@@ -49,7 +69,7 @@ export function outboundVerdict(table: string, target: string): { verdict: Outbo
   if (cls === undefined) return { verdict: "DESCRIPTIVE", reason: "file storage: judged by the storage list (purgeSurvivors.storageRefs)" };
   if (!PURGE_TARGET_CLASSES.has(cls) || cls === "FORWARD_LINKED") return { verdict: "DESCRIPTIVE", reason: DESCRIPTIVE_CLASS_REASON[cls] ?? "unclassified class" };
   const covered = OUTBOUND_COVERED[`${table}->${target}`];
-  if (covered) return { verdict: "COVERED", reason: covered };
+  if (covered) return { verdict: "COVERED", reason: covered.proof };
   return { verdict: "MUST_BE_PURGED", reason: MUST_REASON };
 }
 

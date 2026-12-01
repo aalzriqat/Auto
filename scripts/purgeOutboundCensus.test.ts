@@ -40,7 +40,15 @@ describe("purge outbound reference census (SCRUM-1023 round 4)", () => {
   test("every covered entry is a real edge between two purge-target tables (no stale entry), with a proof named", () => {
     const real = new Set(outboundEdges().filter((e) => e.targetClass !== "FORWARD_LINKED" && PURGE_TARGET_CLASSES.has(e.targetClass as never)).map((e) => `${e.table}->${e.target}`));
     expect(Object.keys(OUTBOUND_COVERED).filter((k) => !real.has(k))).toEqual([]);
-    for (const [key, proof] of Object.entries(OUTBOUND_COVERED)) expect(proof, key).toMatch(/\.ts /);
+    for (const [key, entry] of Object.entries(OUTBOUND_COVERED)) expect(entry.proof, key).toMatch(/\.ts /);
+  });
+
+  test("every covered entry names EXACTLY the schema fields that join the pair: a new field naming the target fails here until judged", () => {
+    for (const [key, entry] of Object.entries(OUTBOUND_COVERED)) {
+      const [table, target] = key.split("->");
+      const fields = outboundEdges().filter((e) => e.table === table && e.target === target).map((e) => e.path).sort((a, b) => a.localeCompare(b));
+      expect(fields, key).toEqual([...entry.fields].sort((a, b) => a.localeCompare(b)));
+    }
   });
 
   test("typed STRING id fields: each candidate of a purgeable table is either listed as a typed id or as opaque, with a reason", () => {

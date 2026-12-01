@@ -46,7 +46,7 @@ import { checkHandover, type HandoverOverride } from "./purgeHandover";
 import { checkCommitments, type CommitmentFindings, type CommitmentItem } from "./purgeCommitments";
 import { finishLineages, joinLineages, type LineageFinding, type LineageResult } from "./purgeLineage";
 import { checkVoucherNumbers, joinTraceRows, traceRefusals, traceView, type TraceView } from "./purgeTraceRows";
-import { checkDepositLegacyProofs, checkKeptDepositReportGuard, checkLegacyPeriods, type LegacyPeriodRows } from "./purgeLegacyProofs";
+import { checkDepositLegacyProofs, checkKeptDepositReportGuard, checkLegacyPeriods, checkLiveApplicationOnKeptDeposit, type LegacyPeriodRows } from "./purgeLegacyProofs";
 import { joinOwnedChildren, proveExplicitRoots, sharedExplicitRoots, type RootProof } from "./purgeRootProofs";
 import { DEFAULT_PURGE_LIMITS, ReadBudget, type PurgeLimits } from "./purgeBudget";
 import { checkPairs, normalizeApproved } from "./purgeManifestPairs";
@@ -206,6 +206,7 @@ export async function buildPurgeManifest(
     traceRefusals(run.set, tableRows, new Set(approvedTraceIds), traceView(orgId, run.set, tableRows, tok), run.refusals, settled);
     checkVoucherNumbers(run.set, tableRows, run.refusals);
     checkDepositLegacyProofs(run.set, tableRows, tok, run.refusals);
+    checkLiveApplicationOnKeptDeposit(run.set, tableRows, run.refusals);
     checkKeptDepositReportGuard(run.set, tableRows, tok, run.refusals);
     legacyRowsByPeriod = await checkLegacyPeriods(ctx, orgId, run.budget, run.set, tableRows, run.refusals, limits.perTableCap);
     refuseProtected(run, tableRows, [...grown.linesByJournal.values()].flat() as Row[], tok, protectedIds, [...approvedLiveRowIds, ...approvedFieldClearIds, ...approvedTraceIds]);
