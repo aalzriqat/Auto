@@ -5,6 +5,16 @@ import { getOpenPeriodForDate } from "./postingPeriod";
 import { assertNotCustodian, custodyEntriesFor } from "./financeDealCosts/custodyRecords";
 import { loadActiveFees } from "./settlementDeductions";
 import { SCRUM987_REASON, type CorrectionTarget } from "./scrum987Targets";
+import type { DatedPolicy } from "./scrum1076Targets";
+import {
+  assertDatedActorIsPinned,
+  assertDatedActorMayPost,
+  assertDatedClock,
+  assertDatedPolicySane,
+  assertPeriodOpen,
+  datedTargetProblems,
+  resolveDatedPeriod,
+} from "./scrum1076Dated";
 import {
   eventsFor,
   forwardFeeShape,
@@ -36,7 +46,9 @@ export async function inspectTarget(
   actorId: Id<"users">,
   target: CorrectionTarget,
   expectedPeriodId: Id<"accountingPeriods"> | undefined,
-  reason: string = SCRUM987_REASON
+  reason: string = SCRUM987_REASON,
+  /** SCRUM-1076: the dated policy; absent for the undated slices. */
+  dated?: DatedPolicy
 ): Promise<TargetInspection> {
   const fail = (problems: string[]): TargetInspection => ({ label: target.label, target, state: "INVALID", problems, appliedProblems: [] });
   const applicationId = ctx.db.normalizeId("financeApplications", target.applicationId);
@@ -105,8 +117,13 @@ export async function inspectTarget(
   }
   if (custodyEvents.length > 0) common.push(`custody record carries accounting events (${custodyEvents.map((e) => e.eventType).join(", ")})`);
 
+  const datedChecks = dated === undefined
+    ? undefined
+    : await datedTargetProblems(ctx, { dated, target, app, fee, feeEvents, entryEvents, periodId: expectedPeriodId });
+  if (datedChecks !== undefined) common.push(...datedChecks.common);
+
   // ORIGINAL: nothing done yet.
-  const original = [...common];
+  const original = [...common, ...(datedChecks?.original ?? [])];
   if (fee.voidedAt !== undefined) original.push("fee is already voided");
   const posted = fee.custodyPosted;
   if (posted === undefined || posted.custodyId !== custodyId || posted.amountMinor !== amount || !Number.isSafeInteger(posted.version)) {
@@ -136,7 +153,7 @@ export async function inspectTarget(
   if (original.length === 0) return { label: target.label, target, state: "ORIGINAL", problems: [], appliedProblems: [], ids };
 
   // APPLIED: everything done, proven on the rows AND the ledger.
-  const applied = [...common];
+  const applied = [...common, ...(datedChecks?.applied ?? [])];
   if (fee.voidedAt === undefined) applied.push("fee is not voided");
   if (!(fee.voidReason ?? "").includes(reason)) applied.push("fee void reason does not carry the ruling");
   if (fee.custodyPosted !== undefined) applied.push("fee still carries custodyPosted");
@@ -146,8 +163,12 @@ export async function inspectTarget(
       !(reversals[0].note ?? "").includes(reason)) {
     applied.push("custody log is not exactly [ISSUED, its REVERSAL carrying the ruling]");
   }
-  applied.push(...(await reversedProblems(ctx, orgId, feeEvents, "CUSTODY_FEE_PAID", forwardFeeShape(amount), "fee posting", expectedPeriodId)));
-  applied.push(...(await reversedProblems(ctx, orgId, entryEvents, "CUSTODY_CASH_ISSUED", forwardIssueShape(amount), "custody issuance", expectedPeriodId)));
+  if (dated !== undefined && reversals.length === 1 && reversals[0].occurredAt !== dated.accountingDateMs) {
+    applied.push("custody REVERSAL entry is not dated at the accounting date");
+  }
+  const accountingDate = dated?.accountingDateMs;
+  applied.push(...(await reversedProblems(ctx, orgId, feeEvents, "CUSTODY_FEE_PAID", forwardFeeShape(amount), "fee posting", expectedPeriodId, accountingDate)));
+  applied.push(...(await reversedProblems(ctx, orgId, entryEvents, "CUSTODY_CASH_ISSUED", forwardIssueShape(amount), "custody issuance", expectedPeriodId, accountingDate)));
   if (applied.length === 0) return { label: target.label, target, state: "APPLIED", problems: [], appliedProblems: [], ids };
   return { label: target.label, target, state: "INVALID", problems: original, appliedProblems: applied, ids };
 }
@@ -164,16 +185,25 @@ export async function planCorrection(
     expectedUtcMonth: string;
     /** The ruling the corrected rows must carry; defaults to the slice 1 ruling. */
     reason?: string;
+    dated?: DatedPolicy;
   }
 ): Promise<CorrectionPlan> {
   const orgId = ctx.db.normalizeId("organizations", args.orgId);
   if (orgId === null) return refuse("SCRUM-987: the allow-listed organization id is not a well-formed organization id.");
   const org = await ctx.db.get(orgId);
   if (org === null) return refuse("SCRUM-987: the allow-listed organization does not exist in this deployment.");
+  const dated = args.dated;
+  if (dated !== undefined) {
+    assertDatedPolicySane(dated);
+    assertDatedActorIsPinned(args.actorId, dated);
+  }
   const { user: actor } = await requireActor(ctx, org, args.actorId);
+  if (dated !== undefined) await assertDatedActorMayPost(ctx, orgId, args.actorId);
+  // The dated period is proven (one, pinned) before the targets are read; its STATUS only matters when there is work to do.
+  const datedPeriod = dated === undefined ? undefined : await resolveDatedPeriod(ctx, orgId, dated);
 
   const targets: TargetInspection[] = [];
-  for (const target of args.targets) targets.push(await inspectTarget(ctx, orgId, args.actorId, target, undefined, args.reason));
+  for (const target of args.targets) targets.push(await inspectTarget(ctx, orgId, args.actorId, target, datedPeriod?._id, args.reason, dated));
 
   const invalid = targets.filter((t) => t.state === "INVALID");
   const original = targets.filter((t): t is OriginalInspection => t.state === "ORIGINAL");
@@ -183,6 +213,11 @@ export async function planCorrection(
   }
   if (original.length === 0) return { kind: "ALREADY_APPLIED", targets: applied };
 
+  if (dated !== undefined && datedPeriod !== undefined) {
+    assertPeriodOpen(datedPeriod);
+    assertDatedClock(args.now, dated);
+    return { kind: "READY", periodId: datedPeriod._id, orgId, actor, targets: original };
+  }
   if (new Date(args.now).toISOString().slice(0, 7) !== args.expectedUtcMonth) {
     return refuse(`SCRUM-987: today is not in ${args.expectedUtcMonth}; the correction is dated into that open period only. Nothing was changed.`);
   }
