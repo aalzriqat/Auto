@@ -14,6 +14,8 @@ export interface CorrectionTarget {
   amountMinor: number;
   /** Whether the deal was finalized then unwound (sale CANCELLED, finalizedSaleId kept). */
   finalized: boolean;
+  /** Extra pins; present only on a dated batch (SCRUM-1076). */
+  pins?: import("./scrum1076Targets").DatedPins;
 }
 
 /** Production ids and amounts read 2026-11-23 (invariant packet, table §1). */

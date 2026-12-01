@@ -1,0 +1,50 @@
+{
+  "id": "deal6-cancelled-custody-declared-closeout-refuses",
+  "fingerprint": "fc7d051e0db11e1f4e6c657dc25fa1c150167f94032efe552b8dbc3346672cb5",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1076-deal6-correction",
+    "firstSeen": "2026-12-01"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum987CancelledDealReversal.applyScrum987",
+      "input": {
+        "batch": "deal6",
+        "cashNoCostCloseout": "declared"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "CLOSEOUT_DECLARED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26519",
+      "digest": "30341b9a06655b60dc2bfd1c27f0c9b21e4b268e4525409ee578fd57fa076c03"
+    },
+    {
+      "id": "SCRUM-1076#description",
+      "digest": "0270926b727c2b247a157780c0bd7fa156b38811f00c29a02f4a8e454d5fd6a4"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1076Deal6Correction.refusals.test.ts",
+    "testName": "a cashNoCostCloseout declaration refuses and the plan says so (M1)"
+  },
+  "matrixRow": "SCRUM-1076-DEAL6"
+}

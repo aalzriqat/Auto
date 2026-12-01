@@ -1,0 +1,50 @@
+{
+  "id": "deal6-cancelled-custody-pinned-owner-without-manage-finance-refuses",
+  "fingerprint": "913b7a39b450ba0eadedb2b64eef2e1665265079f7554f8d630c8247d05066c2",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1076-deal6-correction",
+    "firstSeen": "2026-12-01"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum987CancelledDealReversal.applyScrum987",
+      "input": {
+        "batch": "deal6",
+        "actor": "pinned-owner-without-manage-finance"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "ACTOR_LACKS_MANAGE_FINANCE",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1019#c26519",
+      "digest": "30341b9a06655b60dc2bfd1c27f0c9b21e4b268e4525409ee578fd57fa076c03"
+    },
+    {
+      "id": "SCRUM-1076#description",
+      "digest": "0270926b727c2b247a157780c0bd7fa156b38811f00c29a02f4a8e454d5fd6a4"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1076Deal6Correction.refusals.test.ts",
+    "testName": "the pinned owner without MANAGE_FINANCE refuses"
+  },
+  "matrixRow": "SCRUM-1076-DEAL6"
+}

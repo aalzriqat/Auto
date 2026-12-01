@@ -2374,3 +2374,20 @@ A non-owner manager with `manage:commissions` enters 250 USD under the unset MAN
 A historical fixture creates a 500 USD AUTO accrual and removes only the org setting to reproduce the old unset shape. Reads and refused recalculation preserve every table; payroll approval preserves the amount and payable without duplicate expense. Additional historical unset-org cases execute `payRun` to clear the 50,000-minor accrual once, exercise manager corrections to 375/625 USD with exactly one signed -12,500/+12,500-minor adjustment followed by payroll for 37,500/62,500 minor units, and cancel through a separate manager to reverse the original accrual exactly once. They assert journal lines, Commission Payable and Commission Expense, and unchanged journals on payment/cancellation retries. These cases are registered under the same matrix row in the SCRUM-761 library. This is a synthetic fixture, not evidence that production contains or lacks affected commissions. No migration changes existing amounts. AUTO was the fallback since at least 2026-06-29 (commit `cbbf43f50`), not just the 2026-10-21 restatement. Owner decision (2026-10-28): leave past accruals as they are; Bloom Cars stays MANUAL. No migration or production write is part of this change. The default flip makes unpaid historical AUTO accruals on unset orgs MANUAL-editable without the SCRUM-853 settlement precondition. Only an authorized manager can adjust them, through the existing correction path with compensating journals.
 
 The SCRUM-761 records use this matrix row. These checks establish harness behavior only. Real-backend rehearsal, browser hunters, independent review seats, deployment, and production-data reconciliation remain unverified by this lane.
+
+## SCRUM-1076-DEAL6
+
+Owner ruling 2026-12-01: custody on a cancelled deal never left the cash box ([SCRUM-1019 comment 26519](https://autoflowdealer.atlassian.net/browse/SCRUM-1019?focusedCommentId=26519)), and the correction of deal 6 (468.500 JOD) is approved with accounting date 30/11/2026 ([SCRUM-1076](https://autoflowdealer.atlassian.net/browse/SCRUM-1076) description; preparation approval in SCRUM-1019 comment 26520). ADR: `docs/adr/2026-12-01-scrum1076-cancelled-deal-custody-correction.md`.
+
+| Cell | Bound test |
+| --- | --- |
+| Fee voided (Dr 1250 / Cr 6860), then issuance reversed (Dr 1100 / Cr 1250), both POSTED in November dated 2026-11-30, originals REVERSED | `convex/scrum1076Deal6Correction.test.ts`, `both reversals are POSTED in November at 2026-11-30, the originals REVERSED, October untouched (M2, M5)` |
+| Custody RECONCILED, issued 0, one REVERSAL entry, fee voided, one audit row | `convex/scrum1076Deal6Correction.test.ts`, `rows: fee voided, custody RECONCILED with issued 0 and one REVERSAL dated 30 Nov, economics and sign-off untouched, one audit row` |
+| Second run writes nothing | `convex/scrum1076Deal6Correction.test.ts`, `a second run is alreadyApplied and writes nothing` |
+| CLOSED November refuses | `convex/scrum1076Deal6Correction.refusals.test.ts`, `a CLOSED November refuses` |
+| No covering period refuses | `convex/scrum1076Deal6Correction.refusals.test.ts`, `no period covering the date refuses` |
+| Another owner refuses | `convex/scrum1076Deal6Correction.refusals.test.ts`, `another owner is not the pinned owner` |
+| Pinned owner without MANAGE_FINANCE refuses | `convex/scrum1076Deal6Correction.refusals.test.ts`, `the pinned owner without MANAGE_FINANCE refuses` |
+| Declared `cashNoCostCloseout` refuses | `convex/scrum1076Deal6Correction.refusals.test.ts`, `a cashNoCostCloseout declaration refuses and the plan says so (M1)` |
+
+The records cite `SCRUM-1019#c26519` (digested text: the ruling paragraph of the comment, from `[Claude Update]` to `did not leave cash.`) and `SCRUM-1076#description` (digested text: its first paragraph). Harness evidence only (convex-test): no production run, no real-backend rehearsal, no review seat.

@@ -150,7 +150,9 @@ export async function syncCustodyFeePosting(
   ctx: MutationCtx,
   feeId: Id<"financeDealFees">,
   actorId: Id<"users">,
-  reason: string
+  reason: string,
+  /** SCRUM-1076: date the reversal (and the payable it drives) at this accounting date; absent = now, as always. */
+  reversalDate?: number
 ): Promise<void> {
   const fee = await ctx.db.get(feeId);
   if (fee === null) throw new ConvexError(FEE_NOT_FOUND);
@@ -181,6 +183,7 @@ export async function syncCustodyFeePosting(
   if (target !== null) await requireLinkedCustody(ctx, fee, target.custodyId, action);
 
   const now = Date.now();
+  const correctionDate = reversalDate ?? now;
   // What became of the live version: a DEFERRED reversal leaves it POSTED
   // until the outbox drains, and the replacement below is queued behind it
   // rather than posted beside it (consolidated round, item 2).
@@ -192,7 +195,7 @@ export async function syncCustodyFeePosting(
       version: posted.version,
       reason,
       actorId,
-      reversalDate: now,
+      reversalDate: correctionDate,
     });
     await ctx.db.patch(fee._id, { custodyPosted: undefined, updatedAt: now });
   }
@@ -204,7 +207,7 @@ export async function syncCustodyFeePosting(
     // The record the line left (or was voided on) may have owed the employee
     // for it; its payable follows the position, dated with the correction —
     // and held behind the reversal of the charge it no longer carries.
-    if (posted !== undefined) await syncCustodyPayable(ctx, posted.custodyId, actorId, now, replacedOffBooks);
+    if (posted !== undefined) await syncCustodyPayable(ctx, posted.custodyId, actorId, correctionDate, replacedOffBooks);
     return;
   }
 
