@@ -50,6 +50,7 @@ import { checkDepositLegacyProofs, checkKeptDepositReportGuard, checkLegacyPerio
 import { joinOwnedChildren, proveExplicitRoots, sharedExplicitRoots, type RootProof } from "./purgeRootProofs";
 import { DEFAULT_PURGE_LIMITS, ReadBudget, type PurgeLimits } from "./purgeBudget";
 import { checkPairs, normalizeApproved } from "./purgeManifestPairs";
+import { checkOutboundReferences } from "./purgeOutbound";
 import {
   checkLedger, readJournalLines,
   type AccountNet, type ApprovedException, type ExceptionItem, type LedgerRefusal, type SnapshotAdjustment,
@@ -201,6 +202,7 @@ export async function buildPurgeManifest(
       refuseIn(run, "AUDIT_MIXED_SUBJECT", table, "an audit row about a KEPT record quotes a purged id: deleting it would erase that record's history, so the owner must rule on it", count);
     }
     refuseShared(run.refusals, shared);
+    checkOutboundReferences(run.set, tableRows, tok, shared, run.refusals);
     traceRefusals(run.set, tableRows, new Set(approvedTraceIds), traceView(orgId, run.set, tableRows, tok), run.refusals, settled);
     checkVoucherNumbers(run.set, tableRows, run.refusals);
     checkDepositLegacyProofs(run.set, tableRows, tok, run.refusals);

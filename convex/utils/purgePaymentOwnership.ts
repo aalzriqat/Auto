@@ -11,9 +11,9 @@ import type { PurgeSet, Row, TokenIndex } from "./purgeSurvivors";
 type Tables = ReadonlyMap<string, Row[]>;
 
 /** Tables whose rows carry money or ownership: a token that names one of these rows must name a row in the purge (descriptive kinds such as quotes, customers and vehicles may be named). */
-const MONEY_KINDS: ReadonlySet<string> = new Set([
+export const MONEY_KINDS: ReadonlySet<string> = new Set([
   "deposits", "depositVehicleHolds", "depositApplications", "sales", "financeApplications", "expenses", "accountingEvents", "journalEntries", "canonicalPayments",
-  "transactions", "collectionPayments", "depositRequests", "paymentVouchers", "receivables", "postDatedCheques", "cashierReconciliations", "bankStatementLines", "paymentIntents",
+  "transactions", "collectionPayments", "depositRequests", "paymentVouchers", "receivables", "postDatedCheques", "bankStatementLines", "paymentIntents",
 ]);
 const ROOT_KINDS: ReadonlySet<string> = new Set(["deposits", "depositVehicleHolds", "sales", "financeApplications", "expenses"]);
 

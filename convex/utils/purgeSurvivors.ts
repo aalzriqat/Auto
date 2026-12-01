@@ -53,7 +53,9 @@ export type ManifestRefusalCode =
   | "PROTECTED_ID_UNMATCHED"
   | "COMMITMENT_EVIDENCE_KEPT"
   | "COMMITMENT_QUOTE_READER_BLIND"
-  | "COMMITMENT_ROW_UNREAD";
+  | "COMMITMENT_ROW_UNREAD"
+  // Phase 1d round 4 (B4): a purged row names a kept row of a purge-target table
+  | "OUTBOUND_REFERENCE_KEPT";
 
 export interface ManifestRefusal {
   code: ManifestRefusalCode;

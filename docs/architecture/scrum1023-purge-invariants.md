@@ -236,8 +236,8 @@ New previewPurge arguments (both optional arrays of strings): `approvedTraceIds`
 - B2 (a canonical payment that names the deposit is COUNTED, not filtered; review round 2). `paymentsOfRoot` used to keep only payments whose `customerId` equalled the deposit's, so a SETTLED payment of ANOTHER customer that named the purged deposit was dropped from the proof, still joined by closure and was cleared by approving its id (the only gate left was LIVE_STATE_ROW). Now every purged payment that names the deposit (its own `canonicalPaymentId`, an event naming it, or any field of the row naming the deposit or one of its vehicle holds) is counted, and the customer match is a condition INSIDE the proof (`every`), so another customer's payment fails it: a second IN breaks `ins.length === 1`, an extra OUT breaks the refund sum, and a payment that balances the sum still fails on its customer. Slice refunds name the HOLD (`Deposit slice refund <holdId>`, `depositHelpers.ts`), so they are proven through the hold to deposit link (chosen over refusing such a deposit outright because the trace-row proof already resolves holds the same way and production has zero depositVehicleHolds rows, so the path costs nothing and a sliced deposit that is fully refunded by slices can still be proven). Generalisation (the real invariant: every manifest row is PROVEN to belong only to the purged test roots, not merely approved by id): a purged canonical payment that is deposit-shaped (some deposit's own payment, a `Deposit ...` reference, or naming a deposit or a hold) must name ONLY purged deposit roots; one that names a KEPT deposit, a hold of a kept deposit or an id this run cannot resolve refuses DEPOSIT_TRACE_PROOF even when its id is approved. The earlier scope sentence ("payments of purged deals that name no deposit are not deposit proofs' business, they are held by the ledger proofs and LIVE_STATE_ROW") was FALSE and is withdrawn: `checkLedger` judges purged journals only, and LIVE_STATE_ROW is lifted by approving the id, so such a payment was held by nothing; B3 closes it. Sibling audit: legacy `transactions` (`checkTransactions`) skipped a purged row with no `depositId` field however its text named a deposit; it now refuses such a row, and a row that also names a deposit other than its own. `collectionPayments`, `depositRequests` and `paymentVouchers` (`purgeTraceRows.ts`) are not filter-shaped: unlisted they stay a SURVIVING_REFERENCE, listed they join only when `traceWhy` proves them, and every failed binding returns a reason.
 - B3 (ownership allow-list; review round 3, written BEFORE the code). B1, B2 and B3 were one class: a row joins by closure (any id-shaped token of it is purged) and reached ok:true on id approval alone because no proof CLAIMED it; each round patched the shape the seats found. The rule is now an allow-list, not a deny-list.
   - INVARIANT: every purged `canonicalPayments` row and every purged legacy `transactions` row is OWNED, meaning a purged ROOT positively claims it through a TYPED binding below and the row passes the ownership checks; a purged row that no root claims refuses DEPOSIT_TRACE_PROOF whatever is in `approvedLiveRowIds`. Approval only lifts LIVE_STATE_ROW; it never substitutes for ownership.
-  - Ownership checks, for every purged payment: (1) exactly one root claims it (none or two refuses); (2) `accountingEventId`, when present, is in the purge and that event names (by `sourceId`, `depositId` or any token) no root-class row or deposit that stays; `originalPaymentId` and `reversalPaymentId`, when present, are in the purge; every id-shaped token of the row that resolves to a row of a read table is in the purge or is a customer, user, organization or finance company (kept-safe kinds); (3) `customerId` equals the owner's customer (a finance-company payer carries none or the application's). Legacy transactions: exactly one typed binding to a purged root, no token resolving to a deposit, hold, sale, expense, application, journal or payment row that is not in the purge (a hold must resolve to a purged root deposit), and a customer equal to the owner's.
-  - Typed bindings (writers read from the repo at `a04af29ce`): deposit root = (a) `deposits.canonicalPaymentId` (`depositRecording.ts:215-218` patches it from the IN payment); (b) exact `externalReference` `Deposit <depositId>` for IN (`depositRecording.ts:218`, `saleCompletion.ts:2387`) or `Deposit refund <depositId>` for OUT (`depositHelpers.ts:1259`); (c) exact `Deposit slice refund <holdId>` for OUT whose hold belongs to the deposit (`depositHelpers.ts:987`); (d) an event in the purge whose `sourceId` or `depositId` is the deposit (the opening-refund shape: `openingDepositRefunds.ts:195` sets `accountingEventId`, read back by `openingRefundReturns.ts:78-86`). Application root = IN payment whose `externalReference` is exactly `Finance disbursement for application <applicationId>` (`financeReceipt.ts:363`, key `disbursementKeys.paymentKey` at `:360`). Sale root = payment keyed `trade_in_payment_<saleId>` (`saleCompletion.ts:2415`, reference `Trade-in vehicle <vehicleId>` at `:2418`). Every other writer (receipt disposition, canonical receivables, payment intents, retained credit refunds, subledger) has NO binding, so its payments are unowned and refuse. A reference that merely CONTAINS an id is not a binding.
+  - Ownership checks, for every purged payment: (1) exactly one root claims it (none or two refuses); (2) `accountingEventId`, when present, is in the purge and that event names (by `sourceId`, `depositId` or any token) no root-class row or deposit that stays; `originalPaymentId` and `reversalPaymentId`, when present, are in the purge; every id-shaped token of the row that resolves to a row of one of the money kinds (`MONEY_KINDS` in `purgePaymentOwnership.ts`, each of which the run reads) is in the purge, and a token naming any other kind (customer, user, organization, finance company, quote, vehicle) is descriptive and ignored; (3) `customerId` equals the owner's customer (a finance-company payer carries none or the application's). Legacy transactions: exactly one typed binding to a purged root, no token resolving to a deposit, hold, sale, expense, application, journal or payment row that is not in the purge (a hold must resolve to a purged root deposit), and a customer equal to the owner's.
+  - Typed bindings (writers read from the repo at `a04af29ce`): deposit root = (a) `deposits.canonicalPaymentId` (`convex/utils/depositRecording.ts:221` patches it from the IN payment); (b) exact `externalReference` `Deposit <depositId>` for IN (`convex/utils/depositRecording.ts:218`, `saleCompletion.ts:2387`) or `Deposit refund <depositId>` for OUT (`depositHelpers.ts:1259`); (c) exact `Deposit slice refund <holdId>` for OUT whose hold belongs to the deposit (`depositHelpers.ts:987`); (d) an event in the purge whose `sourceId` or `depositId` is the deposit (the opening-refund shape: `openingDepositRefunds.ts:195` sets `accountingEventId`, read back by `openingRefundReturns.ts:78-86`). Application root = IN payment whose `externalReference` is exactly `Finance disbursement for application <applicationId>` (`convex/domains/deal/financeReceipt.ts:363`, key `disbursementKeys.paymentKey` at `:360`). Sale root = payment keyed `trade_in_payment_<saleId>` (`saleCompletion.ts:2415`, reference `Trade-in vehicle <vehicleId>` at `:2418`). Every other writer (receipt disposition, canonical receivables, payment intents, retained credit refunds, subledger) has NO binding, so its payments are unowned and refuse. A reference that merely CONTAINS an id is not a binding.
   - At least five ways this could still be wrong: (W1) a binding that is too narrow refuses a real in-scope payment (checked against the production export, below, and any row that fails is listed, not waved through); (W2) a binding that is too wide, for example the event binding accepting an event that names a second root, owns a foreign row, so the event must name only purged roots; (W3) the id-token resolution is only as good as `tableRows`: an id of a table the run does not read cannot be resolved and is ignored, so a payment naming such a row is not caught by (2) and only the binding rules protect it; (W4) `DEPOSIT_REFERENCE` was a free pattern, so operator-typed text such as `Deposit payment` was treated as an id and refused; the exact bindings now accept only real ids, and a typed reference is decided by ownership (it is not a binding, so it is unowned); (W5) two roots can both claim one payment (a payment whose reference is a deposit and whose event names another), refused as ambiguous; (W6) a customer-less finance disbursement and a deposit payment have different customer rules, a copy of one onto the other would accept a foreign customer; (W7) legacy transactions of the production scope that carry only a `vehicleId` are not joined at all and are not judged here.
   - What is NOT proven by ownership: the sums of an application or sale payment (only deposit payments have the balance proof); amounts of unowned kinds are irrelevant because they refuse. A token that names a row of a kind that is not a money kind (quotes, customers, vehicles, users, organizations) is descriptive and ignored; the money kinds checked are listed in `purgePaymentOwnership.ts` (`MONEY_KINDS`), and an id of a table the run does not read cannot be resolved at all (W3).
   - Reachability against the coordinator's read-only production export (no production query): (a) every in-scope canonical payment is owned. Deposit p17b33knda (customer nh741b2s, quote g97sqwwb): IN kd75tmac (it is the deposit's `canonicalPaymentId` and its reference is exactly `Deposit p17b33kn...`), OUT kd7cr6d9 (`Deposit refund p17b33kn...`, 50 000 = amount, same customer, SETTLED, JOD, no event, no link). Deposit p17ex150 (same customer, quote g97sqwwb): IN kd72f0zx and OUT kd7e47pq (240 000), same shape. The VOIDED finance disbursement of application qs70da2p (deal 16): `Finance disbursement for application qs70da2p...`, IN, payer FINANCE_COMPANY, no customer, no event: owned by the purged application. All 33 production payments fall in exactly three shapes (26 deposit payments with exact `Deposit [refund ]<id>` references, 4 finance disbursements, 3 opening refunds with an operator reference and an event); the 3 opening-refund payments are unowned (their deposits are `origin: OPENING`, refused and never in scope). The export has no hold rows, no payment with an original or reversal link and no deposit payment with an event, so (d) is exercised by constructed rows only. (b) `DEPOSIT_REFERENCE` is removed: no in-scope reference is operator-typed (all are `Deposit [refund ]<id>`), and the exact bindings accept only a real id of a purged deposit or a hold that resolves to one, so `Deposit payment` or `Deposit 500` is simply unowned (a typed reference never binds, it does not refuse by pattern). Legacy transactions of the in-scope deposits: 4 rows (depositId set, no customerId, no saleId); one carries `confirm-deposit-request:<requestId>` in its idempotencyKey, so the request (`confirmedDepositId` is the deposit) must be in the set, which means it must be listed in `approvedTraceIds`; a kept request refuses, as it already did as a SURVIVING_REFERENCE. Sale-bound rows of the export all carry the sale's own customer. The export has no expense rows, so the expense binding is tested only with constructed rows.
@@ -251,3 +251,308 @@ Statements elsewhere made false by this phase, and where they are corrected: pha
 Mutation provenance (`mutation-1d.log` for round 0 and `mutation-1d-r1.log` for review round 1, both untracked): round 0 ran 34 mutants; six survived and five were killed by tests added for them. The earlier claim that the "names a sale or expense that stays" count in `purgeLegacyProofs.ts` (mutant L2) is an equivalent mutant was WRONG for a row whose `saleId` names a sale row that no longer exists: such a row is not held back by the closure and reaches the refusal; a test now pins it and the mutant is killed (a legacy row naming a KEPT sale still never joins, and that test stays). Review round 1 ran 40 mutants (B1 protected ids, R1 payment event, R2 lineage seed, LA/LN, CA, CF, trace binding and money, legacy proofs, the period read, and the census rule values): 38 were killed by the first run, one (K3, a pattern that matched twice) was re-aimed and killed, and the one survivor (the protected-id-in-the-set count of refuseProtected, which needs a root the scan did not read) was killed by a unit test of `refuseProtected`; every mutant file was restored byte-identical (SHA-256 compared). Round 2 (claim-status correction) reran the R2 lineage seed, claim-status, CONSUMED-binding, unread-root and secondary-reference mutants against the corrected rule: the status-check mutant first survived because the test also tripped the "consumed by a sale that stays" rule, the test was fixed to isolate the status, and the mutant is then killed. Failing-first order in round 1: B1, R1, R2 and the period read were written test-first and run red before the code (three, seventeen, three and one failing tests); the tests for guards that already existed (LA/LN, CA, CF, trace binding, legacy proofs, census values) passed on first run and are proven by their mutants instead. Review round 2 (B2 and the sibling audit): the new tests ran red against the old `purgeLegacyProofs.ts` first (the first run, `red-1d-r2.log`: 13 tests, 6 red; a later sibling-audit run of 2 more red tests was not logged to that file, so the unlogged part is stated as unverified), and 27 mutants of the changed lines and of the surviving round-1 mutants were run (`mutation-1d-r1.log`, round 2 sections): all were killed except three that needed tests (G3, G4, G5: a deposit-shaped payment that names a kept deposit, a hold of a kept deposit, or is a kept deposit's own payment through a field other than the reference; tests added after the first pass, mutants then killed) and Q4, which is NOT equivalent: listing a purged journal's lines among the ids the run read changes behaviour by an extra refusal (`purgeManifest.ts:143-145` leaves shared or foreign lines out of the set), so the earlier "equivalent" claim is withdrawn and the Q4 test (a protected journal line refuses PROTECTED_ROW_IN_PURGE and is not also reported unmatched) is what kills it. The three payment tests added after the first mutant pass passed on their first run (they were written to kill surviving mutants, not first).
 
 Not proven (phase 1d, section 13 own list): no real backend run: every test world is a set of constructed rows in convex-test, and the production facts quoted here came from the coordinator's read-only export, not from a run of `previewPurge` against production. The census (`scripts/purgeImpactMapCensus.test.ts`) pins which fields of the trace tables and the lineage tables are ruled on, so a field the census does not list is not judged. Bytes read are not budgeted: the budget counts documents and index ranges, so a few very large rows are not bounded by size. `protectedIds` must be ids of the scanned tables, the organization or a journal line the run read: a protected customer, quote or chart-of-accounts id is read by no scanned table and ALWAYS refuses PROTECTED_ID_UNMATCHED (fail closed), and a protected id that every purged row happens to name (the organization id, a token of every row) refuses PROTECTED_ROW_IN_PURGE; a journal line of a KEPT journal cannot be protected (kept journals are not read, so its id is unmatched). RELEASED claims skip the customer and vehicle binding that CONSUMED claims get (follow-up), and no production writer sets a claim RELEASED (both root-release writers patch only the root), so the RELEASED-claim path is exercised by constructed rows only. Lineage members are not checked for a shared customer and vehicle, and a legacy trace row is not checked against its accounting period beyond its own date (follow-ups). Phase 1c's own list above is history for 1c: three of its statements changed in 1d (a non-ACTIVE claim whose evidence row was not read now refuses COMMITMENT_ROW_UNREAD; the secondary reference of a leaving claim is judged, COMMITMENT_EVIDENCE_LIVE; and the Convex documentation was fetched for this phase, see the read-limits bullet above).
+
+## 14. Phase 1d review round 4 (B4): a row that joins by closure is not proven to stay inside the purge
+
+Disclosure of order: the reviewer reproductions (SA2, SAR, SB) and the per-edge tests were written and run red against a stub first (`red-1d-r4.log`); this section, the invariant text in `purgeOutbound.ts` and the census were written next to the code, not before the first line of it, so "doc first" was only partly kept. The failure modes in 14.4 were written before the allow-list was tuned against the existing suites.
+
+### 14.1 The class and the invariant
+
+B1, B2, B3 and B4 are one class: a row joins by CLOSURE (any id-shaped token of it is purged), nothing proves what ELSE it names, and approval lifts the only gate left. B3 closed it for the OUTBOUND edges of payments and legacy transactions; B4 is the same hole for every other joinable table (a purged `paymentAllocations` row naming a KEPT `receivableDocuments` row changes that document's outstanding figure: readers `convex/utils/subledgerAllocations.ts:44-66`, `convex/accountingReports.ts:579-606, 677-683, 780-786`).
+
+INVARIANT (outbound): for every row in the purge set of a purge-target table, every typed id it holds (schema `v.id`, or a typed string id such as `sourceId` with its `sourceType`) names a row that is also in the purge set, unless the EDGE (source table to target table) is DESCRIPTIVE (the purged row only describes the target) or COVERED (another proof, named in `OUTBOUND_COVERED`, judges that exact edge). A violation refuses `OUTBOUND_REFERENCE_KEPT` whatever `approvedLiveRowIds` and `approvedTraceIds` hold: the check has no approval parameter. Implementation: `convex/utils/purgeOutbound.ts` (`checkOutboundReferences`, wired in `purgeManifest.ts` after `refuseShared`). "Typed id" is read as every id-shaped token of the row (the closure's own superset), so a typed string id or an id in a nested array is covered without a per-field list.
+
+### 14.2 The enumeration (generated by tool, pinned by a census)
+
+Produced by `scripts/purgeOutboundEdges.ts` from `schema.tables` (`allReferences()`) and `PURGE_IMPACT_MAP`; `scripts/purgeOutboundCensus.test.ts` fails when this table and the generated one differ, so a new typed id field, a new purgeable table or a changed class fails until this block is regenerated and the new edge is judged. Verdicts: MUST_BE_PURGED (the rule refuses a kept target), DESCRIPTIVE (target class is not a purge target, or is FORWARD_LINKED: a deal a live row holds stays, round 1 R7), COVERED (named proof below). Class reasons: `DESCRIPTIVE_CLASS_REASON`.
+
+<!-- outbound-edges:start -->
+| table (class) | typed id field | target (class) | verdict |
+| --- | --- | --- | --- |
+| accountingEvents (LEDGER) | branchId | branches (KEEP) | DESCRIPTIVE |
+| accountingEvents (LEDGER) | createdBy | users (KEEP) | DESCRIPTIVE |
+| accountingEvents (LEDGER) | journalEntryId | journalEntries (LEDGER) | MUST_BE_PURGED |
+| accountingEvents (LEDGER) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| accountingEvents (LEDGER) | reversalOfEventId | accountingEvents (LEDGER) | COVERED |
+| accountingEvents (LEDGER) | reversedByEventId | accountingEvents (LEDGER) | COVERED |
+| applicationStatusLog (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| applicationStatusLog (STRUCTURAL) | changedBy | users (KEEP) | DESCRIPTIVE |
+| applicationStatusLog (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| bankBalanceAggregateItems (DERIVED) | accountId | chartOfAccounts (KEEP) | DESCRIPTIVE |
+| bankBalanceAggregateItems (DERIVED) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| bankBalanceAggregateItems (DERIVED) | journalLineId | journalLines (LEDGER) | MUST_BE_PURGED |
+| bankBalanceAggregateItems (DERIVED) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | accountingEventId | accountingEvents (LEDGER) | MUST_BE_PURGED |
+| canonicalPayments (STRUCTURAL) | branchId | branches (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | cashierSessionId | cashierReconciliations (NOT_APPLICABLE) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | customerId | customers (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | financeCompanyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| canonicalPayments (STRUCTURAL) | originalPaymentId | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| canonicalPayments (STRUCTURAL) | reversalPaymentId | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| commandIdempotency (DERIVED) | createdBy | users (KEEP) | DESCRIPTIVE |
+| commandIdempotency (DERIVED) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| commercialDeals (FORWARD_LINKED) | createdBy | users (KEEP) | DESCRIPTIVE |
+| commercialDeals (FORWARD_LINKED) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| commercialDeals (FORWARD_LINKED) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| customerFinanceCompanyPayments (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| customerFinanceCompanyPayments (STRUCTURAL) | confirmedBy | users (KEEP) | DESCRIPTIVE |
+| customerFinanceCompanyPayments (STRUCTURAL) | lenderReturn.originalCustomerId | customers (KEEP) | DESCRIPTIVE |
+| customerFinanceCompanyPayments (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| customerFinanceCompanyPayments (STRUCTURAL) | voidedBy | users (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | employeeId | users (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | paidBy | users (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | payrollItemId | payrollItems (OWNED_CHILD) | MUST_BE_PURGED |
+| dealCommissionLines (STRUCTURAL) | removedBy | users (KEEP) | DESCRIPTIVE |
+| dealCommissionLines (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | abandonment.abandonedBy | users (KEEP) | DESCRIPTIVE |
+| dealUnwinds (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | completion.completedBy | users (KEEP) | DESCRIPTIVE |
+| dealUnwinds (STRUCTURAL) | completion.customerReceiptSettlement.refundEventIds[] | accountingEvents (LEDGER) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | completion.customerReceiptSettlement.refundPaymentIds[] | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | forwardReturn.forwardId | financeCompanyForwards (STRUCTURAL) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | forwardReturn.recordedBy | users (KEEP) | DESCRIPTIVE |
+| dealUnwinds (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| dealUnwinds (STRUCTURAL) | remittanceRefund.paymentId | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | remittanceRefund.recordedBy | users (KEEP) | DESCRIPTIVE |
+| dealUnwinds (STRUCTURAL) | remittanceRefund.reversedAllocationIds[] | paymentAllocations (STRUCTURAL) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| dealUnwinds (STRUCTURAL) | startedBy | users (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | appliedBy | users (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | customerId | customers (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | depositId | deposits (EXPLICIT_ROOT) | COVERED |
+| depositApplications (STRUCTURAL) | holdId | depositVehicleHolds (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | reversedBy | users (KEEP) | DESCRIPTIVE |
+| depositApplications (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| depositApplications (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| depositCancellationPendings (STRUCTURAL) | applicationId | depositApplications (STRUCTURAL) | MUST_BE_PURGED |
+| depositCancellationPendings (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| depositCancellationPendings (STRUCTURAL) | depositId | deposits (EXPLICIT_ROOT) | MUST_BE_PURGED |
+| depositCancellationPendings (STRUCTURAL) | holdId | depositVehicleHolds (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| depositCancellationPendings (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| depositCancellationPendings (STRUCTURAL) | resolvedBy | users (KEEP) | DESCRIPTIVE |
+| depositCancellationPendings (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| depositCancellationPendings (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | canonicalPaymentId | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| deposits (EXPLICIT_ROOT) | createdBy | users (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | customerId | customers (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | openingBalanceDraftId | openingBalanceDrafts (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | openingRefundReservation.bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | openingRefundReservation.periodId | accountingPeriods (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | openingRefundReservation.reservedBy | users (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | reservationId | vehicleReservations (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | resolutionSaleId | sales (ROOT) | MUST_BE_PURGED |
+| deposits (EXPLICIT_ROOT) | resolvedBy | users (KEEP) | DESCRIPTIVE |
+| deposits (EXPLICIT_ROOT) | singleVehicleCommitmentClaimId | vehicleCommitmentClaims (STRUCTURAL) | MUST_BE_PURGED |
+| deposits (EXPLICIT_ROOT) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| expenses (ROOT) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| expenses (ROOT) | branchId | branches (KEEP) | DESCRIPTIVE |
+| expenses (ROOT) | costBearerSupplierId | suppliers (KEEP) | DESCRIPTIVE |
+| expenses (ROOT) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| expenses (ROOT) | payerId | users (KEEP) | DESCRIPTIVE |
+| expenses (ROOT) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| expenses (ROOT) | vendorSupplierId | suppliers (KEEP) | DESCRIPTIVE |
+| financeApplicationOverrides (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeApplicationOverrides (STRUCTURAL) | changedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplicationOverrides (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | accountingClassifiedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | approvedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | approvedIdentityCorrectionId | deliveredDealIdentityCorrections (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | approvedLenderCorrectionId | deliveredLenderCorrections (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | approvedPurchaseAppraisalId | financeAppraisals (STRUCTURAL) | MUST_BE_PURGED |
+| financeApplications (ROOT) | approvedPurchaseApprovedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | cancelledBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | cashNoCostCloseout.confirmation.by | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | cashNoCostCloseout.declaredBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | companyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | companyRuleSnapshot.feeTemplatesAdoptedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | companyRuleVersionId | financeCompanyRuleVersions (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | currentCommitmentClaims[].claimId | vehicleCommitmentClaims (STRUCTURAL) | MUST_BE_PURGED |
+| financeApplications (ROOT) | currentCommitmentClaims[].vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | customerId | customers (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | dealId | commercialDeals (FORWARD_LINKED) | DESCRIPTIVE |
+| financeApplications (ROOT) | expectedPaymentRegisteredBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | failedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | finalizedSaleId | sales (ROOT) | MUST_BE_PURGED |
+| financeApplications (ROOT) | gapResolvedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | legalInvoiceRecordedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | manualApproval.enteredBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | pendingFirstPaymentEvidenceCorrectionId | firstPaymentEvidenceCorrections (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | pendingIdentityCorrectionId | deliveredDealIdentityCorrections (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | pendingLenderCorrectionId | deliveredLenderCorrections (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | plannedCustody.plannedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | plannedCustody.userId | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | quotationCalculationSnapshot.recordedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | salespersonId | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | submittedQuotationBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | supplierDisbursementConfirmedBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | supplierGapBasis.supplierId | suppliers (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | underwritingSnapshot.guarantorsAtSubmission[].guarantorId | guarantors (NOT_APPLICABLE) | DESCRIPTIVE |
+| financeApplications (ROOT) | vehicleHandoverBy | users (KEEP) | DESCRIPTIVE |
+| financeApplications (ROOT) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeApplications (ROOT) | vehicleItems[].vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeAppraisals (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeAppraisals (STRUCTURAL) | companyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| financeAppraisals (STRUCTURAL) | documentStorageIds[] | _storage (STORAGE) | DESCRIPTIVE |
+| financeAppraisals (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeAppraisals (STRUCTURAL) | recordedBy | users (KEEP) | DESCRIPTIVE |
+| financeAppraisals (STRUCTURAL) | supersededByAppraisalId | financeAppraisals (STRUCTURAL) | MUST_BE_PURGED |
+| financeAppraisals (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeCompanyForwards (STRUCTURAL) | actorId | users (KEEP) | DESCRIPTIVE |
+| financeCompanyForwards (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeCompanyForwards (STRUCTURAL) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| financeCompanyForwards (STRUCTURAL) | financeCompanyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| financeCompanyForwards (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeCompanyForwards (STRUCTURAL) | reversalActorId | users (KEEP) | DESCRIPTIVE |
+| financeCompanyForwardSlices (STRUCTURAL) | actorId | users (KEEP) | DESCRIPTIVE |
+| financeCompanyForwardSlices (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeCompanyForwardSlices (STRUCTURAL) | depositId | deposits (EXPLICIT_ROOT) | MUST_BE_PURGED |
+| financeCompanyForwardSlices (STRUCTURAL) | forwardId | financeCompanyForwards (STRUCTURAL) | MUST_BE_PURGED |
+| financeCompanyForwardSlices (STRUCTURAL) | holdId | depositVehicleHolds (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeCompanyForwardSlices (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeCompanyForwardSlices (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| financeDealCustody (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeDealCustody (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| financeDealCustody (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeDealCustody (STRUCTURAL) | reconciledBy | users (KEEP) | DESCRIPTIVE |
+| financeDealCustody (STRUCTURAL) | userId | users (KEEP) | DESCRIPTIVE |
+| financeDealCustodyEntries (STRUCTURAL) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| financeDealCustodyEntries (STRUCTURAL) | custodyId | financeDealCustody (STRUCTURAL) | MUST_BE_PURGED |
+| financeDealCustodyEntries (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeDealCustodyEntries (STRUCTURAL) | recordedBy | users (KEEP) | DESCRIPTIVE |
+| financeDealCustodyEntries (STRUCTURAL) | reversesEntryId | financeDealCustodyEntries (STRUCTURAL) | MUST_BE_PURGED |
+| financeDealFees (STRUCTURAL) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| financeDealFees (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | custodyId | financeDealCustody (STRUCTURAL) | MUST_BE_PURGED |
+| financeDealFees (STRUCTURAL) | custodyPosted.custodyId | financeDealCustody (STRUCTURAL) | MUST_BE_PURGED |
+| financeDealFees (STRUCTURAL) | directPayment.recordedBy | users (KEEP) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | documentStorageIds[] | _storage (STORAGE) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | executionFeeBinding.boundBy | users (KEEP) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | reconciledBy | users (KEEP) | DESCRIPTIVE |
+| financeDealFees (STRUCTURAL) | voidedBy | users (KEEP) | DESCRIPTIVE |
+| journalEntries (LEDGER) | accountingEventId | accountingEvents (LEDGER) | MUST_BE_PURGED |
+| journalEntries (LEDGER) | branchId | branches (KEEP) | DESCRIPTIVE |
+| journalEntries (LEDGER) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| journalEntries (LEDGER) | periodId | accountingPeriods (KEEP) | DESCRIPTIVE |
+| journalEntries (LEDGER) | postedBy | users (KEEP) | DESCRIPTIVE |
+| journalEntries (LEDGER) | reversalOfJournalEntryId | journalEntries (LEDGER) | MUST_BE_PURGED |
+| journalEntries (LEDGER) | reversedByJournalEntryId | journalEntries (LEDGER) | MUST_BE_PURGED |
+| journalLines (LEDGER) | accountId | chartOfAccounts (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | branchId | branches (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | cashierId | users (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | customerId | customers (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | financeCompanyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | journalEntryId | journalEntries (LEDGER) | MUST_BE_PURGED |
+| journalLines (LEDGER) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | salespersonId | users (KEEP) | DESCRIPTIVE |
+| journalLines (LEDGER) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| notifications (DERIVED) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| notifications (DERIVED) | relatedTaskId | tasks (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| notifications (DERIVED) | userId | users (KEEP) | DESCRIPTIVE |
+| paymentAllocations (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| paymentAllocations (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| paymentAllocations (STRUCTURAL) | paymentId | canonicalPayments (STRUCTURAL) | MUST_BE_PURGED |
+| paymentAllocations (STRUCTURAL) | receivableDocumentId | receivableDocuments (STRUCTURAL) | MUST_BE_PURGED |
+| paymentAllocations (STRUCTURAL) | reversalOfAllocationId | paymentAllocations (STRUCTURAL) | MUST_BE_PURGED |
+| paymentAllocations (STRUCTURAL) | reversedByAllocationId | paymentAllocations (STRUCTURAL) | MUST_BE_PURGED |
+| payrollItems (OWNED_CHILD) | commissionLineIds[] | dealCommissionLines (STRUCTURAL) | MUST_BE_PURGED |
+| payrollItems (OWNED_CHILD) | commissionSaleIds[] | sales (ROOT) | COVERED |
+| payrollItems (OWNED_CHILD) | openingCommissionLiabilityIds[] | openingCommissionLiabilities (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| payrollItems (OWNED_CHILD) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| payrollItems (OWNED_CHILD) | runId | payrollRuns (EXPLICIT_ROOT) | MUST_BE_PURGED |
+| payrollItems (OWNED_CHILD) | userId | users (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | approvedBy | users (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | cancelledBy | users (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | createdBy | users (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | paidBankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| payrollRuns (EXPLICIT_ROOT) | paidBy | users (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | accountingEventId | accountingEvents (LEDGER) | MUST_BE_PURGED |
+| receivableDocuments (STRUCTURAL) | branchId | branches (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | cancelledBy | users (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | customerId | customers (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | financeCompanyId | financeCompanies (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| receivableDocuments (STRUCTURAL) | reversedDocumentId | receivableDocuments (STRUCTURAL) | MUST_BE_PURGED |
+| sales (ROOT) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
+| sales (ROOT) | branchId | branches (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | canonicalReceivableDocumentId | receivableDocuments (STRUCTURAL) | MUST_BE_PURGED |
+| sales (ROOT) | commissionBankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | commissionPaidBy | users (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | customerId | customers (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | dealId | commercialDeals (FORWARD_LINKED) | DESCRIPTIVE |
+| sales (ROOT) | leadId | leads (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | salespersonId | users (KEEP) | DESCRIPTIVE |
+| sales (ROOT) | tradeInVehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| sales (ROOT) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| transactions (STRUCTURAL) | customerId | customers (KEEP) | DESCRIPTIVE |
+| transactions (STRUCTURAL) | depositId | deposits (EXPLICIT_ROOT) | MUST_BE_PURGED |
+| transactions (STRUCTURAL) | expenseId | expenses (ROOT) | MUST_BE_PURGED |
+| transactions (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| transactions (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| transactions (STRUCTURAL) | userId | users (KEEP) | DESCRIPTIVE |
+| transactions (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | applicationId | financeApplications (ROOT) | COVERED |
+| vehicleCommitmentClaims (STRUCTURAL) | consumedBySaleId | sales (ROOT) | MUST_BE_PURGED |
+| vehicleCommitmentClaims (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | depositId | deposits (EXPLICIT_ROOT) | COVERED |
+| vehicleCommitmentClaims (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | quoteId | quotes (KEEP) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | reservationId | vehicleReservations (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | restoredFromClaimId | vehicleCommitmentClaims (STRUCTURAL) | MUST_BE_PURGED |
+| vehicleCommitmentClaims (STRUCTURAL) | rootId | commitmentRoots (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| vehicleCommitmentClaims (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | bankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | cancelledBy | users (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | createdBy | users (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | disputedBy | users (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | documentStorageIds[] | _storage (STORAGE) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | openingBalanceDraftId | openingBalanceDrafts (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | orgId | organizations (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | paidBy | users (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | paymentAccountId | chartOfAccounts (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | saleId | sales (ROOT) | MUST_BE_PURGED |
+| vehicleSupplierPayables (STRUCTURAL) | supplierId | suppliers (KEEP) | DESCRIPTIVE |
+| vehicleSupplierPayables (STRUCTURAL) | vehicleId | vehicles (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
+<!-- outbound-edges:end -->
+
+Typed STRING id fields (not `v.id`, so the schema cannot enumerate them; listed and pinned by the census, the rule reads them as tokens): `accountingEvents.sourceId`, `journalEntries.sourceId`, `receivableDocuments.sourceId`, `depositApplications.eventSourceId`; `canonicalPayments.providerTransactionId` is an external provider id and also read as a token.
+
+COVERED edges and the proof that judges them (an entry is not a waiver; if the proof does not refuse the unsafe shape of that edge the entry is wrong): vehicleCommitmentClaims to deposits and financeApplications: `purgeCommitments.ts` `checkCommitments:284` (COMMITMENT_EVIDENCE_LIVE, COMMITMENT_EVIDENCE_KEPT, COMMITMENT_SHARED_LINEAGE, COMMITMENT_ROW_UNREAD); depositApplications to deposits: `purgeLegacyProofs.ts` `checkKeptDepositReportGuard:135` (KEPT_DEPOSIT_REPORT_SHIFT); payrollItems to sales: the payroll run proofs (`purgeRootProofs.ts` `joinOwnedChildren:48`, `proveExplicitRoots:178`, ruling B); accountingEvents to accountingEvents: `purgeManifestPairs.ts` `checkPairs:65` (INCOMPLETE_REVERSAL_PAIR; an entry exists only if a test fails without it: claims to sales and to claims, payrollItems to dealCommissionLines and payrollRuns, dealCommissionLines to payrollItems and journalEntries to journalEntries were tried without an entry, no suite needed one, so they stay MUST_BE_PURGED (fail closed)). These were found by running the full purge suites with the rule on and reading every positive or exact-code test it broke (17 files, 655 tests green after); a purged row already refused as SHARED_WITH_LIVE (`shared`) is not judged twice.
+
+### 14.3 The mirror direction (a KEPT row names a purged row)
+
+Every joinable kept row that names the set joins it by closure or, if it also names a kept root, lands in `shared` and refuses SHARED_WITH_LIVE (`growClosure`, `refuseShared`); so a kept row of a joinable table never stays unjudged, and SB (a KEPT payment allocated to a receivable the purge takes) was the OUTBOUND edge of the allocation that joined, now refused. Kept ROOT, EXPLICIT_ROOT, OWNED_CHILD and REFUSE_IF_REFERENCED rows: `findSurvivors` (SURVIVING_REFERENCE, or a clearable field). Kept AUDIT rows: AUDIT_MIXED_SUBJECT. Kept KEEP, ADJUST and NOT_APPLICABLE rows: the static reference census (`purgeImpactMapCensus.test.ts`, `PURGE_REFERENCE_COVERAGE`) and the organization row read.
+
+### 14.4 Five predicted ways this rule could be wrong
+
+1. Token superset, false positive: any 5+ alphanumeric string equal to a kept row's id refuses, even inside free text (a description quoting an id). It fails closed (a wrong refusal, never a wrong ok) and the existing suites show no such row in scope.
+2. Token superset, false negative: an id glued to other letters or digits (no separator) is one longer token and is not recognised; and a target table the run does not read cannot be resolved (W3). The rule is only as strong as `ID_TOKEN` and `tableRows`. Not fixed here.
+3. A COVERED entry is trusted by pair, not by field: a new field of `depositApplications` naming a kept deposit would be waved through by the report guard, which only judges the report shift. The census pins the table of edges, not the behaviour of the proofs behind COVERED.
+4. DESCRIPTIVE is a class-level judgement: a purged row that names a KEPT deposit hold or vehicle (REFUSE_IF_REFERENCED) is not refused by this rule (the hold or vehicle is judged from its own side, only when a KEPT row names the purge). Whether a purged application of a kept hold changes the hold's derived amounts was not examined; follow-up.
+5. The production data this rule is most likely to hit is not in the export: `receivableDocuments`, `paymentAllocations`, `accountingEvents`, `journalEntries` and `journalLines` are not in the files read, so a real sale's receivable document and its allocations (the B4 tables) were only exercised on constructed rows. A legitimately allocated receivable would refuse (fail closed) and need a ruling.
+
+### 14.5 Pins folded into this commit
+
+(a) `accountingEventId` stays in `linksIn` even for an event the run never read; (b) `!roots.has(dep)` in `checkTransactions` (a kept `depositId` with a purged `saleId`); (c) exact-shape bindings (a reference that merely CONTAINS the deposit or application id, a key containing the sale id, a slice-refund hold of another deposit, an IN reference on an OUT payment); (d) `deposits` in `ROOT_KINDS` for `eventNamesOnlyPurged`; (e) every `MONEY_KINDS` entry: each is now asserted to be a table the manifest reads and to refuse a kept row of its kind. `cashierReconciliations` was a DEAD entry (class NOT_APPLICABLE, no scan, so `moneyKindOf` could never resolve one) and is REMOVED, not pinned. Tests: `purgeTestRecords.scrum1023.preview1d.review4b.test.ts`.
+
+
+### 14.6 Evidence for this round
+
+Red first: `red-1d-r4.log` ran the three reviewer reproductions (SA2, SAR, SB) and the per-edge tests against a stub that never refuses: the reproductions failed as written; the per-edge unit tests were written after the stub, so they are proven by the mutants below, not by a red run.
+
+Mutants (full `purgeTestRecords.scrum1023` directory plus the census, 694 tests per run; fold-in files for the ownership mutants; every run restored byte-identical): the outbound rule itself (shared skip, in-set target, verdict filter, count threshold, source class filter, covered lookup, forward-linked, class-descriptive, wiring, shared argument) all killed; Q9 (the file-storage branch) survives and is EQUIVALENT (an undefined class is also not a purge-target class, so it is DESCRIPTIVE either way). A covered entry counts only if a behavioural test fails without it: `vehicleCommitmentClaims->deposits` (24), `->financeApplications` (11), `depositApplications->deposits` (6), `payrollItems->sales` (9) and `accountingEvents->accountingEvents` (1 behavioural) are killed by behaviour; the entries `vehicleCommitmentClaims->sales`, `->vehicleCommitmentClaims`, `payrollItems->dealCommissionLines`, `payrollItems->payrollRuns`, `dealCommissionLines->payrollItems` failed only the census (no behavioural test needed them) and were REMOVED, so those edges are MUST_BE_PURGED. Fold-in pins: the first run left `originalPaymentId` in `linksIn`, `startsWith("Deposit slice refund ")`, the hold-owner check, and the `sales`, `financeApplications` and `expenses` entries of `ROOT_KINDS` unpinned, and every `MONEY_KINDS` entry unpinned because the per-kind test list was derived from the set it tests; each got a test (the per-kind list is now a literal plus an exact-set assertion) and a rerun killed all of them.

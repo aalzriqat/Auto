@@ -546,6 +546,7 @@ import type * as utils_purgeManifestPairs from "../utils/purgeManifestPairs.js";
 import type * as utils_purgeManifestReads from "../utils/purgeManifestReads.js";
 import type * as utils_purgeManifestRefusals from "../utils/purgeManifestRefusals.js";
 import type * as utils_purgeManifestRoots from "../utils/purgeManifestRoots.js";
+import type * as utils_purgeOutbound from "../utils/purgeOutbound.js";
 import type * as utils_purgePaymentOwnership from "../utils/purgePaymentOwnership.js";
 import type * as utils_purgeRootProofs from "../utils/purgeRootProofs.js";
 import type * as utils_purgeSurvivors from "../utils/purgeSurvivors.js";
@@ -1205,6 +1206,7 @@ declare const fullApi: ApiFromModules<{
   "utils/purgeManifestReads": typeof utils_purgeManifestReads;
   "utils/purgeManifestRefusals": typeof utils_purgeManifestRefusals;
   "utils/purgeManifestRoots": typeof utils_purgeManifestRoots;
+  "utils/purgeOutbound": typeof utils_purgeOutbound;
   "utils/purgePaymentOwnership": typeof utils_purgePaymentOwnership;
   "utils/purgeRootProofs": typeof utils_purgeRootProofs;
   "utils/purgeSurvivors": typeof utils_purgeSurvivors;
