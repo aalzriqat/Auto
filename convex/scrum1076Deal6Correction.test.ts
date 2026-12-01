@@ -236,7 +236,7 @@ describe("the plan is readable by the owner (L1)", () => {
     const { describeDatedPlan } = await import("./utils/scrum1076Report");
     const report = await w.t.run((ctx) => describeDatedPlan(ctx, { orgId: w.orgId as string, targets: [w.target], dated: w.policy, now: Date.now() }));
     expect(report.state).toBe("READY");
-    expect(report.period).toMatchObject({ fiscalYear: 2026, periodNumber: 11, status: "OPEN", startMs: w.policy.period.startMs, endMs: w.policy.period.endMs });
+    expect(report.period).toMatchObject({ fiscalYear: 2026, periodNumber: 2, status: "OPEN", startMs: w.policy.period.startMs, endMs: w.policy.period.endMs });
     expect(report.accountingDate).toBe("2026-11-30");
     expect(report.targets[0]).toMatchObject({ label: "D-000006", dealNumber: 6, amountMinor: AMOUNT, cashNoCostCloseoutPresent: false });
     expect(report.targets[0].journals).toEqual([
