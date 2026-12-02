@@ -31,6 +31,17 @@ export type PayFirstDepositTreatment =
   | "FORFEITED"
   | "OTHER";
 
+/**
+ * "No treatment stated" and the treatment the completion applies by default are ONE value. The completion's deposit
+ * resolution applies a held deposit that fits the bill to the dealer amount when nothing is stated, so a request made
+ * with no treatment and a finalize that passes APPLY_TO_DEALER_AMOUNT apply the same money and must carry the same
+ * fingerprint. Normalised here, at the one shared function, not at its callers; any other treatment is a different
+ * deal and still changes the fingerprint.
+ */
+export const DEFAULT_PAY_FIRST_TREATMENT = "APPLY_TO_DEALER_AMOUNT" as const satisfies PayFirstDepositTreatment;
+export const effectivePayFirstTreatment = (treatment: PayFirstDepositTreatment | undefined): PayFirstDepositTreatment =>
+  treatment ?? DEFAULT_PAY_FIRST_TREATMENT;
+
 export type CashCompletionScopeReason = "SOURCED_VEHICLE" | "MULTIPLE_VEHICLES" | "TRADE_IN" | "TAX_FEES_WARRANTY_OR_GAP";
 
 export interface CashCompletionTermsInput {
@@ -91,11 +102,12 @@ export function cashTermsFingerprint(t: {
   openingDepositMinor: number;
   appliedMinor: number;
   balanceMinor: number;
-  treatment?: PayFirstDepositTreatment;
+  /** Already normalised by `cashCompletionTerms` (see `effectivePayFirstTreatment`); required so no caller can omit it. */
+  treatment: PayFirstDepositTreatment;
 }): string {
   return [
     "cashterms:v1", t.currency, t.invoiceMinor, t.quoteDepositMinor, t.openingDepositMinor, t.appliedMinor,
-    t.balanceMinor, t.treatment ?? "none",
+    t.balanceMinor, t.treatment,
   ].join("|");
 }
 
@@ -117,7 +129,7 @@ export async function cashCompletionTerms(
     const balanceMinor = Math.max(0, args.invoiceMinor - appliedMinor);
     const parts = {
       currency: args.currency, invoiceMinor: args.invoiceMinor, quoteDepositMinor, openingDepositMinor, appliedMinor,
-      balanceMinor, treatment: args.treatment,
+      balanceMinor, treatment: effectivePayFirstTreatment(args.treatment),
     };
     return { kind: "CASH", ...parts, fingerprint: cashTermsFingerprint(parts) };
   };
@@ -147,8 +159,7 @@ export async function cashCompletionTerms(
   if (heldMinor === 0) {
     appliedMinor = 0; // no deposit, or a car carrying none of it
   } else {
-    switch (args.treatment) {
-      case undefined:
+    switch (effectivePayFirstTreatment(args.treatment)) {
       case "APPLY_TO_DEALER_AMOUNT":
         appliedMinor = fitsTheBill ? heldMinor : "LEFT_TO_COMPLETION";
         break;

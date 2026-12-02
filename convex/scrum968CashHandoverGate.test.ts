@@ -95,6 +95,16 @@ describe("SCRUM-968 handover gate (live)", () => {
     expect((await appOf(s))?.vehicleHandoverAt).toBeTypeOf("number");
   });
 
+  test("F2: a valid APPROVED row does not let the car go while the balance switch is disabled (rollback)", async () => {
+    const { s } = await approvedDeal("ho_rollback");
+    pilot.balanceDisabled = true;
+    expect(await handoverCode(s)).toBe("CASH_HANDOVER_BALANCE_UNAPPROVED");
+    expect((await appOf(s))?.vehicleHandoverAt).toBeUndefined();
+    pilot.balanceDisabled = false;
+    await handover(s);
+    expect((await appOf(s))?.vehicleHandoverAt).toBeTypeOf("number");
+  });
+
   test("an approval whose terms changed after it was granted no longer covers the handover", async () => {
     const { s } = await approvedDeal("ho_stale");
     await s.owner.as.mutation(api.deposits.create, { orgId: s.orgId, quoteId: s.quoteId, amount: 1000, method: "CASH", idempotencyKey: key() });
@@ -164,6 +174,14 @@ describe("SCRUM-968 readiness check CUSTOMER_BALANCE_COVERED", () => {
     const s = await deal("rd_blocked");
     const finance = await actorWith(s, "fin", [PERMISSIONS.VIEW_FINANCE_APPLICATIONS, PERMISSIONS.VIEW_FINANCE]);
     expect(await check(finance, s)).toMatchObject({ status: "BLOCKED", reasonCode: "CUSTOMER_BALANCE_NOT_COVERED" });
+  });
+
+  test("F7: the server's English reason is word for word the dictionary's", async () => {
+    const s = await deal("rd_text");
+    const finance = await actorWith(s, "fin_text", [PERMISSIONS.VIEW_FINANCE_APPLICATIONS, PERMISSIONS.VIEW_FINANCE]);
+    const { dictionaries } = await import("../lib/i18n/dictionaries");
+    const verdict = await check(finance, s);
+    expect(verdict?.reason).toBe((dictionaries.en as Record<string, string>).ClosingReason_CUSTOMER_BALANCE_NOT_COVERED);
   });
 
   test("below the finance tier the same verdict is a WITHHELD code with no params and none of the detail", async () => {

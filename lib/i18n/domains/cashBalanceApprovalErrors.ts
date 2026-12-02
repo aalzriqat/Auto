@@ -46,6 +46,10 @@ const messages = defineBilingualMessages({
     "Only a pending or approved balance approval that has not been used can be cancelled. Nothing has been changed.",
     "لا يمكن إلغاء إلا موافقة رصيد معلّقة أو موافق عليها ولم تُستخدم بعد. لم يتم تغيير أي شيء.",
   ],
+  ServerError_CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER: [
+    "The vehicle has already been handed over, so this balance approval can no longer be cancelled or replaced. Finalize the deal. Nothing has been changed.",
+    "تم تسليم المركبة بالفعل، لذا لا يمكن إلغاء موافقة الرصيد هذه أو استبدالها بعد الآن. أتمم الصفقة. لم يتم تغيير أي شيء.",
+  ],
   ServerError_CASH_BALANCE_APPROVAL_REASON_REQUIRED: [
     "Give a reason of at most 500 characters. Nothing has been changed.",
     "اذكر سببًا لا يزيد عن 500 حرف. لم يتم تغيير أي شيء.",

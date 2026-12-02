@@ -23,6 +23,16 @@
         "applicationId": "APPLICATION_ID",
         "expectedVersion": 1
       }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
     }
   ],
   "expected": [
@@ -33,12 +43,24 @@
     {
       "observable": "audit.action",
       "value": "CONFIRM_OWN_CASH_DEAL_NO_COSTS"
+    },
+    {
+      "observable": "readiness.COSTS_CLOSABLE",
+      "value": "READY"
+    },
+    {
+      "observable": "application.status",
+      "value": "CLOSED"
+    },
+    {
+      "observable": "sale.status",
+      "value": "COMPLETED"
     }
   ],
   "matrixRow": "SCRUM968-owner-confirms-own-closeout",
   "impl": {
     "file": "convex/scrum968OwnerSelfApproval.test.ts",
-    "testName": "the owner may confirm his own no-cost closeout: recorded on the row and in the audit log"
+    "testName": "owner is the salesperson: declare, self-confirm, COSTS_CLOSABLE is READY, and finalizeDeal closes the deal"
   },
   "status": "active",
   "source": {
@@ -52,5 +74,5 @@
       "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
     }
   ],
-  "fingerprint": "24bcd5589ed73ff70d2f98beb578b99a7190a7df14b03e7e508ec8abd4136bde"
+  "fingerprint": "51b1b9d17007fc8cb86f98a2eafac5589418e70ec03099b33ced48edff6500a7"
 }

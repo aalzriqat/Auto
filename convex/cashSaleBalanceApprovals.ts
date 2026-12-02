@@ -86,15 +86,19 @@ export const requestBalanceApproval = mutation({
           return refuse("CASH_BALANCE_APPROVAL_INVALID_DATE");
         }
 
-        // One live approval per application. The range read and the writes are one transaction, so a concurrent
-        // request conflicts on the index range and retries rather than leaving two.
+        // One live approval per application: a new request supersedes the old one in the same mutation. The Convex OCC
+        // page does not say that an index range read joins the read set, so a concurrent double request is NOT claimed
+        // to be prevented here; every reader refuses two APPROVED rows (findApprovedApproval -> AMBIGUOUS) instead.
+        const live: Doc<"cashSaleBalanceApprovals">[] = [];
         for (const status of ["PENDING", "APPROVED"] as const) {
-          const live = await ctx.db
+          live.push(...(await ctx.db
             .query("cashSaleBalanceApprovals")
             .withIndex("by_org_application_status", (q) => q.eq("orgId", args.orgId).eq("applicationId", app._id).eq("status", status))
-            .take(50);
-          for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
+            .take(50)));
         }
+        // After handover the approved row is what lets the deal finish; replacing it would strand a car already gone.
+        if (live.length > 0 && app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
         const approvalId = await ctx.db.insert("cashSaleBalanceApprovals", {
           orgId: args.orgId,
@@ -126,6 +130,16 @@ export const requestBalanceApproval = mutation({
           targetId: approvalId,
           after: { applicationId: app._id, balanceMinor: terms.balanceMinor, promisedDate },
         });
+        for (const old of live) {
+          await writeAuditLog(ctx, user, {
+            action: "SUPERSEDE_CASH_SALE_BALANCE",
+            orgId: args.orgId,
+            targetTable: "cashSaleBalanceApprovals",
+            targetId: old._id,
+            before: { status: old.status },
+            after: { status: "SUPERSEDED", supersededByApprovalId: approvalId },
+          });
+        }
         return approvalId;
       }
     );
@@ -228,6 +242,9 @@ export const cancelBalanceApproval = mutation({
           user._id === approval.requestedBy || isSystemOwnerRole(role) || role.permissions.includes(PERMISSIONS.APPROVE_REQUESTS);
         if (!mayCancel) return refuse("CASH_BALANCE_APPROVAL_NOT_FOUND");
         if (approval.status !== "PENDING" && approval.status !== "APPROVED") refuse("CASH_BALANCE_APPROVAL_NOT_CANCELLABLE");
+        // Once the car has left, the approved row is what lets the deal finalize; cancelling it would strand the deal.
+        const app = await requireApplication(ctx, args.orgId, approval.applicationId);
+        if (app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
         await ctx.db.patch(approval._id, { status: "CANCELLED", cancelledBy: user._id, cancelledAt: Date.now(), cancelledReason: reason });
         await writeAuditLog(ctx, user, {
           action: "CANCEL_CASH_SALE_BALANCE",

@@ -1,0 +1,45 @@
+{
+  "id": "a-balance-approval-of-another-organization-cannot-be-cancelled",
+  "domain": "tenancy",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "B"
+      },
+      "action": "cashSaleBalanceApprovals.cancelBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID_OF_ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "NOT_FOUND"
+    },
+    {
+      "observable": "approval.status",
+      "value": "PENDING"
+    }
+  ],
+  "matrixRow": "SCRUM968-cancel-tenancy",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "cancel: another organization's approval row is refused on the row's own organization"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-approval-tenancy",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "cb26c7053bff15f21b21e0468b873fc6dd51b53d830b83201225157d415c3885"
+}

@@ -1,0 +1,45 @@
+{
+  "id": "a-balance-request-for-an-application-of-another-organization-is-refused",
+  "domain": "tenancy",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "B"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID_OF_ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "NOT_FOUND"
+    },
+    {
+      "observable": "approval.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-request-tenancy",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "request: another organization's application id is refused and no approval is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-approval-tenancy",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "83b5b83e809356aec85e096d34be98e970d21923663c08d8f7c993b652486f06"
+}

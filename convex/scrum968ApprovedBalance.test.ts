@@ -84,7 +84,7 @@ describe("SCRUM-968 balance approval: request", () => {
       status: "PENDING", subjectKind: "APPLICATION", applicationId: s.applicationId, quoteId: s.quoteId,
       customerId: s.customerId, vehicleId: s.vehicleId, currency: "JOD", invoiceMinor: 20_000_000, quoteDepositMinor: 5_000_000,
       openingDepositMinor: 0, appliedMinor: 5_000_000, balanceMinor: 15_000_000, requestedBy: s.salesperson.userId,
-      termsFingerprint: "cashterms:v1|JOD|20000000|5000000|0|5000000|15000000|none",
+      termsFingerprint: "cashterms:v1|JOD|20000000|5000000|0|5000000|15000000|APPLY_TO_DEALER_AMOUNT",
     });
   });
 
@@ -111,6 +111,21 @@ describe("SCRUM-968 balance approval: request", () => {
     const s = await deal("req_imp");
     await impersonate(s, s.salesperson);
     await expect(request(s)).rejects.toThrow(/impersonat/i);
+  });
+
+  test("F3: a new request supersedes the live one and says so in the audit log; after handover it is refused and nothing changes", async () => {
+    const s = await deal("req_supersede");
+    const first = await request(s);
+    const second = await request(s);
+    expect((await row(s, first))?.status).toBe("SUPERSEDED");
+    const audit = await s.t.run(async (ctx) => (await ctx.db.query("adminAuditLog").collect()).filter((a) => a.action === "SUPERSEDE_CASH_SALE_BALANCE"));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ targetId: first });
+    await decide(s, second);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { vehicleHandoverAt: Date.now() }));
+    expect((await refusalDataOf(request(s)))?.code).toBe("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+    expect((await row(s, second))?.status).toBe("APPROVED");
+    expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(2);
   });
 
   test("a financed application is out of scope", async () => {
@@ -294,12 +309,70 @@ describe("SCRUM-968 balance approval: cancel", () => {
     await expect(cancel(s, id)).rejects.toThrow(/impersonat/i);
   });
 
+  test("F3: once the vehicle is handed over the approval cannot be cancelled, so finalize stays reachable", async () => {
+    const s = await deal("can_handed");
+    const id = await request(s);
+    await decide(s, id);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { vehicleHandoverAt: Date.now() }));
+    expect((await refusalDataOf(cancel(s, id)))?.code).toBe("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+    expect((await refusalDataOf(cancel(s, id, s.owner.as)))?.code).toBe("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+    expect((await row(s, id))?.status).toBe("APPROVED");
+  });
+
   test("cancelling stays available while the switch is on, so a stranded approval can always be withdrawn", async () => {
     const s = await deal("can_dark");
     const id = await request(s);
     pilot.balanceDisabled = true;
     await cancel(s, id);
     expect((await row(s, id))?.status).toBe("CANCELLED");
+  });
+});
+
+describe("SCRUM-968 balance approval: every id is proven to belong to the caller's organization (F1)", () => {
+  const NOT_FOUND = /Balance approval or application not found/;
+  /** A second organization in which the approver user holds both permissions, so only tenancy can refuse the call. */
+  async function otherOrgOf(s: SeededCashApplicationDeal) {
+    return s.t.run(async (ctx) => {
+      const orgId = await ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() });
+      const roleId = await ctx.db.insert("roles", {
+        orgId, name: "Manager", permissions: [PERMISSIONS.APPROVE_REQUESTS, PERMISSIONS.CREATE_FINANCE_APPLICATION],
+      });
+      await ctx.db.insert("memberships", { orgId, userId: s.approver.userId, roleId });
+      return orgId;
+    });
+  }
+
+  test("request: another organization's application id is refused and no approval is written", async () => {
+    const s = await deal("ten_request");
+    const orgId = await otherOrgOf(s);
+    await expect(s.approver.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, {
+      orgId, applicationId: s.applicationId, reason: "Pays on delivery", idempotencyKey: key(),
+    })).rejects.toThrow(NOT_FOUND);
+    expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(0);
+  });
+
+  // The application is moved into the caller's organization on purpose: otherwise the later application read refuses the
+  // call and hides whether the approval row itself was checked.
+  test("decide: another organization's approval row is refused on the row's own organization", async () => {
+    const s = await deal("ten_decide");
+    const id = await request(s);
+    const orgId = await otherOrgOf(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { orgId }));
+    await expect(s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, {
+      orgId, approvalId: id, status: "APPROVED", idempotencyKey: key(),
+    })).rejects.toThrow(NOT_FOUND);
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("cancel: another organization's approval row is refused on the row's own organization", async () => {
+    const s = await deal("ten_cancel");
+    const id = await request(s);
+    const orgId = await otherOrgOf(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { orgId }));
+    await expect(s.approver.as.mutation(api.cashSaleBalanceApprovals.cancelBalanceApproval, {
+      orgId, approvalId: id, reason: "not mine", idempotencyKey: key(),
+    })).rejects.toThrow(NOT_FOUND);
+    expect((await row(s, id))?.status).toBe("PENDING");
   });
 });
 
@@ -383,6 +456,37 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
       (await ctx.db.query("paymentAllocations").collect()).filter((a) => a.receivableDocumentId === invoice?._id).reduce((n, a) => n + a.amountMinor, 0));
     expect(allocated).toBe(DEPOSIT_MINOR);
     expect(PRICE_MINOR - allocated).toBe(BALANCE_MINOR);
+  });
+
+  test("F5: the backstop demands EXACTLY the approved balance on the invoice: one minor unit above or below is refused", async () => {
+    const s = await deal("gate_backstop");
+    await approved(s);
+    await ready(s);
+    await finalize(s);
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    const receivableId = sale.canonicalReceivableDocumentId!;
+    const { assertCashSaleInvoiceFullyPaid } = await import("./utils/cashSalePilotGate");
+    const judge = (approvedBalanceMinor: number) =>
+      s.t.run((ctx) => assertCashSaleInvoiceFullyPaid(ctx, { financingType: "CASH", saleReceivableId: receivableId, approvedBalanceMinor }));
+    await judge(BALANCE_MINOR); // exact: allowed
+    expect((await refusalDataOf(judge(BALANCE_MINOR + 1)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await refusalDataOf(judge(BALANCE_MINOR - 1)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+  });
+
+  test("F4: an approval requested with no treatment still covers a finalize that states APPLY_TO_DEALER_AMOUNT; a different treatment does not", async () => {
+    const s = await deal("gate_treatment");
+    const id = await approved(s);
+    await ready(s);
+    const finalizeWith = (treatment: "APPLY_TO_DEALER_AMOUNT" | "REFUND_TO_CUSTOMER") =>
+      s.owner.as.mutation(api.applications.finalizeDeal, {
+        orgId: s.orgId, applicationId: s.applicationId, idempotencyKey: key(), depositResolution: { treatment },
+      });
+    const before = await counts(s);
+    await expect(finalizeWith("REFUND_TO_CUSTOMER")).rejects.toThrow();
+    expect(await counts(s)).toEqual(before);
+    expect((await row(s, id))?.status).toBe("APPROVED");
+    await finalizeWith("APPLY_TO_DEALER_AMOUNT");
+    expect((await row(s, id))?.status).toBe("CONSUMED");
   });
 
   test("G4: the legacy IN row records what was paid, never the approved balance", async () => {

@@ -359,7 +359,8 @@ export async function executeUpdateStatus(
     updatedAt: patchedAt,
     approvedBy,
     approvedAt,
-    ...(approvedAsOwnerSelf ? { approvedAsOwnerSelf: true as const } : {}),
+    // Every new approval states afresh whether it was an owner self-approval, so a flag left by an earlier one cannot go stale.
+    ...(args.status === "APPROVED" ? { approvedAsOwnerSelf: approvedAsOwnerSelf ? (true as const) : undefined } : {}),
     // The dimensions have to move with the status that drives them. Setting
     // them once at creation and never again left a normally-completed deal
     // reading creditDecision=SUBMITTED and handoverStatus=BLOCKED forever,

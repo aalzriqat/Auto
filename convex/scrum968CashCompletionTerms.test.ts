@@ -51,9 +51,26 @@ describe("SCRUM-968 cash completion terms", () => {
       appliedMinor: 5_000_000, balanceMinor: 15_000_000,
     });
     if (terms.kind !== "CASH") throw new Error("expected CASH terms");
-    expect(terms.fingerprint).toBe("cashterms:v1|JOD|20000000|5000000|0|5000000|15000000|none");
+    expect(terms.fingerprint).toBe("cashterms:v1|JOD|20000000|5000000|0|5000000|15000000|APPLY_TO_DEALER_AMOUNT");
     const again = await s.t.run((ctx) => cashCompletionTerms(ctx, args));
     expect(again).toEqual(terms);
+  });
+
+  test("F4: no treatment stated and the default treatment are ONE value; a different treatment is a different fingerprint", async () => {
+    const { s, quoteId } = await dealWithDeposit("t968f4", 5000);
+    const base = {
+      quoteId, vehicleId: s.vehicleId, currency: "JOD", invoiceMinor: 20_000_000, financingType: "CASH" as const,
+      settlesDirectToSupplierOnSourcedStock: false, opening: { orgId: s.orgId, customerId: s.customerId },
+    };
+    const fingerprintOf = async (treatment?: "APPLY_TO_DEALER_AMOUNT" | "REFUND_TO_CUSTOMER" | "APPLY_TO_TRANSACTION_SETTLEMENT") => {
+      const terms = await s.t.run((ctx) => cashCompletionTerms(ctx, { ...base, treatment }));
+      if (terms.kind !== "CASH") throw new Error("expected CASH terms");
+      return terms.fingerprint;
+    };
+    const none = await fingerprintOf();
+    expect(await fingerprintOf("APPLY_TO_DEALER_AMOUNT")).toBe(none);
+    expect(await fingerprintOf("REFUND_TO_CUSTOMER")).not.toBe(none);
+    expect(await fingerprintOf("APPLY_TO_TRANSACTION_SETTLEMENT")).not.toBe(none);
   });
 
   test("a full deposit leaves a zero balance", async () => {

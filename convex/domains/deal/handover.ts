@@ -5,7 +5,7 @@ import { projectFinanceApplication } from "../../utils/financeApplicationProject
 import { closingRefusalError } from "../../utils/financedSaleRecognition";
 import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "../../utils/cashBalanceApproval";
 import { refuseCashBalanceApproval } from "../../utils/cashBalanceApprovalMessages";
-import { CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED } from "../../utils/saleDebtContainment";
+import { CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "../../utils/saleDebtContainment";
 import { getOrgCurrency } from "../../accounting/workflowHooks";
 import { denominationOf, assertSupportedDenomination } from "../../utils/money";
 import {
@@ -269,7 +269,8 @@ export async function executeRegisterVehicleHandover(
   // Off with the pay-first rule itself (the same stand-down as the completion gate and the readiness check).
   if (CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED && cashTerms.kind === "CASH" && cashTerms.balanceMinor > 0) {
     const live = await findApprovedApproval(ctx, args.orgId, app._id);
-    const covered = live.kind === "ONE" && approvalVerdict(live.approval, app, cashTerms, now).valid;
+    // While the balance switch is disabled an approval row covers nothing (the same rule as readiness and completion).
+    const covered = !isCashBalanceApprovalDisabled() && live.kind === "ONE" && approvalVerdict(live.approval, app, cashTerms, now).valid;
     if (!covered) refuseCashBalanceApproval("CASH_HANDOVER_BALANCE_UNAPPROVED");
   }
   await ctx.db.patch(args.applicationId, {

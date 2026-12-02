@@ -2,7 +2,7 @@ import { AppErrorCode, throwAppError } from "./errors";
 
 /**
  * SCRUM-968: operator-facing refusals for the cash-deal balance approval and the handover gate that depends on it.
- * The same text lives in `lib/i18n/domains/common.ts` as `ServerError_<code>` (EN + AR); callers throw it through
+ * The same text lives in `lib/i18n/domains/cashBalanceApprovalErrors.ts` as `ServerError_<code>` (EN + AR); callers throw it through
  * `throwAppError`.
  */
 export const CASH_BALANCE_APPROVAL_MESSAGES = {
@@ -28,6 +28,8 @@ export const CASH_BALANCE_APPROVAL_MESSAGES = {
     "This deal has an unpaid balance and no valid approval for it. Get the balance approved, or record the payment as a deposit. Nothing has been changed.",
   CASH_BALANCE_APPROVAL_NOT_CANCELLABLE:
     "Only a pending or approved balance approval that has not been used can be cancelled. Nothing has been changed.",
+  CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER:
+    "The vehicle has already been handed over, so this balance approval can no longer be cancelled or replaced. Finalize the deal. Nothing has been changed.",
   CASH_BALANCE_APPROVAL_REASON_REQUIRED:
     "Give a reason of at most 500 characters. Nothing has been changed.",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY:

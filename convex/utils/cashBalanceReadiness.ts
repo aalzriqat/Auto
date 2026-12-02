@@ -30,7 +30,7 @@ export async function cashBalanceReadiness(
     status: "BLOCKED",
     reason: reasonOf(
       "CUSTOMER_BALANCE_NOT_COVERED",
-      "This cash deal has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing."
+      "This cash deal still has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing."
     ),
   };
 }

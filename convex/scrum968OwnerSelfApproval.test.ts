@@ -10,6 +10,7 @@ import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { PERMISSIONS } from "./utils/permissions";
+import { confirmedCashNoCostReadback } from "./utils/dealCostReadiness";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }), check: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }) },
@@ -21,8 +22,8 @@ type Deal = SeededCashApplicationDeal;
 type Actor = Deal["owner"];
 
 /** An application the salesperson is about to see approved: UNDER_REVIEW, salesperson = the given actor. */
-async function reviewDeal(tag: string, salesperson: "owner" | "manager") {
-  const s = await seedCashApplicationDeal(tag, MODULES, { salespersonIsOwner: salesperson === "owner" });
+async function reviewDeal(tag: string, salesperson: "owner" | "manager", opts: { depositJod?: number } = {}) {
+  const s = await seedCashApplicationDeal(tag, MODULES, { salespersonIsOwner: salesperson === "owner", ...opts });
   if (salesperson === "manager") {
     await s.t.run(async (ctx) => {
       await ctx.db.patch(s.approver.roleId, {
@@ -66,6 +67,17 @@ describe("SCRUM-968 owner self-approval: application approval", () => {
     await approve(s, s.owner);
     expect((await app(s))?.approvedAsOwnerSelf).toBeUndefined();
     expect(await audits(s, "APPROVE_OWN_CASH_APPLICATION")).toHaveLength(0);
+  });
+
+  test("a later approval by someone else clears a stale self-approval flag", async () => {
+    const s = await reviewDeal("own_stale", "owner");
+    await toUnderReview(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, {
+      approvedAsOwnerSelf: true, salespersonId: s.salesperson.userId === s.owner.userId ? s.approver.userId : s.salesperson.userId,
+    }));
+    await approve(s, s.owner);
+    expect(await app(s)).toMatchObject({ status: "APPROVED", approvedBy: s.owner.userId });
+    expect((await app(s))?.approvedAsOwnerSelf).toBeUndefined();
   });
 
   test("a manager still cannot approve his own cash application", async () => {
@@ -114,12 +126,54 @@ describe("SCRUM-968 owner self-approval: no-cost closeout confirmation", () => {
     expect((await app(s))?.cashNoCostCloseout?.confirmation).toBeUndefined();
   });
 
-  test("the owner cannot confirm his own no-cost closeout on a FINANCED deal", async () => {
+  test("the owner cannot confirm his own no-cost closeout on a FINANCED deal: the closeout is a cash-deal door", async () => {
     const s = await reviewDeal("nc_fin", "owner");
-    const version = await declare(s, s.owner);
+    await declare(s, s.owner);
     await s.t.run((ctx) => ctx.db.patch(s.applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
-    await expect(confirm(s, s.owner, version)).rejects.toThrow();
+    await expect(confirm(s, s.owner, 1)).rejects.toThrow(/independent approver must confirm/i);
     expect((await app(s))?.cashNoCostCloseout?.confirmation).toBeUndefined();
+  });
+
+  // The population the `=== "CASH"` clause really protects: an application (and quote) with NO recorded mode. The closeout
+  // treats it as a cash closeout (cashCloseoutApplies), so only the owner clause in confirmNoCosts keeps the owner out.
+  // The mode is cleared BEFORE the declaration, because changing it afterwards invalidates the declaration.
+  const modeless = async (tag: string) => {
+    const s = await reviewDeal(tag, "owner");
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.applicationId, { quoteModeAtSubmission: undefined });
+      expect((await ctx.db.get(s.quoteId))?.mode).toBeUndefined();
+    });
+    return s;
+  };
+
+  test("an application with NO recorded mode does not qualify: the owner cannot confirm his own no-cost closeout", async () => {
+    const s = await modeless("nc_modeless");
+    const version = await declare(s, s.owner);
+    await expect(confirm(s, s.owner, version)).rejects.toThrow(/independent approver/i);
+    expect((await app(s))?.cashNoCostCloseout?.confirmation).toBeUndefined();
+    expect(await audits(s, "CONFIRM_OWN_CASH_DEAL_NO_COSTS")).toHaveLength(0);
+  });
+
+  test("an application with NO recorded mode does not qualify: the owner cannot approve his own application", async () => {
+    const s = await modeless("own_modeless");
+    await toUnderReview(s);
+    await expect(approve(s, s.owner)).rejects.toThrow(/cannot approve your own application/i);
+    expect((await app(s))?.status).toBe("UNDER_REVIEW");
+    expect(await audits(s, "APPROVE_OWN_CASH_APPLICATION")).toHaveLength(0);
+  });
+
+  // dealModeOf (the one resolver every reader uses: applicationReads, expectedPayment, finalizeDeal, cashBalanceApproval,
+  // reportDealFigures, vehicleOwnership) reads `quoteModeAtSubmission ?? quote.mode`. So an application with no mode of its own
+  // whose QUOTE says CASH has a recorded mode. Pinned as the current behaviour, reported to the coordinator for the ADR wording.
+  test("an application with no mode of its own whose quote is CASH is a cash deal everywhere, so the owner door follows the same resolver", async () => {
+    const s = await reviewDeal("own_quote_cash", "owner");
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.applicationId, { quoteModeAtSubmission: undefined });
+      await ctx.db.patch(s.quoteId, { mode: "CASH" });
+    });
+    await toUnderReview(s);
+    await approve(s, s.owner);
+    expect((await app(s))?.approvedAsOwnerSelf).toBe(true);
   });
 
   test("an impersonated owner cannot confirm his own no-cost closeout", async () => {
@@ -128,5 +182,71 @@ describe("SCRUM-968 owner self-approval: no-cost closeout confirmation", () => {
     await impersonate(s, s.owner);
     await expect(confirm(s, s.owner, version)).rejects.toThrow(/independent approver/i);
     expect((await app(s))?.cashNoCostCloseout?.confirmation).toBeUndefined();
+  });
+});
+
+/**
+ * B1 (review round): a self-confirmation that is WRITTEN must be HONOURED by every reader that decides whether the deal can
+ * proceed. A fully paid CASH application is closed through the real finalizeDeal with the shipped switches
+ * (pay-first on, balance switch disabled).
+ */
+describe("SCRUM-968 owner self-confirmation is honoured by closing readiness and by finalizeDeal", () => {
+  const args = (s: Deal) => ({ orgId: s.orgId, applicationId: s.applicationId });
+  const costsCheck = async (s: Deal) =>
+    (await s.owner.as.query(api.applications.getClosingReadiness, args(s))).checks.find((check) => check.key === "COSTS_CLOSABLE")?.status;
+  const finalize = (s: Deal) =>
+    s.owner.as.mutation(api.applications.finalizeDeal, { ...args(s), idempotencyKey: crypto.randomUUID() });
+  async function paidDeal(tag: string, salesperson: "owner" | "manager") {
+    const s = await reviewDeal(tag, salesperson, { depositJod: 20000 });
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { vehicleHandoverAt: Date.now(), expectedPaymentMethod: "CASH", expectedPaymentDate: Date.now() }));
+    return s;
+  }
+
+  test("owner is the salesperson: declare, self-confirm, COSTS_CLOSABLE is READY, and finalizeDeal closes the deal", async () => {
+    const s = await paidDeal("close_own", "owner");
+    const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+    expect(await costsCheck(s)).toBe("BLOCKED");
+    await s.owner.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args(s), expectedVersion: version });
+    expect(await costsCheck(s)).toBe("READY");
+
+    const saleId = await finalize(s);
+    const closed = await app(s);
+    expect(closed).toMatchObject({ status: "CLOSED", finalizedSaleId: saleId });
+    expect(await s.t.run((ctx) => ctx.db.get(saleId))).toMatchObject({ status: "COMPLETED" });
+    // The readback every overview and settlement figure uses sees the confirmation as well.
+    expect(confirmedCashNoCostReadback(closed!, [])).toBe(true);
+  });
+
+  test("after an owner self-confirmation no independent approver is asked: nothing is pending for the approver", async () => {
+    const s = await paidDeal("close_nopending", "owner");
+    const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+    expect(await s.approver.as.query(api.cashDealCloseout.getNoCostCloseout, args(s))).toMatchObject({ confirmVersion: version });
+    await s.owner.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args(s), expectedVersion: version });
+    expect(await s.approver.as.query(api.cashDealCloseout.getNoCostCloseout, args(s))).toBeNull();
+    expect(await costsCheck(s)).toBe("READY");
+  });
+
+  test("control: a salesperson who is not the owner still closes through an independent approver", async () => {
+    const s = await seedCashApplicationDeal("close_ctrl", MODULES, { depositJod: 20000 });
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { vehicleHandoverAt: Date.now(), expectedPaymentMethod: "CASH", expectedPaymentDate: Date.now() }));
+    const version = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+    expect(await costsCheck(s)).toBe("BLOCKED");
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args(s), expectedVersion: version });
+    expect(await costsCheck(s)).toBe("READY");
+    await finalize(s);
+    expect((await app(s))?.status).toBe("CLOSED");
+  });
+
+  test("a self-confirmation on the row alone does not make a custodian's or a manager's own confirmation count", async () => {
+    // A manager-salesperson cannot write the flag; a hand-written row without it must not count (the flag, not the actor, is the proof).
+    const s = await paidDeal("close_noflag", "owner");
+    const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+    await s.t.run(async (ctx) => {
+      const current = (await ctx.db.get(s.applicationId))!;
+      await ctx.db.patch(s.applicationId, {
+        cashNoCostCloseout: { ...current.cashNoCostCloseout!, version, confirmation: { by: s.owner.userId, at: Date.now() } },
+      });
+    });
+    expect(await costsCheck(s)).toBe("BLOCKED");
   });
 });
