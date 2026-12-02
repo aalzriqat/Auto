@@ -118,6 +118,7 @@ import type * as bankBalanceBackfill from "../bankBalanceBackfill.js";
 import type * as bankReconciliation from "../bankReconciliation.js";
 import type * as bankTransfers from "../bankTransfers.js";
 import type * as branches from "../branches.js";
+import type * as cashBalanceViews from "../cashBalanceViews.js";
 import type * as cashDealCloseout from "../cashDealCloseout.js";
 import type * as cashDrawer from "../cashDrawer.js";
 import type * as cashSaleBalanceApprovals from "../cashSaleBalanceApprovals.js";
@@ -301,6 +302,7 @@ import type * as receiptEvidenceBackfill from "../receiptEvidenceBackfill.js";
 import type * as reports from "../reports.js";
 import type * as retainedCreditRefunds from "../retainedCreditRefunds.js";
 import type * as roles from "../roles.js";
+import type * as saleInvoiceReceiptViews from "../saleInvoiceReceiptViews.js";
 import type * as sales from "../sales.js";
 import type * as scrum1019OpeningClaimCorrection from "../scrum1019OpeningClaimCorrection.js";
 import type * as scrum1019PostCutoverCorrection from "../scrum1019PostCutoverCorrection.js";
@@ -351,6 +353,7 @@ import type * as utils_cashBalanceApproval from "../utils/cashBalanceApproval.js
 import type * as utils_cashBalanceApprovalMessages from "../utils/cashBalanceApprovalMessages.js";
 import type * as utils_cashBalanceCompletion from "../utils/cashBalanceCompletion.js";
 import type * as utils_cashBalanceReadiness from "../utils/cashBalanceReadiness.js";
+import type * as utils_cashBalanceRequestEligibility from "../utils/cashBalanceRequestEligibility.js";
 import type * as utils_cashBalanceTermsLock from "../utils/cashBalanceTermsLock.js";
 import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.js";
 import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js";
@@ -573,6 +576,7 @@ import type * as utils_quoteDepositPosting from "../utils/quoteDepositPosting.js
 import type * as utils_quoteDepositSettledAway from "../utils/quoteDepositSettledAway.js";
 import type * as utils_quoteEconomicsAnchor from "../utils/quoteEconomicsAnchor.js";
 import type * as utils_quotedCommercialDeal from "../utils/quotedCommercialDeal.js";
+import type * as utils_receiptVoidEligibility from "../utils/receiptVoidEligibility.js";
 import type * as utils_receiptVoidMessages from "../utils/receiptVoidMessages.js";
 import type * as utils_receivableDocumentWriter from "../utils/receivableDocumentWriter.js";
 import type * as utils_reportDealFigures from "../utils/reportDealFigures.js";
@@ -802,6 +806,7 @@ declare const fullApi: ApiFromModules<{
   bankReconciliation: typeof bankReconciliation;
   bankTransfers: typeof bankTransfers;
   branches: typeof branches;
+  cashBalanceViews: typeof cashBalanceViews;
   cashDealCloseout: typeof cashDealCloseout;
   cashDrawer: typeof cashDrawer;
   cashSaleBalanceApprovals: typeof cashSaleBalanceApprovals;
@@ -985,6 +990,7 @@ declare const fullApi: ApiFromModules<{
   reports: typeof reports;
   retainedCreditRefunds: typeof retainedCreditRefunds;
   roles: typeof roles;
+  saleInvoiceReceiptViews: typeof saleInvoiceReceiptViews;
   sales: typeof sales;
   scrum1019OpeningClaimCorrection: typeof scrum1019OpeningClaimCorrection;
   scrum1019PostCutoverCorrection: typeof scrum1019PostCutoverCorrection;
@@ -1035,6 +1041,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashBalanceApprovalMessages": typeof utils_cashBalanceApprovalMessages;
   "utils/cashBalanceCompletion": typeof utils_cashBalanceCompletion;
   "utils/cashBalanceReadiness": typeof utils_cashBalanceReadiness;
+  "utils/cashBalanceRequestEligibility": typeof utils_cashBalanceRequestEligibility;
   "utils/cashBalanceTermsLock": typeof utils_cashBalanceTermsLock;
   "utils/cashCloseoutTriggers": typeof utils_cashCloseoutTriggers;
   "utils/cashCompletionTerms": typeof utils_cashCompletionTerms;
@@ -1257,6 +1264,7 @@ declare const fullApi: ApiFromModules<{
   "utils/quoteDepositSettledAway": typeof utils_quoteDepositSettledAway;
   "utils/quoteEconomicsAnchor": typeof utils_quoteEconomicsAnchor;
   "utils/quotedCommercialDeal": typeof utils_quotedCommercialDeal;
+  "utils/receiptVoidEligibility": typeof utils_receiptVoidEligibility;
   "utils/receiptVoidMessages": typeof utils_receiptVoidMessages;
   "utils/receivableDocumentWriter": typeof utils_receivableDocumentWriter;
   "utils/reportDealFigures": typeof utils_reportDealFigures;

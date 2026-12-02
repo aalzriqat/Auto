@@ -10,6 +10,7 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import { ALL_PERMISSIONS } from "./utils/permissions";
 
+// SCRUM-802 legacy-cash-lifecycle opt-out: the pay-first rule is off here so the suite can hold an OPEN cash invoice.
 vi.mock("./utils/saleDebtContainment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./utils/saleDebtContainment")>()),
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED: false,

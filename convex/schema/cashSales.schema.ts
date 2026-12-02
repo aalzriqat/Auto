@@ -340,5 +340,6 @@ export const cashSalesTables = {
     idempotencyKey: v.string(),
   })
     .index("by_org", ["orgId"])
-    .index("by_org_application_status", ["orgId", "applicationId", "status"]),
+    .index("by_org_application_status", ["orgId", "applicationId", "status"])
+    .index("by_org_status", ["orgId", "status"]),
 };
