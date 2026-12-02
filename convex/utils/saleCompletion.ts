@@ -37,7 +37,10 @@ import {
   isCashCompletion,
 } from "./cashSalePilotGate";
 import { requireOrgMember } from "./tenancy";
-import { assertNoSaleLinkedLegacyReceivable, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED } from "./saleDebtContainment";
+import { assertNoSaleLinkedLegacyReceivable, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "./saleDebtContainment";
+import { approvalVerdict, consumeApproval, findApprovedApproval } from "./cashBalanceApproval";
+import { cashCompletionTerms } from "./cashCompletionTerms";
+import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
 import { IN_FLIGHT_FINANCE_STATUSES } from "./financeStatuses";
 import { assertNoPendingDepositRequest } from "./depositRequestGuards";
 import { assertOperatedDealMode, FINANCED_SALE_REQUIRES_DEAL_MESSAGE } from "./dealModes";
@@ -1690,6 +1693,8 @@ type SaleCompletionPreGate = {
   /** A cost-derived deposit refusal, recorded by the deposit stage and thrown by the cost gate (see `passSupplierCostGate`). */
   deferredDepositCostRefusal: string | undefined;
   financedByConfiguredCompany: boolean;
+  /** SCRUM-968: the consumed-at-the-end balance approval of a cash application deal that closes with an unpaid balance. */
+  approvedBalance: ApprovedBalance | undefined;
 };
 
 /** A completion whose first stage has run: its sale row exists and its cost gate has not been judged. */
@@ -1717,7 +1722,8 @@ async function beginSaleCompletionSideEffects(
   ctx: MutationCtx,
   args: SaleCompletionArgs,
   prepared: PreparedSaleCompletion,
-  saleId: Id<"sales">
+  saleId: Id<"sales">,
+  approvedBalance?: ApprovedBalance
 ): Promise<SaleCompletionPreGate> {
   // SCRUM-886 round 11, Stage 1: the refusals the caller aims with its own arguments, before anything that depends on the price.
   await refuseUnacceptableTradeIn(ctx, args, prepared);
@@ -1963,6 +1969,8 @@ async function beginSaleCompletionSideEffects(
     customer: prepared.customer,
     saleId,
     previouslyCollected,
+    // SCRUM-968: the legacy IN row carries what the customer actually paid, never the approved unpaid balance.
+    ...(approvedBalance ? { amountOverride: amountExcludingApprovedBalance(args.salePrice, previouslyCollected, approvedBalance, prepared.currency) } : {}),
     // Agent basis recognizes the margin only; the gross stays on the row as
     // `amount`. Computed from the same cost basis the GL and commissions use.
     //
@@ -2065,6 +2073,7 @@ async function beginSaleCompletionSideEffects(
     appliedToSupplierSettlement,
     deferredDepositCostRefusal: deferredCostRefusal,
     financedByConfiguredCompany,
+    approvedBalance,
   };
 }
 
@@ -2340,7 +2349,8 @@ async function finishSaleCompletionSideEffects(
     originalAmountMinor: customerBillableMinor,
     currency: prepared.currency,
     issueDate: args.saleDate,
-    dueDate: args.saleDate,
+    // SCRUM-968: an approved balance is due on the day the customer promised; every other sale keeps its sale date.
+    dueDate: pre.approvedBalance ? pre.approvedBalance.promisedDate : args.saleDate,
     actorId: args.actorId,
   });
   if (customerBillableMinor === 0) {
@@ -2449,7 +2459,14 @@ async function finishSaleCompletionSideEffects(
     financedSalePlan: args.financedSalePlan,
     saleReceivableId,
     tradeInAppliedMinor,
+    approvedBalanceMinor: pre.approvedBalance?.balanceMinor,
   });
+  if (pre.approvedBalance) {
+    // SCRUM-968: used exactly once, in the mutation that created the sale, after the backstop has proven the invoice
+    // carries exactly the approved balance. A throw anywhere above rolls this back with everything else.
+    await consumeApproval(ctx, pre.approvedBalance.approval, saleId);
+    await ctx.db.patch(saleId, { cashBalanceApprovalId: pre.approvedBalance.approval._id });
+  }
 
   // For sourced vehicles the dealership owes the supplier his entitlement out
   // of the gross it collected — but only on the route where it actually
@@ -2656,17 +2673,42 @@ export async function createDraftSale(
  * `assertCashSaleDepositsPayInvoiceBeforeWrites`). Sizes the invoice with the same `customerBilledLinesMinor` the completion
  * bills with, so a consigned sale the customer is not billed for is not misjudged.
  */
+/** SCRUM-968: a cash application deal that closes with an unpaid balance under exactly one valid, unconsumed approval. */
+type ApprovedBalance = {
+  approval: Doc<"cashSaleBalanceApprovals">;
+  balanceMinor: number;
+  promisedDate: number;
+};
+
+/**
+ * SCRUM-968: the legacy IN row's amount for a sale that closes under an approved balance: the price, less what the deposits
+ * already booked as their own rows, less the balance the customer still owes. Never negative: a negative figure would mean the
+ * approval covers more than the sale left unpaid, so the completion stops and rolls back.
+ */
+function amountExcludingApprovedBalance(
+  salePrice: number,
+  previouslyCollected: number,
+  approved: ApprovedBalance,
+  currency: string
+): number {
+  const netMinor = toMinorUnits(salePrice, currency) - toMinorUnits(previouslyCollected, currency) - approved.balanceMinor;
+  if (netMinor < 0) refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
+  return fromMinorUnits(netMinor, currency);
+}
+
 async function assertCashPayFirstBeforeWrites(
   ctx: MutationCtx,
   args: Pick<
     SaleCompletionArgs,
     | "orgId" | "customerId" | "vehicleId" | "salePrice" | "taxAmount" | "dealerFees" | "warrantySold" | "gapSold"
-    | "quoteId" | "financingType" | "financedSalePlan" | "supplierSettlementRoute" | "depositResolution"
-  >
-): Promise<void> {
-  if (!isCashCompletion(args)) return;
+    | "quoteId" | "financingType" | "financedSalePlan" | "supplierSettlementRoute" | "depositResolution" | "applicationId"
+  >,
+  /** `multiLine`: one of several vehicles (G2). `draft`: `completeDraft` (G3), which stays refused in PR 1 and keeps its own refusal. */
+  options?: { multiLine?: boolean; draft?: boolean }
+): Promise<ApprovedBalance | undefined> {
+  if (!isCashCompletion(args)) return undefined;
   const vehicle = await ctx.db.get(args.vehicleId);
-  if (!vehicle) return; // the completion's own vehicle refusals come first
+  if (!vehicle) return undefined; // the completion's own vehicle refusals come first
   const currency = await getOrgCurrency(ctx, args.orgId);
   const invoiceMinor = sumBilledLinesMinor(
     customerBilledLinesMinor({
@@ -2681,7 +2723,7 @@ async function assertCashPayFirstBeforeWrites(
       financedSalePlan: args.financedSalePlan,
     })
   );
-  await assertCashSaleDepositsPayInvoiceBeforeWrites(ctx, {
+  const termsInput = {
     quoteId: args.quoteId,
     vehicleId: args.vehicleId,
     currency,
@@ -2692,9 +2734,39 @@ async function assertCashPayFirstBeforeWrites(
     settlesDirectToSupplierOnSourcedStock:
       vehicle.sourceType === "SOURCED" && !dealershipCollectsGross(consignedSettlementRoute(args)),
     opening: { orgId: args.orgId, customerId: args.customerId },
-  });
-}
+  };
+  // The shipped state, and every completion that is not an application: unchanged (SCRUM-802 pay-first).
+  if (isCashBalanceApprovalDisabled() || args.applicationId === undefined || options?.draft) {
+    await assertCashSaleDepositsPayInvoiceBeforeWrites(ctx, termsInput);
+    return undefined;
+  }
 
+  // SCRUM-968 G1: the same server-derived terms the pay-first refusal judges; a balance passes only under an approval.
+  const terms = await cashCompletionTerms(ctx, termsInput);
+  if (terms.kind !== "CASH" || terms.balanceMinor <= 0) return undefined;
+  if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED) return undefined; // the pay-first rule is off: nothing to approve
+  // G2: one vehicle only; a balance on any line of a several-vehicle completion is refused.
+  if (options?.multiLine) refuseCashBalanceApproval("CASH_BALANCE_SINGLE_VEHICLE_ONLY");
+
+  const app = await ctx.db.get(args.applicationId);
+  if (
+    !app || app.orgId !== args.orgId || app.quoteId !== args.quoteId || app.vehicleId !== args.vehicleId ||
+    app.customerId !== args.customerId
+  ) {
+    return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
+  }
+  const live = await findApprovedApproval(ctx, args.orgId, app._id);
+  if (live.kind !== "ONE") return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
+  const approval = live.approval;
+  if (approval.quoteId !== app.quoteId || approval.vehicleId !== app.vehicleId || approval.customerId !== app.customerId) {
+    return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
+  }
+  const verdict = approvalVerdict(approval, app, terms, Date.now());
+  if (!verdict.valid) {
+    return refuseCashBalanceApproval(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_INVALID");
+  }
+  return { approval, balanceMinor: terms.balanceMinor, promisedDate: approval.promisedDate };
+}
 /**
  * Runs a completion up to, and not including, its consigned cost gate: every check that depends on the arguments or on server
  * state, the sale row, and the side effects that precede the gate (`beginSaleCompletionSideEffects`). The caller must follow it
@@ -2724,9 +2796,9 @@ async function beginSaleCompletion(
   }
   const prepared = await prepareSaleCompletion(ctx, args, "COMPLETION", door);
   // SCRUM-802: still no write has happened; refuse an unpayable cash sale here (trade-in does not count).
-  await assertCashPayFirstBeforeWrites(ctx, args);
+  const approvedBalance = await assertCashPayFirstBeforeWrites(ctx, args);
   const saleId = await insertSaleRecord(ctx, args, prepared, "COMPLETED", prepared.commissionAmount);
-  return { args, prepared, saleId, pre: await beginSaleCompletionSideEffects(ctx, args, prepared, saleId) };
+  return { args, prepared, saleId, pre: await beginSaleCompletionSideEffects(ctx, args, prepared, saleId, approvedBalance) };
 }
 
 export async function completeSale(
@@ -2812,7 +2884,7 @@ export async function completeSalesForLineItems(
     // The extras refusal keeps its precedence over the pay-first one (as in `completeSale`).
     assertCashSaleCarriesNoExtras(itemArgs);
     try {
-      await assertCashPayFirstBeforeWrites(ctx, itemArgs);
+      await assertCashPayFirstBeforeWrites(ctx, itemArgs, { multiLine: args.vehicleItems.length > 1 });
     } catch (refusal) {
       // Only on this refusal path: let the completion's own earlier checks (a deposit request still waiting, a quote
       // that does not match, ...) speak first, exactly as `completeSale` would have ordered them. Reads only.
@@ -2932,7 +3004,7 @@ export async function completeExistingSale(
   // whose accounting is refused afterwards.
   const prepared = await prepareSaleCompletion(ctx, completionArgs, "COMPLETION");
   // SCRUM-802: before the status patch, as `completeSale`.
-  await assertCashPayFirstBeforeWrites(ctx, completionArgs);
+  await assertCashPayFirstBeforeWrites(ctx, completionArgs, { draft: true });
   const dealNumber = sale.dealNumber ?? (prepared.quote || prepared.financeApplication
     ? undefined
     : await dealNumberForNewSale(ctx, completionArgs));

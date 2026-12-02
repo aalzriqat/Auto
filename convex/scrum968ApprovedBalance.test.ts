@@ -288,3 +288,174 @@ describe("SCRUM-968 balance approval: cancel", () => {
     expect((await row(s, id))?.status).toBe("CANCELLED");
   });
 });
+
+describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes with an approved unpaid balance", () => {
+  const DEPOSIT_MINOR = 5_000_000;
+  const BALANCE_MINOR = 15_000_000;
+  const PRICE_MINOR = 20_000_000;
+
+  /** The deal passes every `finalizeDeal` precondition (handover, expected payment, no-cost closeout) except the balance. */
+  async function ready(s: SeededCashApplicationDeal, opts: { handover?: boolean } = {}) {
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, {
+      vehicleHandoverAt: opts.handover === false ? undefined : Date.now(),
+      expectedPaymentMethod: "CASH",
+    }));
+    const args = { orgId: s.orgId, applicationId: s.applicationId };
+    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args);
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion });
+  }
+  const finalize = (s: SeededCashApplicationDeal) =>
+    s.owner.as.mutation(api.applications.finalizeDeal, { orgId: s.orgId, applicationId: s.applicationId, idempotencyKey: key() });
+  const approved = async (s: SeededCashApplicationDeal) => {
+    const id = await request(s);
+    await decide(s, id);
+    return id;
+  };
+  const counts = (s: SeededCashApplicationDeal) => s.t.run(async (ctx) => ({
+    sales: (await ctx.db.query("sales").collect()).length,
+    receivables: (await ctx.db.query("receivableDocuments").collect()).length,
+    journals: (await ctx.db.query("journalEntries").collect()).length,
+    transactions: (await ctx.db.query("transactions").collect()).length,
+  }));
+
+  test("the shipped state: an unpaid balance is refused with the SCRUM-802 code even when an approval row exists", async () => {
+    const s = await deal("gate_dark");
+    const id = await approved(s);
+    await ready(s);
+    pilot.balanceDisabled = true;
+    const before = await counts(s);
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_SALE_BALANCE_UNPAID_REFUSED");
+    expect(await counts(s)).toEqual(before);
+    expect((await row(s, id))?.status).toBe("APPROVED");
+  });
+
+  test("G1: with the switch off and no approval, an unpaid balance is refused before any write", async () => {
+    const s = await deal("gate_none");
+    await ready(s);
+    const before = await counts(s);
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect(await counts(s)).toEqual(before);
+  });
+
+  test("G1+G4: an approved balance closes the deal, is consumed once, and the invoice stays open for exactly the balance", async () => {
+    const s = await deal("gate_ok");
+    const id = await approved(s);
+    await ready(s);
+    await finalize(s);
+
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    expect(sale).toMatchObject({ status: "COMPLETED", cashBalanceApprovalId: id });
+    expect(await row(s, id)).toMatchObject({ status: "CONSUMED", consumedBySaleId: sale._id });
+
+    const invoice = await s.t.run((ctx) => ctx.db.get(sale.canonicalReceivableDocumentId!));
+    expect(invoice).toMatchObject({ originalAmountMinor: PRICE_MINOR, status: "PARTIALLY_PAID" });
+    // Due on the promised day, not on the sale date.
+    const app = await s.t.run((ctx) => ctx.db.get(s.applicationId));
+    expect(invoice?.dueDate).toBe(app?.expectedPaymentDate);
+    const allocated = await s.t.run(async (ctx) =>
+      (await ctx.db.query("paymentAllocations").collect()).filter((a) => a.receivableDocumentId === invoice?._id).reduce((n, a) => n + a.amountMinor, 0));
+    expect(allocated).toBe(DEPOSIT_MINOR);
+    expect(PRICE_MINOR - allocated).toBe(BALANCE_MINOR);
+  });
+
+  test("G4: the legacy IN row records what was paid, never the approved balance", async () => {
+    const s = await deal("gate_in_row");
+    await approved(s);
+    await ready(s);
+    await finalize(s);
+    const rows = await s.t.run((ctx) => ctx.db.query("transactions").collect());
+    const sale = rows.find((r) => r.category === "VEHICLE_SALE");
+    // 20,000 price - 5,000 already booked as the deposit's own row - 15,000 owed = nothing new received at the sale.
+    expect(sale).toMatchObject({ type: "IN", amount: 0, grossTransactionValueAmount: 20000, recognizedRevenueAmount: 20000 });
+  });
+
+  test("an approval is used once: closing again returns the same sale and consumes nothing more", async () => {
+    const s = await deal("gate_once");
+    const id = await approved(s);
+    await ready(s);
+    const first = await finalize(s);
+    expect(await finalize(s)).toBe(first);
+    expect((await s.t.run((ctx) => ctx.db.query("sales").collect())).length).toBe(1);
+    expect(await row(s, id)).toMatchObject({ status: "CONSUMED", consumedBySaleId: first });
+  });
+
+  test("G1: terms changed after approval (another deposit arrived) refuses and writes nothing", async () => {
+    const s = await deal("gate_stale");
+    const id = await approved(s);
+    await s.owner.as.mutation(api.deposits.create, { orgId: s.orgId, quoteId: s.quoteId, amount: 1000, method: "CASH", idempotencyKey: key() });
+    await ready(s);
+    const before = await counts(s);
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect(await counts(s)).toEqual(before);
+    expect((await row(s, id))?.status).toBe("APPROVED");
+  });
+
+  test("G1: a changed promised date voids the approval", async () => {
+    const s = await deal("gate_date");
+    const id = await approved(s);
+    await ready(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 30 * DAY }));
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await row(s, id))?.status).toBe("APPROVED");
+  });
+
+  test("G1: a rejected, cancelled or superseded approval never covers a balance", async () => {
+    for (const status of ["REJECTED", "CANCELLED", "SUPERSEDED"] as const) {
+      const s = await deal(`gate_${status}`);
+      const id = await approved(s);
+      await ready(s);
+      await s.t.run((ctx) => ctx.db.patch(id, { status }));
+      expect((await refusalDataOf(finalize(s)))?.code, status).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    }
+  });
+
+  test("G1: two APPROVED rows for one application (a broken invariant) honour neither", async () => {
+    const s = await deal("gate_two");
+    const id = await approved(s);
+    await ready(s);
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(id))!;
+      void _id; void _creationTime;
+      await ctx.db.insert("cashSaleBalanceApprovals", copy);
+    });
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+  });
+
+  test("validity: AFTER handover a passed promise no longer voids the approval, so the deal can still close (the handover-side voiding is pinned in the handover suite)", async () => {
+    const yesterday = Date.now() - 2 * DAY;
+    const after = await deal("gate_expired_after");
+    const idAfter = await approved(after);
+    await ready(after);
+    await after.t.run(async (ctx) => {
+      await ctx.db.patch(after.applicationId, { expectedPaymentDate: yesterday });
+      await ctx.db.patch(idAfter, { promisedDate: yesterday });
+    });
+    await finalize(after);
+    expect((await row(after, idAfter))?.status).toBe("CONSUMED");
+  });
+
+  test("a fully paid deal needs no approval and never consumes one", async () => {
+    const s = await deal("gate_paid", { depositJod: 20000 });
+    await ready(s);
+    await finalize(s);
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    expect(sale?.cashBalanceApprovalId).toBeUndefined();
+  });
+
+  test("G2: a balance on any line of a several-vehicle completion is refused with its own code", async () => {
+    const s = await deal("gate_multi");
+    await approved(s);
+    const second = await s.t.run((ctx) => ctx.db.insert("vehicles", {
+      orgId: s.orgId, vin: "VIN968multi2", make: "Toyota", model: "Corolla", year: 2024, mileage: 0, color: "Black", fuelType: "Petrol",
+      transmission: "Automatic", sellingPrice: 8000, status: "AVAILABLE", sourceType: "STOCK", purchasePrice: 6000, landedCostTotal: 0,
+    } as never));
+    const { completeSalesForLineItems } = await import("./utils/saleCompletion");
+    const attempt = s.t.run((ctx) => completeSalesForLineItems(ctx, {
+      orgId: s.orgId, quoteId: s.quoteId, applicationId: s.applicationId, customerId: s.customerId, salespersonId: s.salesperson.userId,
+      saleDate: Date.now(), financingType: "CASH", actorId: s.owner.userId,
+      vehicleItems: [{ vehicleId: s.vehicleId, unitPrice: 12000 }, { vehicleId: second, unitPrice: 8000 }],
+    }));
+    expect((await refusalDataOf(attempt))?.code).toBe("CASH_BALANCE_SINGLE_VEHICLE_ONLY");
+    expect((await s.t.run((ctx) => ctx.db.query("sales").collect())).length).toBe(0);
+  });
+});

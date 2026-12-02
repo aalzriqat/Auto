@@ -59,7 +59,7 @@ export async function seedCashApplicationDeal(
     } as never)
   );
   const quoteId = await owner.as.mutation(api.quotes.saveQuote, {
-    orgId, customerId, vehicleId, vehiclePrice: priceJod, downPayment: 0, termMonths: 0,
+    orgId, customerId, vehicleId, vehiclePrice: priceJod, downPayment: 0, termMonths: 60,
   });
   const depositJod = opts.depositJod ?? 5000;
   let depositId: Id<"deposits"> | undefined;
@@ -71,10 +71,10 @@ export async function seedCashApplicationDeal(
   const applicationId = await t.run(async (ctx) => {
     const quote = (await ctx.db.get(quoteId))!;
     const snapshot = {
-      currency: "JOD", vehiclePrice: quote.vehiclePrice, downPayment: quote.downPayment, termMonths: 60,
+      currency: "JOD", vehiclePrice: quote.vehiclePrice, downPayment: quote.downPayment, termMonths: quote.termMonths,
       executionFees: 0, commission: 0, profitRate: 5, insuranceRate: 0, gracePeriodMonths: 0,
       includesCommissionInDebt: false, totalFinancedAmount: quote.vehiclePrice, totalContractValue: quote.vehiclePrice,
-      monthlyInstallment: 0, totalProfit: 0, takafulAmount: 0,
+      monthlyInstallment: quote.vehiclePrice / quote.termMonths, totalProfit: 0, takafulAmount: 0,
     };
     await ctx.db.patch(quoteId, { totalFinancedAmount: quote.vehiclePrice, customerQuotePricingSnapshot: snapshot });
     return ctx.db.insert("financeApplications", {

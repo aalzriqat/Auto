@@ -132,6 +132,11 @@ export async function createSaleTransaction(
     /** Amount already booked as separate DEPOSIT transactions for this deal — subtracted so it isn't double-counted as revenue. */
     previouslyCollected?: number;
     /**
+     * SCRUM-968: the legacy IN row's amount when it must differ from `salePrice - previouslyCollected` (a cash sale that
+     * closes under an approved unpaid balance records only what was actually paid). The caller computes it in minor units.
+     */
+    amountOverride?: number;
+    /**
      * Accounting turnover, when it differs from the sale price — the margin on
      * a consigned sale. Omitted for owned stock, where the two are the same.
      */
@@ -149,7 +154,7 @@ export async function createSaleTransaction(
   await ctx.db.insert("transactions", {
     orgId: args.orgId,
     type: "IN",
-    amount: args.salePrice - (args.previouslyCollected ?? 0),
+    amount: args.amountOverride ?? args.salePrice - (args.previouslyCollected ?? 0),
     // Kept as the gross so the operational ledger still says what the deal was
     // worth. What must NOT come from it is turnover: getProfitAndLoss sums this
     // category as revenue, which reported a consigned sale at its sticker price

@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { outstandingFromReceivableDoc } from "../subledger";
 import { cashCompletionTerms, isCashCompletion, type CashCompletionTermsInput } from "./cashCompletionTerms";
+import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
 import { CASH_SALE_EXTRAS_PILOT_REFUSED, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, refuseSaleDebt } from "./saleDebtContainment";
 
 /**
@@ -54,12 +55,24 @@ export async function assertCashSaleInvoiceFullyPaid(
     financedSalePlan?: unknown;
     saleReceivableId: Id<"receivableDocuments">;
     tradeInAppliedMinor?: number;
+    /**
+     * SCRUM-968: set only when the completion holds a valid balance approval. The invoice must then carry EXACTLY that
+     * balance after the deposits (and no trade-in allocation): less means the deposits grew since the approval, more means
+     * the invoice or the deposits are not what the approval covered. Either way the completion rolls back.
+     */
+    approvedBalanceMinor?: number;
   }
 ): Promise<void> {
   if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED || !isCashCompletion(args)) return;
   const doc = await ctx.db.get(args.saleReceivableId);
   if (!doc) return refuseSaleDebt("CASH_SALE_BALANCE_UNPAID_REFUSED");
   const outstandingMinor = await outstandingFromReceivableDoc(ctx, doc);
+  if (args.approvedBalanceMinor !== undefined) {
+    if ((args.tradeInAppliedMinor ?? 0) > 0 || outstandingMinor !== args.approvedBalanceMinor) {
+      return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
+    }
+    return;
+  }
   if (cashSaleOutstandingForPayFirst({ outstandingMinor, tradeInAppliedMinor: args.tradeInAppliedMinor ?? 0 }) > 0) {
     refuseSaleDebt("CASH_SALE_BALANCE_UNPAID_REFUSED");
   }

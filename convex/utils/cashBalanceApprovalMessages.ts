@@ -1,4 +1,4 @@
-import type { AppErrorCode } from "./errors";
+import { AppErrorCode, throwAppError } from "./errors";
 
 /**
  * SCRUM-968: operator-facing refusals for the cash-deal balance approval and the handover gate that depends on it.
@@ -37,3 +37,8 @@ export const CASH_BALANCE_APPROVAL_MESSAGES = {
 } as const satisfies Partial<Record<AppErrorCode, string>>;
 
 export type CashBalanceApprovalMessageCode = keyof typeof CASH_BALANCE_APPROVAL_MESSAGES;
+
+/** Throws the typed, localized refusal for `code`. Shared by every door and gate that judges a balance approval. */
+export function refuseCashBalanceApproval(code: CashBalanceApprovalMessageCode): never {
+  return throwAppError(AppErrorCode[code], CASH_BALANCE_APPROVAL_MESSAGES[code]);
+}
