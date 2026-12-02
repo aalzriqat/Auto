@@ -1,19 +1,13 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { convexTestWithComponents, registerRateLimiter } from "../test-utils/convexTest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { withFrozenScheduler, settleScheduledOnly } from "../test-utils/outboxWork";
 
-// NON-PILOT-CERTIFYING: opens a contained door only to drive a real posting path; the pilot refusals are pinned elsewhere.
 // SCRUM-1084: the balance sheet must reduce its own section by a contra account
 // (Partner Drawings 3300 = EQUITY/DEBIT, Accumulated Depreciation 1510 = ASSET/CREDIT).
 // Invariant: assets = liabilities + equity + net income at every date.
-// Dormant, non-pilot capability: only the deployment switch is overridden (as in
-// openingAllocatedPartners.test.ts); the draw itself goes through the real posting path.
-vi.mock("./utils/partnerDistributionContainment", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./utils/partnerDistributionContainment")>()),
-  PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED: false,
-}));
+// An ordinary DRAW is a live pilot path: no containment switch is overridden here.
 
 async function fixture() {
   const t = convexTestWithComponents(schema, import.meta.glob("./**/*.*s"));
