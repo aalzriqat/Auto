@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { reasonOf, type ClosingReadinessReason } from "../../lib/closingReadinessReasonCodes";
 import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "./cashBalanceApproval";
-import { isCashBalanceApprovalDisabled } from "./saleDebtContainment";
+import { CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "./saleDebtContainment";
 
 export interface CashBalanceReadiness {
   status: "READY" | "BLOCKED" | "NOT_APPLICABLE";
@@ -18,6 +18,8 @@ export async function cashBalanceReadiness(
   ctx: QueryCtx | MutationCtx,
   app: Doc<"financeApplications">
 ): Promise<CashBalanceReadiness> {
+  // The pay-first rule is off (the completion gate's own first line): no unpaid balance needs an approval.
+  if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED) return { status: "NOT_APPLICABLE", reason: null };
   const terms = await applicationCashTerms(ctx, app);
   if (terms.kind !== "CASH") return { status: "NOT_APPLICABLE", reason: null };
   if (terms.balanceMinor <= 0) return { status: "READY", reason: null };
