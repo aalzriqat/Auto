@@ -24,8 +24,9 @@ import { CASH_BALANCE_REASON_MAX, type SaleInvoiceReceiptView } from "./cashBala
  *
  * The server decides eligibility and who may void (`voidMode`); this shows what it says. The confirmation is an
  * `alertdialog` (WAI-ARIA APG alert dialog pattern: an interrupting confirmation of a destructive action) built on the
- * shared Radix Dialog. While SALE_INVOICE_RECEIPT_DOORS is dark the action stays visible but disabled with the same reason
- * the receipts panel shows. Precedents: ClearChequeBankDialog (dialog, retained key, refusal vs lost response),
+ * shared Radix Dialog. The server folds the SALE_INVOICE_RECEIPT_DOORS switch into `voidMode` (a dark switch makes every row
+ * NOT_VOIDABLE), so while it is dark this renders nothing; the disabled state on `saleInvoiceDoorsAvailable` below is a
+ * defensive fallback that the current view does not reach (both read the same compile-time switch). Precedents: ClearChequeBankDialog (dialog, retained key, refusal vs lost response),
  * DealInvoiceReceiptsPanel (gate `saleInvoiceDoorsAvailable`).
  */
 export function VoidSaleInvoiceReceiptAction({ orgId, saleId, receipt, saleInvoiceDoorsAvailable }: Readonly<{
