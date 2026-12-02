@@ -80,12 +80,9 @@ const ORG = "org1" as Id<"organizations">;
 const APP = "app_1" as Id<"financeApplications">;
 
 // jsdom implements none of the pointer-capture surface Radix Select reaches for (precedent: ApprovalRequestDialog.test.tsx).
-beforeAll(() => {
-  Element.prototype.hasPointerCapture = () => false;
-  Element.prototype.setPointerCapture = () => {};
-  Element.prototype.releasePointerCapture = () => {};
-  Element.prototype.scrollIntoView = () => {};
-});
+beforeAll(() => void Object.assign(Element.prototype, {
+  hasPointerCapture: () => false, setPointerCapture: () => {}, releasePointerCapture: () => {}, scrollIntoView: () => {},
+}));
 afterEach(() => {
   cleanup();
   queryResults.clear();
@@ -517,39 +514,34 @@ describe("DealCockpit cash balance approval mount (SCRUM-968)", () => {
     expect(mutationCalls.size).toBe(0);
   });
 
-  // Seat 1 follow-up 15: registerExpectedPayment refuses CHEQUE without a finance company on the deal
-  // (convex/domains/deal/expectedPayment.ts), so the form opened on a cash deal does not offer it.
+  /** Opens the register form's method list and returns what it offers. */
+  async function offeredPaymentMethods() {
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
+    return (await screen.findAllByRole("option")).map((option) => option.textContent);
+  }
+
+  // Seat 1 follow-up 15: registerExpectedPayment refuses CHEQUE without a finance company (expectedPayment.ts).
   test("on a cash deal the register form offers every method except a finance-company cheque", async () => {
     setupCashDeal();
     permissions.add(PERMISSIONS.VIEW_SALES);
     permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
     render(<DealCockpit orgId={ORG} applicationId={APP} />);
-
     const panel = await screen.findByRole("region", { name: "CashBalanceTitle" });
     fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
-    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
-    expect(offered).toEqual(["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodBankTransfer"]);
+    expect(await offeredPaymentMethods()).toEqual(["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodBankTransfer"]);
   });
 
   test("on a financed deal the same form, opened from the rail, still offers the finance-company cheque", async () => {
     setupCashDeal("MANUAL_FINANCE_COMPANY");
-    const deal = queryResults.get("dealWorkspace:financedDealCockpit") as Record<string, unknown>;
-    queryResults.set("dealWorkspace:financedDealCockpit", { ...deal, stages: [
-      { key: "APPROVED_PURCHASE", state: "COMPLETE" }, { key: "DELIVERY_ACTIONS", state: "COMPLETE" },
-      { key: "HANDOVER", state: "COMPLETE" }, { key: "SETTLEMENT", state: "BLOCKED", blocker: "AwaitingSettlement" },
-    ] });
+    const deal = queryResults.get("dealWorkspace:financedDealCockpit") as { stages: Array<Record<string, string>> };
+    const stages = [...deal.stages.slice(0, 3), { key: "SETTLEMENT", state: "BLOCKED", blocker: "AwaitingSettlement" }];
+    queryResults.set("dealWorkspace:financedDealCockpit", { ...deal, stages });
     permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
     render(<DealCockpit orgId={ORG} applicationId={APP} />);
-
     fireEvent.click(await screen.findByRole("button", { name: "RegisterExpectedPaymentAction" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
-    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
-    expect(offered).toEqual([
-      "PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodCheque", "PaymentMethodBankTransfer",
-    ]);
+    expect(await offeredPaymentMethods()).toEqual(
+      ["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodCheque", "PaymentMethodBankTransfer"]);
   });
 
   // Seat 1 follow-up 12: while the switch is dark the server's canRequest is false for everyone, so the cockpit passes
