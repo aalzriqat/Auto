@@ -35,18 +35,23 @@ test("accumulated depreciation reduces total assets and the sheet stays balanced
   const sheet = () => seed.owner.query(api.accountingReports.balanceSheet, { orgId: seed.orgId, asOfDate: seed.endDate });
   const assetId = await seed.owner.mutation(api.fixedAssets.capitalize, {
     idempotencyKey: "contra-dep-capitalize", orgId: seed.orgId, name: "Synthetic van",
-    purchaseDate: Date.UTC(seed.year - 1, 11, 1), costMinor: 1_200_000, usefulLifeMonths: 12, paymentMethod: "CASH",
+    purchaseDate: Date.UTC(seed.year, 0, 1), costMinor: 1_200_000, usefulLifeMonths: 12, paymentMethod: "CASH",
   });
+  const ledger = await seed.t.run(async (ctx) => ({ journals: await ctx.db.query("journalEntries").collect(), lines: await ctx.db.query("journalLines").collect() }));
+  expect(ledger.journals).toHaveLength(1);
   // Control: capitalising (Dr fixed assets, Cr cash) moves value between two assets and balances.
-  expect(await sheet()).toMatchObject({ totalAssets: 0, isBalanced: true });
+  const capitalised = await sheet();
+  expect(capitalised.assetRows.find((row) => row.code === "1500")?.netMinor).toBe(1_200_000);
+  expect(capitalised).toMatchObject({ totalAssets: 0, isBalanced: true });
 
   const posted = await seed.t.mutation(internal.fixedAssets.depreciateAssetForMonth, {
     orgId: seed.orgId, assetId, yearMonth: `${seed.year}-01`, occurredAt: Date.UTC(seed.year, 0, 15, 12), systemActorId: seed.userId,
   });
   expect(posted.posted).toBe(true);
   const bs = await sheet();
-  // Dr depreciation expense 100,000 / Cr accumulated depreciation 100,000:
-  // assets fall by the contra balance and net income falls by the expense.
+  // Cost 1,200,000 less cash paid 1,200,000 less accumulated depreciation 100,000 (Dr expense / Cr 1510):
+  // the contra balance reduces assets and net income falls by the expense.
+  expect(bs.assetRows.find((row) => row.code === "1500")?.netMinor).toBe(1_200_000);
   expect(bs.totalAssets).toBe(-100_000);
   expect(bs.netIncomeMinor).toBe(-100_000);
   expect(bs.isBalanced).toBe(true);
