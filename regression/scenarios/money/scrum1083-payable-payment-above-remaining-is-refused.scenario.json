@@ -1,0 +1,45 @@
+{
+  "id": "scrum1083-payable-payment-above-remaining-is-refused",
+  "fingerprint": "e849dbc6db7884f61f829c7e8f8255492008a79b5c82afb2a0a16ba475395a1b",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-02"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "supplierPayments.record",
+      "input": {
+        "amountMinor": 20486351
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69",
+      "id": "SCRUM-760#description"
+    }
+  ],
+  "impl": {
+    "testName": "T14: a 1,500.000 partial payment posts Dr 2500 and the reconciliation still ties; a payment above the remaining 20,486.350 is refused",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

@@ -1,4 +1,5 @@
 // @vitest-environment node
+// NON-PILOT-CERTIFYING: the one-time door posts partner and payroll movements the pilot switches keep closed; it is not a pilot door and certifies nothing about them.
 // SCRUM-1083 (commit 5): the one-time November 2026 close door, run against a fixture that reproduces the pinned production baseline
 // of 30/11/2026 (ledger, payroll inputs, advances, commissions, partners, payable). Every production id is remapped to a fixture row.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

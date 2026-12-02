@@ -1,0 +1,46 @@
+{
+  "id": "scrum1083-wrong-actor-or-confirmation-refuses",
+  "fingerprint": "5adbd89fd662680da9e0eb54027c5349d250cfc03887907512b5f8de858e7488",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-02"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "WRONG",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69",
+      "id": "SCRUM-760#description"
+    }
+  ],
+  "impl": {
+    "testName": "the wrong confirmation, or an actor who is not the pinned owner, is refused with no writes",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}
