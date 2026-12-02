@@ -28,3 +28,30 @@ export const SCRUM1083_PAYABLE_INCREASE = {
   increaseMinor: 1_500_000,
   accountingDate: SCRUM1083_PAID_AT,
 } as const;
+
+/** The partners of the organisation (partnerEquity rows). */
+export const SCRUM1083_PARTNERS = {
+  haymon: "yd7bpxakcq7t0tg7ggpxb3asvh8hsfj1",
+  thaer: "yd7cbbpy5jpa684r4603egc02d8hsqpx",
+  alaa: "yd76w47b1m1d8hm0v770y66rb58hsfvc",
+} as const;
+
+export interface PartnerMovementTarget {
+  itemId: string;
+  partnerId: string;
+  type: "PROFIT_DISTRIBUTION" | "DRAW";
+  amountMinor: number;
+  occurredAt: number;
+}
+
+/**
+ * E8 and E10, in posting order (the draws need the distributions first). The distributions are 1,587.333 / 1,587.333 / 87.334
+ * into capital (3,262.000: Haymon's other 1,500 is added to his dues by E9); the draws are 1,500 each for Thaer and Alaa, in cash.
+ */
+export const SCRUM1083_PARTNER_MOVEMENTS: ReadonlyArray<PartnerMovementTarget> = [
+  { itemId: "M1", partnerId: SCRUM1083_PARTNERS.thaer, type: "PROFIT_DISTRIBUTION", amountMinor: 1_587_333, occurredAt: SCRUM1083_PAID_AT },
+  { itemId: "M2", partnerId: SCRUM1083_PARTNERS.alaa, type: "PROFIT_DISTRIBUTION", amountMinor: 1_587_333, occurredAt: SCRUM1083_PAID_AT },
+  { itemId: "M3", partnerId: SCRUM1083_PARTNERS.haymon, type: "PROFIT_DISTRIBUTION", amountMinor: 87_334, occurredAt: SCRUM1083_PAID_AT },
+  { itemId: "M4", partnerId: SCRUM1083_PARTNERS.thaer, type: "DRAW", amountMinor: 1_500_000, occurredAt: SCRUM1083_PAID_AT },
+  { itemId: "M5", partnerId: SCRUM1083_PARTNERS.alaa, type: "DRAW", amountMinor: 1_500_000, occurredAt: SCRUM1083_PAID_AT },
+];

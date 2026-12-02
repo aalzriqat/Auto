@@ -137,3 +137,14 @@ export async function seedOpeningPayable(w: CloseWorld, paidAt: number): Promise
 export async function raisePayableRow(w: CloseWorld, p: PayableWorld): Promise<void> {
   await w.t.run((ctx) => ctx.db.patch(p.payableId, { amountDue: (PAYABLE_BASE_MINOR + PAYABLE_INCREASE_MINOR) / 1000 }));
 }
+
+export const recordPartnerRef = makeFunctionReference<"mutation", { orgId: Id<"organizations">; itemId: string; actorId: Id<"users"> }, string>("__scrum1083WrappedHarness:recordPartner");
+
+/** Three partners with the pinned opening capital (27,220.900 each), as rows with no opening draft (legacy base). */
+export async function seedPartners(w: CloseWorld, openingMinor = 27_220_900): Promise<{ thaer: Id<"partnerEquity">; alaa: Id<"partnerEquity">; haymon: Id<"partnerEquity"> }> {
+  return await w.t.run(async (ctx) => ({
+    thaer: await ctx.db.insert("partnerEquity", { orgId: w.orgId, partnerName: "Thaer", openingBalanceMinor: openingMinor }),
+    alaa: await ctx.db.insert("partnerEquity", { orgId: w.orgId, partnerName: "Alaa", openingBalanceMinor: openingMinor }),
+    haymon: await ctx.db.insert("partnerEquity", { orgId: w.orgId, partnerName: "Haymon", openingBalanceMinor: openingMinor }),
+  }));
+}

@@ -20,6 +20,7 @@ import { runWithIdempotency } from "./utils/idempotency";
 import { listEligibleBanks, requireActiveBankInCurrency } from "./utils/bankAccountGuards";
 import { partnerEquityNeedsBank } from "./utils/partnerEquityBank";
 import { loadPartnerOpening, openingPartnerBasis, type PartnerOpeningContext } from "./utils/openingPartnerBasis";
+import { partnerMovementItem } from "./utils/scrum1083PartnerMovements";
 
 const movementTypeValidator = v.union(
   v.literal("CONTRIBUTION"),
@@ -313,6 +314,44 @@ async function recordMovement(
   return transactionId;
 }
 
+/**
+ * SCRUM-1083: the ONLY door to `recordMovement` that is not the public mutation. It takes a reviewed registry item id and
+ * nothing else: the partner, type, amount and date come from the registry (utils/scrum1083PartnerMovements.ts), so a caller
+ * cannot choose them. It repeats the DRAW balance check of `recordEquityMovement`, refuses a movement that is already
+ * recorded (the note names the item), and leaves the pilot containment of the public profit-distribution door untouched.
+ * With the registry module removed, it refuses every call.
+ */
+export async function recordRegisteredPartnerMovement(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  itemId: string,
+  actorId: Id<"users">,
+): Promise<Id<"partnerEquityTransactions">> {
+  const item = partnerMovementItem(orgId, itemId);
+  const partnerId = item === null ? null : ctx.db.normalizeId("partnerEquity", item.partnerId);
+  const partner = partnerId === null ? null : await ctx.db.get(partnerId);
+  if (item === null || partnerId === null || !partner || partner.orgId !== orgId || partner.isDeleted) {
+    throw new ConvexError("This partner movement is not part of the reviewed set. Nothing was recorded.");
+  }
+  const note = `SCRUM-1083 ${item.itemId}`;
+  const recorded = await ctx.db.query("partnerEquityTransactions")
+    .withIndex("by_org_partner_time", (q) => q.eq("orgId", orgId).eq("partnerId", partnerId)).collect();
+  if (recorded.some((row) => row.notes === note)) {
+    throw new ConvexError("This partner movement was already recorded. Nothing was recorded.");
+  }
+  const currency = await getOrgCurrency(ctx, orgId);
+  const opening = await loadPartnerOpening(ctx, orgId);
+  if (item.type === "DRAW") {
+    const { balanceMinor } = await derivePartnerBalanceMinor(ctx, partner, currency, opening);
+    if (balanceMinor === null) throw new ConvexError("The partner balance cannot be verified. Ask finance to review it.");
+    if (item.amountMinor > balanceMinor) {
+      throw new ConvexError("Draw exceeds this partner's equity balance. Record a profit distribution first if the partner is drawing against undistributed profit.");
+    }
+  }
+  return await recordMovement(ctx, {
+    orgId, partnerId, type: item.type, amountMinor: item.amountMinor, notes: note, occurredAt: item.occurredAt, actorId, opening,
+  });
+}
 export const recordEquityMovement = mutation({
   args: {
     orgId: v.id("organizations"),

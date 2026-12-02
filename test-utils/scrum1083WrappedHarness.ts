@@ -6,6 +6,7 @@ import { postAccountingEvent } from "../convex/accounting/postingEngine";
 import { reverseEventIfPosted } from "../convex/accounting/workflow/reversal";
 import { reverseAccountingEvent } from "../convex/accounting/reversals";
 import { ensureCloseDifferenceAccount } from "../convex/accounting/chartAccountsProvision";
+import { recordRegisteredPartnerMovement } from "../convex/partnerEquity";
 
 /** Posts one command through the engine on the production builder. */
 export const postEvent = internalMutation({
@@ -48,4 +49,11 @@ export const reverseWorkflow = internalMutation({
     orgId: a.orgId, sourceType: a.sourceType, sourceId: a.sourceId, eventType: a.eventType as never, eventVersion: a.eventVersion,
     reversalDate: a.reversalDate, reason: "test", actorId: a.actorId, reversalIdempotencyKey: a.key, pendingPostIdempotencyKey: `pending_${a.key}`,
   }),
+});
+
+/** One reviewed partner movement, on the production builder. */
+export const recordPartner = internalMutation({
+  args: { orgId: v.id("organizations"), itemId: v.string(), actorId: v.id("users") },
+  returns: v.string(),
+  handler: async (ctx, a) => String(await recordRegisteredPartnerMovement(ctx, a.orgId, a.itemId, a.actorId)),
 });
