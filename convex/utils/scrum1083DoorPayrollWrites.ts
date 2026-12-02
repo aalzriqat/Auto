@@ -1,4 +1,4 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { hookEmployeeAdvancePaid, hookEmployeeAdvanceRecovered, hookPayrollAccrued, hookPayrollPaid } from "../accounting/workflowHooks";
 import { payrollPostingBlockedReason } from "./payrollSourceLedger";
