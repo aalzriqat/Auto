@@ -1,0 +1,60 @@
+{
+  "id": "an-impersonated-owner-may-not-approve-his-own-balance",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER_IMPERSONATED",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "CASH_BALANCE_APPROVAL_SESSION_REFUSED"
+    },
+    {
+      "observable": "approval.status",
+      "value": "PENDING"
+    }
+  ],
+  "matrixRow": "SCRUM968-impersonated-owner",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "an impersonated owner may not self-approve"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-approval-roles",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    },
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "cd14c50b658180e456082d6c0fa6fd583b5835093b01783f3a8cd698c3b44642"
+}

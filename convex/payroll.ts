@@ -24,6 +24,8 @@ import { paymentMethodValidator, normalizePaymentMethod, PaymentMethod } from ".
 import { runWithIdempotency } from "./utils/idempotency";
 import { isCommissionOwed } from "./utils/commission";
 import { saleHasActiveDealUnwind } from "./utils/dealUnwindGuard";
+import { commissionHeldForUnsettledBalance } from "./utils/commissionBalanceHold";
+import { accrualStillQueued, assertSameCurrency } from "./utils/payrollRunGuards";
 import { checkPostingAllowed } from "./accountingPeriods";
 import { listEligibleBanks, requireActiveBankInCurrency } from "./utils/bankAccountGuards";
 import { AppErrorCode, throwAppError } from "./utils/errors";
@@ -597,6 +599,8 @@ async function collectUnpaidCommissions(
     if (s.saleDate > periodEndMs) continue; // earned after this period
     // SCRUM-693 D1: a deal being unwound is not swept into a run.
     if (await saleHasActiveDealUnwind(ctx, orgId, s._id)) continue;
+    // SCRUM-968: a balance sale's commission is held until its customer invoice is settled.
+    if (await commissionHeldForUnsettledBalance(ctx, s)) continue;
     const entry = byUser.get(s.salespersonId) ?? { minor: 0, saleIds: [] };
     entry.minor += toMinorUnits(s.commissionAmount, currency);
     entry.saleIds.push(s._id);
@@ -621,7 +625,9 @@ async function isDealLineOwed(
   if (line.currency !== currency || !(line.amountMinor > 0)) return false;
   const sale = await ctx.db.get(line.saleId);
   if (!sale || sale.orgId !== orgId || sale.isDeleted === true || sale.status !== "COMPLETED") return false;
-  return !(await saleHasActiveDealUnwind(ctx, orgId, sale._id));
+  if (await saleHasActiveDealUnwind(ctx, orgId, sale._id)) return false;
+  // SCRUM-968: held while the balance sale's customer invoice is unsettled.
+  return !(await commissionHeldForUnsettledBalance(ctx, sale));
 }
 
 /**
@@ -655,19 +661,6 @@ async function collectUnpaidCommissionLines(
 }
 
 /**
- * Every stored minor-unit amount is meaningful only in its own currency, and
- * payroll performs no conversion — mixing currencies would silently misvalue
- * pay. Reject rather than guess.
- */
-function assertSameCurrency(recordCurrency: string, runCurrency: string, what: string): void {
-  if (recordCurrency !== runCurrency) {
-    throw new ConvexError(
-      `Cannot process ${what} in ${recordCurrency} on a ${runCurrency} payroll run. Currencies must match.`
-    );
-  }
-}
-
-/**
  * Separation of duties: a non-owner with manage:payroll must not be the
  * beneficiary of their own payroll action (set their own salary, advance
  * themselves, or approve/pay a run that includes their own payslip). The owner
@@ -681,20 +674,6 @@ function assertNotSelfBeneficiary(authCtx: TenantAuthContext, beneficiaryUserId:
       `Only the organization owner can ${action}. Ask an owner to perform or approve this.`
     );
   }
-}
-
-/** True while a payroll accrual for this key is still queued (not yet posted). */
-async function accrualStillQueued(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  idempotencyKey: string
-): Promise<boolean> {
-  const pending = await ctx.db
-    .query("pendingAccountingEvents")
-    .withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", idempotencyKey))
-    .filter((q) => q.neq(q.field("status"), "POSTED"))
-    .first();
-  return pending !== null;
 }
 
 /** Blocks recovery until the advance's issuance debit is actually on the books. */
@@ -925,6 +904,8 @@ async function settleItemCommissions(
     // differs from the approved snapshot, so payRun's drift check sends the run
     // back for re-approval instead of silently dropping the line.
     if (await saleHasActiveDealUnwind(ctx, sale.orgId, sale._id)) continue;
+    // SCRUM-968: nor paid while the balance sale's customer invoice is unsettled; same drift handling as an unwind.
+    if (await commissionHeldForUnsettledBalance(ctx, sale)) continue;
     commissionMinor += toMinorUnits(sale.commissionAmount, item.currency);
     saleIdsToSettle.push(saleId);
   }
@@ -1423,6 +1404,8 @@ export const approveRun = mutation({
           // so accruing (or later paying) them here would corrupt the payable.
           // Same shared rule as the sweep and the settlement path.
           if (!sale || !isCommissionOwed(sale)) continue;
+          // SCRUM-968: a balance sale whose customer invoice is no longer settled is dropped, not accrued or paid here.
+          if (await commissionHeldForUnsettledBalance(ctx, sale)) continue;
           // The last accrual path that dated itself independently. For a sale
           // that already accrued this is a no-op on the shared key — but for a
           // BACKLOG sale that never did, this creates the first accrual, and

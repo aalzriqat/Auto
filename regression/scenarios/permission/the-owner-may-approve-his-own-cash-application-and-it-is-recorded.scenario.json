@@ -1,0 +1,50 @@
+{
+  "id": "the-owner-may-approve-his-own-cash-application-and-it-is-recorded",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "application.status",
+      "value": "APPROVED"
+    },
+    {
+      "observable": "application.approvedAsOwnerSelf",
+      "value": true
+    },
+    {
+      "observable": "audit.action",
+      "value": "APPROVE_OWN_CASH_APPLICATION"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-approves-own-application",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "the owner may approve his own cash application: recorded on the row and in the audit log"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "fff29c44b86c65eb0e6e5d737359e5aff125d6e671ac513ed2ed2d4a1ce9ba96"
+}

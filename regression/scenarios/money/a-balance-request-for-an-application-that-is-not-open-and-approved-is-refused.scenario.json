@@ -1,0 +1,45 @@
+{
+  "id": "a-balance-request-for-an-application-that-is-not-open-and-approved-is-refused",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID_UNDER_REVIEW_OR_FINALIZED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CASH_BALANCE_APPROVAL_OUT_OF_SCOPE"
+    },
+    {
+      "observable": "approval.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-request-application-not-open",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "a request is refused unless the application is APPROVED: an application still under review has no balance request"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-approval-scope",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "9919b4f542bf78b997f69d49f3f3481dc928a6608bffe842f8cb03e083e2a41e"
+}

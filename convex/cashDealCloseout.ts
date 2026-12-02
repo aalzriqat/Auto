@@ -162,9 +162,12 @@ export const confirmNoCosts = mutation({
   },
   returns: v.number(),
   handler: async (ctx, { orgId, applicationId, expectedVersion }) => {
-    const { user, membership } = await requireTenantAuth(ctx, orgId, [PERMISSIONS.APPROVE_REQUESTS]);
+    const { user, membership, role } = await requireTenantAuth(ctx, orgId, [PERMISSIONS.APPROVE_REQUESTS]);
     const app = await requireOwnedRow(ctx, orgId, "financeApplications", applicationId);
-    if (membership.impersonationGrantId || user._id === app.salespersonId) {
+    // Owner ruling c26609: the system OWNER may confirm his own no-cost closeout on a CASH deal, never impersonated.
+    const own = user._id === app.salespersonId;
+    const ownerSelf = own && !membership.impersonationGrantId && isSystemOwnerRole(role) && (await dealModeOf(ctx, app)) === "CASH";
+    if (membership.impersonationGrantId || (own && !ownerSelf)) {
       throw new ConvexError("An independent approver must confirm this deal's costs.");
     }
     const custody = await requireNoCosts(ctx, app);
@@ -182,10 +185,13 @@ export const confirmNoCosts = mutation({
       throw new ConvexError("This declaration has already been confirmed.");
     }
     await ctx.db.patch(applicationId, {
-      cashNoCostCloseout: { ...declaration, confirmation: { by: user._id, at: Date.now() } },
+      cashNoCostCloseout: {
+        ...declaration,
+        confirmation: { by: user._id, at: Date.now(), ...(ownerSelf ? { selfConfirmedAsOwner: true as const } : {}) },
+      },
     });
     await writeAuditLog(ctx, user, {
-      action: "CONFIRM_CASH_DEAL_NO_COSTS",
+      action: ownerSelf ? "CONFIRM_OWN_CASH_DEAL_NO_COSTS" : "CONFIRM_CASH_DEAL_NO_COSTS",
       orgId,
       targetTable: "financeApplications",
       targetId: applicationId,

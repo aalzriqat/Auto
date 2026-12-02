@@ -1,0 +1,45 @@
+{
+  "id": "cash-handover-with-an-unpaid-balance-and-no-approval-is-refused",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CASH_HANDOVER_BALANCE_UNAPPROVED"
+    },
+    {
+      "observable": "application.vehicleHandoverAt",
+      "value": "UNSET"
+    }
+  ],
+  "matrixRow": "SCRUM968-handover-gate",
+  "impl": {
+    "file": "convex/scrum968CashHandoverGate.test.ts",
+    "testName": "with the switch on (shipped), a cash deal with an unpaid balance cannot be handed over, and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-handover-gate",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "99ad180e54998cb2e0229a335c64e44205e98866dcccfe6fe8b0ae04b2fc5736"
+}

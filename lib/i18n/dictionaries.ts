@@ -29,6 +29,7 @@ import { openingExpensePrepaidEn, openingExpensePrepaidAr } from "./domains/open
 import { preSystemRecognitionErrorsEn, preSystemRecognitionErrorsAr } from "./domains/preSystemRecognitionErrors";
 import { preSystemRecognitionEn, preSystemRecognitionAr } from "./domains/preSystemRecognition";
 import { postCutoverCorrectionErrorsEn, postCutoverCorrectionErrorsAr } from "./domains/postCutoverCorrectionErrors";
+import { cashBalanceApprovalErrorsEn, cashBalanceApprovalErrorsAr } from "./domains/cashBalanceApprovalErrors";
 
 export type Locale = "en" | "ar";
 
@@ -64,6 +65,7 @@ const en = {
   ...openingExpensePrepaidErrorsEn,
   ...openingExpensePrepaidEn,
   ...postCutoverCorrectionErrorsEn,
+  ...cashBalanceApprovalErrorsEn,
 };
 
 /**
@@ -118,6 +120,7 @@ const ar: Record<keyof typeof en, string> = {
   ...openingExpensePrepaidErrorsAr,
   ...openingExpensePrepaidAr,
   ...postCutoverCorrectionErrorsAr,
+  ...cashBalanceApprovalErrorsAr,
 };
 
 export const dictionaries = {

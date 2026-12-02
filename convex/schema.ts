@@ -88,6 +88,7 @@ export default defineSchema({
   leadActivities: customerPipelineTables.leadActivities,
   sales: cashSalesTables.sales,
   dealerProductDeferrals: cashSalesTables.dealerProductDeferrals,
+  cashSaleBalanceApprovals: cashSalesTables.cashSaleBalanceApprovals,
   prepaidExpenseSchedules: expensesTables.prepaidExpenseSchedules,
   prepaidAmortizationFailures: expensesTables.prepaidAmortizationFailures,
   prepaidScheduleCorrections: expensesTables.prepaidScheduleCorrections,

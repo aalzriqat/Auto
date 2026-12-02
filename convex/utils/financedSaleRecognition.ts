@@ -45,6 +45,8 @@ import { DirectProofBudget, directPaymentLedgerProof } from "./handoverDirectPro
 import { heldDepositRowsForVehicle } from "./saleCompletion";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { toMinorUnits } from "./money";
+import { cashBalanceReadiness } from "./cashBalanceReadiness";
+import { hasSettledAwayQuoteDeposit } from "./quoteDepositSettledAway";
 import { RETIRED_DEAL_MODE_MESSAGE, isRetiredDealMode } from "./dealModes";
 import { isManualFinanceApplication } from "./manualFinancePayer";
 import { requireCustomerGapToDealer } from "./financingEconomics";
@@ -591,6 +593,12 @@ export async function evaluateClosingReadiness(
     }
     return null;
   });
+
+  // SCRUM-968: cash closing only, so every other deal's checks list is unchanged (judged in cashBalanceReadiness).
+  if (cashClosing) {
+    const balance = await cashBalanceReadiness(ctx, app);
+    add("CUSTOMER_BALANCE_COVERED", balance.status, balance.reason);
+  }
 
   // SCRUM-629 checks the agreed amount. SCRUM-635 checks receipt separately.
   // REMITTANCE_KNOWN already refuses missing approvals. Only quoted deals
@@ -1143,21 +1151,6 @@ export async function resolveFinancedSalePlan(
     throw new ConvexError(result.refusal.message);
   }
   return result.plan;
-}
-
-/** Whether a deposit taken for this deal's car was already refunded or forfeited before finalizing. */
-async function hasSettledAwayQuoteDeposit(
-  ctx: QueryCtx | MutationCtx,
-  app: Doc<"financeApplications">
-): Promise<boolean> {
-  for (const status of ["REFUNDED", "FORFEITED"] as const) {
-    for await (const deposit of ctx.db
-      .query("deposits")
-      .withIndex("by_quote_status", (q) => q.eq("quoteId", app.quoteId).eq("status", status))) {
-      if (deposit.isDeleted !== true && deposit.vehicleId === app.vehicleId) return true;
-    }
-  }
-  return false;
 }
 
 /**

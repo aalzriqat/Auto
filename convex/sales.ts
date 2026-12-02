@@ -45,7 +45,8 @@ import { projectSaleRow } from "./utils/saleRowProjection";
 import { auditLog } from "./financialAudit";
 import { writeAuditLog } from "./utils/auditLog";
 import { effectiveCommissionMode, isAutoCommissionMode } from "./utils/commissionMode";
-import { assertActorMayCompleteConsignedSale, classifySaleTimeCredits, customerBilledLinesMinor, sumBilledLinesMinor, completeExistingSale, completeSale, completeSalesForLineItems, computeAutoCommissionAmount, createDraftSale, financedMarginOf, CONSIGNED_RECALC_NEEDS_FROZEN_MARGIN, COMMISSION_BASE_UNUSABLE_RECALC_CODE, type CommissionBase } from "./utils/saleCompletion";
+import { classifySaleTimeCredits, customerBilledLinesMinor, sumBilledLinesMinor } from "./utils/saleBilling";
+import { assertActorMayCompleteConsignedSale, completeExistingSale, completeSale, completeSalesForLineItems, computeAutoCommissionAmount, createDraftSale, financedMarginOf, CONSIGNED_RECALC_NEEDS_FROZEN_MARGIN, COMMISSION_BASE_UNUSABLE_RECALC_CODE, type CommissionBase } from "./utils/saleCompletion";
 import { cancelCompletedSaleOperationalRecords } from "./utils/saleCancellation";
 import { assertNoSaleLinkedLegacyReceivable } from "./utils/saleDebtContainment";
 import { isForwardPlanVersion, planVersionOf } from "./utils/financedSalePostingPlan";
@@ -58,6 +59,8 @@ import { assertDifferentActors } from "./utils/financialGuards";
 import { throwAppError, AppErrorCode } from "./utils/errors";
 import { assertCustomerCreditPayoutAllowed } from "./utils/customerCreditPayoutContainment";
 import { saleHasActiveDealUnwind } from "./utils/dealUnwindGuard";
+import { commissionHeldForUnsettledBalance } from "./utils/commissionBalanceHold";
+import { billOfSaleUnavailable, type BillOfSaleEconomics } from "./utils/billOfSaleTypes";
 import { DEAL_UNWIND_MESSAGES } from "./utils/dealUnwindMessages";
 import { assertFinancedSaleHasDeal, assertOperatedDealMode } from "./utils/dealModes";
 import { getOrgCurrency, hookCommissionAccrued, hookCommissionAdjusted, hookCommissionPaid, hookSaleCancelled, isPostableNow, reverseCommissionForSale, commissionAccountingDate, commissionAccrualStrandedReason, commissionEntriesOutstandingStatus, hasCommissionAccrual, recognizedCommissionMinor, safeAdjustmentSeq, MAX_COMMISSION_ADJUSTMENTS } from "./accounting/workflowHooks";
@@ -252,60 +255,6 @@ export const get = query({
 
     return getSaleDetail(ctx, sale, role);
   },
-});
-
-/** Why the Bill of Sale cannot state its figures. A code, never a number: the document shows "unavailable". */
-export type BillOfSaleUnavailableReason =
-  | "NOT_COMPLETED"
-  | "NO_RECEIVABLE"
-  | "NO_PRICING_SNAPSHOT"
-  | "SNAPSHOT_MISMATCH"
-  | "LINK_MISMATCH"
-  | "CURRENCY_MISMATCH"
-  | "MULTI_VEHICLE"
-  | "VEHICLE_MISMATCH"
-  | "NEGATIVE_BALANCE"
-  | "NOT_SUPPORTED"
-  | "DOES_NOT_FOOT";
-
-/**
- * Every figure is in MAJOR units. Each kind carries EXACTLY these keys and no
- * others: widening one is a decision about what the printed legal document may
- * state, never a convenience.
- */
-export type BillOfSaleEconomics =
-  | {
-      kind: "CASH";
-      currency: string;
-      /** The itemisation of `totalBilled`: the completion's own billing lines, which foot to it exactly. */
-      vehicle: number;
-      taxes: number;
-      dealerFees: number;
-      warranty: number;
-      gap: number;
-      /** The car was paid to the supplier directly, so `vehicle` is the billed 0, not the price. */
-      vehicleSettledWithSupplier: boolean;
-      totalBilled: number;
-      tradeInCredit: number;
-      depositsApplied: number;
-      balanceDue: number;
-    }
-  | {
-      kind: "FINANCED";
-      currency: string;
-      vehiclePrice: number;
-      downPayment: number;
-      executionFees: number;
-      capitalisedCommission: number;
-      amountFinanced: number;
-      termMonths: number;
-      flatAnnualProfitRatePercent: number | null;
-    }
-  | { kind: "UNAVAILABLE"; reason: BillOfSaleUnavailableReason };
-
-const billOfSaleUnavailable = (reason: BillOfSaleUnavailableReason): BillOfSaleEconomics => ({
-  kind: "UNAVAILABLE",
-  reason,
 });
 
 /**
@@ -1845,6 +1794,10 @@ export const markCommissionPaid = mutation({
         // SCRUM-693 D1: a deal being unwound is about to reverse this commission.
         if (await saleHasActiveDealUnwind(ctx, args.orgId, sale._id)) {
           throwAppError(AppErrorCode.DEAL_UNWIND_ACTIVE, DEAL_UNWIND_MESSAGES.DEAL_UNWIND_ACTIVE);
+        }
+        // SCRUM-968: a balance sale's commission is payable only once its customer invoice is settled.
+        if (await commissionHeldForUnsettledBalance(ctx, sale)) {
+          throwAppError(AppErrorCode.VALIDATION_FAILED, "This sale's customer invoice is not settled yet, so its commission cannot be paid. Nothing has been changed.");
         }
         if (sale.commissionAmount == null || sale.commissionAmount <= 0) {
           throwAppError(AppErrorCode.VALIDATION_FAILED, "This sale has no commission amount to pay.");

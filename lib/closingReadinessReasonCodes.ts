@@ -32,6 +32,8 @@ export const CLOSING_READINESS_CHECK_KEYS = [
   "CUSTOMER_FINANCE_COMPANY_PAYMENT_CONFIRMED",
   // SCRUM-411 (plan v3): the handover date the sale is recognised on falls in an open accounting period. Appended after the SCRUM-766 check.
   "RECOGNITION_PERIOD_OPEN",
+  // SCRUM-968: a cash deal that closes with an unpaid balance carries a valid balance approval. Appended after the SCRUM-411 check.
+  "CUSTOMER_BALANCE_COVERED",
 ] as const;
 
 export type ClosingReadinessCheckKey = (typeof CLOSING_READINESS_CHECK_KEYS)[number];
@@ -123,6 +125,8 @@ export const CLOSING_READINESS_REASON_PARAMS = {
   EXCESS_FIRST_PAYMENT_UNPROVEN: [],
   EXCESS_EXCEEDS_HELD_DEPOSIT: [],
   EXCESS_DIRECT_EXCEEDS_UNFUNDED: [],
+  // CUSTOMER_BALANCE_COVERED (SCRUM-968): the cash deal has an unpaid balance and no valid, unconsumed approval covers it.
+  CUSTOMER_BALANCE_NOT_COVERED: [],
   // A check refused for a reason the evaluator does not classify.
   CHECK_REFUSED: [],
   // No verdict could be formed (`getClosingReadiness.unavailableReason`).
