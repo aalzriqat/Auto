@@ -282,3 +282,34 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     await run(otherOrg, s.customerId);
   });
 });
+
+describe("B2: cancelling a handed-over deal ends its approval, so the deposit is not frozen for good", () => {
+  const cancelDeal = (s: SeededCashApplicationDeal) =>
+    s.owner.as.mutation(api.applications.cancelApplication, { orgId: s.orgId, applicationId: s.applicationId, reason: "Deal called off", idempotencyKey: key() });
+
+  test("after the cancel the live approval is CANCELLED with the cancel as its reason, and the deposit can be forfeited", async () => {
+    const { s, id } = await approvedDeal("b2_release");
+    await handover(s);
+    await cancelDeal(s);
+    expect(await s.t.run((ctx) => ctx.db.get(id))).toMatchObject({ status: "CANCELLED", cancelledReason: expect.stringContaining("cancelled") });
+    await s.approver.as.mutation(api.deposits.release, { orgId: s.orgId, depositId: s.depositId!, resolution: "FORFEITED", idempotencyKey: key() });
+    expect((await s.t.run((ctx) => ctx.db.get(s.depositId!)))?.status).not.toBe("HELD");
+  });
+
+  test("after the cancel the deposit can be voided", async () => {
+    const { s } = await approvedDeal("b2_void");
+    await handover(s);
+    await cancelDeal(s);
+    await s.owner.as.mutation(api.deposits.voidDeposit, { orgId: s.orgId, depositId: s.depositId!, reason: "entered in error" });
+    expect((await s.t.run((ctx) => ctx.db.get(s.depositId!)))?.status).not.toBe("HELD");
+  });
+
+  test("the lock itself skips a cancelled application even if its approval row was left APPROVED", async () => {
+    const { s, id } = await approvedDeal("b2_lock");
+    await handover(s);
+    await cancelDeal(s);
+    await s.t.run((ctx) => ctx.db.patch(id, { status: "APPROVED", cancelledAt: undefined, cancelledBy: undefined, cancelledReason: undefined }));
+    await s.owner.as.mutation(api.deposits.voidDeposit, { orgId: s.orgId, depositId: s.depositId!, reason: "entered in error" });
+    expect((await s.t.run((ctx) => ctx.db.get(s.depositId!)))?.status).not.toBe("HELD");
+  });
+});

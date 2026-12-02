@@ -53,7 +53,9 @@ export async function assertCashBalanceTermsNotLocked(
     // by_customer is not org-keyed; the tenant boundary is findApprovedApproval's org key (an application of another
     // organisation has no APPROVED row under this orgId). Pinned by the cross-organisation test, and mutant-proven: an
     // extra explicit org comparison here is unobservable, so none is written.
-    if (app.vehicleHandoverAt === undefined) continue;
+    // A cancelled deal keeps its handover stamp (the car did leave) but is no longer going to finalize, so nothing is left to
+    // protect: its deposit and the customer's other deposits must be free again (defence in depth behind the cancel ending the row).
+    if (app.vehicleHandoverAt === undefined || app.status === "CANCELLED") continue;
     const live = await findApprovedApproval(ctx, orgId, app._id);
     if (live.kind !== "NONE") refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
   }

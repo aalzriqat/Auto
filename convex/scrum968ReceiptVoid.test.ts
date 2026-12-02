@@ -318,3 +318,34 @@ describe("SCRUM-968 receipt void: what it refuses", () => {
     expect(await snapshot(s)).toEqual(before);
   });
 });
+
+describe("SCRUM-968 receipt void: credit the receipt later spent elsewhere", () => {
+  test("voiding a receipt whose leftover credit relieved another debt gives that debt back, so the debt row, the allocation and the ledger agree", async () => {
+    const s = await seed("v_spent");
+    const other = await s.owner.mutation(api.collections.createReceivable, {
+      idempotencyKey: crypto.randomUUID(), orgId: s.orgId, customerId: s.customerId, sourceType: "OTHER",
+      creditSystemKey: "MISCELLANEOUS_INCOME", title: "Other debt", amount: 1_000, dueDate: Date.now() + 86_400_000,
+    }) as Id<"receivables">;    const before = await ledger(s);
+    const paymentId = await record(s);
+    const claim = await claimOf(s);
+    await s.owner.mutation(api.collections.activateSaleInvoiceReceipt, {
+      orgId: s.orgId, applicationId: claim._id, amountMinor: 2_000_000, idempotencyKey: key(),
+    });
+    const remainder = await s.t.run(async (ctx) => (await ctx.db.query("invoiceReceiptApplications").collect()).find((row) => row.status === "PENDING")!);
+    await s.owner.mutation(api.collections.releaseSaleInvoiceReceipt, { orgId: s.orgId, saleId: s.saleId, applicationId: remainder._id });
+
+    const movement = (await s.t.run((ctx) => ctx.db.query("receiptMovements").collect()))[0];
+    await s.owner.mutation(api.collections.applyRetainedCredit, {
+      idempotencyKey: crypto.randomUUID(), orgId: s.orgId, receiptMovementId: movement._id, receivableId: other, requestedAmount: 1_000,
+    });
+    expect(await s.t.run((ctx) => ctx.db.get(other))).toMatchObject({ outstandingAmount: 0, status: "PAID" });
+
+    await voidIt(s, paymentId);
+
+    expect(await s.t.run((ctx) => ctx.db.get(other))).toMatchObject({ outstandingAmount: 1_000, status: "OPEN" });
+    const allocations = await s.t.run((ctx) => ctx.db.query("paymentAllocations").collect());
+    expect(allocations.every((row) => row.status !== "ACTIVE")).toBe(true);
+    expect(await outstanding(s)).toBe(13_000_000);
+    expect(await ledger(s)).toEqual(before);
+  });
+});

@@ -4,7 +4,7 @@ import { planActiveInvoiceReceiptReversal, reverseActiveInvoiceReceiptApplicatio
 import { cancelOpenRefundRequestsForMovement, cancelPendingInvoiceReceiptsForMovement } from "../accounting/invoiceReceiptReservation";
 import { planReceiptRevocation, retireReceiptRevocationState } from "../accounting/receiptMovement";
 import { rehydrateReceiptOccurrence } from "../accounting/receiptOccurrence";
-import { revokeReceiptApplicationOccurrence, revokeReceiptOccurrence } from "../accounting/workflowHooks";
+import { getOrgCurrency, revokeReceiptApplicationOccurrence, revokeReceiptOccurrence } from "../accounting/workflowHooks";
 import { getOpenPeriodForDate } from "../utils/postingPeriod";
 import { writeAuditLog } from "../utils/auditLog";
 import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
@@ -12,6 +12,7 @@ import { assertSaleInvoiceReceiptDoorsAllowed } from "../utils/customerCreditPay
 import { runWithIdempotency } from "../utils/idempotency";
 import { isSystemOwnerRole, PERMISSIONS } from "../utils/permissions";
 import { refuseReceiptVoid } from "../utils/receiptVoidMessages";
+import { reopenLegacyReceivableDebt } from "./receivableState";
 import { requireOwnedRow, requireTenantAuth } from "../utils/tenancy";
 import { reverseAllocation } from "../utils/subledgerAllocations";
 
@@ -106,11 +107,22 @@ export async function voidSaleInvoiceReceiptHandler(
       });
       const plan = await planReceiptRevocation(ctx, { orgId: args.orgId, movement });
       const invoicePlan = await planActiveInvoiceReceiptReversal(ctx, args.orgId, movement);
+      // Both plans together may not exceed what the receipt held: a lineage that does is one this void cannot prove (the
+      // returned-cheque unwind enforces the same bound).
+      if (
+        plan.applications.length + invoicePlan.applications.length > 100 ||
+        plan.totalApplicationMinor + invoicePlan.totalMinor > movement.initialUnappliedMinor
+      ) {
+        return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
+      }
+      const currency = await getOrgCurrency(ctx, args.orgId);
       for (const unwind of plan.applications) {
         await revokeReceiptApplicationOccurrence(ctx, {
           orgId: args.orgId, application: unwind.application, reason, actorId: user._id, reversalDate: now,
         });
         await reverseAllocation(ctx, { orgId: args.orgId, allocationId: unwind.allocationId, actorId: user._id });
+        // Retained credit this receipt later spent on another debt relieved that debt's legacy row too (applyPostedPayment).
+        await reopenLegacyReceivableDebt(ctx, { orgId: args.orgId, receivableId: unwind.receivableId, amountMinor: unwind.amountMinor, currency, now });
       }
       await reverseActiveInvoiceReceiptApplications(ctx, {
         orgId: args.orgId, applications: invoicePlan.applications, actorId: user._id, reason, reversalDate: now,
