@@ -277,6 +277,12 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
         doors: ["collections.activateSaleInvoiceReceipt", "collections.releaseSaleInvoiceReceipt"],
         gate: "saleInvoiceDoorsAvailable",
       },
+      {
+        // SCRUM-968 PR 3: the receipt void confirmation; its caller passes the server's saleInvoiceDoorsAvailable.
+        file: "components/applications/cockpit/VoidSaleInvoiceReceiptAction.tsx",
+        doors: ["collections.voidSaleInvoiceReceipt"],
+        gate: "saleInvoiceDoorsAvailable",
+      },
     ],
   },
   {
@@ -401,6 +407,12 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
       whole("cashSaleBalanceApprovals.requestBalanceApproval", "assertCashBalanceApprovalAllowed"),
       conditional("cashSaleBalanceApprovals.decideBalanceApproval", "assertCashBalanceApprovalAllowed"),
     ],
+    uiCallers: [{
+      // SCRUM-968 PR 3: the salesperson's request; the server reports approvalAvailable (absent = unavailable).
+      file: "components/applications/cockpit/CashBalanceApprovalPanel.tsx",
+      doors: ["cashSaleBalanceApprovals.requestBalanceApproval"],
+      gate: "approvalAvailable",
+    }],
   },
   {
     // Enabled for the pilot (the switch is `false`): listed so a future flip is a reviewed, visible change.

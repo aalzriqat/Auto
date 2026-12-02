@@ -10,6 +10,7 @@ const messages = defineBilingualMessages({
     "The customer paid part of the price as a deposit. The car can be handed over and the deal closed with the rest unpaid only under an approved balance.",
     "دفع العميل جزءًا من السعر كعربون. لا يمكن تسليم المركبة وإغلاق الصفقة مع بقاء باقي المبلغ غير مدفوع إلا بموافقة على الرصيد.",
   ],
+  CashBalanceLoading: ["Loading the balance approval…", "جارٍ تحميل موافقة الرصيد…"],
   CashBalanceInvoice: ["Invoice", "الفاتورة"],
   CashBalanceDepositsApplied: ["Deposits applied", "العربون المطبّق"],
   CashBalanceBalance: ["Unpaid balance", "الرصيد غير المدفوع"],
@@ -90,6 +91,10 @@ const messages = defineBilingualMessages({
     "Approving an unpaid balance is not available yet. You can still reject the request.",
     "الموافقة على رصيد غير مدفوع غير متاحة بعد. لا يزال بإمكانك رفض الطلب.",
   ],
+  CashBalanceRetrySameDetails: [
+    "The response may have been lost. Retry with the same reason until its outcome is confirmed.",
+    "قد تكون الاستجابة قد فُقدت. أعد المحاولة بالسبب نفسه حتى تتأكد من النتيجة.",
+  ],
   CashBalanceApproved: ["Balance approved.", "تمت الموافقة على الرصيد."],
   CashBalanceRejected: ["Balance request rejected.", "تم رفض طلب الرصيد."],
   SaleReceiptVoidAction: ["Void receipt", "إلغاء الدفعة"],
@@ -99,7 +104,7 @@ const messages = defineBilingualMessages({
     "يعكس الإلغاء كل ما سجّلته هذه الدفعة ويعيد مبلغها مستحقًا على فاتورة البيع. لا يمكن التراجع عنه: إذا كان المبلغ قد استُلم فعلًا فسجّل الدفعة من جديد.",
   ],
   SaleReceiptVoidReason: ["Reason for voiding", "سبب الإلغاء"],
-  SaleReceiptVoidConfirm: ["Void receipt", "إلغاء الدفعة"],
+  SaleReceiptVoidConfirm: ["Void this receipt", "تأكيد إلغاء الدفعة"],
   SaleReceiptVoidOwnerSelf: [
     "You recorded this receipt yourself. As the owner you may void it, and it will be recorded as the owner voiding his own receipt.",
     "أنت من سجّل هذه الدفعة. بصفتك المالك يمكنك إلغاؤها، وسيُسجَّل ذلك على أنه إلغاء المالك لدفعة سجّلها بنفسه.",
