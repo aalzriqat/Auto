@@ -19,11 +19,7 @@ import type { Id } from "./_generated/dataModel";
 import { PERMISSIONS } from "./utils/permissions";
 
 const pilot = vi.hoisted(() => ({ balanceDisabled: true }));
-/**
- * `finalizeDeal` evaluates closing readiness before it completes the sale, and the CUSTOMER_BALANCE_COVERED check judges the
- * same terms as the completion gates, so the gates are a backstop that readiness hides. The completion-gate tests set
- * `skipReadiness` to put that one check out of the way and reach the gate itself; the ordering tests leave it off.
- */
+/** Readiness judges the same terms as the completion gates and hides them; gate tests set `skipReadiness` to reach the gate itself. */
 const readiness = vi.hoisted(() => ({ skipReadiness: false }));
 vi.mock("./utils/saleDebtContainment", async (importOriginal) =>
   (await import("../test-utils/pilotSwitchMock")).saleDebtSwitchModule(await importOriginal(), pilot));
@@ -311,8 +307,7 @@ describe("SCRUM-968 balance approval: cancel", () => {
 
   test("F3: once the vehicle is handed over the approval cannot be cancelled, so finalize stays reachable", async () => {
     const s = await deal("can_handed");
-    const id = await request(s);
-    await decide(s, id);
+    const id = await request(s); await decide(s, id);
     await s.t.run((ctx) => ctx.db.patch(s.applicationId, { vehicleHandoverAt: Date.now() }));
     expect((await refusalDataOf(cancel(s, id)))?.code).toBe("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
     expect((await refusalDataOf(cancel(s, id, s.owner.as)))?.code).toBe("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
@@ -334,10 +329,8 @@ describe("SCRUM-968 balance approval: every id is proven to belong to the caller
   async function otherOrgOf(s: SeededCashApplicationDeal) {
     return s.t.run(async (ctx) => {
       const orgId = await ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() });
-      const roleId = await ctx.db.insert("roles", {
-        orgId, name: "Manager", permissions: [PERMISSIONS.APPROVE_REQUESTS, PERMISSIONS.CREATE_FINANCE_APPLICATION],
-      });
-      await ctx.db.insert("memberships", { orgId, userId: s.approver.userId, roleId });
+      const permissions = [PERMISSIONS.APPROVE_REQUESTS, PERMISSIONS.CREATE_FINANCE_APPLICATION];
+      await ctx.db.insert("memberships", { orgId, userId: s.approver.userId, roleId: await ctx.db.insert("roles", { orgId, name: "Manager", permissions }) });
       return orgId;
     });
   }
@@ -351,8 +344,8 @@ describe("SCRUM-968 balance approval: every id is proven to belong to the caller
     expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(0);
   });
 
-  // The application is moved into the caller's organization on purpose: otherwise the later application read refuses the
-  // call and hides whether the approval row itself was checked.
+
+  // The application moves into the caller's organization so only the approval row's own tenancy check can refuse.
   test("decide: another organization's approval row is refused on the row's own organization", async () => {
     const s = await deal("ten_decide");
     const id = await request(s);
@@ -458,11 +451,28 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
     expect(PRICE_MINOR - allocated).toBe(BALANCE_MINOR);
   });
 
+  // R23: `assertApplicationOpen` keeps a request away from an application that is not an open APPROVED one; one test per disjunct.
+  const rowCount = (s: SeededCashApplicationDeal) => s.t.run(async (ctx) => (await ctx.db.query("cashSaleBalanceApprovals").collect()).length);
+  test("a request is refused unless the application is APPROVED: an application still under review has no balance request", async () => {
+    const s = await deal("req_not_approved");
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { status: "UNDER_REVIEW" }));
+    expect((await refusalDataOf(request(s)))?.code).toBe("CASH_BALANCE_APPROVAL_OUT_OF_SCOPE");
+    expect(await rowCount(s)).toBe(0);
+  });
+
+  test("a request is refused once the application has been finalized, even if its status reads APPROVED", async () => {
+    const s = await deal("req_finalized");
+    await approved(s); await ready(s); await finalize(s);
+    const rowsBefore = await rowCount(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { status: "APPROVED" }));
+    expect((await s.t.run((ctx) => ctx.db.get(s.applicationId)))?.finalizedSaleId).toBeDefined();
+    expect((await refusalDataOf(request(s)))?.code).toBe("CASH_BALANCE_APPROVAL_OUT_OF_SCOPE");
+    expect(await rowCount(s)).toBe(rowsBefore);
+  });
+
   test("F5: the backstop demands EXACTLY the approved balance on the invoice: one minor unit above or below is refused", async () => {
     const s = await deal("gate_backstop");
-    await approved(s);
-    await ready(s);
-    await finalize(s);
+    await approved(s); await ready(s); await finalize(s);
     const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
     const receivableId = sale.canonicalReceivableDocumentId!;
     const { assertCashSaleInvoiceFullyPaid } = await import("./utils/cashSalePilotGate");
@@ -475,8 +485,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
 
   test("F4: an approval requested with no treatment still covers a finalize that states APPLY_TO_DEALER_AMOUNT; a different treatment does not", async () => {
     const s = await deal("gate_treatment");
-    const id = await approved(s);
-    await ready(s);
+    const id = await approved(s); await ready(s);
     const finalizeWith = (treatment: "APPLY_TO_DEALER_AMOUNT" | "REFUND_TO_CUSTOMER") =>
       s.owner.as.mutation(api.applications.finalizeDeal, {
         orgId: s.orgId, applicationId: s.applicationId, idempotencyKey: key(), depositResolution: { treatment },
@@ -491,9 +500,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
 
   test("G4: the legacy IN row records what was paid, never the approved balance", async () => {
     const s = await deal("gate_in_row");
-    await approved(s);
-    await ready(s);
-    await finalize(s);
+    await approved(s); await ready(s); await finalize(s);
     const rows = await s.t.run((ctx) => ctx.db.query("transactions").collect());
     const sale = rows.find((r) => r.category === "VEHICLE_SALE");
     // 20,000 price - 5,000 already booked as the deposit's own row - 15,000 owed = nothing new received at the sale.

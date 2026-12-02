@@ -1,0 +1,96 @@
+{
+  "id": "the-owner-who-is-also-the-custodian-cannot-confirm-his-own-no-cost-closeout",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.planCustody",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "custodian": "OWNER"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.declareNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.confirmNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "expectedVersion": 1
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.confirmNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "expectedVersion": 1
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "INDEPENDENT_APPROVER_REQUIRED"
+    },
+    {
+      "observable": "audit.action.CONFIRM_OWN_CASH_DEAL_NO_COSTS.count",
+      "value": 0
+    },
+    {
+      "observable": "step4.closeout.confirmation.by",
+      "value": "APPROVER"
+    },
+    {
+      "observable": "application.status",
+      "value": "CLOSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-custodian-own-closeout",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "his self-confirmation is refused with the specific text; nothing is written; an independent approver still confirms and the deal finalizes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "a289718c323884d199f97864861d46cabf8e70faac759944fae5231087af8396"
+}

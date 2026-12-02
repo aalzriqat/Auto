@@ -237,7 +237,78 @@ describe("SCRUM-968 owner self-confirmation is honoured by closing readiness and
     expect((await app(s))?.status).toBe("CLOSED");
   });
 
-  test("a self-confirmation on the row alone does not make a custodian's or a manager's own confirmation count", async () => {
+  // B3 (Seat 2, mutant R4): the owner who is the salesperson AND holds the deal's money is not independent of it, so his
+  // self-confirmation is refused. Two ways to be the custodian: the planned custodian on the application, and an actual
+  // custody record. The custody is seeded BEFORE the declaration (changing it afterwards would invalidate the declaration).
+  const SELF_REFUSAL = /An independent approver must confirm this deal's costs\./;
+  const plannedCustodian = (s: Deal) => s.t.run((ctx) => ctx.db.patch(s.applicationId, {
+    plannedCustody: { userId: s.owner.userId, plannedBy: s.owner.userId, plannedAt: Date.now() },
+  }));
+  const custodyRecordHolder = (s: Deal) => s.t.run((ctx) => ctx.db.insert("financeDealCustody", {
+    orgId: s.orgId, applicationId: s.applicationId, userId: s.owner.userId, currency: "JOD",
+    issuedMinor: 0, returnedMinor: 0, reimbursedMinor: 0, status: "RECONCILED", ledgerPosting: "CANONICAL",
+    createdBy: s.owner.userId, createdAt: Date.now(), updatedAt: Date.now(),
+  }));
+  async function custodianCannotSelfConfirm(tag: string, seed: (s: Deal) => Promise<unknown>) {
+    const s = await paidDeal(tag, "owner");
+    await seed(s);
+    const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+
+    await expect(s.owner.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args(s), expectedVersion: version }))
+      .rejects.toThrow(SELF_REFUSAL);
+    expect((await app(s))?.cashNoCostCloseout?.confirmation).toBeUndefined();
+    expect(await audits(s, "CONFIRM_OWN_CASH_DEAL_NO_COSTS")).toHaveLength(0);
+    expect(await audits(s, "CONFIRM_CASH_DEAL_NO_COSTS")).toHaveLength(0);
+    expect(await costsCheck(s)).toBe("BLOCKED");
+
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args(s), expectedVersion: version });
+    expect((await app(s))?.cashNoCostCloseout?.confirmation).toMatchObject({ by: s.approver.userId });
+    expect((await app(s))?.cashNoCostCloseout?.confirmation?.selfConfirmedAsOwner).toBeUndefined();
+    expect(await audits(s, "CONFIRM_CASH_DEAL_NO_COSTS")).toHaveLength(1);
+    expect(await costsCheck(s)).toBe("READY");
+    await finalize(s);
+    expect((await app(s))?.status).toBe("CLOSED");
+  }
+
+  test("his self-confirmation is refused with the specific text; nothing is written; an independent approver still confirms and the deal finalizes", async () => {
+    await custodianCannotSelfConfirm("close_custodian_planned", plannedCustodian);
+  });
+
+  test("the owner who holds an actual custody record is refused the same way, and an independent approver still finalizes the deal", async () => {
+    await custodianCannotSelfConfirm("close_custodian_record", custodyRecordHolder);
+  });
+
+  // R3 (reader side): a confirmation row that names the planned custodian as the confirmer never counts at closing readiness,
+  // whoever wrote it. The row is hand-written here (the door refuses a custodian), so the reader is the only guard left.
+  // The custody is planned BEFORE the declaration: a later change would invalidate it, which would block for another reason.
+  async function handWrittenConfirmation(tag: string, plannedCustodianIsConfirmer: boolean) {
+    const s = await paidDeal(tag, "owner");
+    if (plannedCustodianIsConfirmer) {
+      await s.t.run((ctx) => ctx.db.patch(s.applicationId, {
+        plannedCustody: { userId: s.approver.userId, plannedBy: s.owner.userId, plannedAt: Date.now() },
+      }));
+    }
+    const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
+    await s.t.run(async (ctx) => {
+      const current = (await ctx.db.get(s.applicationId))!;
+      await ctx.db.patch(s.applicationId, {
+        cashNoCostCloseout: { ...current.cashNoCostCloseout!, version, confirmation: { by: s.approver.userId, at: Date.now() } },
+      });
+    });
+    const row = (await app(s))!;
+    expect(row.cashNoCostCloseout).toMatchObject({ version, confirmation: { by: s.approver.userId } });
+    expect(row.cashNoCostCloseout?.invalidated).toBeFalsy();
+    return s;
+  }
+
+  test("closing readiness does not count a confirmation by the planned custodian, even on a hand-written row", async () => {
+    expect(await costsCheck(await handWrittenConfirmation("close_reader_planned", true))).toBe("BLOCKED");
+  });
+
+  test("control: the same hand-written confirmation with nobody planned as custodian counts", async () => {
+    expect(await costsCheck(await handWrittenConfirmation("close_reader_none", false))).toBe("READY");
+  });
+  test("a hand-written self-confirmation row WITHOUT the owner flag does not count: the flag, not the actor, is the proof", async () => {
     // A manager-salesperson cannot write the flag; a hand-written row without it must not count (the flag, not the actor, is the proof).
     const s = await paidDeal("close_noflag", "owner");
     const version = await s.owner.as.mutation(api.cashDealCloseout.declareNoCosts, args(s));
