@@ -16,7 +16,8 @@ import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { writeAuditLog } from "./utils/auditLog";
-import { applicationCashTerms, approvalVerdict, endOfPromisedDayMs } from "./utils/cashBalanceApproval";
+import { applicationCashTerms, approvalVerdict } from "./utils/cashBalanceApproval";
+import { cashBalanceRequestVerdict } from "./utils/cashBalanceRequestEligibility";
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
 import { runWithIdempotency } from "./utils/idempotency";
@@ -79,13 +80,7 @@ export const requestBalanceApproval = mutation({
         const app = await requireApplication(ctx, args.orgId, args.applicationId);
         assertApplicationOpen(app);
         const terms = await applicationCashTerms(ctx, app);
-        if (terms.kind !== "CASH") return refuse("CASH_BALANCE_APPROVAL_OUT_OF_SCOPE");
-        if (terms.balanceMinor <= 0) return refuse("CASH_BALANCE_APPROVAL_NO_BALANCE");
         const now = Date.now();
-        const promisedDate = app.expectedPaymentDate;
-        if (promisedDate === undefined || !Number.isFinite(promisedDate) || promisedDate <= 0 || now > endOfPromisedDayMs(promisedDate)) {
-          return refuse("CASH_BALANCE_APPROVAL_INVALID_DATE");
-        }
 
         // One live approval per application: a new request supersedes the old one in the same mutation. The Convex OCC
         // page does not say that an index range read joins the read set, so a concurrent double request is NOT claimed
@@ -97,8 +92,9 @@ export const requestBalanceApproval = mutation({
             .withIndex("by_org_application_status", (q) => q.eq("orgId", args.orgId).eq("applicationId", app._id).eq("status", status))
             .take(50)));
         }
-        // After handover the approved row is what lets the deal finish; replacing it would strand a car already gone.
-        if (live.length > 0 && app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        const verdict = cashBalanceRequestVerdict({ app, terms, now, liveApprovalCount: live.length });
+        if (!verdict.ok) return refuse(verdict.code);
+        const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
         const approvalId = await ctx.db.insert("cashSaleBalanceApprovals", {
@@ -109,15 +105,15 @@ export const requestBalanceApproval = mutation({
           quoteId: app.quoteId,
           customerId: app.customerId,
           vehicleId: app.vehicleId,
-          currency: terms.currency,
-          invoiceMinor: terms.invoiceMinor,
-          quoteDepositMinor: terms.quoteDepositMinor,
-          openingDepositMinor: terms.openingDepositMinor,
-          appliedMinor: terms.appliedMinor,
-          balanceMinor: terms.balanceMinor,
-          depositTreatment: terms.treatment,
+          currency: verdict.terms.currency,
+          invoiceMinor: verdict.terms.invoiceMinor,
+          quoteDepositMinor: verdict.terms.quoteDepositMinor,
+          openingDepositMinor: verdict.terms.openingDepositMinor,
+          appliedMinor: verdict.terms.appliedMinor,
+          balanceMinor: verdict.terms.balanceMinor,
+          depositTreatment: verdict.terms.treatment,
           promisedDate,
-          termsFingerprint: terms.fingerprint,
+          termsFingerprint: verdict.terms.fingerprint,
           reason,
           status: "PENDING",
           requestedBy: user._id,
@@ -129,7 +125,7 @@ export const requestBalanceApproval = mutation({
           orgId: args.orgId,
           targetTable: "cashSaleBalanceApprovals",
           targetId: approvalId,
-          after: { applicationId: app._id, balanceMinor: terms.balanceMinor, promisedDate },
+          after: { applicationId: app._id, balanceMinor: verdict.terms.balanceMinor, promisedDate },
         });
         for (const old of live) {
           await writeAuditLog(ctx, user, {

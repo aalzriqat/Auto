@@ -16,6 +16,7 @@ import { getReceivableOutstandingMinor } from "./subledger";
 
 // The pay-first rule is off here: this suite needs an OPEN cash invoice, the shape the receipt doors serve once the
 // balance switch flips (the same opt-out as scrum571s2CashSettlement.test.ts).
+// SCRUM-802 legacy-cash-lifecycle opt-out: the pay-first rule is off here so the suite can hold an OPEN cash invoice.
 vi.mock("./utils/saleDebtContainment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./utils/saleDebtContainment")>()),
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED: false,
