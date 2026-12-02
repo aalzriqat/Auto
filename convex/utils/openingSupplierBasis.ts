@@ -9,6 +9,7 @@ import {
   type OpeningSettlementReader,
 } from "./openingSettlementBasis";
 import { verifiedClaimReduction } from "./openingSupplierClaimCorrectionProof";
+import { payableIncreaseInForce } from "./openingPayableIncreaseProof";
 const refuse = () =>
   new ConvexError(
     "The opening obligation cannot be verified. Ask finance to review it before settlement.",
@@ -148,9 +149,14 @@ export async function openingPayableBasis(
     (row.amountPaid ?? 0) > row.amountDue
   )
     throw refuse();
+  // SCRUM-1083: a verified increase raises what the row may hold; a proof that fails is unavailable, never zero.
+  const increase = await payableIncreaseInForce(ctx, orgId, row, basis);
+  if (increase === null) throw refuse();
   const scale = toMinorUnits(row.amountDue, row.currency);
-  if (scale !== basis.amountMinor) throw refuse();
-  return basis;
+  if (scale !== basis.amountMinor + increase.increaseMinor) throw refuse();
+  // The basis carries the EFFECTIVE amount (undated), so every payment bound reads the raised figure; the allocation and the
+  // dated increase stay apart for the as-of rebuild, which counts the increase only from its own date.
+  return { ...basis, baseAmountMinor: basis.amountMinor, amountMinor: basis.amountMinor + increase.increaseMinor, increase };
 }
 
 /** The one supplier identity rule for opening basis and posting checks.

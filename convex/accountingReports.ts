@@ -1210,7 +1210,9 @@ async function supplierPayableOpenBalanceAsOf(
           (payment.status !== "REVERSED" || (payment.reversedAt !== undefined && payment.reversedAt > cutoff)),
       )
       .reduce((sum, payment) => sum + payment.amountMinor, 0);
-    openMinor = basis.amountMinor - paid;
+    // SCRUM-1083: the allocation, plus a verified increase only from its own date (the effective amount is undated).
+    const increased = basis.increase.increaseMinor > 0 && basis.increase.accountingDate <= cutoff ? basis.increase.increaseMinor : 0;
+    openMinor = basis.baseAmountMinor + increased - paid;
   } else openMinor = toMinorUnits(p.amountDue, p.currency) - toMinorUnits(settlementView(p).amountPaid, p.currency);
   return { status: "AVAILABLE", openMinor, accountId: basis?.accountId };
 }

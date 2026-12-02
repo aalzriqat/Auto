@@ -6,7 +6,8 @@ import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ALL_PERMISSIONS } from "../convex/utils/permissions";
-import { convexTestWithComponents } from "./convexTest";
+import { convexTestWithComponents, registerRateLimiter } from "./convexTest";
+import { seedSupplier } from "./supplierFixture";
 
 export type TestConvex = ReturnType<typeof convexTestWithComponents<typeof schema>>;
 export const NOV_START = Date.UTC(2026, 10, 1);
@@ -77,4 +78,62 @@ export async function netBySystemKey(w: CloseWorld, asOf = Number.MAX_SAFE_INTEG
     }
     return out;
   });
+}
+
+export const OPENING_ASOF = Date.UTC(2026, 10, 10);
+export const PAYABLE_ROW_KEY = "oballoc-10";
+/** The pinned row of Haymon's payable: 18,986.350 (minor units). */
+export const PAYABLE_BASE_MINOR = 18_986_350;
+export const PAYABLE_INCREASE_MINOR = 1_500_000;
+
+export interface PayableWorld {
+  payableId: Id<"vehicleSupplierPayables">;
+  draftId: Id<"openingBalanceDrafts">;
+  supplierId: Id<"suppliers">;
+  /** The control account the opening credited (the AP account of the default chart). */
+  controlAccountId: Id<"chartOfAccounts">;
+  /** The reviewed one-time item, as pointing at the rows this fixture created. */
+  item: { itemId: string; payableId: string; openingDraftId: string; openingRowKey: string; baseAmountMinor: number; increaseMinor: number; accountingDate: number };
+}
+
+/** A real opening entry (2026-11-10) with one SUPPLIER_PAYABLE allocation shaped like Haymon's row, through the real opening path. */
+export async function seedOpeningPayable(w: CloseWorld, paidAt: number): Promise<PayableWorld> {
+  registerRateLimiter(w.t);
+  await w.t.run((ctx) => ctx.db.insert("supplierRegistryState", { orgId: w.orgId, version: 0 }));
+  const supplierId = await seedSupplier(w.t, { orgId: w.orgId, userId: w.ownerId, displayName: "Haymon supplier", version: 3 });
+  const accounts = await w.asOwner.query(api.chartOfAccounts.list, { orgId: w.orgId, activeOnly: true });
+  const keyed = (key: string): Id<"chartOfAccounts"> => {
+    const row = accounts.find((candidate) => candidate.systemKey === key);
+    if (!row) throw new Error(`Missing system account ${key}`);
+    return row._id;
+  };
+  const controlAccountId = keyed("ACCOUNTS_PAYABLE_SUPPLIERS");
+  await w.asOwner.mutation(api.accountingCutover.postOpeningBalanceDirect, {
+    orgId: w.orgId, expectedCurrency: "JOD", asOfDate: OPENING_ASOF,
+    allocations: [{
+      kind: "SUPPLIER_PAYABLE", rowKey: PAYABLE_ROW_KEY, accountId: controlAccountId, amountMinor: PAYABLE_BASE_MINOR,
+      counterpartyName: "Haymon supplier", title: "Opening payable", supplierId, supplierSnapshotVersion: 3,
+    }],
+    lines: [
+      { accountId: controlAccountId, debitMinor: 0, creditMinor: PAYABLE_BASE_MINOR },
+      { accountId: keyed("RETAINED_EARNINGS"), debitMinor: PAYABLE_BASE_MINOR, creditMinor: 0 },
+    ],
+  });
+  const stored = await w.t.run(async (ctx) => ({
+    draft: (await ctx.db.query("openingBalanceDrafts").collect()).find((draft) => draft.orgId === w.orgId),
+    payable: (await ctx.db.query("vehicleSupplierPayables").collect()).find((row) => row.orgId === w.orgId),
+  }));
+  if (!stored.draft || !stored.payable) throw new Error("Missing synthetic opening payable");
+  return {
+    payableId: stored.payable._id, draftId: stored.draft._id, supplierId, controlAccountId,
+    item: {
+      itemId: "E9", payableId: String(stored.payable._id), openingDraftId: String(stored.draft._id), openingRowKey: PAYABLE_ROW_KEY,
+      baseAmountMinor: PAYABLE_BASE_MINOR, increaseMinor: PAYABLE_INCREASE_MINOR, accountingDate: paidAt,
+    },
+  };
+}
+
+/** What the one-time door does before posting: raises the stored amount (whole JOD, scale 3). */
+export async function raisePayableRow(w: CloseWorld, p: PayableWorld): Promise<void> {
+  await w.t.run((ctx) => ctx.db.patch(p.payableId, { amountDue: (PAYABLE_BASE_MINOR + PAYABLE_INCREASE_MINOR) / 1000 }));
 }

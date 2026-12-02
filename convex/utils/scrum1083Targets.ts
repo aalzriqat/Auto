@@ -11,3 +11,20 @@ export const SCRUM1083_CURRENCY = "JOD";
 export const SCRUM1083_PAID_AT = 1796083199999;
 /** The December reversal JE-41GN8K8933 was dated 2026-12-01T23:00:43.640Z, in period 3 (2026-12); E13 cancels it on that date. */
 export const SCRUM1083_DECEMBER_DATE = 1796166043640;
+
+/**
+ * E9: Haymon's share is added to his EXISTING opening supplier-payable row (no new table). The row was created by the
+ * opening entry OB-9A318J0VSS (draft asOf 2026-11-10); its allocation is 18,986.350 and its amountDue 18986.35. The door
+ * lifts both to 20,486.350 through the registry-proven event OPENING_PAYABLE_INCREASED.
+ */
+export const SCRUM1083_PAYABLE_INCREASE = {
+  itemId: "E9",
+  payableId: "mh7mznxq8p5apj72n9q2d9pm6x8j1n4h",
+  openingDraftId: "x573hte5tnd19xx0b7tjckmyx58j1cc2",
+  openingRowKey: "oballoc-10",
+  /** The allocation (minor units) the row carries today: 18,986.350. */
+  baseAmountMinor: 18_986_350,
+  /** 1,500.000 added to the row. */
+  increaseMinor: 1_500_000,
+  accountingDate: SCRUM1083_PAID_AT,
+} as const;

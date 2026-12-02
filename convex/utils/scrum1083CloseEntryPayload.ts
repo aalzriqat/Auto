@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OPENING_PAYABLE_INCREASE_EVENT } from "./openingPayableIncreasePayload";
 
 /**
  * SCRUM-1083: the identity and the payload of the November 2026 close-entry event. A leaf module (no app imports) so the
@@ -65,5 +66,5 @@ export function parseCloseEntryPayload(value: unknown): CloseEntryPayload | null
 
 /** True for every event type SCRUM-1083 adds. The two reversal sites refuse these by this one predicate. */
 export function isScrum1083Event(eventType: string): boolean {
-  return eventType === SCRUM1083_CLOSE_EVENT || eventType === "OPENING_PAYABLE_INCREASED";
+  return eventType === SCRUM1083_CLOSE_EVENT || eventType === OPENING_PAYABLE_INCREASE_EVENT;
 }
