@@ -13,6 +13,8 @@ export const RECEIPT_VOID_MESSAGES = {
     "A receipt cannot be voided by the person who recorded it. Ask another finance manager to void it. Nothing has been changed.",
   RECEIPT_VOID_PERIOD_CLOSED:
     "There is no open accounting period for today, so the receipt cannot be voided now. Ask an accountant to open the period first. Nothing has been changed.",
+  RECEIPT_VOID_COMMISSION_PAID:
+    "The commission on this sale was already paid because this receipt settled its invoice, so the receipt cannot be voided. An accountant must make a manual correction. Nothing has been changed.",
   RECEIPT_VOID_SESSION_REFUSED:
     "A receipt cannot be voided from a support or impersonation session. Nothing has been changed.",
 } as const satisfies Record<string, string>;

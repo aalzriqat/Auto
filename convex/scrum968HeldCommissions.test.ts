@@ -66,6 +66,24 @@ describe("SCRUM-968 held commissions: the listing", () => {
     })]);
   });
 
+  // SCRUM-968 (SCRUM-1091, SCRUM-968#c26604): a pile of other approvals may not push the consumed one out of the bounded read.
+  test("two hundred newer approvals that closed no sale do not hide the held commission or mark the list truncated", async () => {
+    const { s, saleId } = await balanceSale("h_pile");
+    await s.t.run(async (ctx) => {
+      const consumed = (await ctx.db.query("cashSaleBalanceApprovals").collect()).find((row) => row.consumedBySaleId === saleId)!;
+      const { _id, _creationTime, ...copy } = consumed;
+      await ctx.db.delete(_id);
+      // The consumed approval is now the NEWEST row: a read of the first rows of the organization would never reach it.
+      for (let i = 0; i < 200; i += 1) {
+        await ctx.db.insert("cashSaleBalanceApprovals", { ...copy, status: "REJECTED", consumedBySaleId: undefined, consumedAt: undefined, idempotencyKey: `pile-${i}` });
+      }
+      await ctx.db.insert("cashSaleBalanceApprovals", copy);
+    });
+    const out = await held(s);
+    expect(out.truncated).toBe(false);
+    expect(out.held.map((row) => row.saleId)).toEqual([saleId]);
+  });
+
   test("a held commission is still owed in the shared rule: the list adds nothing to isCommissionOwed", async () => {
     const { s, saleId } = await balanceSale("h_owed");
     expect((await held(s)).held).toHaveLength(1);

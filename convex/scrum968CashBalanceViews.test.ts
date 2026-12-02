@@ -203,6 +203,32 @@ describe("G2: listCashBalancePendingApprovals", () => {
     expect((await inbox(s)).page).toHaveLength(1);
   });
 
+  // SCRUM-968 flip blocker 4 (SCRUM-968#c26604): the screen may not offer what the server refuses, nor hide what it admits.
+  test("an impersonated approver is shown SESSION_REFUSED on every row, as the decision refuses that session", async () => {
+    const s = await deal("g2_imp");
+    await setDate(s);
+    await request(s);
+    expect((await inbox(s)).page[0].decisionMode).toBe("MAY_DECIDE");
+    await s.t.run(async (ctx) => {
+      const grantId = await ctx.db.insert("impersonationGrants", {
+        actorUserId: s.approver.userId, targetUserId: s.approver.userId, orgId: s.orgId, membershipId: s.approver.membershipId,
+        reason: "SCRUM-968 regression", grantedAt: Date.now(), expiresAt: Date.now() + 60_000,
+      });
+      await ctx.db.patch(s.approver.membershipId, { impersonationGrantId: grantId });
+    });
+    expect((await inbox(s)).page.every((row) => row.decisionMode === "SESSION_REFUSED")).toBe(true);
+  });
+
+  test("the system owner is offered the request without create:finance_application on his role, as the door admits him", async () => {
+    const s = await deal("g1_owner_request", { salespersonIsOwner: true });
+    await setDate(s);
+    await s.t.run(async (ctx) => {
+      const membership = (await ctx.db.query("memberships").collect()).find((m) => m._id === s.owner.membershipId)!;
+      await ctx.db.patch(membership.roleId, { permissions: [PERMISSIONS.VIEW_SALES] });
+    });
+    expect((await view(s, s.owner))?.canRequest).toBe(true);
+  });
+
   test("the page size is clamped to the cap and a bad size does not throw", async () => {
     const s = await deal("g2_page");
     await setDate(s);

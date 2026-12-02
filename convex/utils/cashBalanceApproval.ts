@@ -3,7 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { cashCompletionTerms, type CashCompletionTerms, type PayFirstDepositTreatment } from "./cashCompletionTerms";
 import { toMinorUnits } from "./money";
-import { calendarDateInTimeZone } from "./orgBusinessDay";
+import { calendarDateInTimeZone, instantRangeOfCalendarDate } from "./orgBusinessDay";
 
 /**
  * SCRUM-968: the single reader of a cash application's balance approval (ADR 2026-12-02).
@@ -17,12 +17,15 @@ import { calendarDateInTimeZone } from "./orgBusinessDay";
  * verdict but must never act on it.
  */
 
-const DAY_MS = 86_400_000;
 const LIVE_APPROVAL_READ_LIMIT = 2;
 
-/** The last millisecond of the UTC day the customer promised to pay on. */
-export function endOfPromisedDayMs(promisedDate: number): number {
-  return promisedDate - (promisedDate % DAY_MS) + DAY_MS - 1;
+/**
+ * The last millisecond of the calendar day the customer promised to pay on, in the ORGANISATION's time zone (the same reading
+ * `sameOrgDay` gives the promised date), so the day ends at local midnight and not at UTC midnight. Instants of consecutive
+ * org days tile the timeline, so this is one millisecond before the next local day begins.
+ */
+export function endOfPromisedDayMs(promisedDate: number, timeZone: string): number {
+  return instantRangeOfCalendarDate(timeZone, calendarDateInTimeZone(timeZone, promisedDate)).end;
 }
 
 /** Terms of a cash APPLICATION deal as the completion will recompute them (SOURCED cars and non-cash modes are refused). */
@@ -83,7 +86,7 @@ export function approvalVerdict(
   }
   // The customer promised a DAY, not an instant: the same calendar day in the organisation's zone is the same promise.
   if (!sameOrgDay(timeZone, app.expectedPaymentDate, approval.promisedDate)) return { valid: false, reason: "DATE_CHANGED" };
-  if (app.vehicleHandoverAt === undefined && now > endOfPromisedDayMs(approval.promisedDate)) {
+  if (app.vehicleHandoverAt === undefined && now > endOfPromisedDayMs(approval.promisedDate, timeZone)) {
     return { valid: false, reason: "PROMISE_EXPIRED" };
   }
   return { valid: true };

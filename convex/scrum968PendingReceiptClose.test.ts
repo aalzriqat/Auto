@@ -110,6 +110,24 @@ describe("SCRUM-968 close checklist: receipts still PENDING", () => {
     expect(await pendingWarnings(s)).toEqual([]);
   });
 
+  // SCRUM-968 (SCRUM-1091, SCRUM-968#c26604): settled claims of any number may not use up the bounded read of PENDING ones.
+  test("a thousand settled claims ahead of the pending one do not hide it", async () => {
+    const s = await seed("c_pile");
+    await record(s);
+    await s.t.run(async (ctx) => {
+      const claim = (await ctx.db.query("invoiceReceiptApplications").collect())[0];
+      const { _id, _creationTime, ...copy } = claim;
+      await ctx.db.patch(_id, { status: "CANCELLED" });
+      for (let i = 0; i < 1001; i += 1) await ctx.db.insert("invoiceReceiptApplications", { ...copy, status: "CANCELLED" });
+      // The one PENDING claim is the newest row of the organization.
+      await ctx.db.insert("invoiceReceiptApplications", copy);
+    });
+    const warnings = await pendingWarnings(s);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("1 payment(s)");
+    expect(warnings[0]).not.toContain("At least");
+  });
+
   test("another organization's pending claim is never counted", async () => {
     const s = await seed("c_mine");
     await record(s);

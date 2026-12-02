@@ -1,11 +1,11 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { planActiveInvoiceReceiptReversal, reverseActiveInvoiceReceiptApplications } from "../accounting/invoiceReceiptActivation";
+import { reverseActiveInvoiceReceiptApplications } from "../accounting/invoiceReceiptActivation";
 import { cancelOpenRefundRequestsForMovement, cancelPendingInvoiceReceiptsForMovement } from "../accounting/invoiceReceiptReservation";
-import { planReceiptRevocation, retireReceiptRevocationState } from "../accounting/receiptMovement";
+import { retireReceiptRevocationState } from "../accounting/receiptMovement";
 import { rehydrateReceiptOccurrence } from "../accounting/receiptOccurrence";
 import { getOrgCurrency, revokeReceiptApplicationOccurrence, revokeReceiptOccurrence } from "../accounting/workflowHooks";
-import { getOpenPeriodForDate } from "../utils/postingPeriod";
+import { readReceiptVoidPlans, receiptVoidPeriodRefusal, receiptVoidPlansTooLarge } from "../utils/receiptVoidPlanning";
 import { writeAuditLog } from "../utils/auditLog";
 import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
 import { assertSaleInvoiceReceiptDoorsAllowed } from "../utils/customerCreditPayoutContainment";
@@ -65,23 +65,17 @@ export async function voidSaleInvoiceReceiptHandler(
       if (refusal !== null || movement === null || legacy === null) return refuseReceiptVoid(refusal ?? "RECEIPT_VOID_NOT_ELIGIBLE");
 
       const now = Date.now();
-      // The reversal must post today: with no open period the engine would only QUEUE it, leaving the receipt voided and the
-      // ledger not. Refused before the first write so net GL effect is zero and dated today, or nothing happens.
-      if ((await getOpenPeriodForDate(ctx, args.orgId, now)) === null) return refuseReceiptVoid("RECEIPT_VOID_PERIOD_CLOSED");
+      // The reversal must post today: refused before the first write so net GL effect is zero and dated today, or nothing happens.
+      // The receipt list judges this and the plan bound below with the same helpers (receiptVoidPlanning.ts).
+      const periodRefusal = await receiptVoidPeriodRefusal(ctx, args.orgId, now);
+      if (periodRefusal !== null) return refuseReceiptVoid(periodRefusal);
       await cancelOpenRefundRequestsForMovement(ctx, {
         orgId: args.orgId, receiptMovementId: movement._id, actorId: user._id,
         reason: "Cancelled automatically: the source receipt was voided.",
       });
-      const plan = await planReceiptRevocation(ctx, { orgId: args.orgId, movement });
-      const invoicePlan = await planActiveInvoiceReceiptReversal(ctx, args.orgId, movement);
-      // Both plans together may not exceed what the receipt held: a lineage that does is one this void cannot prove (the
-      // returned-cheque unwind enforces the same bound).
-      if (
-        plan.applications.length + invoicePlan.applications.length > 100 ||
-        plan.totalApplicationMinor + invoicePlan.totalMinor > movement.initialUnappliedMinor
-      ) {
-        return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
-      }
+      const plans = await readReceiptVoidPlans(ctx, args.orgId, movement);
+      if (receiptVoidPlansTooLarge(plans, movement)) return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
+      const { plan, invoicePlan } = plans;
       const currency = await getOrgCurrency(ctx, args.orgId);
       for (const unwind of plan.applications) {
         await revokeReceiptApplicationOccurrence(ctx, {

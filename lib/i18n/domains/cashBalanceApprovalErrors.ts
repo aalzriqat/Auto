@@ -22,6 +22,10 @@ const messages = defineBilingualMessages({
     "There is no open accounting period for today, so the receipt cannot be voided now. Ask an accountant to open the period first. Nothing has been changed.",
     "لا توجد فترة محاسبية مفتوحة لهذا اليوم، لذا لا يمكن إلغاء الدفعة الآن. اطلب من المحاسب فتح الفترة أولًا. لم يتم تغيير أي شيء.",
   ],
+  ServerError_RECEIPT_VOID_COMMISSION_PAID: [
+    "The commission on this sale was already paid because this receipt settled its invoice, so the receipt cannot be voided. An accountant must make a manual correction. Nothing has been changed.",
+    "تم دفع عمولة هذا البيع بعد أن سددت هذه الدفعة فاتورته، لذا لا يمكن إلغاء الدفعة. على المحاسب إجراء تصحيح يدوي. لم يتم تغيير أي شيء.",
+  ],
   ServerError_RECEIPT_VOID_SESSION_REFUSED: [
     "A receipt cannot be voided from a support or impersonation session. Nothing has been changed.",
     "لا يمكن إلغاء الدفعة من جلسة دعم أو انتحال. لم يتم تغيير أي شيء.",

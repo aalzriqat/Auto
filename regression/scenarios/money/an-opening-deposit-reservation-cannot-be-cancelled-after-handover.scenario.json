@@ -1,0 +1,86 @@
+{
+  "id": "an-opening-deposit-reservation-cannot-be-cancelled-after-handover",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "openingDepositRefunds.cancelOpeningDepositRefundReservation",
+      "input": {
+        "depositId": "DEPOSIT_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "application.status",
+      "value": "CLOSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-cancel-reservation",
+  "impl": {
+    "file": "convex/scrum968HandoverDoors.test.ts",
+    "testName": "after handover the reservation cannot be cancelled (it would add the deposit to the approved terms); nothing is written; finalize closes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "1b0b32a90d164f7c46c7e1ca854d4d3c190e62fd559f6dc5bbff5ecf166267f7"
+}

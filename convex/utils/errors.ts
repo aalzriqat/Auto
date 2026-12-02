@@ -162,8 +162,8 @@ export const AppErrorCode = {
   RECEIPT_VOID_SELF_REFUSED: "RECEIPT_VOID_SELF_REFUSED",
   RECEIPT_VOID_SESSION_REFUSED: "RECEIPT_VOID_SESSION_REFUSED",
   RECEIPT_VOID_PERIOD_CLOSED: "RECEIPT_VOID_PERIOD_CLOSED",
-  // SCRUM-760 decision B: the cleared-cheque return is blocked for the narrow pilot
-  // (utils/postDeliveryDoorContainment.ts). Translated under ServerError_<code>.
+  RECEIPT_VOID_COMMISSION_PAID: "RECEIPT_VOID_COMMISSION_PAID",
+  // SCRUM-760 decision B: the cleared-cheque return is blocked for the narrow pilot (utils/postDeliveryDoorContainment.ts).
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: "CLEARED_CHEQUE_RETURN_PILOT_DISABLED",
   // SCRUM-760 ruling 11: the legacy collection REFUND request/approval is blocked for the narrow
   // pilot (utils/legacyCollectionRefundContainment.ts). Translated under ServerError_<code>.

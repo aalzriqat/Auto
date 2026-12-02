@@ -20,6 +20,7 @@ import { saleIsCashCompletion } from "./utils/cashSalePilotGate";
 import { areSaleInvoiceReceiptDoorsDisabled } from "./utils/customerCreditPayoutContainment";
 import { isSystemOwnerRole, PERMISSIONS } from "./utils/permissions";
 import { loadReceiptVoidFacts, receiptVoidRefusal, RECEIPT_VOID_READ_LIMIT } from "./utils/receiptVoidEligibility";
+import { receiptVoidPeriodRefusal, receiptVoidPlanRefusal } from "./utils/receiptVoidPlanning";
 import { requireTenantAuth } from "./utils/tenancy";
 
 const receiptViewValidator = v.object({
@@ -35,35 +36,56 @@ const receiptViewValidator = v.object({
 });
 type ReceiptView = typeof receiptViewValidator.type;
 
+const listValidator = v.object({
+  receipts: v.array(receiptViewValidator),
+  /** True when a status held more claims than one read returns: the list is then incomplete and no void is offered. */
+  truncated: v.boolean(),
+});
+type ReceiptList = typeof listValidator.type;
+
 export const listSaleInvoiceReceipts = query({
   args: { orgId: v.id("organizations"), saleId: v.id("sales") },
-  returns: v.array(receiptViewValidator),
-  handler: async (ctx, args): Promise<ReceiptView[]> => {
+  returns: listValidator,
+  handler: async (ctx, args): Promise<ReceiptList> => {
     const { user, membership, role } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
     const sale = await ctx.db.get(args.saleId);
-    if (!sale || sale.orgId !== args.orgId) return [];
+    if (!sale || sale.orgId !== args.orgId) return { receipts: [], truncated: false };
 
     const movementIds = new Set<Doc<"receiptMovements">["_id"]>();
     const liveMovementIds = new Set<Doc<"receiptMovements">["_id"]>();
+    const liveClaims: Doc<"invoiceReceiptApplications">[] = [];
+    let truncated = false;
+    let liveTruncated = false;
     for (const status of ["PENDING", "ACTIVE", "REVERSED", "CANCELLED"] as const) {
-      const claims = await ctx.db
+      const read = await ctx.db
         .query("invoiceReceiptApplications")
         .withIndex("by_org_sale_status", (q) => q.eq("orgId", args.orgId).eq("saleId", sale._id).eq("status", status))
         .order("desc")
-        .take(RECEIPT_VOID_READ_LIMIT);
+        .take(RECEIPT_VOID_READ_LIMIT + 1);
+      const claims = read.slice(0, RECEIPT_VOID_READ_LIMIT);
+      if (read.length > RECEIPT_VOID_READ_LIMIT) {
+        truncated = true;
+        if (status === "PENDING" || status === "ACTIVE") liveTruncated = true;
+      }
       for (const claim of claims) {
         movementIds.add(claim.receiptMovementId);
-        if (status === "PENDING" || status === "ACTIVE") liveMovementIds.add(claim.receiptMovementId);
+        if (status === "PENDING" || status === "ACTIVE") {
+          liveMovementIds.add(claim.receiptMovementId);
+          liveClaims.push(claim);
+        }
       }
     }
 
-    // The door's own checks, not the receipt's: one answer for every row.
+    // The door's own checks, not the receipt's: one answer for every row. The door admits the system owner without the permission
+    // (requireTenantAuth), refuses an impersonated session and a closed period (receiptVoidPeriodRefusal, the void's own check).
+    const callerIsSystemOwner = isSystemOwnerRole(role);
     const mayVoid =
-      role.permissions.includes(PERMISSIONS.MANAGE_FINANCE) &&
+      (callerIsSystemOwner || role.permissions.includes(PERMISSIONS.MANAGE_FINANCE)) &&
       membership.impersonationGrantId === undefined &&
       !areSaleInvoiceReceiptDoorsDisabled() &&
-      (await saleIsCashCompletion(ctx, sale));
-    const callerIsSystemOwner = isSystemOwnerRole(role);
+      !liveTruncated &&
+      (await saleIsCashCompletion(ctx, sale)) &&
+      (await receiptVoidPeriodRefusal(ctx, args.orgId, Date.now())) === null;
 
     const rows: Array<{ createdAt: number; view: ReceiptView }> = [];
     for (const movementId of movementIds) {
@@ -77,10 +99,15 @@ export const listSaleInvoiceReceipts = query({
 
       let voidMode: ReceiptView["voidMode"] = "NOT_VOIDABLE";
       if (posted && mayVoid) {
-        const { facts } = await loadReceiptVoidFacts(ctx, { orgId: args.orgId, sale, payment, callerId: user._id, callerIsSystemOwner });
+        const { facts, movement: factsMovement } = await loadReceiptVoidFacts(ctx, {
+          orgId: args.orgId, sale, payment, callerId: user._id, callerIsSystemOwner, liveClaims,
+        });
         const refusal = receiptVoidRefusal(facts);
-        if (refusal === null) voidMode = facts.isOwn ? "OWNER_SELF" : "MAY_VOID";
-        else if (refusal === "RECEIPT_VOID_SELF_REFUSED") voidMode = "OWN_RECEIPT";
+        if (refusal === null) {
+          // The void also refuses a lineage it cannot unwind within its bound; offer it only when the same plan reads accept.
+          const planRefusal = factsMovement ? await receiptVoidPlanRefusal(ctx, args.orgId, factsMovement) : "RECEIPT_VOID_NOT_ELIGIBLE";
+          if (planRefusal === null) voidMode = facts.isOwn ? "OWNER_SELF" : "MAY_VOID";
+        } else if (refusal === "RECEIPT_VOID_SELF_REFUSED") voidMode = "OWN_RECEIPT";
       }
       const recorder = await ctx.db.get(payment.cashierId);
       const recorderMember = recorder
@@ -101,6 +128,6 @@ export const listSaleInvoiceReceipts = query({
         },
       });
     }
-    return rows.sort((a, b) => b.createdAt - a.createdAt).map((row) => row.view);
+    return { receipts: rows.sort((a, b) => b.createdAt - a.createdAt).map((row) => row.view), truncated };
   },
 });

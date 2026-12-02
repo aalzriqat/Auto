@@ -1,0 +1,55 @@
+{
+  "id": "the-receipt-list-offers-no-void-when-no-period-is-open",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "saleInvoiceReceiptViews.listSaleInvoiceReceipts",
+      "input": {
+        "saleId": "SALE_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.voidMode",
+      "value": "NOT_VOIDABLE"
+    },
+    {
+      "observable": "step2.refusal",
+      "value": "RECEIPT_VOID_PERIOD_CLOSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-list-period-closed",
+  "impl": {
+    "file": "convex/scrum968SaleInvoiceReceiptViews.test.ts",
+    "testName": "with no open period the list offers no void, and the void refuses the same way"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "98208c5dad740300a43fae69c399ca3c1d174b4491865db44bdf9264ab64ff8e"
+}

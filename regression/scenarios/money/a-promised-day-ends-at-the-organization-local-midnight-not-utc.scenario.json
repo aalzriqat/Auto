@@ -1,0 +1,41 @@
+{
+  "id": "a-promised-day-ends-at-the-organization-local-midnight-not-utc",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CASH_BALANCE_APPROVAL_INVALID_DATE"
+    }
+  ],
+  "matrixRow": "SCRUM968-promised-day-zone",
+  "impl": {
+    "file": "convex/scrum968PromisedDayZone.test.ts",
+    "testName": "02:00 local on the next day: the request is refused as a passed date, although UTC still says the 10th"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "7172dffbc3f17da12e537931c671f8427122ffcee95ebfcb5938442e5fa6f9d1"
+}
