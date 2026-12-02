@@ -1,0 +1,76 @@
+{
+  "id": "a-held-deposit-cannot-be-refunded-or-forfeited-after-handover",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.refundDeposit",
+      "input": {
+        "depositId": "DEPOSIT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "deposit.status",
+      "value": "HELD"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-refund",
+  "impl": {
+    "file": "convex/scrum968FlipBlockers.test.ts",
+    "testName": "a held deposit cannot be refunded or forfeited after handover; nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "db72f2ce1b932a0335ffd8d7da7316cbc77cf6d44040d8d7814594ea91011e25"
+}

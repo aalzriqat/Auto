@@ -1,0 +1,41 @@
+{
+  "id": "an-approval-of-another-application-of-the-same-customer-does-not-lock-this-deal",
+  "domain": "tenancy",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.voidDeposit",
+      "input": {
+        "depositId": "DEPOSIT_ID_OF_OTHER_DEAL_CUSTOMER"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "deposit.status",
+      "value": "VOIDED"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-tenancy",
+  "impl": {
+    "file": "convex/scrum968FlipBlockers.test.ts",
+    "testName": "an approval of another application on the same customer does not lock this deal's doors (tenancy of the lookup)"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "52a918f1193f1d634ae56631d71ccbca519b695b1644b3a49e20fdf8ac26a2ae"
+}

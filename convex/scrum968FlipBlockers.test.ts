@@ -89,7 +89,7 @@ describe("A3: cancelling a PENDING approval after handover", () => {
     const id = await request(s);
     await markHandedOver(s);
     const data = await refusalDataOf(cancel(s, id));
-    expect(data?.code).toBe("CASH_BALANCE_APPROVAL_PENDING_LOCKED_AFTER_HANDOVER");
+    expect(data?.code).toBe("CASH_PENDING_LOCKED_AFTER_HANDOVER");
     expect(data?.message).toMatch(/reject/i);
     expect(data?.message).not.toMatch(/finalize/i);
     expect((await s.t.run((ctx) => ctx.db.get(id)))?.status).toBe("PENDING");
@@ -108,7 +108,7 @@ describe("A3: cancelling a PENDING approval after handover", () => {
 
   test("both refusals carry EN and AR text", async () => {
     const { dictionaries } = await import("../lib/i18n/dictionaries");
-    for (const code of ["CASH_BALANCE_APPROVAL_PENDING_LOCKED_AFTER_HANDOVER", "CASH_BALANCE_TERMS_LOCKED_AFTER_HANDOVER"]) {
+    for (const code of ["CASH_PENDING_LOCKED_AFTER_HANDOVER", "CASH_TERMS_LOCKED_AFTER_HANDOVER"]) {
       expect((dictionaries.en as Record<string, string>)[`ServerError_${code}`], code).toMatch(/\w/);
       expect((dictionaries.ar as Record<string, string>)[`ServerError_${code}`], code).toMatch(/[؀-ۿ]/);
     }
@@ -151,7 +151,7 @@ describe("A5: readiness after handover while the balance switch is disabled", ()
 });
 
 describe("A1: a handed-over deal under a live approval keeps its terms", () => {
-  const BLOCKED = "CASH_BALANCE_TERMS_LOCKED_AFTER_HANDOVER";
+  const BLOCKED = "CASH_TERMS_LOCKED_AFTER_HANDOVER";
   const snapshot = (s: SeededCashApplicationDeal) => s.t.run(async (ctx) => ({
     app: await ctx.db.get(s.applicationId),
     deposits: await ctx.db.query("deposits").collect(),
@@ -243,6 +243,29 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     await s.t.run((ctx) => ctx.db.patch(s.depositId!, { quoteId: undefined }));
     const voidIt = () => s.owner.as.mutation(api.deposits.voidDeposit, { orgId: s.orgId, depositId: s.depositId!, reason: "entered in error" });
     expect(await codeOf(voidIt())).toBe(BLOCKED);
+  });
+
+  test("taking the car off the deal (releaseVehicleAllocation) is refused after handover by the live-basis guard and writes nothing", async () => {
+    const { s } = await approvedDeal("a1_release_vehicle");
+    await handover(s);
+    const before = await snapshot(s);
+    const holdsBefore = await s.t.run((ctx) => ctx.db.query("depositVehicleHolds").collect());
+    const run = () => s.owner.as.mutation(api.deposits.releaseVehicleAllocation, { orgId: s.orgId, quoteId: s.quoteId, vehicleId: s.vehicleId });
+    // Refused by the existing live-basis guard (the finance application still holds the car), not by the terms lock: the door is shut either way.
+    await expect(run()).rejects.toThrow(/still held by another part of this deal/);
+    expect(await snapshot(s)).toEqual(before);
+    expect(await s.t.run((ctx) => ctx.db.query("depositVehicleHolds").collect())).toEqual(holdsBefore);
+  });
+
+  test("re-allocating the deposit across vehicles (allocateToVehicles) cannot move this single-vehicle deal's money", async () => {
+    const { s } = await approvedDeal("a1_allocate");
+    await handover(s);
+    const before = await snapshot(s);
+    const run = () => s.owner.as.mutation(api.deposits.allocateToVehicles, {
+      orgId: s.orgId, quoteId: s.quoteId, allocations: [{ vehicleId: s.vehicleId, amount: 0 }],
+    });
+    await expect(run()).rejects.toThrow(/single vehicle/);
+    expect(await snapshot(s)).toEqual(before);
   });
 
   test("the customer lookup is bounded to the caller's organisation and to customers with a handed-over approved deal", async () => {

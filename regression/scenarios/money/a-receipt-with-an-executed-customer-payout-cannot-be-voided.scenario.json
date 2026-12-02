@@ -1,0 +1,45 @@
+{
+  "id": "a-receipt-with-an-executed-customer-payout-cannot-be-voided",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAID_OUT_PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "REFUSED"
+    },
+    {
+      "observable": "claim.status",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-paid-out",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "a receipt with an executed customer payout is refused with nothing changed"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "7dd74188ed8e0ae11a4c1c1dfbdb4ece157fde24974ac5c4f444e97b2bcbffc2"
+}

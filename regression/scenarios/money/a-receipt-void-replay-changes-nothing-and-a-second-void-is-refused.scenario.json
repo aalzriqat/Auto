@@ -1,0 +1,51 @@
+{
+  "id": "a-receipt-void-replay-changes-nothing-and-a-second-void-is-refused",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.writes",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-void-replay",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "a replay with the same key changes nothing, and a second void under a new key is refused"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "bd0fbdaaa13693817d4255befca3ac3c635c1c579a37ae23c4e92642f5fd33a5"
+}

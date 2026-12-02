@@ -1,0 +1,86 @@
+{
+  "id": "the-promised-date-cannot-be-corrected-after-handover-and-finalize-stays-reachable",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.correctExpectedPayment",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "application.status",
+      "value": "CLOSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-date",
+  "impl": {
+    "file": "convex/scrum968FlipBlockers.test.ts",
+    "testName": "the promised date cannot be corrected after handover; nothing is written; finalize still closes the deal"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "4f39d24f50d1c3a69ac350323b010b3905bd50d439288ee84ba07b9d04312506"
+}

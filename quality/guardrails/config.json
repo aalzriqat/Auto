@@ -11,10 +11,6 @@
       "reason": "Keeps the 29 deployed vehicle registrations, their validators and authorization checks, and the inspected transaction entry points together. Domain helpers hold the operation implementations."
     },
     {
-      "path": "convex/utils/financeCompanyForward.ts",
-      "reason": "Holds the one chokepoint every deposit-spending door calls, so the live-forward proof and the approved-balance terms lock (SCRUM-968 A1) are enforced at the same call; splitting them would let a door call one and miss the other."
-    },
-    {
       "path": "test-utils/supplierNavigationAudit/closurePins.ts",
       "reason": "One reviewed literal inventory ties every private audit module to its statement and source hashes, with separate lines for each hash."
     },

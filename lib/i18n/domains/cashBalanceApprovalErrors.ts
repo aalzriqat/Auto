@@ -7,16 +7,12 @@ const messages = defineBilingualMessages({
     "يمكن تسجيل دفعة على فاتورة البيع النقدي فقط. الصفقة الممولة أو المؤجرة تُسدَّد عبر خطوات التمويل الخاصة بها. لم يتم تغيير أي شيء.",
   ],
   ServerError_RECEIPT_VOID_NOT_ELIGIBLE: [
-    "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque or a customer payout, can be voided. Nothing has been changed.",
-    "لا يمكن إلغاء هذه الدفعة من هنا. يمكن إلغاء الدفعة المسجلة على فاتورة بيع نقدي فقط، بشرط ألا تكون جزءًا من شيك تمت تسويته أو من دفعة مردودة للعميل. لم يتم تغيير أي شيء.",
+    "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque, a customer payout or a reconciled cashier day, can be voided. Nothing has been changed.",
+    "لا يمكن إلغاء هذه الدفعة من هنا. يمكن إلغاء الدفعة المسجلة على فاتورة بيع نقدي فقط، بشرط ألا تكون جزءًا من شيك تمت تسويته أو من دفعة مردودة للعميل أو من يوم صندوق تمت مطابقته. لم يتم تغيير أي شيء.",
   ],
   ServerError_RECEIPT_VOID_AFTER_CREDIT_REFUND: [
     "Part of this receipt was already paid back to the customer, so it cannot be voided. An accountant must recover and reconcile that payout first. Nothing has been changed.",
     "تم رد جزء من هذه الدفعة إلى العميل، لذا لا يمكن إلغاؤها. على المحاسب استرداد تلك الدفعة وتسويتها أولًا. لم يتم تغيير أي شيء.",
-  ],
-  ServerError_RECEIPT_VOID_RECONCILED: [
-    "This receipt is already part of a reconciled cashier day, so it cannot be voided here. Nothing has been changed.",
-    "هذه الدفعة جزء من يوم صندوق تمت مطابقته، لذا لا يمكن إلغاؤها من هنا. لم يتم تغيير أي شيء.",
   ],
   ServerError_RECEIPT_VOID_SELF_REFUSED: [
     "A receipt cannot be voided by the person who recorded it. Ask another finance manager to void it. Nothing has been changed.",
@@ -78,11 +74,11 @@ const messages = defineBilingualMessages({
     "The vehicle has already been handed over, so this balance approval can no longer be cancelled or replaced. Finalize the deal. Nothing has been changed.",
     "تم تسليم المركبة بالفعل، لذا لا يمكن إلغاء موافقة الرصيد هذه أو استبدالها بعد الآن. أتمم الصفقة. لم يتم تغيير أي شيء.",
   ],
-  ServerError_CASH_BALANCE_APPROVAL_PENDING_LOCKED_AFTER_HANDOVER: [
+  ServerError_CASH_PENDING_LOCKED_AFTER_HANDOVER: [
     "The vehicle has already been handed over, so this pending balance request can no longer be cancelled. Reject it instead. Nothing has been changed.",
     "تم تسليم المركبة بالفعل، لذا لا يمكن إلغاء طلب الرصيد المعلّق هذا بعد الآن. ارفضه بدلًا من ذلك. لم يتم تغيير أي شيء.",
   ],
-  ServerError_CASH_BALANCE_TERMS_LOCKED_AFTER_HANDOVER: [
+  ServerError_CASH_TERMS_LOCKED_AFTER_HANDOVER: [
     "The vehicle has already been handed over under an approved balance, so the amounts and promised date it was approved for can no longer be changed. Finalize the deal, or cancel it. Nothing has been changed.",
     "تم تسليم المركبة بالفعل بموجب رصيد موافق عليه، لذا لا يمكن تغيير المبالغ والتاريخ الموعود الذي تمت الموافقة عليه. أتمم الصفقة أو ألغها. لم يتم تغيير أي شيء.",
   ],

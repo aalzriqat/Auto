@@ -421,6 +421,7 @@ import type * as utils_feeDocLimits from "../utils/feeDocLimits.js";
 import type * as utils_feeSummary from "../utils/feeSummary.js";
 import type * as utils_financeApplicationProjection from "../utils/financeApplicationProjection.js";
 import type * as utils_financeCompanyForward from "../utils/financeCompanyForward.js";
+import type * as utils_financeCompanyForwardGate from "../utils/financeCompanyForwardGate.js";
 import type * as utils_financeCorrectionState from "../utils/financeCorrectionState.js";
 import type * as utils_financeDealCosts_custodyIssue from "../utils/financeDealCosts/custodyIssue.js";
 import type * as utils_financeDealCosts_custodyLedger from "../utils/financeDealCosts/custodyLedger.js";
@@ -1104,6 +1105,7 @@ declare const fullApi: ApiFromModules<{
   "utils/feeSummary": typeof utils_feeSummary;
   "utils/financeApplicationProjection": typeof utils_financeApplicationProjection;
   "utils/financeCompanyForward": typeof utils_financeCompanyForward;
+  "utils/financeCompanyForwardGate": typeof utils_financeCompanyForwardGate;
   "utils/financeCorrectionState": typeof utils_financeCorrectionState;
   "utils/financeDealCosts/custodyIssue": typeof utils_financeDealCosts_custodyIssue;
   "utils/financeDealCosts/custodyLedger": typeof utils_financeDealCosts_custodyLedger;

@@ -5,7 +5,7 @@ import { cancelOpenRefundRequestsForMovement, cancelPendingInvoiceReceiptsForMov
 import { planReceiptRevocation, retireReceiptRevocationState } from "../accounting/receiptMovement";
 import { rehydrateReceiptOccurrence } from "../accounting/receiptOccurrence";
 import { revokeReceiptApplicationOccurrence, revokeReceiptOccurrence } from "../accounting/workflowHooks";
-import { getOpenPeriodForDate } from "../accountingPeriods";
+import { getOpenPeriodForDate } from "../utils/postingPeriod";
 import { writeAuditLog } from "../utils/auditLog";
 import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
 import { assertSaleInvoiceReceiptDoorsAllowed } from "../utils/customerCreditPayoutContainment";
@@ -64,7 +64,7 @@ export async function voidSaleInvoiceReceiptHandler(
       ) {
         return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
       }
-      if (payment.reconciliationId !== undefined) return refuseReceiptVoid("RECEIPT_VOID_RECONCILED");
+      if (payment.reconciliationId !== undefined) return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
 
       const movement = await ctx.db
         .query("receiptMovements")

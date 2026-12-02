@@ -55,6 +55,6 @@ export async function assertCashBalanceTermsNotLocked(
     // extra explicit org comparison here is unobservable, so none is written.
     if (app.vehicleHandoverAt === undefined) continue;
     const live = await findApprovedApproval(ctx, orgId, app._id);
-    if (live.kind !== "NONE") refuseCashBalanceApproval("CASH_BALANCE_TERMS_LOCKED_AFTER_HANDOVER");
+    if (live.kind !== "NONE") refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
   }
 }

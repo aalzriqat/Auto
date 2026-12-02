@@ -1,0 +1,39 @@
+{
+  "id": "only-a-user-who-can-view-payroll-may-read-the-held-commission-list",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "commissionHolds.listHeldCommissions",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORBIDDEN"
+    }
+  ],
+  "matrixRow": "SCRUM968-held-list-permission",
+  "impl": {
+    "file": "convex/scrum968HeldCommissions.test.ts",
+    "testName": "only a user who can view payroll may read it; a stranger to the organization cannot"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-held-commission",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "95c3152bb6dc0ff4c29d45544e30e570c123ca317e7bb6662858a07552a3e8a2"
+}

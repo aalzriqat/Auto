@@ -277,9 +277,12 @@ describe("SCRUM-313 client identity lifetime", () => {
     // `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968 PR 1) is
     // identity-guarded and ships backend-first, dark behind the balance switch;
     // its screen is the second pull request, and it joins the list until then.
+    // SCRUM-968 PR 2: `collections.voidSaleInvoiceReceipt` (the receipt void door, dark behind the invoice-receipt
+    // switch) are backend-first as well; no screen calls them yet, so they join the list until the screens land.
     expect(commandsWithNoClientCaller.sort((a, b) => a.localeCompare(b))).toEqual([
       "cashSaleBalanceApprovals.requestBalanceApproval",
       "collections.applyRetainedCredit",
+      "collections.voidSaleInvoiceReceipt",
       "financeDealCosts.migrateLegacyCustodyToLedger",
       "sourcingPayables.recordPartialPayment",
       "sourcingPayables.setDisputed",

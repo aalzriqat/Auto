@@ -231,7 +231,7 @@ describe("SCRUM-968 receipt void: what it refuses", () => {
       await ctx.db.patch(paymentId, { reconciliationId: id });
     });
     const before = await snapshot(s);
-    expect(await codeOf(voidIt(s, paymentId))).toBe("RECEIPT_VOID_RECONCILED");
+    expect(await codeOf(voidIt(s, paymentId))).toBe("RECEIPT_VOID_NOT_ELIGIBLE");
     expect(await snapshot(s)).toEqual(before);
   });
 

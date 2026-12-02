@@ -253,7 +253,7 @@ export const cancelBalanceApproval = mutation({
         const app = await requireApplication(ctx, args.orgId, approval.applicationId);
         // A PENDING row authorizes nothing and does not let the deal finalize, so its exit is reject, not finalize.
         if (app.vehicleHandoverAt !== undefined) {
-          refuse(approval.status === "PENDING" ? "CASH_BALANCE_APPROVAL_PENDING_LOCKED_AFTER_HANDOVER" : "CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+          refuse(approval.status === "PENDING" ? "CASH_PENDING_LOCKED_AFTER_HANDOVER" : "CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
         }
         await ctx.db.patch(approval._id, { status: "CANCELLED", cancelledBy: user._id, cancelledAt: Date.now(), cancelledReason: reason });
         await writeAuditLog(ctx, user, {

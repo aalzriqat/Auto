@@ -1,0 +1,45 @@
+{
+  "id": "a-pending-receipt-void-cancels-the-claim-and-leaves-the-ledger-net-unchanged",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PENDING_PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "claim.status",
+      "value": "CANCELLED"
+    },
+    {
+      "observable": "ledger.net",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-void-pending",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "voiding a pending receipt cancels the claim, voids every row it wrote and leaves the ledger net unchanged"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "971ed17f8a3794153db68af78ec685f238edd69efdf6debf4559b26f6894a462"
+}

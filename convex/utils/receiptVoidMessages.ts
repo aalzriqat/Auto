@@ -6,11 +6,9 @@ import { AppErrorCode, throwAppError } from "./errors";
  */
 export const RECEIPT_VOID_MESSAGES = {
   RECEIPT_VOID_NOT_ELIGIBLE:
-    "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque or a customer payout, can be voided. Nothing has been changed.",
+    "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque, a customer payout or a reconciled cashier day, can be voided. Nothing has been changed.",
   RECEIPT_VOID_AFTER_CREDIT_REFUND:
     "Part of this receipt was already paid back to the customer, so it cannot be voided. An accountant must recover and reconcile that payout first. Nothing has been changed.",
-  RECEIPT_VOID_RECONCILED:
-    "This receipt is already part of a reconciled cashier day, so it cannot be voided here. Nothing has been changed.",
   RECEIPT_VOID_SELF_REFUSED:
     "A receipt cannot be voided by the person who recorded it. Ask another finance manager to void it. Nothing has been changed.",
   RECEIPT_VOID_PERIOD_CLOSED:

@@ -1,0 +1,45 @@
+{
+  "id": "the-system-owner-may-void-a-receipt-he-recorded-and-it-is-recorded",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "OWNER_PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "payment.voidedAsOwnerSelf",
+      "value": true
+    },
+    {
+      "observable": "audit.action",
+      "value": "VOID_OWN_SALE_INVOICE_RECEIPT"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-owner-self",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "the system owner may void a receipt he recorded himself, and the row and the audit log say so"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "c84628aa3e8e4b7c7753059bf3a088112d15cce652e608c61871d4da508c51f1"
+}
