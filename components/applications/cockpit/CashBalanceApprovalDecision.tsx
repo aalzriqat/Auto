@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { CashBalanceFact, CashBalanceTerms, useCashBalanceFormat } from "./CashBalanceTerms";
 import { CASH_BALANCE_REASON_MAX, type CashBalancePendingApprovalView } from "./cashBalanceApprovalView";
 
-type Decision = "APPROVED" | "REJECTED";
+export type CashBalanceDecision = "APPROVED" | "REJECTED";
+type Decision = CashBalanceDecision;
 
 /**
  * SCRUM-968: one pending unpaid-balance request as the approver decides it. Surface: the Approvals inbox. Role: an
@@ -26,9 +27,11 @@ type Decision = "APPROVED" | "REJECTED";
  * approve is disabled with its reason and reject stays available as the exit. Precedent:
  * RetainedCreditRefundApprovalQueue (paused approve, available reject, own-request note, coded refusal text).
  */
-export function CashBalanceApprovalDecision({ orgId, row }: Readonly<{
+export function CashBalanceApprovalDecision({ orgId, row, onDecided }: Readonly<{
   orgId: Id<"organizations">;
   row: CashBalancePendingApprovalView;
+  /** The decided row leaves the PENDING list on the next read; the inbox keeps the outcome on screen. */
+  onDecided?: (status: CashBalanceDecision) => void;
 }>) {
   const { t } = useLanguage();
   const format = useCashBalanceFormat();
@@ -61,6 +64,7 @@ export function CashBalanceApprovalDecision({ orgId, row }: Readonly<{
       command.retire(intent);
       setFrozen(null);
       setDecided(status);
+      onDecided?.(status);
     } catch (error) {
       if (isConvexError(error)) { command.retire(intent); setFrozen(null); } else setFrozen(status);
       setFailure(getCodedErrorMessage(error, t as (key: string) => string) ?? t("CashBalanceActionFailed"));

@@ -160,3 +160,62 @@ describe("ApprovalsPage: customer-credit refund approval queue (SCRUM-831)", () 
     expect(screen.getByText("NoPendingApprovals")).toBeTruthy();
   });
 });
+
+describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => {
+  const QUEUE = "cashBalanceViews:listCashBalancePendingApprovals";
+  const pending = {
+    approvalId: "cba1", currency: "JOD", invoiceMinor: 10_000_000, appliedMinor: 2_000_000, balanceMinor: 8_000_000,
+    customerName: "Layla Haddad", vehicleLabel: "2022 Toyota Camry", promisedDate: Date.UTC(2026, 11, 20),
+    reason: "Customer pays the rest on the 20th", requestedByName: "Sam", requestedAt: Date.UTC(2026, 11, 1),
+    decisionMode: "MAY_DECIDE", approvalAvailable: true,
+  };
+
+  test("the default MANAGER (approve:requests) is shown the pending balance approvals, newest page first", () => {
+    stubs.permissions = permissionsOf("MANAGER");
+    stubs.queryResults.set(QUEUE, { results: [pending], status: "Exhausted", loadMore: () => undefined });
+    stubs.queryResults.set("approvals:listPendingApprovals", []);
+
+    render(<ApprovalsPage />);
+
+    expect(stubs.queryArgs.get(QUEUE)).toEqual({ orgId: "org1" });
+    expect(stubs.queryOptions.get(QUEUE)).toEqual({ initialNumItems: 25 });
+    const queue = screen.getByTestId("cash-balance-approval-queue");
+    expect(screen.getAllByTestId("cash-balance-approval-row")).toHaveLength(1);
+    expect(queue.textContent).toContain("Layla Haddad");
+    expect((screen.getByRole("button", { name: "CashBalanceApprove" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "CashBalanceReject" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("an empty inbox says so once the last page is read", () => {
+    stubs.permissions = ["approve:requests"];
+    stubs.queryResults.set(QUEUE, { results: [], status: "Exhausted", loadMore: () => undefined });
+    stubs.queryResults.set("approvals:listPendingApprovals", []);
+    render(<ApprovalsPage />);
+    expect(screen.getByText("CashBalanceQueueEmpty")).toBeTruthy();
+    expect(screen.queryByTestId("cash-balance-approval-row")).toBeNull();
+  });
+
+  test("the default ACCOUNTANT (no approve:requests) never asks the queue and sees no section", () => {
+    stubs.permissions = permissionsOf("ACCOUNTANT");
+    render(<ApprovalsPage />);
+    expect(stubs.queryArgs.has(QUEUE)).toBe(false);
+    expect(screen.queryByTestId("cash-balance-approval-queue")).toBeNull();
+    expect(screen.queryByTestId("cash-balance-approval-loading")).toBeNull();
+  });
+
+  test("a refused queue read degrades to its own alert instead of taking the page down", () => {
+    stubs.permissions = ["approve:requests"];
+    stubs.queryResults.set("approvals:listPendingApprovals", []);
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      stubs.queryResults.set(QUEUE, () => { throw new Error("backend refused"); });
+      render(<ApprovalsPage />);
+    } finally {
+      console.error = original;
+    }
+    const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent);
+    expect(alerts).toContain("CashBalanceQueueLoadFailed");
+    expect(screen.getByText("NoPendingApprovals")).toBeTruthy();
+  });
+});
