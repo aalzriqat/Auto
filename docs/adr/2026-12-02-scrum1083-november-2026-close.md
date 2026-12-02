@@ -16,13 +16,13 @@ The partner whose 1,500 share is added to what the showroom owes him: his existi
 
 Invariant. After the door, and only then: November net profit is exactly 4,762.000 and cash box plus banks exactly 10,363.474; every journal the door wrote is POSTED with the pinned date and period; commission payable and salaries payable are zero; advances, partner capital, commission payable and supplier payables each agree with the ledger; the balance sheet balances at 30 November and 1 December. The door refuses before writing if any pinned starting figure has moved, and rolls back if any read-back fails. A second apply writes nothing.
 
-Role policy. Internal function only, no public door. The actor is the pinned OWNER user; the door checks his role and his finance and payroll permissions itself and writes one audit row listing every event, journal and row. The owner is one of the seven paid employees; his recorded instruction covers that. Partner profit distribution stays switched off for the pilot; the door reaches the private movement function only through a wrapper that accepts registry items.
+Role policy. Internal function only, no public door. The actor is the pinned OWNER user; the door checks that he holds the OWNER role itself and writes one audit row listing the journal number of every entry it posted. The owner is one of the seven paid employees; his recorded instruction covers that. Partner profit distribution stays switched off for the pilot; the door reaches the private movement function only through a wrapper that accepts registry items.
 
 Consequences.
 - Cash on Hand alone reads negative at 30 November because the owner's own bank-to-cash transfer is dated 1 December; cash plus banks is exact. His entry is left as he dated it.
 - Payslips for three employees understate the pre-system commission share: payroll items have no field for it.
 - November is not period-closed by the door.
-- The door depends on the balance-sheet fix for contra accounts (SCRUM-1084): partner draws make the balance sheet report itself unbalanced until it is deployed.
+- The door depends on the balance-sheet fix for contra accounts (SCRUM-1084, on main): its read-back runs the balance-sheet report's own calculation at 30 November and 1 December and refuses unless both balance, and partner draws would leave that report unbalanced without the fix.
 - December payroll is untouched and still has the engine's limits; the payroll redesign owns that.
 
 Alternatives rejected.
