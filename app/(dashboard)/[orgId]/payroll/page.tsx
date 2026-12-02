@@ -25,6 +25,7 @@ import { useCommandIdentity } from "@/hooks/useCommandIdentity";
 import { getLocalizedErrorMessage, isConvexError } from "@/lib/errors";
 import { PayrollBankPicker } from "@/components/payroll/PayrollBankPicker";
 import { AdvanceStatusCell } from "@/components/payroll/AdvanceStatusCell";
+import { HeldCommissionsSection } from "@/components/payroll/HeldCommissionsPanel";
 import { Wallet, Coins, CalendarClock } from "lucide-react";
 
 const METHODS = ["CASH", "BANK_TRANSFER", "CHEQUE", "CARD"] as const;
@@ -529,6 +530,8 @@ function PayrollContent() {
             )}
           </CardContent>
         </Card>
+
+        {activeOrgId && <HeldCommissionsSection orgId={activeOrgId} />}
       </div>
   );
 }
