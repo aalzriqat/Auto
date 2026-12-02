@@ -1,0 +1,82 @@
+{
+  "id": "a-deposit-arriving-after-approval-voids-the-approval-at-close",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.create",
+      "input": {
+        "quoteId": "QUOTE_ID",
+        "amount": 1000,
+        "method": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "CASH_BALANCE_APPROVAL_INVALID"
+    },
+    {
+      "observable": "approval.status",
+      "value": "APPROVED"
+    },
+    {
+      "observable": "sale.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-change",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "G1: terms changed after approval (another deposit arrived) refuses and writes nothing"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-completion-gates",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "b89ea48af0680afd67988a63ff23fd15942c845fa2d464fd9e60993e44369673"
+}

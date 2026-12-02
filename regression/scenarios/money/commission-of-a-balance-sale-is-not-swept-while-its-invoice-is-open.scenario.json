@@ -1,0 +1,45 @@
+{
+  "id": "commission-of-a-balance-sale-is-not-swept-while-its-invoice-is-open",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "payroll.createRun",
+      "input": {
+        "periodMonth": 12
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "payroll.run.created",
+      "value": false
+    },
+    {
+      "observable": "sale.commissionPaidAt",
+      "value": "UNSET"
+    }
+  ],
+  "matrixRow": "SCRUM968-commission-hold",
+  "impl": {
+    "file": "convex/scrum968BalanceCommissionHold.test.ts",
+    "testName": "a balance sale with the invoice still open is not swept into a run"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-commission-hold",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "1b283896eb791f047a8dcf8c517af492c890d54f35823584f328397d394ce80e"
+}
