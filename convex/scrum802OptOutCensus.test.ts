@@ -92,6 +92,22 @@ const MUST_RUN_WITH_REAL_SWITCH = [
 // that switch, so it is neither an opt-out nor allowed to touch the full-payment switch.
 const EXTRAS_SWITCH_ATTACKS: readonly string[] = ["convex/scrum802CashSaleExtrasSwitchAttack.test.ts"];
 
+// SCRUM-968: suites that flip ONLY the approved-balance switch (CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED) through the
+// test adapter `saleDebtSwitchModule(await importOriginal(), state)`. Like the extras attacks they are not opt-outs, never
+// name the full-payment switch, and declare NON-PILOT-CERTIFYING in their header.
+const BALANCE_SWITCH_SUITES: readonly string[] = [
+  "convex/scrum968ApprovedBalance.test.ts",
+  "convex/scrum968BalanceCommissionHold.test.ts",
+  "convex/scrum968CashHandoverGate.test.ts",
+];
+const BALANCE_ADAPTER = /saleDebtSwitchModule\(\s*await importOriginal\(\)\s*,\s*\w+\s*\)/;
+function flipsOnlyTheBalanceSwitch(src: string): boolean {
+  return (
+    BALANCE_ADAPTER.test(src) && src.includes("NON-PILOT-CERTIFYING") && !src.includes(MARK) &&
+    !src.includes(FULL) && !src.includes("CASH_SALE_EXTRAS_PILOT_REFUSED")
+  );
+}
+
 // Mirrors vitest.config.ts: include **/*.test.ts(x) from the repository root, exclude these directories.
 const EXCLUDED_DIRS = new Set(["node_modules", ".next", "out", "build", "apps", "packages"]);
 
@@ -323,6 +339,7 @@ describe("SCRUM-802 opt-out census", () => {
     const unmarked = all.filter((path) => {
       const src = readFileSync(path, "utf8");
       if (EXTRAS_SWITCH_ATTACKS.includes(path)) return !flipsOnlyTheExtrasSwitch(src);
+      if (BALANCE_SWITCH_SUITES.includes(path)) return !flipsOnlyTheBalanceSwitch(src);
       return turnsSwitchOff(src) && !src.includes(MARK);
     });
     expect(unmarked).toEqual([]);
@@ -340,6 +357,14 @@ describe("SCRUM-802 opt-out census", () => {
       expect(all).toContain(path);
       expect(optedOut).not.toContain(path);
       expect(flipsOnlyTheExtrasSwitch(readFileSync(path, "utf8"))).toBe(true);
+    }
+  });
+
+  test("the approved-balance suites exist, flip only that switch through the adapter, and are not opt-outs", () => {
+    for (const path of BALANCE_SWITCH_SUITES) {
+      expect(all).toContain(path);
+      expect(optedOut).not.toContain(path);
+      expect(flipsOnlyTheBalanceSwitch(readFileSync(path, "utf8"))).toBe(true);
     }
   });
 
