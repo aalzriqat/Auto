@@ -4,17 +4,15 @@ import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
 import { isSystemOwnerRole, PERMISSIONS, type Permission } from "./utils/permissions";
-import { assertOrgEconomicallyActive } from "./utils/orgLifecycle";
 import { orgResetState } from "./utils/orgResetGeneration";
 import { getOpenPeriodForDate } from "./accountingPeriods";
 import { auditLog } from "./financialAudit";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { openingJournalLines, openingLedgerHasActivity, verifiedOpeningVoidPair } from "./utils/openingVoidProof";
 import { openingChangeBoundary, refuseOpeningChange } from "./utils/openingMaintenanceErrors";
-import { prepareOpeningVoidTargets, removeOpeningVoidTargets } from "./utils/openingVoidCleanup";
+import { assertVoidStartable, prepareOpeningVoidTargets, removeOpeningVoidTargets } from "./utils/openingVoidCleanup";
 import { assertNoOpeningVoidReferences } from "./utils/openingVoidReferences";
 import { inTurn } from "./utils/transactionReadHeadroom";
-import { assertCashBalanceTermsNotLocked } from "./utils/cashBalanceTermsLock";
 import { openingAllocationValidator } from "./utils/openingAllocationValidators";
 import { loadOpeningSourceIdentity } from "./utils/openingSourceIdentity";
 import { canManageOpeningPayroll, containsEmployeeAdvanceControl } from "./utils/openingPayrollVisibility";
@@ -35,16 +33,8 @@ async function requireOpeningMaintenanceAuthority(ctx: QueryCtx, draft: Opening)
   return requireTenantAuth(ctx, draft.orgId, required);
 }
 
-/** SCRUM-968 A1: the void deletes the opening deposit rows, which are inputs of a handed-over cash deal's approved terms. */
-async function assertOpeningDepositsNotLockedByApproval(ctx: QueryCtx, draft: Opening) {
-  const customerIds = new Set<Id<"customers">>();
-  for (const row of draft.allocations ?? []) if (row.kind === "CUSTOMER_DEPOSIT") customerIds.add(row.customerId);
-  await inTurn([...customerIds], customerId => assertCashBalanceTermsNotLocked(ctx, draft.orgId, { customerId }));
-}
-
 async function inspectVoid(ctx: QueryCtx, draft: Opening) {
-  await assertOrgEconomicallyActive(ctx, draft.orgId);
-  await assertOpeningDepositsNotLockedByApproval(ctx, draft);
+  await assertVoidStartable(ctx, draft);
   const org = await ctx.db.get(draft.orgId);
   if (orgResetState(org).inProgress || org?.openingCleanupPayableScan || org?.openingCleanupReferenceScan) refuseOpeningChange("OPENING_VOID_CONFLICT");
   if (draft.status !== "POSTED" || !draft.journalEntryId) refuseOpeningChange("OPENING_CHANGE_STATE");

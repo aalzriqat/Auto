@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { findApprovedApproval } from "./cashBalanceApproval";
 import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
+import { inTurn } from "./transactionReadHeadroom";
 
 /** Bound on the applications one quote or customer can hold; more than this cannot be judged, so it is not scanned further. */
 const MAX_SCOPE_APPLICATIONS = 50;
@@ -49,6 +50,24 @@ export async function assertCashBalanceTermsNotLocked(
         .take(MAX_SCOPE_APPLICATIONS))
     );
   }
+  await refuseWhenLive(ctx, orgId, applications);
+}
+
+/**
+ * SCRUM-968 A1 for the opening void: it deletes the opening deposit rows, which are inputs of a handed-over cash deal's approved
+ * terms, so every customer deposit of the opening is locked like any other door that changes them.
+ */
+export async function assertOpeningAllocationsNotLocked(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  allocations: Doc<"openingBalanceDrafts">["allocations"]
+): Promise<void> {
+  const customerIds = new Set<Id<"customers">>();
+  for (const row of allocations ?? []) if (row.kind === "CUSTOMER_DEPOSIT") customerIds.add(row.customerId);
+  await inTurn([...customerIds], (customerId) => assertCashBalanceTermsNotLocked(ctx, orgId, { customerId }));
+}
+
+async function refuseWhenLive(ctx: QueryCtx, orgId: Id<"organizations">, applications: Doc<"financeApplications">[]): Promise<void> {
   for (const app of applications) {
     // by_customer is not org-keyed; the tenant boundary is findApprovedApproval's org key (an application of another
     // organisation has no APPROVED row under this orgId). Pinned by the cross-organisation test, and mutant-proven: an
