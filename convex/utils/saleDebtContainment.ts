@@ -44,6 +44,17 @@ export const CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED = true as const;
  */
 export const CASH_SALE_EXTRAS_PILOT_REFUSED = true as const;
 
+/**
+ * SCRUM-968 (owner ruling 2026-12-02, "cash deals must work with no blockers"): while this is on, a cash completion
+ * still needs its invoice paid in full by deposits (pay-first, above) and no balance approval is honoured at completion.
+ * Turning it OFF lets a cash APPLICATION deal be finalized under an APPROVED, unconsumed balance approval whose terms
+ * equal the terms recomputed inside the completing mutation (see docs/adr/2026-12-02-scrum968-cash-deal-approved-balance.md),
+ * and lets a cash application register its expected payment before handover. The handover refusal for an unapproved
+ * balance is NOT behind this switch: it is containment and ships live. Flip it only together with the receipt doors
+ * (a customer must be able to pay the balance) and after the certification round; a code change reviewed on its own,
+ * never an env var. To roll back set it back to `true`: sales already completed with a balance keep their receivable.
+ */
+export const CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED = true as const;
 // English text equals `ServerError_<code>` in lib/i18n/domains/common.ts.
 export const SALE_DEBT_CONTAINMENT_REFUSALS = {
   SALE_DEBT_COMPETING_RECEIVABLE_REFUSED:

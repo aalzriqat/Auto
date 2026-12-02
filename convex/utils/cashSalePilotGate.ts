@@ -1,8 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { outstandingFromReceivableDoc } from "../subledger";
-import { allocatedDepositForVehicle } from "./depositAllocation";
-import { selectOpeningDepositsForSale } from "./openingDepositSelection";
+import { cashCompletionTerms, isCashCompletion, type CashCompletionTermsInput } from "./cashCompletionTerms";
 import { CASH_SALE_EXTRAS_PILOT_REFUSED, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, refuseSaleDebt } from "./saleDebtContainment";
 
 /**
@@ -18,13 +17,7 @@ import { CASH_SALE_EXTRAS_PILOT_REFUSED, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, 
 /** Documents read per customer; a customer never legitimately has more than a handful of sale invoices. */
 const CUSTOMER_DOC_READ_LIMIT = 200;
 
-/** A sale whose customer debt is a cash invoice: not financed, not leased, and no financed plan governs it. */
-export function isCashCompletion(args: {
-  financingType?: "CASH" | "FINANCED" | "LEASE";
-  financedSalePlan?: unknown;
-}): boolean {
-  return args.financingType !== "FINANCED" && args.financingType !== "LEASE" && !args.financedSalePlan;
-}
+export { isCashCompletion };
 
 /**
  * Owner ruling (2026-10-19, "deposit only"): does a trade-in allocation count toward "pay in full first"?
@@ -72,18 +65,13 @@ export async function assertCashSaleInvoiceFullyPaid(
   }
 }
 
-/** What the completion's deposit resolution is told to do with the held deposit (mirrors `args.depositResolution`). */
-export type PayFirstDepositTreatment =
-  | "APPLY_TO_DEALER_AMOUNT"
-  | "APPLY_TO_TRANSACTION_SETTLEMENT"
-  | "REFUND_TO_CUSTOMER"
-  | "FORFEITED"
-  | "OTHER";
+export type { PayFirstDepositTreatment } from "./cashCompletionTerms";
 
 /**
  * The READ-ONLY, pre-write form of the pay-first rule (Codex Seat 2: the refusal must come before the first sale write on
- * every completion path, not be rolled back after the writes). It derives, WITHOUT writing, the amount
- * `resolveReservationDeposits` would apply to this car's customer invoice, and refuses on the exact unpaid balance:
+ * every completion path, not be rolled back after the writes). It refuses on the exact unpaid balance that the shared
+ * `cashCompletionTerms` derives WITHOUT writing (SCRUM-968 moved the derivation there so the balance request, readiness,
+ * handover and the completion gates read the same numbers; this gate's behaviour is unchanged). The rules it relies on:
  *
  *  - only the car's own held, allocated deposit can be applied (`allocatedDepositForVehicle`); a forfeited, refunded or
  *    already-applied deposit is not "held" and a trade-in never counts (`TRADE_IN_COUNTS_TOWARD_CASH_PAY_FIRST` is not
@@ -106,76 +94,11 @@ export type PayFirstDepositTreatment =
  */
 export async function assertCashSaleDepositsPayInvoiceBeforeWrites(
   ctx: QueryCtx | MutationCtx,
-  args: {
-    quoteId?: Id<"quotes">;
-    vehicleId: Id<"vehicles">;
-    currency: string;
-    invoiceMinor: number;
-    financingType?: "CASH" | "FINANCED" | "LEASE";
-    financedSalePlan?: unknown;
-    /** The treatment the caller states for the held deposit, if any. */
-    treatment?: PayFirstDepositTreatment;
-    /** Consigned/agent stock settled DIRECT_TO_SUPPLIER: the deposit goes to the supplier settlement, not the invoice. */
-    settlesDirectToSupplierOnSourcedStock: boolean;
-    /**
-     * SCRUM-858 S1: the buyer, so a named opening reservation deposit (customer-keyed, no quote) counts toward the
-     * invoice exactly as `resolveReservationDeposits` will apply it. Read through the same selection the writer uses.
-     */
-    opening: { orgId: Id<"organizations">; customerId: Id<"customers"> };
-  }
+  args: CashCompletionTermsInput
 ): Promise<void> {
-  if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED || !isCashCompletion(args) || args.invoiceMinor <= 0) return;
-  const openingCoversMinor = async (capMinor: number): Promise<number> =>
-    (await selectOpeningDepositsForSale(ctx, {
-      orgId: args.opening.orgId,
-      customerId: args.opening.customerId,
-      vehicleId: args.vehicleId,
-      currency: args.currency,
-      capMinor,
-    })).reduce((sum, pick) => sum + pick.rowMinor, 0);
-  if (!args.quoteId) {
-    if ((await openingCoversMinor(args.invoiceMinor)) < args.invoiceMinor) refuseSaleDebt("CASH_SALE_BALANCE_UNPAID_REFUSED");
-    return;
-  }
-  const allocation = await allocatedDepositForVehicle(ctx, {
-    quoteId: args.quoteId,
-    vehicleId: args.vehicleId,
-    currency: args.currency,
-  });
-  if (allocation.kind === "NOT_ALLOCATED") return; // the completion's allocation-required refusal comes first
-  const heldMinor = allocation.allocatedMinor;
-  const fitsTheBill = heldMinor <= args.invoiceMinor;
-
-  let appliedMinor: number | "LEFT_TO_COMPLETION";
-  if (heldMinor === 0) {
-    appliedMinor = 0; // no deposit, or a car carrying none of it
-  } else {
-    switch (args.treatment) {
-      case undefined:
-      case "APPLY_TO_DEALER_AMOUNT":
-        appliedMinor = fitsTheBill ? heldMinor : "LEFT_TO_COMPLETION";
-        break;
-      case "APPLY_TO_TRANSACTION_SETTLEMENT":
-        // Defensive: on the direct-to-supplier route of sourced stock the customer is billed nothing for the car, so a
-        // cash invoice there is 0 and returns before this switch. Kept so the mirror of `resolveReservationDeposits`
-        // stays complete if that ever changes.
-        appliedMinor = args.settlesDirectToSupplierOnSourcedStock ? 0 : fitsTheBill ? heldMinor : "LEFT_TO_COMPLETION";
-        break;
-      case "REFUND_TO_CUSTOMER":
-      case "FORFEITED":
-      case "OTHER":
-        // None of these pays the invoice, whether the deposit is shared with other cars or not and whether or not an
-        // OTHER carries a reason: the unpaid balance is refused here, before the sale row, and the release path's own
-        // refusals (shared deposit, missing reason, creator cannot resolve) are not reached.
-        appliedMinor = 0;
-        break;
-    }
-  }
-  if (appliedMinor === "LEFT_TO_COMPLETION") return;
-  // A named opening reservation deposit pays what the quote-keyed deposit did not (the writer caps it the same way).
-  const stillDueMinor = args.invoiceMinor - appliedMinor;
-  const openingMinor = stillDueMinor > 0 ? await openingCoversMinor(stillDueMinor) : 0;
-  if (appliedMinor + openingMinor < args.invoiceMinor) refuseSaleDebt("CASH_SALE_BALANCE_UNPAID_REFUSED");
+  if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED) return;
+  const terms = await cashCompletionTerms(ctx, args);
+  if (terms.kind === "CASH" && terms.balanceMinor > 0) refuseSaleDebt("CASH_SALE_BALANCE_UNPAID_REFUSED");
 }
 
 const positive = (n: number | null | undefined): boolean => typeof n === "number" && n > 0;

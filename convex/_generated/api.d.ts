@@ -341,6 +341,7 @@ import type * as utils_authorityDispatchScheduler from "../utils/authorityDispat
 import type * as utils_bankAccountGuards from "../utils/bankAccountGuards.js";
 import type * as utils_canonicalPaymentWriter from "../utils/canonicalPaymentWriter.js";
 import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.js";
+import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js";
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
@@ -1004,6 +1005,7 @@ declare const fullApi: ApiFromModules<{
   "utils/bankAccountGuards": typeof utils_bankAccountGuards;
   "utils/canonicalPaymentWriter": typeof utils_canonicalPaymentWriter;
   "utils/cashCloseoutTriggers": typeof utils_cashCloseoutTriggers;
+  "utils/cashCompletionTerms": typeof utils_cashCompletionTerms;
   "utils/cashDealFigures": typeof utils_cashDealFigures;
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;
