@@ -36,7 +36,7 @@ const saleId = "sale1" as Id<"sales">;
 const collectionPaymentId = "pay1" as Id<"collectionPayments">;
 const receipt = (over: Partial<SaleInvoiceReceiptView> = {}): SaleInvoiceReceiptView => ({
   collectionPaymentId, amountMinor: 1_500_250, currency: "JOD", receivedAt: Date.UTC(2026, 11, 2, 9),
-  status: "POSTED", voidMode: "MAY_VOID", voidedAsOwnerSelf: false, ...over,
+  status: "POSTED", voidMode: "MAY_VOID", voidedAsOwnerSelf: false, recordedByName: "Rami Haddad", ...over,
 });
 const renderAction = (over: Partial<SaleInvoiceReceiptView> = {}, doors = true) =>
   render(<VoidSaleInvoiceReceiptAction orgId={orgId} saleId={saleId} receipt={receipt(over)} saleInvoiceDoorsAvailable={doors} />);

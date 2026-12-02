@@ -1,85 +1,45 @@
-import type { Id } from "@/convex/_generated/dataModel";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
 
 /**
- * SCRUM-968 PR 3: what the cash-balance screens display, and nothing they compute. Every field is a server value.
- *
- * No Convex query returns these shapes yet (the backend has the mutations only). They are the read contract the
- * screens are written against, so the queries can be added in convex/ and wired without reshaping the UI:
- *  - CashBalanceApplicationView  <- one application's server terms and its latest balance approval (salesperson view).
- *  - CashBalancePendingApprovalView <- one PENDING approval in the approver's inbox, with the viewer's decision mode.
- *  - SaleInvoiceReceiptView <- one receipt recorded against a sale's invoice, with the viewer's void mode.
+ * SCRUM-968 PR 3: what the cash-balance screens display, and nothing they compute. Every field is a server value, and
+ * every type here is derived from the query that returns it, so a backend change to a shape fails the screens' typecheck
+ * instead of drifting from a hand copy (precedent: CashNoCostCloseout's `FunctionReturnType` closeout type).
+ *  - CashBalanceApplicationView    <- cashBalanceViews.cashBalanceApplicationView (salesperson view, view:sales).
+ *  - CashBalancePendingApprovalView <- one row of cashBalanceViews.listCashBalancePendingApprovals (approve:requests).
+ *  - SaleInvoiceReceiptView        <- one row of saleInvoiceReceiptViews.listSaleInvoiceReceipts (view:finance).
  * An absent availability flag means unavailable (SCRUM-724 precedent), so a missing field can only hide an action.
  */
 
-export type CashBalanceApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "SUPERSEDED" | "CONSUMED";
+/** `null` from the server means the application is not in the caller's organisation; the screens never render that. */
+export type CashBalanceApplicationView = NonNullable<
+  FunctionReturnType<typeof api.cashBalanceViews.cashBalanceApplicationView>
+>;
 
-/** The server's display-only `approvalVerdict` for the latest approval; the handover/finalize gates re-check it. */
-export type CashBalanceValidity = "VALID" | "TERMS_CHANGED" | "DATE_CHANGED" | "PROMISE_EXPIRED" | "NOT_CASH";
+/** The latest balance approval of the application, with the server's display-only `approvalVerdict` as `validity`. */
+export type CashBalanceApprovalRowView = NonNullable<CashBalanceApplicationView["latest"]>;
 
-export interface CashBalanceTermsView {
-  currency: string;
-  invoiceMinor: number;
-  appliedMinor: number;
-  balanceMinor: number;
-}
+/** The server-computed cash terms (`applicationCashTerms`); null when the application is not a cash sale. */
+export type CashBalanceTermsView = NonNullable<CashBalanceApplicationView["terms"]>;
 
-export interface CashBalanceApprovalRowView extends CashBalanceTermsView {
-  approvalId: Id<"cashSaleBalanceApprovals">;
-  status: CashBalanceApprovalStatus;
-  promisedDate: number;
-  reason: string;
-  requestedByName: string | null;
-  requestedAt: number;
-  decidedByName: string | null;
-  decidedAt: number | null;
-  decisionNotes: string | null;
-  /** Schema field `selfApprovedAsOwner` (the ADR calls it approvedAsOwnerSelf). */
-  selfApprovedAsOwner: boolean;
-  validity: CashBalanceValidity | null;
-}
+export type CashBalanceApprovalStatus = CashBalanceApprovalRowView["status"];
 
-export interface CashBalanceApplicationView {
-  applicationId: Id<"financeApplications">;
-  /** CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED is off on the server. */
-  approvalAvailable: boolean;
-  handedOver: boolean;
-  /** null when the server cannot compute the cash terms right now. */
-  terms: CashBalanceTermsView | null;
-  promisedDate: number | null;
-  /** The server would accept a request from this viewer now (open, cash, balance > 0, date valid, not locked). */
-  canRequest: boolean;
-  /** The server would accept this viewer cancelling the latest approval now. */
-  canCancel: boolean;
-  latest: CashBalanceApprovalRowView | null;
-}
+/** The handover/finalize gates re-check the approval; this is the same verdict for display. */
+export type CashBalanceValidity = NonNullable<CashBalanceApprovalRowView["validity"]>;
+
+export type CashBalancePendingApprovalView = FunctionReturnType<
+  typeof api.cashBalanceViews.listCashBalancePendingApprovals
+>["page"][number];
 
 /** MAY_DECIDE: an approver who is neither requester nor salesperson. OWNER_SELF: the system owner on his own deal. */
-export type CashBalanceDecisionMode = "MAY_DECIDE" | "OWNER_SELF" | "OWN_REQUEST";
+export type CashBalanceDecisionMode = CashBalancePendingApprovalView["decisionMode"];
 
-export interface CashBalancePendingApprovalView extends CashBalanceTermsView {
-  approvalId: Id<"cashSaleBalanceApprovals">;
-  customerName: string | null;
-  vehicleLabel: string | null;
-  promisedDate: number;
-  reason: string;
-  requestedByName: string | null;
-  requestedAt: number;
-  decisionMode: CashBalanceDecisionMode;
-  approvalAvailable: boolean;
-}
+export type SaleInvoiceReceiptView = FunctionReturnType<
+  typeof api.saleInvoiceReceiptViews.listSaleInvoiceReceipts
+>[number];
 
 /** MAY_VOID: a finance manager who did not record it. OWNER_SELF: the owner voiding his own. OWN_RECEIPT: refused. */
-export type SaleReceiptVoidMode = "MAY_VOID" | "OWNER_SELF" | "OWN_RECEIPT" | "NOT_VOIDABLE";
-
-export interface SaleInvoiceReceiptView {
-  collectionPaymentId: Id<"collectionPayments">;
-  amountMinor: number;
-  currency: string;
-  receivedAt: number;
-  status: "POSTED" | "VOIDED";
-  voidMode: SaleReceiptVoidMode;
-  voidedAsOwnerSelf: boolean;
-}
+export type SaleReceiptVoidMode = SaleInvoiceReceiptView["voidMode"];
 
 /** The maximum the server accepts for a request, cancel or void reason (cleanReason). */
 export const CASH_BALANCE_REASON_MAX = 500;
