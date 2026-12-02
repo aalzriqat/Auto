@@ -27,12 +27,16 @@ function saleDate(value: number | undefined, locale: MoneyLocale): string {
     .format(new Date(value));
 }
 
+type PanelProps = Readonly<{ orgId: Id<"organizations">; canOpenSale: boolean }>;
+
 /**
  * SCRUM-968: commissions payroll holds until the customer settles the sale invoice. Read-only; the server decides which
  * commission is held, why, and what is still owed (`commissionHolds.listHeldCommissions`, VIEW_PAYROLL). Mount only
  * inside the payroll page's `view:payroll` guard. Precedent: OpeningCommissionLiabilitiesPanel.
+ * `canOpenSale` is the parent's view:sales check: the "open sale" link goes to the deal page, which is guarded on
+ * view:sales, so without it the row shows no link (and no link column) rather than one that leads to a refusal.
  */
-export function HeldCommissionsPanel({ orgId }: Readonly<{ orgId: Id<"organizations"> }>) {
+export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
   const { t, locale } = useLanguage();
   const result = useQuery(api.commissionHolds.listHeldCommissions, { orgId });
   const held: HeldCommission[] = result?.held ?? [];
@@ -58,7 +62,7 @@ export function HeldCommissionsPanel({ orgId }: Readonly<{ orgId: Id<"organizati
                   <TableHead className="text-end">{t("HeldCommissionsAmount")}</TableHead>
                   <TableHead className="text-end">{t("HeldCommissionsOutstanding")}</TableHead>
                   <TableHead>{t("HeldCommissionsReason")}</TableHead>
-                  <TableHead><span className="sr-only">{t("HeldCommissionsOpenSale")}</span></TableHead>
+                  {canOpenSale && <TableHead><span className="sr-only">{t("HeldCommissionsOpenSale")}</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -73,11 +77,13 @@ export function HeldCommissionsPanel({ orgId }: Readonly<{ orgId: Id<"organizati
                       <bdi dir="ltr" className="tabular-nums">{money(row?.invoiceOutstandingMinor, row?.currency ?? "", locale)}</bdi>
                     </TableCell>
                     <TableCell className="text-sm">{t(`HeldCommissionReason_${row.reason}`)}</TableCell>
-                    <TableCell>
-                      <Link className="text-sm text-primary underline-offset-4 hover:underline" href={`/${orgId}/sales/${row.saleId}/deal`}>
-                        {t("HeldCommissionsOpenSale")}
-                      </Link>
-                    </TableCell>
+                    {canOpenSale && (
+                      <TableCell>
+                        <Link className="text-sm text-primary underline-offset-4 hover:underline" href={`/${orgId}/sales/${row.saleId}/deal`}>
+                          {t("HeldCommissionsOpenSale")}
+                        </Link>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -91,11 +97,11 @@ export function HeldCommissionsPanel({ orgId }: Readonly<{ orgId: Id<"organizati
 }
 
 /** The panel behind its own error boundary, so a failed read shows a localized line instead of taking the payroll page down. */
-export function HeldCommissionsSection({ orgId }: Readonly<{ orgId: Id<"organizations"> }>) {
+export function HeldCommissionsSection({ orgId, canOpenSale }: PanelProps) {
   const { t } = useLanguage();
   return (
     <MoneySurfaceErrorBoundary key={orgId} fallback={<p role="alert" className="text-sm text-destructive">{t("HeldCommissionsLoadFailed")}</p>}>
-      <HeldCommissionsPanel orgId={orgId} />
+      <HeldCommissionsPanel orgId={orgId} canOpenSale={canOpenSale} />
     </MoneySurfaceErrorBoundary>
   );
 }

@@ -47,21 +47,21 @@ const row = (over: Partial<Held> = {}): Held => ({
 });
 
 test("reads only the held-commission list and says it is loading until it arrives", () => {
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   expect(screen.getByRole("status").textContent).toBe(dictionaries.en.HeldCommissionsLoading);
   expect(state.calls).toEqual([{ name: "commissionHolds:listHeldCommissions", args: { orgId } }]);
 });
 
 test("an empty list says no commission is held", () => {
   state.result = { held: [], truncated: false };
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   expect(screen.getByText(dictionaries.en.HeldCommissionsEmpty)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
 test("lists each held commission with the server's amounts and its reason, and links the sale", () => {
   state.result = { held: [row(), row({ saleId: "sale2" as Id<"sales">, salespersonName: "Huda", reason: "INVOICE_UNPROVABLE", invoiceOutstandingMinor: null })], truncated: false };
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows).toHaveLength(2);
   const first = within(rows[0]!);
@@ -76,16 +76,26 @@ test("lists each held commission with the server's amounts and its reason, and l
   expect(screen.queryByText(dictionaries.en.HeldCommissionsTruncated)).toBeNull();
 });
 
+// The link opens the deal page, which is guarded on view:sales; payroll staff without it get the row without a dead link.
+test("without view:sales the row shows no link to the sale and no empty link column", () => {
+  state.result = { held: [row()], truncated: false };
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale={false} />);
+  expect(screen.getByText("Rami")).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByText(dictionaries.en.HeldCommissionsOpenSale)).toBeNull();
+  expect(screen.getAllByRole("columnheader")).toHaveLength(5);
+});
+
 test("a truncated list says more may be held", () => {
   state.result = { held: [row()], truncated: true };
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   expect(screen.getByRole("note").textContent).toBe(dictionaries.en.HeldCommissionsTruncated);
 });
 
 test("Arabic shows the Arabic reason and the Arabic currency symbol with Western digits", () => {
   state.locale = "ar";
   state.result = { held: [row()], truncated: false };
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   expect(screen.getByText(dictionaries.ar.HeldCommissionsTitle)).toBeTruthy();
   expect(screen.getByText(dictionaries.ar.HeldCommissionReason_INVOICE_UNSETTLED)).toBeTruthy();
   expect(screen.getByText("125.500 د.أ")).toBeTruthy();
@@ -94,7 +104,7 @@ test("Arabic shows the Arabic reason and the Arabic currency symbol with Western
 test("a failed read shows the localized load failure instead of the server's message", () => {
   state.fail = true;
   const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  render(<HeldCommissionsSection orgId={orgId} />);
+  render(<HeldCommissionsSection orgId={orgId} canOpenSale />);
   expect(screen.getByRole("alert").textContent).toBe(dictionaries.en.HeldCommissionsLoadFailed);
   expect(screen.queryByText("raw server detail")).toBeNull();
   quiet.mockRestore();
@@ -102,6 +112,6 @@ test("a failed read shows the localized load failure instead of the server's mes
 
 test("a row with an unrenderable sale date shows a dash rather than failing the page", () => {
   state.result = { held: [row({ saleDate: Number.MAX_VALUE, invoiceOutstandingMinor: 1 })], truncated: false };
-  render(<HeldCommissionsPanel orgId={orgId} />);
+  render(<HeldCommissionsPanel orgId={orgId} canOpenSale />);
   expect(screen.getAllByText("—")).toHaveLength(1);
 });

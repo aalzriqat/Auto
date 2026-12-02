@@ -41,9 +41,9 @@ function PayrollContent() {
   const { t } = useLanguage();
   const { format } = useCurrency();
 
-  const canManage =
-    useQuery(api.memberships.getMyMembership, activeOrgId ? { orgId: activeOrgId } : "skip")
-      ?.permissions.includes("manage:payroll") ?? false;
+  const myPermissions =
+    useQuery(api.memberships.getMyMembership, activeOrgId ? { orgId: activeOrgId } : "skip")?.permissions;
+  const canManage = myPermissions?.includes("manage:payroll") ?? false;
 
   const { results: members } = usePaginatedQuery(
     api.memberships.list,
@@ -533,7 +533,7 @@ function PayrollContent() {
           </CardContent>
         </Card>
 
-        {activeOrgId && <HeldCommissionsSection orgId={activeOrgId} />}
+        {activeOrgId && <HeldCommissionsSection orgId={activeOrgId} canOpenSale={myPermissions?.includes("view:sales") ?? false} />}
       </div>
   );
 }
