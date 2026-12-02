@@ -7,6 +7,9 @@ import { reverseEventIfPosted } from "../convex/accounting/workflow/reversal";
 import { reverseAccountingEvent } from "../convex/accounting/reversals";
 import { ensureCloseDifferenceAccount } from "../convex/accounting/chartAccountsProvision";
 import { recordRegisteredPartnerMovement } from "../convex/partnerEquity";
+import {
+  hookCommissionAccrued, hookCommissionAdjusted, hookDealCommissionLineAccrued, hookEmployeeAdvancePaid,
+} from "../convex/accounting/workflowHooks";
 
 /** Posts one command through the engine on the production builder. */
 export const postEvent = internalMutation({
@@ -49,6 +52,21 @@ export const reverseWorkflow = internalMutation({
     orgId: a.orgId, sourceType: a.sourceType, sourceId: a.sourceId, eventType: a.eventType as never, eventVersion: a.eventVersion,
     reversalDate: a.reversalDate, reason: "test", actorId: a.actorId, reversalIdempotencyKey: a.key, pendingPostIdempotencyKey: `pending_${a.key}`,
   }),
+});
+
+/** The production domain hooks the door's baseline needs (commission accruals, advance issuances), on the production builder. */
+export const seedHook = internalMutation({
+  args: { kind: v.string(), args: v.any() },
+  returns: v.null(),
+  handler: async (ctx, a) => {
+    const x = a.args as Record<string, never>;
+    if (a.kind === "saleAccrued") await hookCommissionAccrued(ctx, x as never);
+    else if (a.kind === "lineAccrued") await hookDealCommissionLineAccrued(ctx, x as never);
+    else if (a.kind === "saleAdjusted") await hookCommissionAdjusted(ctx, x as never);
+    else if (a.kind === "advancePaid") await hookEmployeeAdvancePaid(ctx, x as never);
+    else throw new Error(`unknown hook ${a.kind}`);
+    return null;
+  },
 });
 
 /** One reviewed partner movement, on the production builder. */
