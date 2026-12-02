@@ -9,10 +9,10 @@ Invariant. At every date, assets equal liabilities plus equity plus net income, 
 Role policy. None changes: the report keeps its existing read permission.
 
 Consequences.
-- Each contra row still carries its own-side balance as a positive number, so the rows of a section no longer add up to its total on screen until the screen marks contra rows as deductions. That screen change is a separate change.
+- Each contra row still carries its own-side balance as a positive number, so the rows of a section no longer add up to its total on screen until the screen marks contra rows as deductions. That screen change is a separate change and must land before a partner draw is recorded in production: an ordinary draw is an enabled door today.
 - A custom account whose normal side differs from its type is now treated as contra. The chart already refuses to create one.
 - The income statement has the same pattern but no contra income or expense account exists and none can be created; it is left as is.
 
 Alternatives rejected.
 - Flipping the normal side of 3300 and 1510 in the chart: it changes how every ledger view presents them and rewrites what existing rows mean.
-- A shared signed-balance helper for every report: only the balance sheet sums by section.
+- Routing every report through the helper: the income statement sums by type and no income or expense account has a side opposite to its type (the live chart was read on 2026-12-02: only 3300 and 1510 differ); the partner-capital reconciliation already nets capital and drawings.
