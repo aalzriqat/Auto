@@ -12,10 +12,33 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CashBalanceFact, CashBalanceTerms, useCashBalanceFormat } from "./CashBalanceTerms";
-import { CASH_BALANCE_REASON_MAX, type CashBalancePendingApprovalView } from "./cashBalanceApprovalView";
+import {
+  CASH_BALANCE_REASON_MAX, type CashBalanceDecisionMode, type CashBalancePendingApprovalView,
+} from "./cashBalanceApprovalView";
 
 export type CashBalanceDecision = "APPROVED" | "REJECTED";
 type Decision = CashBalanceDecision;
+
+/**
+ * The line shown instead of the decision controls, per server mode; null is the allowlist of modes that get them.
+ * Keyed by every server literal, so a new mode is a compile error here (precedent: DealStagePresentation's
+ * `Record<DealStageState, …>` maps). A mode this build does not know, such as one a newer backend sends before the
+ * screen is redeployed, gets the neutral line and no buttons: the screen never offers a decision the server has not
+ * named as allowed.
+ */
+const NOTICE_INSTEAD_OF_DECISION = {
+  MAY_DECIDE: null,
+  OWNER_SELF: null,
+  OWN_REQUEST: "CashBalanceOwnRequest",
+  SESSION_REFUSED: "CashBalanceSessionRefused",
+} as const satisfies Record<CashBalanceDecisionMode, string | null>;
+
+function noticeInsteadOfDecision(mode: string) {
+  // An own-key check (precedent: dealStepView.ts), so a literal like "toString" is unknown rather than inherited.
+  return Object.prototype.hasOwnProperty.call(NOTICE_INSTEAD_OF_DECISION, mode)
+    ? NOTICE_INSTEAD_OF_DECISION[mode as CashBalanceDecisionMode]
+    : "CashBalanceDecisionUnavailable";
+}
 
 /**
  * SCRUM-968: one pending unpaid-balance request as the approver decides it. Surface: the Approvals inbox. Role: an
@@ -24,7 +47,7 @@ type Decision = CashBalanceDecision;
  *
  * The server owns every rule: `decisionMode` says whether this viewer may decide and whether an approval would be an
  * owner self-approval (recorded as `selfApprovedAsOwner`), and SESSION_REFUSED (an impersonated session, which the server
- * refuses on every row) gets an explanation instead of buttons; `approvalAvailable` is false while the switch is on, when
+ * refuses on every row) gets an explanation instead of buttons, as does any mode outside the allowlist; `approvalAvailable` is false while the switch is on, when
  * approve is disabled with its reason and reject stays available as the exit. Precedent:
  * RetainedCreditRefundApprovalQueue (paused approve, available reject, own-request note, coded refusal text).
  */
@@ -48,6 +71,7 @@ export function CashBalanceApprovalDecision({ orgId, row, onDecided }: Readonly<
 
   const approvalAvailable = row?.approvalAvailable === true;
   const mode = row?.decisionMode ?? "OWN_REQUEST";
+  const notice = noticeInsteadOfDecision(mode);
   const approvalId = row.approvalId;
 
   async function onDecide(status: Decision) {
@@ -94,10 +118,8 @@ export function CashBalanceApprovalDecision({ orgId, row, onDecided }: Readonly<
         <p role="status" className="font-medium text-emerald-700 dark:text-emerald-400">
           {t(decided === "APPROVED" ? "CashBalanceApproved" : "CashBalanceRejected")}
         </p>
-      ) : mode === "OWN_REQUEST" ? (
-        <p className="text-muted-foreground">{t("CashBalanceOwnRequest")}</p>
-      ) : mode === "SESSION_REFUSED" ? (
-        <p className="text-muted-foreground">{t("CashBalanceSessionRefused")}</p>
+      ) : notice !== null ? (
+        <p className="text-muted-foreground">{t(notice)}</p>
       ) : (
         <div className="space-y-2">
           {mode === "OWNER_SELF" && (

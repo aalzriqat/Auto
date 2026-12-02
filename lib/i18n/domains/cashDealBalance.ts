@@ -91,6 +91,10 @@ const messages = defineBilingualMessages({
     "A support or impersonation session cannot decide this request. Sign in as yourself to decide it.",
     "لا يمكن البت في هذا الطلب من جلسة دعم أو انتحال. سجّل الدخول بحسابك للبت فيه.",
   ],
+  CashBalanceDecisionUnavailable: [
+    "This request can't be decided from this screen. Refresh the page and try again.",
+    "لا يمكن البت في هذا الطلب من هذه الشاشة. حدّث الصفحة وحاول مرة أخرى.",
+  ],
   CashBalanceApprovePaused: [
     "Approving an unpaid balance is not available yet. You can still reject the request.",
     "الموافقة على رصيد غير مدفوع غير متاحة بعد. لا يزال بإمكانك رفض الطلب.",

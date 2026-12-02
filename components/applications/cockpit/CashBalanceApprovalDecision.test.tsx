@@ -83,6 +83,17 @@ test.each(["en", "ar"] as const)("an impersonated session is told it cannot deci
   expect(state.decide).not.toHaveBeenCalled();
 });
 
+// Buttons are an allowlist (MAY_DECIDE, OWNER_SELF): a mode this build does not know, say one a newer server sends
+// before this screen is redeployed, must not fall through to approve and reject.
+test.each(["en", "ar"] as const)("a decision mode this screen does not know gets no buttons or notes, only a neutral line, in %s", (locale) => {
+  state.locale = locale;
+  render(<CashBalanceApprovalDecision orgId={orgId} row={row({ decisionMode: "SOMETHING_NEW" as never })} />);
+  expect(screen.getByText(dictionaries[locale].CashBalanceDecisionUnavailable)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(state.decide).not.toHaveBeenCalled();
+});
+
 test("rejecting needs a reason; the reason goes as the decision notes", async () => {
   state.decide.mockResolvedValue(approvalId);
   render(<CashBalanceApprovalDecision orgId={orgId} row={row()} />);
