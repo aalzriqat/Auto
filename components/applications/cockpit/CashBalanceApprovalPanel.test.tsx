@@ -66,14 +66,30 @@ test("shows the server's invoice, deposits applied and balance exactly", () => {
   expect(screen.getByText(en.CashBalanceNoRequest)).toBeTruthy();
 });
 
-test("switch off: the request stays visible but disabled, with the truthful reason it points at", () => {
-  render(<CashBalanceApprovalPanel orgId={orgId} view={view({ approvalAvailable: false, canRequest: false })} />);
+test("switch off: to a caller who could request, the request stays visible but disabled, with the reason it points at", () => {
+  render(<CashBalanceApprovalPanel orgId={orgId} view={view({ approvalAvailable: false, canRequest: false })} mayRequest />);
   const submit = screen.getByRole("button", { name: en.CashBalanceRequestSubmit }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);
   const note = screen.getByRole("note");
   expect(note.textContent).toBe(en.CashBalanceUnavailable);
   expect(submit.getAttribute("aria-describedby")).toBe(note.id);
   expect((screen.getByLabelText(en.CashBalanceRequestReason) as HTMLTextAreaElement).disabled).toBe(true);
+});
+
+// Seat 1 follow-up 12: the server folds the switch into canRequest, so while it is dark only the parent's permission says
+// who could request. Anyone else is shown neither the request nor the "not available yet" hint.
+test("switch off: a caller who could not request sees no request and no not-available hint", () => {
+  render(<CashBalanceApprovalPanel orgId={orgId} view={view({ approvalAvailable: false, canRequest: false })} />);
+  expect(screen.queryByRole("button", { name: en.CashBalanceRequestSubmit })).toBeNull();
+  expect(screen.queryByLabelText(en.CashBalanceRequestReason)).toBeNull();
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.getByText("9,999.500 JOD")).toBeTruthy();
+});
+
+test("switch on: a caller the server does not let request sees no request, whatever the parent's permission", () => {
+  render(<CashBalanceApprovalPanel orgId={orgId} view={view({ canRequest: false })} mayRequest />);
+  expect(screen.queryByRole("button", { name: en.CashBalanceRequestSubmit })).toBeNull();
+  expect(screen.queryByRole("note")).toBeNull();
 });
 
 test("an absent availability flag is treated as unavailable", () => {

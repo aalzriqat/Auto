@@ -579,6 +579,7 @@ export function DealCockpit({
               noCost={showNoCost}
               cashBalance={showCashBalance}
               canRegisterPayment={canRegisterPayment}
+              mayRequest={canCreateApplication}
               openPayment={expectedPaymentActions.payment.onOpenChange}
             />
           ) : undefined

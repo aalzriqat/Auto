@@ -552,6 +552,31 @@ describe("DealCockpit cash balance approval mount (SCRUM-968)", () => {
     ]);
   });
 
+  // Seat 1 follow-up 12: while the switch is dark the server's canRequest is false for everyone, so the cockpit passes
+  // create:finance_application to say who could request; only they see the disabled request and its reason.
+  async function renderDarkSwitchPanel() {
+    queryResults.set(VIEW, { ...cashView, approvalAvailable: false, canRequest: false });
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+    return screen.findByRole("region", { name: "CashBalanceTitle" });
+  }
+
+  test("switch dark: a caller with create:finance_application sees the disabled request and why", async () => {
+    setupCashDeal();
+    const panel = await renderDarkSwitchPanel();
+    const request = within(panel).getByRole("button", { name: "CashBalanceRequestSubmit" }) as HTMLButtonElement;
+    expect(request.disabled).toBe(true);
+    expect(within(panel).getByText("CashBalanceUnavailable")).toBeTruthy();
+  });
+
+  test("switch dark: a caller without create:finance_application sees no request and no not-available hint", async () => {
+    setupCashDeal();
+    permissions.delete(PERMISSIONS.CREATE_FINANCE_APPLICATION);
+    const panel = await renderDarkSwitchPanel();
+    expect(within(panel).queryByRole("button", { name: "CashBalanceRequestSubmit" })).toBeNull();
+    expect(within(panel).queryByText("CashBalanceUnavailable")).toBeNull();
+  });
+
   test("without register:expected_payment the panel says the date is missing but offers no register button", async () => {
     setupCashDeal();
     permissions.add(PERMISSIONS.VIEW_SALES);

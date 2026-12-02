@@ -12,6 +12,8 @@ type SectionProps = Readonly<{
   applicationId: Id<"financeApplications">;
   /** Opens the cockpit's register-expected-payment dialog; absent when the caller may not register it. */
   onRegisterPromisedDate?: () => void;
+  /** The caller holds create:finance_application, so could request once the switch is on. */
+  mayRequest?: boolean;
 }>;
 
 /**
@@ -33,9 +35,12 @@ export function CashBalanceApprovalSection(props: SectionProps) {
   );
 }
 
-function CashBalanceApprovalRead({ orgId, applicationId, onRegisterPromisedDate }: SectionProps) {
+function CashBalanceApprovalRead({ orgId, applicationId, onRegisterPromisedDate, mayRequest }: SectionProps) {
   const view = useQuery(api.cashBalanceViews.cashBalanceApplicationView, { orgId, applicationId });
   if (view === null) return null;
   if (view !== undefined && view.terms === null && view.latest === null) return null;
-  return <CashBalanceApprovalPanel orgId={orgId} view={view} onRegisterPromisedDate={onRegisterPromisedDate} />;
+  return (
+    <CashBalanceApprovalPanel orgId={orgId} view={view} mayRequest={mayRequest}
+      onRegisterPromisedDate={onRegisterPromisedDate} />
+  );
 }

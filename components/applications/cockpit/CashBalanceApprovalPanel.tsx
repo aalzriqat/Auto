@@ -33,14 +33,19 @@ function cleanReason(text: string): string | null {
  * server's terms, request a balance approval with a reason, follow its state, and withdraw it before handover.
  *
  * Displays only the `view` the server computed (cashBalanceApprovalView.ts); no money, validity or permission is worked
- * out here. While CASH_SALE_APPROVED_BALANCE is dark the server reports `approvalAvailable: false` and the request stays
- * visible but disabled with the reason (SCRUM-724 precedent). Precedents: CashNoCostCloseout (cash-deal cockpit
- * section), RetainedCreditRefundApprovalQueue (paused note, coded refusals), ClearChequeBankDialog (retained key).
+ * out here. While CASH_SALE_APPROVED_BALANCE is dark the server reports `approvalAvailable: false` and folds the switch
+ * into `canRequest`, which is then false for everyone; so the mounting parent says who could request (`mayRequest`:
+ * create:finance_application), and only that caller sees the request disabled with the reason (SCRUM-724 precedent).
+ * Anyone else sees neither. With the switch on, the server's `canRequest` alone decides. Precedents: CashNoCostCloseout
+ * (cash-deal cockpit section), RetainedCreditRefundApprovalQueue (paused note, coded refusals), ClearChequeBankDialog
+ * (retained key).
  */
-export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate }: Readonly<{
+export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate, mayRequest = false }: Readonly<{
   orgId: Id<"organizations">;
   view: CashBalanceApplicationView | undefined;
   onRegisterPromisedDate?: () => void;
+  /** The caller could request once the switch is on; read only while it is dark. Absent hides the dark-switch request. */
+  mayRequest?: boolean;
 }>) {
   const { t } = useLanguage();
   const format = useCashBalanceFormat();
@@ -73,9 +78,10 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate }
   const terms = view?.terms ?? null;
   const latest: CashBalanceApprovalRowView | null = view?.latest ?? null;
   const hasBalance = terms !== null && terms.balanceMinor > 0;
-  const showRequest = hasBalance && (view?.canRequest === true || !approvalAvailable);
+  const showRequest = hasBalance && (view?.canRequest === true || (!approvalAvailable && mayRequest));
   const requestEnabled = approvalAvailable && view?.canRequest === true && !busy;
-  const unavailableNote = approvalAvailable ? undefined : unavailableNoteId;
+  const showUnavailable = hasBalance && !approvalAvailable && mayRequest;
+  const unavailableNote = showUnavailable ? unavailableNoteId : undefined;
 
   async function run(scope: Scope, intent: string, call: (key: string) => Promise<unknown>, success: TranslationKey) {
     setBusy(true);
@@ -148,7 +154,7 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate }
         </div>
       ))}
 
-      {hasBalance && !approvalAvailable && (
+      {showUnavailable && (
         <p id={unavailableNoteId} role="note"
           className="rounded-md border border-dashed border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
           {t("CashBalanceUnavailable")}

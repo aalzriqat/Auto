@@ -12,13 +12,18 @@ import { CashNoCostCloseout } from "./CashNoCostCloseout";
  * hides the other or the checklist. Which of the two appear is the cockpit's permission decision (`noCost`,
  * `cashBalance`). The balance approval's promised date is the application's expected payment date, so "register promised
  * date" opens the cockpit's existing register-expected-payment dialog, offered only to a caller who may register it.
+ * `mayRequest` (create:finance_application) says who could request while the switch is dark, when the server's own
+ * `canRequest` is false for everyone.
  */
-export function DealCashCloseouts({ orgId, applicationId, noCost, cashBalance, canRegisterPayment, openPayment }: Readonly<{
+export function DealCashCloseouts({
+  orgId, applicationId, noCost, cashBalance, canRegisterPayment, mayRequest, openPayment,
+}: Readonly<{
   orgId: Id<"organizations">;
   applicationId: Id<"financeApplications">;
   noCost: boolean;
   cashBalance: boolean;
   canRegisterPayment: boolean;
+  mayRequest: boolean;
   openPayment: (open: boolean) => void;
 }>) {
   const { t } = useLanguage();
@@ -30,7 +35,7 @@ export function DealCashCloseouts({ orgId, applicationId, noCost, cashBalance, c
         </MoneySurfaceErrorBoundary>
       )}
       {cashBalance && (
-        <CashBalanceApprovalSection orgId={orgId} applicationId={applicationId}
+        <CashBalanceApprovalSection orgId={orgId} applicationId={applicationId} mayRequest={mayRequest}
           onRegisterPromisedDate={canRegisterPayment ? () => openPayment(true) : undefined} />
       )}
     </>
