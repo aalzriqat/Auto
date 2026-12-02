@@ -113,7 +113,8 @@ export const cashBalanceApplicationView = query({
     const handedOver = app.vehicleHandoverAt !== undefined;
     const cashTerms = await applicationCashTerms(ctx, app);
     const { latest, liveCount } = await latestApproval(ctx, args.orgId, app._id);
-    const verdict = cashBalanceRequestVerdict({ app, terms: cashTerms, now, liveApprovalCount: liveCount });
+    const timeZone = await getOrgTimeZone(ctx, args.orgId);
+    const verdict = cashBalanceRequestVerdict({ app, terms: cashTerms, now, liveApprovalCount: liveCount, timeZone });
     const impersonated = membership.impersonationGrantId !== undefined;
 
     const canRequest =
@@ -129,7 +130,7 @@ export const cashBalanceApplicationView = query({
       let validity: ApprovalRowView["validity"] = null;
       if (latest.status === "PENDING" || latest.status === "APPROVED") {
         // A PENDING row is judged as the decision would judge it, so the screen can say "terms changed" before an approver tries.
-        const judged = approvalVerdict({ ...latest, status: "APPROVED" }, app, cashTerms, now, await getOrgTimeZone(ctx, args.orgId));
+        const judged = approvalVerdict({ ...latest, status: "APPROVED" }, app, cashTerms, now, timeZone);
         validity = judged.valid ? "VALID" : judged.reason === "NOT_APPROVED" ? null : judged.reason;
       }
       latestView = {

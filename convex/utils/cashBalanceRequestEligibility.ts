@@ -20,6 +20,8 @@ export function cashBalanceRequestVerdict(args: {
   terms: CashCompletionTerms;
   now: number;
   liveApprovalCount: number;
+  /** The organisation's IANA zone: the promised day ends at its local midnight. */
+  timeZone: string;
 }): CashBalanceRequestVerdict {
   const { app, terms, now } = args;
   const refuse = (code: CashBalanceApprovalMessageCode): CashBalanceRequestVerdict => ({ ok: false, code });
@@ -28,7 +30,7 @@ export function cashBalanceRequestVerdict(args: {
   if (terms.kind !== "CASH") return refuse("CASH_BALANCE_APPROVAL_OUT_OF_SCOPE");
   if (terms.balanceMinor <= 0) return refuse("CASH_BALANCE_APPROVAL_NO_BALANCE");
   const promisedDate = app.expectedPaymentDate;
-  if (promisedDate === undefined || !Number.isFinite(promisedDate) || promisedDate <= 0 || now > endOfPromisedDayMs(promisedDate)) {
+  if (promisedDate === undefined || !Number.isFinite(promisedDate) || promisedDate <= 0 || now > endOfPromisedDayMs(promisedDate, args.timeZone)) {
     return refuse("CASH_BALANCE_APPROVAL_INVALID_DATE");
   }
   // After handover the approved row is what lets the deal finish; replacing it would strand a car already gone.

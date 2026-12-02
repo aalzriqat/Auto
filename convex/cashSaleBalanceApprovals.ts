@@ -92,7 +92,9 @@ export const requestBalanceApproval = mutation({
             .withIndex("by_org_application_status", (q) => q.eq("orgId", args.orgId).eq("applicationId", app._id).eq("status", status))
             .take(50)));
         }
-        const verdict = cashBalanceRequestVerdict({ app, terms, now, liveApprovalCount: live.length });
+        const verdict = cashBalanceRequestVerdict({
+          app, terms, now, liveApprovalCount: live.length, timeZone: await getOrgTimeZone(ctx, args.orgId),
+        });
         if (!verdict.ok) return refuse(verdict.code);
         const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
