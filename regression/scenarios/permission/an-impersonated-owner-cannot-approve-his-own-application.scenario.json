@@ -1,0 +1,46 @@
+{
+  "id": "an-impersonated-owner-cannot-approve-his-own-application",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER_IMPERSONATED",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "SELF_APPROVAL_REFUSED"
+    },
+    {
+      "observable": "application.status",
+      "value": "UNDER_REVIEW"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-impersonated-application",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "an impersonated owner cannot approve his own application"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "24c14f68ef852a1fdf48417f5a2beca30769c7eec0f234ff0738c9348cdab84e"
+}

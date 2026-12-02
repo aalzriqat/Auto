@@ -1,0 +1,56 @@
+{
+  "id": "the-owner-may-confirm-his-own-no-cost-closeout-and-it-is-recorded",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.declareNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.confirmNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "expectedVersion": 1
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "closeout.confirmation.selfConfirmedAsOwner",
+      "value": true
+    },
+    {
+      "observable": "audit.action",
+      "value": "CONFIRM_OWN_CASH_DEAL_NO_COSTS"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-confirms-own-closeout",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "the owner may confirm his own no-cost closeout: recorded on the row and in the audit log"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "24bcd5589ed73ff70d2f98beb578b99a7190a7df14b03e7e508ec8abd4136bde"
+}

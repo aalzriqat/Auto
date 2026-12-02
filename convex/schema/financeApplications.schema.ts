@@ -65,7 +65,7 @@ export const financeApplicationsTables = {
       version: v.number(),
       declaredBy: v.id("users"),
       declaredAt: v.number(),
-      confirmation: v.optional(v.object({ by: v.id("users"), at: v.number() })),
+      confirmation: v.optional(v.object({ by: v.id("users"), at: v.number(), selfConfirmedAsOwner: v.optional(v.literal(true)) })),
       invalidated: v.optional(v.literal(true)),
     })),
 
@@ -140,6 +140,8 @@ export const financeApplicationsTables = {
     })),
     approvedBy: v.optional(v.id("users")),
     approvedAt: v.optional(v.number()),
+    // SCRUM-968 (owner ruling c26609): the system OWNER approved his own CASH application.
+    approvedAsOwnerSelf: v.optional(v.literal(true)),
     finalizedSaleId: v.optional(v.id("sales")),
     finalizationIdempotencyKey: v.optional(v.string()),
     disbursedAt: v.optional(v.number()),
