@@ -104,7 +104,7 @@ export async function seedDoorWorld(modules: Record<string, () => Promise<unknow
   ids.set(T.periods.priorId, String(prior));
   const banks = await w.t.run(async (ctx) => {
     const out: string[] = [];
-    for (const _bank of T.bankIds) {
+    for (let i = 0; i < T.bankIds.length; i += 1) {
       out.push(await ctx.db.insert("bankAccounts", { orgId: w.orgId, name: "b", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: 1, isActive: true, isReconciliationTarget: false, createdBy: w.ownerId, createdAt: 1, updatedAt: 1 } as never));
     }
     return out;
