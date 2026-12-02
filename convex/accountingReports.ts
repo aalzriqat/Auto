@@ -39,6 +39,7 @@ import {
   readBoundedDocuments,
   type CumulativeBalance,
 } from "./accounting/accountSnapshots";
+import { sectionSignedMinor } from "./accounting/sectionSignedBalance";
 import { computeVehicleCapitalizedCost } from "./utils/vehicleCost";
 import { recognizedDueThroughDateMinor } from "./utils/expenseAmortization";
 import { reconciliationEventFamilySupported, SUPPORTED_SOURCE_FAMILIES, type ReconciliationControlFamily } from "./accounting/reconciliationSourceFamilies";
@@ -531,11 +532,13 @@ export const balanceSheet = query({
         if (t.currency !== currency) continue;
         const account = accountMap.get(t.accountId);
         if (!account) continue;
-        if (account.type === "ASSET") totalAssets = addBalanceMinor(totalAssets, t.netMinor);
-        else if (account.type === "LIABILITY") totalLiabilities = addBalanceMinor(totalLiabilities, t.netMinor);
-        else if (account.type === "EQUITY") totalEquity = addBalanceMinor(totalEquity, t.netMinor);
-        else if (account.type === "REVENUE" || account.type === "OTHER_INCOME") netIncomeMinor = addBalanceMinor(netIncomeMinor, t.netMinor);
-        else if (account.type === "COGS" || account.type === "EXPENSE" || account.type === "OTHER_EXPENSE") netIncomeMinor = addBalanceMinor(netIncomeMinor, -t.netMinor);
+        // SCRUM-1084: totals are signed toward the section, so a contra account subtracts.
+        const signed = sectionSignedMinor(account.type, account.normalBalance, t.netMinor);
+        if (account.type === "ASSET") totalAssets = addBalanceMinor(totalAssets, signed);
+        else if (account.type === "LIABILITY") totalLiabilities = addBalanceMinor(totalLiabilities, signed);
+        else if (account.type === "EQUITY") totalEquity = addBalanceMinor(totalEquity, signed);
+        else if (account.type === "REVENUE" || account.type === "OTHER_INCOME") netIncomeMinor = addBalanceMinor(netIncomeMinor, signed);
+        else netIncomeMinor = addBalanceMinor(netIncomeMinor, -signed);
       }
       return {
         currency, totalAssets, totalLiabilities, totalEquity, netIncomeMinor,
