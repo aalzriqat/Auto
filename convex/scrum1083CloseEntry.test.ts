@@ -20,10 +20,18 @@ import {
 import { CLOSE_DIFFERENCE_OPEN_WARNING, CLOSE_DIFFERENCE_UNAVAILABLE_WARNING } from "./utils/closeWarnings";
 import { SCRUM1083_DECEMBER_DATE, SCRUM1083_PAID_AT } from "./utils/scrum1083Targets";
 
-const allow = vi.hoisted(() => ({ org: undefined as string | undefined }));
+const allow = vi.hoisted(() => ({ org: undefined as string | undefined, snapshotsUnavailable: false }));
 vi.mock("./utils/scrum1083Targets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./utils/scrum1083Targets")>();
   return { ...actual, get SCRUM1083_ORG_ID() { return allow.org ?? actual.SCRUM1083_ORG_ID; } };
+});
+vi.mock("./accounting/accountSnapshots", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./accounting/accountSnapshots")>();
+  return {
+    ...actual,
+    getControlAccountBalancesAsOf: (...args: Parameters<typeof actual.getControlAccountBalancesAsOf>) =>
+      allow.snapshotsUnavailable ? Promise.resolve({ status: "LIMIT_EXCEEDED", balances: [] } as never) : actual.getControlAccountBalancesAsOf(...args),
+  };
 });
 const MODULES = { ...import.meta.glob("./**/*.*s"), ...HARNESS_MODULES };
 const allTables = Object.keys(schema.tables);
@@ -41,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   allow.org = undefined;
+  allow.snapshotsUnavailable = false;
 });
 
 const entry = (id: string): CloseEntryPayload => SCRUM1083_CLOSE_ENTRIES.find((candidate) => candidate.entryId === id)!;
@@ -196,6 +205,15 @@ describe("the period close warns while account 1910 is non-zero", () => {
     const after = (await checklist(w)).warnings;
     expect(after).toContain(CLOSE_DIFFERENCE_OPEN_WARNING);
     expect(after).not.toContain(CLOSE_DIFFERENCE_UNAVAILABLE_WARNING);
+  });
+
+  test("a balance that cannot be read in full warns UNAVAILABLE, never clear and never open", async () => {
+    const w = await world("warn-unavailable");
+    await post(w, entry("E12"));
+    allow.snapshotsUnavailable = true;
+    const warnings = (await checklist(w)).warnings;
+    expect(warnings).toContain(CLOSE_DIFFERENCE_UNAVAILABLE_WARNING);
+    expect(warnings).not.toContain(CLOSE_DIFFERENCE_OPEN_WARNING);
   });
 
   test("an organisation that never had account 1910 is not warned", async () => {

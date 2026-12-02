@@ -172,6 +172,19 @@ describe("refusals", () => {
     ["a partner already has a movement", (w) => w.t.run(async (ctx) => {
       await ctx.db.insert("partnerEquityTransactions", { orgId: w.orgId, partnerId: fx(w, T.partners[0].partnerId) as never, type: "DRAW", amountMinor: 1, currency: "JOD", occurredAt: 1, actorId: w.ownerId, createdAt: 1 });
     })],
+    ["the November period ends at another instant", (w) => w.t.run(async (ctx) => { await ctx.db.patch(w.novPeriodId, { endDate: SCRUM1083_PAID_AT - 1 }); })],
+    ["a November profit-and-loss balance moved", (w) => w.t.run(async (ctx) => {
+      const sales = (await ctx.db.query("chartOfAccounts").collect()).find((a) => a.orgId === w.orgId && a.code === "4100")!;
+      await incrementAccountSnapshot(ctx as never, { orgId: w.orgId, accountId: sales._id, currency: "JOD", periodId: w.novPeriodId, debitMinor: 1, creditMinor: 0 });
+    })],
+    ["account 1910 already carries a balance", (w) => w.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("chartOfAccounts").collect()).find((a) => a.orgId === w.orgId && a.code === "1900")!;
+      void _id; void _creationTime;
+      const id = await ctx.db.insert("chartOfAccounts", { ...row, code: "1910", systemKey: undefined });
+      await incrementAccountSnapshot(ctx as never, { orgId: w.orgId, accountId: id, currency: "JOD", periodId: w.novPeriodId, debitMinor: 1, creditMinor: 0 });
+    })],
+    ["a partner opening balance changed", (w) => w.t.run(async (ctx) => { await ctx.db.patch(fx(w, T.partners[0].partnerId) as never, { openingBalanceMinor: T.partners[0].openingMinor + 1 }); })],
+    ["the opening payable is no longer pending", (w) => w.t.run(async (ctx) => { await ctx.db.patch(w.payable.payableId, { status: "PAID" }); })],
     ["an eighteenth advance exists", (w) => w.t.run(async (ctx) => {
       await ctx.db.insert("employeeAdvances", { orgId: w.orgId, userId: w.ownerId, amountMinor: 1, recoveredMinor: 0, currency: "JOD", date: 1, status: "OUTSTANDING", createdBy: w.ownerId, createdAt: 1, updatedAt: 1 });
     })],
