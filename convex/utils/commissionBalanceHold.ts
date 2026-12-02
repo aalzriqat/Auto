@@ -20,8 +20,22 @@ import { resolveCustomerInvoicePosition } from "./customerInvoiceObligation";
  * re-asks it at the moment money moves, not from a snapshot taken when the run was drafted.
  */
 export async function commissionHeldForUnsettledBalance(ctx: QueryCtx, sale: Doc<"sales">): Promise<boolean> {
-  if (sale.cashBalanceApprovalId === undefined) return false;
+  return (await commissionHoldOf(ctx, sale)) !== null;
+}
+
+/** Why a held commission is held: the invoice still has a balance, or its position cannot be proven (a hold fails closed). */
+export type CommissionHold = { reason: "INVOICE_UNSETTLED" | "INVOICE_UNPROVABLE"; outstandingMinor: number | null };
+
+/**
+ * The single place the hold is decided: `commissionHeldForUnsettledBalance` and the held-commission listing both read it, so the
+ * list can never name a sale payroll pays, nor omit one payroll holds.
+ */
+export async function commissionHoldOf(ctx: QueryCtx, sale: Doc<"sales">): Promise<CommissionHold | null> {
+  if (sale.cashBalanceApprovalId === undefined) return null;
   const currency = await getOrgCurrency(ctx, sale.orgId);
   const position = await resolveCustomerInvoicePosition(ctx, sale, { orgId: sale.orgId, currency });
-  return position.state !== "CLOSED";
+  if (position.state === "CLOSED") return null;
+  return position.state === "OPEN"
+    ? { reason: "INVOICE_UNSETTLED", outstandingMinor: position.outstandingMinor }
+    : { reason: "INVOICE_UNPROVABLE", outstandingMinor: null };
 }

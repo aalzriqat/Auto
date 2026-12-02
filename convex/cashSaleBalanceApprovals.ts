@@ -20,6 +20,7 @@ import { applicationCashTerms, approvalVerdict, endOfPromisedDayMs } from "./uti
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
 import { runWithIdempotency } from "./utils/idempotency";
+import { getOrgTimeZone } from "./utils/orgBusinessDay";
 import { isSystemOwnerRole, PERMISSIONS } from "./utils/permissions";
 import { assertCashBalanceApprovalAllowed } from "./utils/saleDebtContainment";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
@@ -185,7 +186,13 @@ export const decideBalanceApproval = mutation({
         if (args.status === "APPROVED") {
           assertApplicationOpen(app);
           const now = Date.now();
-          const verdict = approvalVerdict({ ...approval, status: "APPROVED" }, app, await applicationCashTerms(ctx, app), now);
+          const verdict = approvalVerdict(
+            { ...approval, status: "APPROVED" },
+            app,
+            await applicationCashTerms(ctx, app),
+            now,
+            await getOrgTimeZone(ctx, args.orgId)
+          );
           if (!verdict.valid) {
             return refuse(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_TERMS_CHANGED");
           }
@@ -244,7 +251,10 @@ export const cancelBalanceApproval = mutation({
         if (approval.status !== "PENDING" && approval.status !== "APPROVED") refuse("CASH_BALANCE_APPROVAL_NOT_CANCELLABLE");
         // Once the car has left, the approved row is what lets the deal finalize; cancelling it would strand the deal.
         const app = await requireApplication(ctx, args.orgId, approval.applicationId);
-        if (app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        // A PENDING row authorizes nothing and does not let the deal finalize, so its exit is reject, not finalize.
+        if (app.vehicleHandoverAt !== undefined) {
+          refuse(approval.status === "PENDING" ? "CASH_BALANCE_APPROVAL_PENDING_LOCKED_AFTER_HANDOVER" : "CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        }
         await ctx.db.patch(approval._id, { status: "CANCELLED", cancelledBy: user._id, cancelledAt: Date.now(), cancelledReason: reason });
         await writeAuditLog(ctx, user, {
           action: "CANCEL_CASH_SALE_BALANCE",

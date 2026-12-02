@@ -4,6 +4,7 @@ import { readOpeningUnallocatedLiabilities } from "../utils/openingUnallocatedLi
 import { verifyOpeningRead, type OpeningReadCtx } from "../utils/openingSourceIdentity";
 import { getCumulativeBalancesAsOfBounded } from "./accountSnapshots";
 import { manualControlMovementWarnings } from "./manualJournalAmounts";
+import { pendingInvoiceReceiptWarnings } from "./pendingInvoiceReceiptWarning";
 import {
   SUPPLIER_RECOVERABLES_RECON_FAMILY_WARNING,
   EMPLOYEE_ADVANCES_RECON_FAMILY_WARNING,
@@ -321,6 +322,8 @@ export async function buildPeriodCloseChecklist<Results extends PeriodCloseRecon
   // warning that must be acknowledged verbatim on every close is exactly how
   // people learn to click through the ones that matter.
   warnings.push(...commissionDivergenceWarnings(commissionRecognitionDivergence));
+  // SCRUM-968 PR 2: receipts recorded against a sale invoice and still waiting to be applied. Warning only.
+  warnings.push(...(await pendingInvoiceReceiptWarnings(ctx, orgId, period.endDate)));
   // SCRUM-1057 D5: manual movement on a control account is always named, even when the residual is zero.
   warnings.push(...(await verifyOpeningRead(openingCtx,
     guarded => manualControlMovementWarnings(guarded, orgId, period),

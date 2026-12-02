@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { cashCompletionTerms, type CashCompletionTerms, type PayFirstDepositTreatment } from "./cashCompletionTerms";
 import { toMinorUnits } from "./money";
+import { calendarDateInTimeZone } from "./orgBusinessDay";
 
 /**
  * SCRUM-968: the single reader of a cash application's balance approval (ADR 2026-12-02).
@@ -53,6 +54,13 @@ export async function applicationCashTerms(
   });
 }
 
+function sameOrgDay(timeZone: string, a: number | undefined, b: number): boolean {
+  if (a === undefined) return false;
+  const first = calendarDateInTimeZone(timeZone, a);
+  const second = calendarDateInTimeZone(timeZone, b);
+  return first.year === second.year && first.month === second.month && first.day === second.day;
+}
+
 export type ApprovalVerdict =
   | { valid: true }
   | { valid: false; reason: "NOT_APPROVED" | "TERMS_CHANGED" | "DATE_CHANGED" | "PROMISE_EXPIRED" | "NOT_CASH" };
@@ -65,14 +73,16 @@ export function approvalVerdict(
   approval: Doc<"cashSaleBalanceApprovals">,
   app: Doc<"financeApplications">,
   terms: CashCompletionTerms,
-  now: number
+  now: number,
+  timeZone: string
 ): ApprovalVerdict {
   if (approval.status !== "APPROVED") return { valid: false, reason: "NOT_APPROVED" };
   if (terms.kind !== "CASH") return { valid: false, reason: "NOT_CASH" };
   if (terms.fingerprint !== approval.termsFingerprint || terms.balanceMinor !== approval.balanceMinor) {
     return { valid: false, reason: "TERMS_CHANGED" };
   }
-  if (app.expectedPaymentDate !== approval.promisedDate) return { valid: false, reason: "DATE_CHANGED" };
+  // The customer promised a DAY, not an instant: the same calendar day in the organisation's zone is the same promise.
+  if (!sameOrgDay(timeZone, app.expectedPaymentDate, approval.promisedDate)) return { valid: false, reason: "DATE_CHANGED" };
   if (app.vehicleHandoverAt === undefined && now > endOfPromisedDayMs(approval.promisedDate)) {
     return { valid: false, reason: "PROMISE_EXPIRED" };
   }

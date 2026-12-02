@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { assertCashBalanceTermsNotLocked } from "./cashBalanceTermsLock";
 import { AppErrorCode, throwAppError } from "./errors";
 import { isForwardPlanVersion, planVersionOf } from "./financedSalePostingPlan";
 
@@ -434,9 +435,16 @@ export async function depositForwardDisposition(
  */
 export async function assertDepositNotInLiveForward(
   ctx: QueryCtx,
-  deposit: Pick<Doc<"deposits">, "_id" | "orgId" | "quoteId">,
+  deposit: Pick<Doc<"deposits">, "_id" | "orgId" | "quoteId" | "customerId">,
   holdId?: Id<"depositVehicleHolds">
 ): Promise<void> {
+  // SCRUM-968 A1: a deposit is an input of an approved balance; spending or moving it after handover is refused (quote-keyed
+  // by its quote, an opening deposit by its customer). Every deposit-spending door already calls this chokepoint.
+  await assertCashBalanceTermsNotLocked(
+    ctx,
+    deposit.orgId,
+    deposit.quoteId === undefined ? { customerId: deposit.customerId } : { quoteId: deposit.quoteId }
+  );
   const refusePaidOnward = (): never =>
     throwAppError(DEPOSIT_PAID_ONWARD_REFUSAL.code, DEPOSIT_PAID_ONWARD_REFUSAL.message);
   if ((await depositForwardDisposition(ctx, deposit, holdId)) === "FORWARDED") refusePaidOnward();

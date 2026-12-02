@@ -8,7 +8,7 @@ import { getOrgCurrency, postReceiptOccurrence } from "../accounting/workflowHoo
 import { assertValidAccountingDate } from "../utils/accountingDate";
 import { getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
 import { listEligibleBanks, requireActiveBankInCurrency } from "../utils/bankAccountGuards";
-import { assertNoOpenSaleInvoiceForUnlinkedReceipt } from "../utils/cashSalePilotGate";
+import { assertNoOpenSaleInvoiceForUnlinkedReceipt, assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
 import { assertSaleInvoiceReceiptDoorsAllowed } from "../utils/customerCreditPayoutContainment";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { runWithIdempotency } from "../utils/idempotency";
@@ -106,6 +106,7 @@ export async function recordPaymentHandler(
   const validateInvoiceIntent = async () => {
     if (args.invoiceSaleId) {
       const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.invoiceSaleId);
+      await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
       const invoice = sale.canonicalReceivableDocumentId
         ? await requireOwnedRow(ctx, args.orgId, "receivableDocuments", sale.canonicalReceivableDocumentId) : null;
       if (args.receivableId || args.saleId || !args.customerId || sale.customerId !== args.customerId ||

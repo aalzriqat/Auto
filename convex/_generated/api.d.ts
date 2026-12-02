@@ -43,6 +43,7 @@ import type * as accounting_openingSupplierAllocations from "../accounting/openi
 import type * as accounting_openingSupplierClaimCorrection from "../accounting/openingSupplierClaimCorrection.js";
 import type * as accounting_outboxIngress from "../accounting/outboxIngress.js";
 import type * as accounting_payrollBankDimension from "../accounting/payrollBankDimension.js";
+import type * as accounting_pendingInvoiceReceiptWarning from "../accounting/pendingInvoiceReceiptWarning.js";
 import type * as accounting_periodLifecycle from "../accounting/periodLifecycle.js";
 import type * as accounting_postCutoverCorrection from "../accounting/postCutoverCorrection.js";
 import type * as accounting_postingEngine from "../accounting/postingEngine.js";
@@ -144,7 +145,9 @@ import type * as collections_refundAllocations from "../collections/refundAlloca
 import type * as collections_reminderQueue from "../collections/reminderQueue.js";
 import type * as collections_reminders from "../collections/reminders.js";
 import type * as collections_retainedCredit from "../collections/retainedCredit.js";
+import type * as collections_saleInvoiceReceiptVoid from "../collections/saleInvoiceReceiptVoid.js";
 import type * as collections_validators from "../collections/validators.js";
+import type * as commissionHolds from "../commissionHolds.js";
 import type * as commitments from "../commitments.js";
 import type * as constants from "../constants.js";
 import type * as crons from "../crons.js";
@@ -193,6 +196,7 @@ import type * as domains_ai_provider from "../domains/ai/provider.js";
 import type * as domains_ai_settings from "../domains/ai/settings.js";
 import type * as domains_deal_applicationReads from "../domains/deal/applicationReads.js";
 import type * as domains_deal_applicationStatus from "../domains/deal/applicationStatus.js";
+import type * as domains_deal_cancelCashReceiptCredit from "../domains/deal/cancelCashReceiptCredit.js";
 import type * as domains_deal_cancellation from "../domains/deal/cancellation.js";
 import type * as domains_deal_cancellationTeardown from "../domains/deal/cancellationTeardown.js";
 import type * as domains_deal_closingReadiness from "../domains/deal/closingReadiness.js";
@@ -347,6 +351,7 @@ import type * as utils_cashBalanceApproval from "../utils/cashBalanceApproval.js
 import type * as utils_cashBalanceApprovalMessages from "../utils/cashBalanceApprovalMessages.js";
 import type * as utils_cashBalanceCompletion from "../utils/cashBalanceCompletion.js";
 import type * as utils_cashBalanceReadiness from "../utils/cashBalanceReadiness.js";
+import type * as utils_cashBalanceTermsLock from "../utils/cashBalanceTermsLock.js";
 import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.js";
 import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js";
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
@@ -567,6 +572,7 @@ import type * as utils_quoteDepositPosting from "../utils/quoteDepositPosting.js
 import type * as utils_quoteDepositSettledAway from "../utils/quoteDepositSettledAway.js";
 import type * as utils_quoteEconomicsAnchor from "../utils/quoteEconomicsAnchor.js";
 import type * as utils_quotedCommercialDeal from "../utils/quotedCommercialDeal.js";
+import type * as utils_receiptVoidMessages from "../utils/receiptVoidMessages.js";
 import type * as utils_receivableDocumentWriter from "../utils/receivableDocumentWriter.js";
 import type * as utils_reportDealFigures from "../utils/reportDealFigures.js";
 import type * as utils_reportFigures from "../utils/reportFigures.js";
@@ -720,6 +726,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/openingSupplierClaimCorrection": typeof accounting_openingSupplierClaimCorrection;
   "accounting/outboxIngress": typeof accounting_outboxIngress;
   "accounting/payrollBankDimension": typeof accounting_payrollBankDimension;
+  "accounting/pendingInvoiceReceiptWarning": typeof accounting_pendingInvoiceReceiptWarning;
   "accounting/periodLifecycle": typeof accounting_periodLifecycle;
   "accounting/postCutoverCorrection": typeof accounting_postCutoverCorrection;
   "accounting/postingEngine": typeof accounting_postingEngine;
@@ -821,7 +828,9 @@ declare const fullApi: ApiFromModules<{
   "collections/reminderQueue": typeof collections_reminderQueue;
   "collections/reminders": typeof collections_reminders;
   "collections/retainedCredit": typeof collections_retainedCredit;
+  "collections/saleInvoiceReceiptVoid": typeof collections_saleInvoiceReceiptVoid;
   "collections/validators": typeof collections_validators;
+  commissionHolds: typeof commissionHolds;
   commitments: typeof commitments;
   constants: typeof constants;
   crons: typeof crons;
@@ -870,6 +879,7 @@ declare const fullApi: ApiFromModules<{
   "domains/ai/settings": typeof domains_ai_settings;
   "domains/deal/applicationReads": typeof domains_deal_applicationReads;
   "domains/deal/applicationStatus": typeof domains_deal_applicationStatus;
+  "domains/deal/cancelCashReceiptCredit": typeof domains_deal_cancelCashReceiptCredit;
   "domains/deal/cancellation": typeof domains_deal_cancellation;
   "domains/deal/cancellationTeardown": typeof domains_deal_cancellationTeardown;
   "domains/deal/closingReadiness": typeof domains_deal_closingReadiness;
@@ -1024,6 +1034,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashBalanceApprovalMessages": typeof utils_cashBalanceApprovalMessages;
   "utils/cashBalanceCompletion": typeof utils_cashBalanceCompletion;
   "utils/cashBalanceReadiness": typeof utils_cashBalanceReadiness;
+  "utils/cashBalanceTermsLock": typeof utils_cashBalanceTermsLock;
   "utils/cashCloseoutTriggers": typeof utils_cashCloseoutTriggers;
   "utils/cashCompletionTerms": typeof utils_cashCompletionTerms;
   "utils/cashDealFigures": typeof utils_cashDealFigures;
@@ -1244,6 +1255,7 @@ declare const fullApi: ApiFromModules<{
   "utils/quoteDepositSettledAway": typeof utils_quoteDepositSettledAway;
   "utils/quoteEconomicsAnchor": typeof utils_quoteEconomicsAnchor;
   "utils/quotedCommercialDeal": typeof utils_quotedCommercialDeal;
+  "utils/receiptVoidMessages": typeof utils_receiptVoidMessages;
   "utils/receivableDocumentWriter": typeof utils_receivableDocumentWriter;
   "utils/reportDealFigures": typeof utils_reportDealFigures;
   "utils/reportFigures": typeof utils_reportFigures;

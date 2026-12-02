@@ -442,6 +442,10 @@ export const closingReadinessMessages = defineBilingualMessages({
     "This cash deal still has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing.",
     "لا يزال على هذه الصفقة النقدية رصيد غير مدفوع بلا موافقة سارية. سجِّل الدفعة كعربون، أو احصل على موافقة على الرصيد، قبل الإغلاق.",
   ],
+  ClosingReason_CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER: [
+    "The vehicle was already handed over with an unpaid balance, so the payment can no longer be recorded before closing. This deal can close only under a valid balance approval, and none covers it now.",
+    "تم تسليم المركبة بالفعل مع رصيد غير مدفوع، لذا لا يمكن تسجيل الدفعة قبل الإغلاق. يمكن إغلاق هذه الصفقة فقط بموافقة سارية على الرصيد، ولا توجد حاليًا موافقة سارية تغطيه.",
+  ],
   ClosingReason_WITHHELD_CUSTOMER_BALANCE_COVERED: [
     "An amount the customer owes on this deal is not settled or approved yet.",
     "مبلغ على العميل في هذه الصفقة لم يُسدَّد أو يُعتمد بعد.",

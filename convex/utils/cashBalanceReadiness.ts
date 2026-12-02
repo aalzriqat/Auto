@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { reasonOf, type ClosingReadinessReason } from "../../lib/closingReadinessReasonCodes";
 import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "./cashBalanceApproval";
+import { getOrgTimeZone } from "./orgBusinessDay";
 import { CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "./saleDebtContainment";
 
 export interface CashBalanceReadiness {
@@ -24,8 +25,21 @@ export async function cashBalanceReadiness(
   if (terms.kind !== "CASH") return { status: "NOT_APPLICABLE", reason: null };
   if (terms.balanceMinor <= 0) return { status: "READY", reason: null };
   const live = await findApprovedApproval(ctx, app.orgId, app._id);
-  const covered = !isCashBalanceApprovalDisabled() && live.kind === "ONE" && approvalVerdict(live.approval, app, terms, Date.now()).valid;
+  const covered =
+    !isCashBalanceApprovalDisabled() &&
+    live.kind === "ONE" &&
+    approvalVerdict(live.approval, app, terms, Date.now(), await getOrgTimeZone(ctx, app.orgId)).valid;
   if (covered) return { status: "READY", reason: null };
+  // The car has left: a deposit is refused now, so the unmet balance can be closed only by an approval.
+  if (app.vehicleHandoverAt !== undefined) {
+    return {
+      status: "BLOCKED",
+      reason: reasonOf(
+        "CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER",
+        "The vehicle was already handed over with an unpaid balance, so the payment can no longer be recorded before closing. This deal can close only under a valid balance approval, and none covers it now."
+      ),
+    };
+  }
   return {
     status: "BLOCKED",
     reason: reasonOf(
