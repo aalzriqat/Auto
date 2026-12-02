@@ -313,6 +313,17 @@ overrides:
   #
   # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
   "cross-spawn@7": 7.1.2
+  # SCRUM-1083: GHSA-37g9-w4hg-h9qr (HIGH, memory exhaustion DoS via unbounded
+  # automatic pong). Vulnerable ws 7.x < 7.5.14 and 8.x >= 8.0.0 < 8.23.0;
+  # patched 7.5.14 and 8.23.0 (both 2026-11-12). Resolved 7.5.11 and 8.21.0
+  # (convex, @react-native/dev-middleware, jayson and ~100 more paths). 8.23.1
+  # (2026-11-27) adds RFC-grammar header validation fixes and no breaking
+  # change is documented. Both are older than the 24h minimumReleaseAge gate.
+  # Held inside each major: the 7.x consumers are not moved onto 8. Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  "ws@7": 7.5.14
+  "ws@8": 8.23.1
 # GHSA-mh99 (brace-expansion unbounded-expansion DoS) is patched by the pins
 # above. Separate per-major overrides remain necessary because minimatch@3's
 # old-API CommonJS consumers are incompatible with the 5.x export shape.
