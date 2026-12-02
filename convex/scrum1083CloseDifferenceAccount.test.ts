@@ -7,7 +7,7 @@ import { convexTestWithComponents, registerRateLimiter } from "../test-utils/con
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { ensureCloseDifferenceAccount } from "./accounting/chartAccountsProvision";
+import { ensureCloseDifferenceAccount } from "./accounting/closeDifferenceAccount";
 import { CLOSE_DIFFERENCE_CODE, CLOSE_DIFFERENCE_DEF, CLOSE_DIFFERENCE_KEY } from "./utils/closeDifferenceChart";
 import { DEFAULT_CHART, SYSTEM_KEYS } from "./utils/defaultChart";
 

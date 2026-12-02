@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { boundedRows } from "./scrum1083DoorReads";
 import { refuse } from "./scrum1019Inspection";
 import {
   balanceDifferences, cashAndBanks, equationHolds, netByCode, netOf, pnlBetween, reconciliations,
@@ -43,9 +44,9 @@ export async function readBack(ctx: MutationCtx, orgId: Org, markers: ReadonlyAr
       problems.push(`${marker.key} is not a POSTED journal dated ${marker.accountingDate} in its period`);
     }
   }
-  const run = (await ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)).collect()).filter((row) => row.status !== "CANCELLED");
+  const run = (await boundedRows(ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)), "payrollRuns")).filter((row) => row.status !== "CANCELLED");
   if (run.length !== 1 || run[0].status !== "PAID" || run[0].paidAt !== SCRUM1083_PAID_AT || run[0].totalGrossMinor !== t.payroll.grossMinor || run[0].totalNetMinor !== t.payroll.netMinor) problems.push("the November run is not the one PAID run of the pinned totals");
-  const items = run.length === 1 ? await ctx.db.query("payrollItems").withIndex("by_run", (q) => q.eq("runId", run[0]._id)).collect() : [];
+  const items = run.length === 1 ? await boundedRows(ctx.db.query("payrollItems").withIndex("by_run", (q) => q.eq("runId", run[0]._id)), "payrollItems") : [];
   if (items.map((i) => String(i.userId)).sort().join() !== t.payroll.payslips.map((s) => s.userId).sort().join()) problems.push("the run does not hold exactly the seven pinned employees");
   for (const slip of t.payroll.payslips) {
     for (const sale of slip.sales) {
@@ -60,15 +61,15 @@ export async function readBack(ctx: MutationCtx, orgId: Org, markers: ReadonlyAr
     }
   }
   if (await untouchedSnapshot(ctx) !== untouchedBefore) problems.push("an untouched advance changed");
-  const advances = await ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect();
+  const advances = await boundedRows(ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvances");
   if (advances.some((a) => a.date > SCRUM1083_PAID_AT || a.updatedAt > SCRUM1083_PAID_AT)) problems.push("an advance row is dated after the close");
-  const recoveries = await ctx.db.query("employeeAdvanceRecoveries").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect();
+  const recoveries = await boundedRows(ctx.db.query("employeeAdvanceRecoveries").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvanceRecoveries");
   if (recoveries.some((r) => r.recoveredAt > SCRUM1083_PAID_AT)) problems.push("a recovery row is dated after the close");
   const partnerBalances: Record<string, number> = {};
   for (const partner of t.partners) {
     const id = ctx.db.normalizeId("partnerEquity", partner.partnerId);
     if (id === null) { problems.push(`partner ${partner.partnerId} is missing`); continue; }
-    const moves = await ctx.db.query("partnerEquityTransactions").withIndex("by_org_partner_time", (q) => q.eq("orgId", orgId).eq("partnerId", id)).collect();
+    const moves = await boundedRows(ctx.db.query("partnerEquityTransactions").withIndex("by_org_partner_time", (q) => q.eq("orgId", orgId).eq("partnerId", id)), "partnerEquityTransactions");
     const registered = SCRUM1083_PARTNER_MOVEMENTS.filter((m) => m.partnerId === partner.partnerId);
     if (moves.length !== registered.length || moves.some((m) => m.occurredAt !== SCRUM1083_PAID_AT)) problems.push(`partner ${partner.partnerId} does not hold exactly its registered movements`);
     partnerBalances[partner.partnerId] = partner.openingMinor + moves.reduce((sum, m) => sum + (m.type === "DRAW" ? -m.amountMinor : m.amountMinor), 0);

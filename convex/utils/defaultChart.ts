@@ -1,11 +1,8 @@
 import type { DefaultAccountDef } from "./chartTypes";
 import { CHART_ADDITION_KEYS, CHART_ADDITION_ROWS } from "./correctionChart";
-import { CLOSE_DIFFERENCE_KEYS } from "./closeDifferenceChart";
 
 export const SYSTEM_KEYS = {
   ...CHART_ADDITION_KEYS,
-  // SCRUM-1083: the key only. The account row is NOT in DEFAULT_CHART; the one-time door creates it for one organisation.
-  ...CLOSE_DIFFERENCE_KEYS,
   CASH_ON_HAND: "CASH_ON_HAND",
   BANK_ACCOUNT: "BANK_ACCOUNT",
   PAYMENT_CLEARING: "PAYMENT_CLEARING",

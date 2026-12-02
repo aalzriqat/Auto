@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { boundedRows } from "./scrum1083DoorReads";
 import { SCRUM1083_DOOR } from "./scrum1083DoorTargets";
 import { balanceDifferences, netByCode, pinnedAccounts, pnlBetween } from "./scrum1083DoorLedger";
 import { SCRUM1083_DECEMBER_DATE, SCRUM1083_PAID_AT, SCRUM1083_PAYABLE_INCREASE } from "./scrum1083Targets";
@@ -61,7 +62,7 @@ export async function baselineProblems(ctx: QueryCtx, orgId: Id<"organizations">
   const expenseId = ctx.db.normalizeId("expenses", t.expenses.duplicateId);
   const expense = expenseId === null ? null : await ctx.db.get(expenseId);
   if (expense === null || expense.orgId !== orgId || expense.isDeleted !== true) problems.push("the duplicate 65 expense is not deleted as pinned");
-  const reversal = (await ctx.db.query("journalEntries").withIndex("by_org_source", (q) => q.eq("orgId", orgId).eq("sourceType", "expenses").eq("sourceId", t.expenses.duplicateId)).collect())
+  const reversal = (await boundedRows(ctx.db.query("journalEntries").withIndex("by_org_source", (q) => q.eq("orgId", orgId).eq("sourceType", "expenses").eq("sourceId", t.expenses.duplicateId)), "journalEntries"))
     .find((row) => row.journalNumber === t.expenses.reversalJournalNumber);
   if (reversal === undefined || reversal.status !== "POSTED" || reversal.category !== "REVERSAL" || reversal.accountingDate !== SCRUM1083_DECEMBER_DATE || String(reversal.periodId) !== t.periods.decId) {
     problems.push("the December reversal of the duplicate expense is not in its pinned state");

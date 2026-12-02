@@ -2,7 +2,6 @@ import { ConvexError } from "convex/values";
 import { type Id } from "../_generated/dataModel";
 import { type MutationCtx } from "../_generated/server";
 import type { DefaultAccountDef } from "../utils/chartTypes";
-import { CLOSE_DIFFERENCE_DEF } from "../utils/closeDifferenceChart";
 import { DEFAULT_CHART, type SystemKey, SYSTEM_KEYS } from "../utils/defaultChart";
 import { resolveSystemAccount, DEAL_CUSTODY_ACCOUNT_CODES } from "./chartAccountsRead";
 
@@ -24,19 +23,7 @@ export async function ensureSystemAccount(
   return await ensureSystemAccountFromDef(ctx, orgId, actorId, systemKey, DEFAULT_CHART.find((d) => d.code === code)!);
 }
 
-/**
- * SCRUM-1083: the same checks and the same insert as `ensureSystemAccount`, for an account whose definition is NOT in
- * DEFAULT_CHART (so no other organisation receives it). The definition is passed in by the caller.
- */
-export async function ensureCloseDifferenceAccount(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  actorId: Id<"users">
-): Promise<"ALREADY_ACTIVE" | "CREATED"> {
-  return await ensureSystemAccountFromDef(ctx, orgId, actorId, SYSTEM_KEYS.UNEXPLAINED_CLOSE_DIFFERENCE, CLOSE_DIFFERENCE_DEF);
-}
-
-async function ensureSystemAccountFromDef(
+export async function ensureSystemAccountFromDef(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   actorId: Id<"users">,

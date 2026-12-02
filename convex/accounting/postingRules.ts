@@ -14,6 +14,7 @@ import { assertCustodyAmount, assertCustodyBankIdentity } from "./custodyRuleGua
 import { ruleLateBankOpening } from "./lateBankOpening";
 import { ruleCorrection } from "./postCutoverCorrection";
 import { ruleOpeningClaimCorrection } from "./openingSupplierClaimCorrection";
+import { ruleClaimWrittenOff, ruleProfitDistributed } from "./claimEquityRules";
 import { ruleCloseEntry } from "./scrum1083CloseEntry";
 import { ruleOpeningPayableIncrease } from "./openingPayableIncrease";
 import type { DepositAppliedPayload, DepositForfeitedPayload, DepositReceivedPayload, DepositRefundedPayload } from "./postingPayloadTypes";
@@ -2925,22 +2926,6 @@ export function rulePartnerDrew(p: PartnerEquityMovementPayload): RuleResult {
   };
 }
 
-export function ruleProfitDistributed(p: PartnerEquityMovementPayload): RuleResult {
-  // Pure equity reclassification — accumulated profit becomes partner
-  // capital; no cash moves until the partner later draws it.
-  if (p.paymentMethod || p.bankAccountId) {
-    throw new ConvexError("A profit distribution does not move cash or bank money.");
-  }
-  return {
-    lines: [
-      line(SYSTEM_KEYS.RETAINED_EARNINGS, p.amountMinor, 0, "Profit distributed to partner"),
-      line(SYSTEM_KEYS.PARTNER_CAPITAL, 0, p.amountMinor, "Partner capital increased"),
-    ],
-    memo: "Profit distributed to partner capital",
-    category: "SYSTEM",
-  };
-}
-
 // ─── GL Phase 13: claim receivables (payload types in ./postingPayloadTypes) ───
 
 export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
@@ -2958,17 +2943,6 @@ export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
       line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES, 0, p.amountMinor, "Finance-company AR settled"),
     ],
     memo: "Finance-company claim settled",
-    category: "SYSTEM",
-  };
-}
-
-export function ruleClaimWrittenOff(p: ClaimWrittenOffPayload): RuleResult {
-  return {
-    lines: [
-      line(SYSTEM_KEYS.CLAIM_WRITE_OFF_EXPENSE, p.amountMinor, 0, "Rejected claim written off"),
-      line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES, 0, p.amountMinor, "Finance-company AR written off"),
-    ],
-    memo: "Rejected claim written off",
     category: "SYSTEM",
   };
 }

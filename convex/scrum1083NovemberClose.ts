@@ -5,22 +5,21 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalQuery } from "./_generated/server";
 // The WRAPPED builder, never the raw one: its ctx.db fires the aggregate triggers (aggregateWiring.test.ts enforces it).
 import { internalMutation } from "./functions";
-import { ensureCloseDifferenceAccount } from "./accounting/chartAccountsProvision";
+import { ensureCloseDifferenceAccount } from "./accounting/closeDifferenceAccount";
 import { postAccountingEvent } from "./accounting/postingEngine";
 import { isPostableNow } from "./accounting/workflowHooks";
-import { checkPostingAllowed } from "./accountingPeriods";
-import { recordRegisteredPartnerMovement } from "./partnerEquity";
+import { checkPostingAllowed } from "./utils/postingPeriod";
+import { recordRegisteredPartnerMovement } from "./utils/partnerMovementRecord";
 import { writeAuditLog } from "./utils/auditLog";
 import { isSystemOwnerRole } from "./utils/permissions";
 import { requireOrgMember } from "./utils/tenancy";
 import { AppErrorCode } from "./utils/errors";
 import { OPENING_PAYABLE_INCREASE_EVENT, OPENING_PAYABLE_INCREASE_SOURCE, OPENING_PAYABLE_INCREASE_VERSION, openingPayableIncreaseKey } from "./utils/openingPayableIncreasePayload";
+import { boundedRows } from "./utils/scrum1083DoorReads";
 import { refuse } from "./utils/scrum1019Inspection";
 import { baselineProblems } from "./utils/scrum1083DoorChecks";
-import {
-  accrualAndIssuanceProblems, createRunAndAccruals, issueNewAdvance, owedCommissionProblems, payItems, payrollBaselineProblems, postedEvent,
-  recordDirectRecovery, recordPayslipRecoveries, requirePosted, stampWaivedSale, type Writer,
-} from "./utils/scrum1083DoorPayroll";
+import { accrualAndIssuanceProblems, owedCommissionProblems, payrollBaselineProblems, postedEvent, requirePosted, type Writer } from "./utils/scrum1083DoorPayroll";
+import { createRunAndAccruals, issueNewAdvance, payItems, recordDirectRecovery, recordPayslipRecoveries, stampWaivedSale } from "./utils/scrum1083DoorPayrollWrites";
 import { type PostedMarker, readBack, untouchedSnapshot, type ReadBackResult } from "./utils/scrum1083DoorReadBack";
 import { SCRUM1083_DOOR } from "./utils/scrum1083DoorTargets";
 import { SCRUM1083_CLOSE_EVENT, SCRUM1083_CLOSE_SOURCE, SCRUM1083_CLOSE_VERSION, closeEntryKey } from "./utils/scrum1083CloseEntryPayload";
@@ -66,7 +65,7 @@ async function loadOrg(ctx: Pick<QueryCtx, "db">): Promise<Doc<"organizations">>
 }
 
 async function systemAccountId(ctx: Pick<MutationCtx, "db">, orgId: Id<"organizations">, key: string): Promise<Id<"chartOfAccounts">> {
-  const rows = await ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect();
+  const rows = await boundedRows(ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)), "chartOfAccounts");
   const row = rows.find((account) => account.systemKey === key && account.active);
   return row?._id ?? refuse(`SCRUM-1083: the system account ${key} is missing; the door never creates it.`);
 }
@@ -189,7 +188,7 @@ async function alreadyApplied(ctx: MutationCtx, orgId: Id<"organizations">): Pro
   let posted = 0;
   for (const id of CLOSE_IDS) if ((await postedEvent(ctx, orgId, closeEntryKey(id))) !== null) posted += 1;
   const t = SCRUM1083_DOOR.payroll;
-  const run = (await ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.periodYear).eq("periodMonth", t.periodMonth)).collect()).find((row) => row.status === "PAID");
+  const run = (await boundedRows(ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.periodYear).eq("periodMonth", t.periodMonth)), "payrollRuns")).find((row) => row.status === "PAID");
   if (posted === 0 && run === undefined) return null;
   if (posted === CLOSE_IDS.length && run !== undefined) return String(run._id);
   return refuse("SCRUM-1083: the close is partly applied (some entries or the run exist, not all); nothing was written.");

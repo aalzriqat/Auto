@@ -112,6 +112,7 @@ export async function openingPayableBasis(
   orgId: Id<"organizations">,
   row: Doc<"vehicleSupplierPayables">,
   reader?: OpeningSettlementReader,
+  asOf?: number,
 ) {
   const reference = await parentReference(ctx, orgId, row._id, "payable");
   if (row.origin !== "OPENING") {
@@ -156,7 +157,9 @@ export async function openingPayableBasis(
   if (scale !== basis.amountMinor + increase.increaseMinor) throw refuse();
   // The basis carries the EFFECTIVE amount (undated), so every payment bound reads the raised figure; the allocation and the
   // dated increase stay apart for the as-of rebuild, which counts the increase only from its own date.
-  return { ...basis, baseAmountMinor: basis.amountMinor, amountMinor: basis.amountMinor + increase.increaseMinor, increase };
+  // `allocatedMinor`: the allocation plus the increase only from its own date, for an as-of rebuild (asOf given); else the effective amount.
+  const counted = asOf === undefined || increase.accountingDate <= asOf ? increase.increaseMinor : 0;
+  return { ...basis, baseAmountMinor: basis.amountMinor, amountMinor: basis.amountMinor + increase.increaseMinor, allocatedMinor: basis.amountMinor + counted, increase };
 }
 
 /** The one supplier identity rule for opening basis and posting checks.

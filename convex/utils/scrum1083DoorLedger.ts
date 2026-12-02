@@ -4,7 +4,8 @@ import { getCumulativeBalancesAsOf } from "../accounting/accountSnapshots";
 import {
   computeCommissionPayableReconciliation, computeEmployeeAdvancesReconciliation, computePartnerCapitalReconciliation,
   computeSupplierPayablesReconciliation,
-} from "../accountingReports";
+} from "./supplierPaymentsReconciliation";
+import { boundedRows } from "./scrum1083DoorReads";
 import { refuse } from "./scrum1019Inspection";
 import { SCRUM1083_DOOR, type PinnedBalance } from "./scrum1083DoorTargets";
 
@@ -18,7 +19,7 @@ export type NetByCode = ReadonlyMap<string, number>;
 
 /** Debit minus credit per account code at `asOf` (inclusive), REVERSED journals included exactly as the reports count them. */
 export async function netByCode(ctx: Ctx, orgId: Id<"organizations">, asOf: number): Promise<NetByCode> {
-  const accounts = await ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect();
+  const accounts = await boundedRows(ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)), "chartOfAccounts");
   const code = new Map(accounts.map((account) => [String(account._id), account.code] as const));
   const out = new Map<string, number>();
   for (const balance of await getCumulativeBalancesAsOf(ctx, orgId, asOf)) {

@@ -1,14 +1,13 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
-  commissionEntriesOutstandingStatus, hookEmployeeAdvancePaid, hookEmployeeAdvanceRecovered, hookPayrollAccrued, hookPayrollPaid,
-  recognizedCommissionMinor, safeAdjustmentSeq,
+  commissionEntriesOutstandingStatus, recognizedCommissionMinor, safeAdjustmentSeq,
 } from "../accounting/workflowHooks";
 import { isCommissionOwed } from "./commission";
 import { saleHasActiveDealUnwind } from "./dealUnwindGuard";
 import { toMinorUnits } from "./money";
 import { openingAdvanceBasis } from "./openingAdvanceBasis";
-import { payrollPostingBlockedReason } from "./payrollSourceLedger";
+import { boundedRows } from "./scrum1083DoorReads";
 import { refuse } from "./scrum1019Inspection";
 import { SCRUM1083_DOOR, type PinnedPayslip } from "./scrum1083DoorTargets";
 import { SCRUM1083_CURRENCY, SCRUM1083_PAID_AT } from "./scrum1083Targets";
@@ -26,8 +25,7 @@ type Org = Id<"organizations">;
 const CURRENCY = SCRUM1083_CURRENCY;
 const PAID_AT = SCRUM1083_PAID_AT;
 const outboxOpen = async (ctx: ReadCtx, orgId: Org, key: string): Promise<boolean> =>
-  (await ctx.db.query("pendingAccountingEvents").withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", key))
-    .filter((q) => q.neq(q.field("status"), "POSTED")).first()) !== null;
+  (await ctx.db.query("pendingAccountingEvents").withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", key)).take(20)).some((row) => row.status !== "POSTED");
 
 /** The POSTED accounting event with this idempotency key, or null. */
 export async function postedEvent(ctx: ReadCtx, orgId: Org, key: string): Promise<Doc<"accountingEvents"> | null> {
@@ -82,18 +80,20 @@ async function advanceProblem(ctx: ReadCtx, orgId: Org, raw: string, expect: { u
 export async function payrollBaselineProblems(ctx: ReadCtx, orgId: Org): Promise<string[]> {
   const t = SCRUM1083_DOOR;
   const problems: string[] = [];
-  const runs = await ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)).collect();
+  const runs = await boundedRows(ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)), "payrollRuns");
   if (runs.map((r) => String(r._id)).sort().join() !== [...t.payroll.cancelledRunIds].sort().join() || runs.some((r) => r.status !== "CANCELLED")) {
     problems.push("the November payroll runs are not exactly the three cancelled ones");
   }
   for (const eventType of ["PAYROLL_ACCRUED", "PAYROLL_PAID"]) {
     if (await ctx.db.query("accountingEvents").withIndex("by_org_eventType", (q) => q.eq("orgId", orgId).eq("eventType", eventType)).first() !== null) problems.push(`a ${eventType} event already exists`);
   }
-  if (await ctx.db.query("pendingAccountingEvents").withIndex("by_org_status", (q) => q.eq("orgId", orgId)).filter((q) => q.neq(q.field("status"), "POSTED")).first() !== null) {
+  const beforePosted = await ctx.db.query("pendingAccountingEvents").withIndex("by_org_status", (q) => q.eq("orgId", orgId).lt("status", "POSTED")).first();
+  const afterPosted = await ctx.db.query("pendingAccountingEvents").withIndex("by_org_status", (q) => q.eq("orgId", orgId).gt("status", "POSTED")).first();
+  if (beforePosted !== null || afterPosted !== null) {
     problems.push("the posting outbox holds a row that is not POSTED");
   }
   for (const slip of t.payroll.payslips) problems.push(...(await payslipProblems(ctx, orgId, slip)));
-  const everyAdvance = (await ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect()).map((a) => String(a._id)).sort();
+  const everyAdvance = (await boundedRows(ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvances")).map((a) => String(a._id)).sort();
   if (everyAdvance.join() !== [...t.allAdvanceIds].sort().join()) problems.push("the organisation's advances are not exactly the pinned seventeen");
   for (const keep of t.untouchedAdvances) {
     const bad = await advanceProblem(ctx, orgId, keep.advanceId, { userId: keep.userId, amountMinor: keep.amountMinor, recoveredMinor: 0, status: "OUTSTANDING", method: keep.method });
@@ -102,7 +102,7 @@ export async function payrollBaselineProblems(ctx: ReadCtx, orgId: Org): Promise
   const direct = t.directRecovery;
   const directBad = await advanceProblem(ctx, orgId, direct.advanceId, { userId: direct.userId, amountMinor: direct.minor, recoveredMinor: 0, status: "OUTSTANDING", method: "CASH" });
   if (directBad !== null) problems.push(directBad);
-  const touched = await ctx.db.query("employeeAdvanceRecoveries").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect();
+  const touched = await boundedRows(ctx.db.query("employeeAdvanceRecoveries").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvanceRecoveries");
   const pinnedIds = new Set([direct.advanceId, ...t.payroll.payslips.flatMap((s) => s.recoveries.map((r) => r.advanceId))]);
   if (touched.some((row) => row.source === "PAYROLL" || pinnedIds.has(String(row.advanceId)))) problems.push("a recovery already exists for an advance the door recovers");
   const waived = t.waivedSale;
@@ -119,7 +119,7 @@ async function payslipProblems(ctx: ReadCtx, orgId: Org, slip: PinnedPayslip): P
   const user = userId === null ? null : await ctx.db.get(userId);
   if (userId === null || user === null || (user.disabled === true) !== slip.disabled) out.push(`employee ${slip.userId} is missing or differs in disabled state`);
   if (userId !== null) {
-    const pay = (await ctx.db.query("employeeCompensation").withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId)).collect())
+    const pay = (await boundedRows(ctx.db.query("employeeCompensation").withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId)), "employeeCompensation"))
       .filter((row) => row.effectiveFrom <= PAID_AT).sort((a, b) => b.effectiveFrom - a.effectiveFrom)[0];
     if (pay === undefined || pay.monthlySalaryMinor !== slip.salaryMinor || pay.currency !== CURRENCY || !pay.active) out.push(`the salary in force for ${slip.userId} is not ${slip.salaryMinor}`);
   }
@@ -139,8 +139,7 @@ async function payslipProblems(ctx: ReadCtx, orgId: Org, slip: PinnedPayslip): P
 export async function owedCommissionProblems(ctx: ReadCtx, orgId: Org): Promise<string[]> {
   const slips = SCRUM1083_DOOR.payroll.payslips;
   const people = new Set(slips.map((s) => s.userId));
-  const sales = await ctx.db.query("sales").withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .filter((q) => q.and(q.neq(q.field("isDeleted"), true), q.eq(q.field("status"), "COMPLETED"), q.eq(q.field("commissionPaidAt"), undefined))).collect();
+  const sales = await boundedRows(ctx.db.query("sales").withIndex("by_org_status_live_commissionPaidAt_commissionAmount", (q) => q.eq("orgId", orgId).eq("status", "COMPLETED").eq("isDeleted", undefined).eq("commissionPaidAt", undefined)), "sales");
   const owed: string[] = [];
   for (const sale of sales) {
     if (isCommissionOwed(sale) && people.has(String(sale.salespersonId)) && sale.saleDate <= PAID_AT && !(await saleHasActiveDealUnwind(ctx, orgId, sale._id))) owed.push(String(sale._id));
@@ -151,7 +150,7 @@ export async function owedCommissionProblems(ctx: ReadCtx, orgId: Org): Promise<
   for (const slip of slips) {
     const userId = ctx.db.normalizeId("users", slip.userId);
     if (userId === null) continue;
-    for (const line of await ctx.db.query("dealCommissionLines").withIndex("by_org_employee", (q) => q.eq("orgId", orgId).eq("employeeId", userId)).collect()) {
+    for (const line of await boundedRows(ctx.db.query("dealCommissionLines").withIndex("by_org_employee", (q) => q.eq("orgId", orgId).eq("employeeId", userId)), "dealCommissionLines")) {
       if (line.removedAt !== undefined || line.paidAt !== undefined || line.currency !== CURRENCY || !(line.amountMinor > 0)) continue;
       const sale = await ctx.db.get(line.saleId);
       if (sale !== null && sale.orgId === orgId && sale.isDeleted !== true && sale.status === "COMPLETED" && sale.saleDate <= PAID_AT && !(await saleHasActiveDealUnwind(ctx, orgId, sale._id))) lines.push(String(line._id));
@@ -164,30 +163,6 @@ export async function owedCommissionProblems(ctx: ReadCtx, orgId: Org): Promise<
 export interface Writer { orgId: Org; actor: Doc<"users"> }
 export interface ItemRef { userId: string; itemId: Id<"payrollItems">; slip: PinnedPayslip; recoveredMinor: number; netMinor: number }
 
-/** E3: the PAID run and its seven items (inserted APPROVED, flipped to PAID by `finishRun`), then the salary accruals. */
-export async function createRunAndAccruals(ctx: Ctx, w: Writer): Promise<{ runId: Id<"payrollRuns">; items: ItemRef[] }> {
-  const t = SCRUM1083_DOOR.payroll;
-  const runId = await ctx.db.insert("payrollRuns", {
-    orgId: w.orgId, periodYear: t.periodYear, periodMonth: t.periodMonth, currency: CURRENCY, status: "APPROVED", totalGrossMinor: t.grossMinor, totalNetMinor: t.netMinor,
-    accountingDate: PAID_AT, approvedGrossMinor: t.grossMinor, approvedNetMinor: t.netMinor, createdBy: w.actor._id, createdAt: PAID_AT, approvedBy: w.actor._id, approvedAt: PAID_AT, updatedAt: PAID_AT,
-  });
-  const items: ItemRef[] = [];
-  for (const slip of t.payslips) {
-    const userId = ctx.db.normalizeId("users", slip.userId) ?? refuse(`SCRUM-1083: employee ${slip.userId} is not an id of this deployment.`);
-    const grossMinor = slip.salaryMinor + slip.commissionMinor;
-    const itemId = await ctx.db.insert("payrollItems", {
-      orgId: w.orgId, runId, userId, baseSalaryMinor: slip.salaryMinor, commissionMinor: slip.commissionMinor, otherEarningsMinor: 0, advanceDeductionMinor: slip.recoveredMinor,
-      otherDeductionMinor: 0, grossMinor, netMinor: slip.netMinor, approvedGrossMinor: grossMinor, approvedNetMinor: slip.netMinor, currency: CURRENCY,
-      commissionSaleIds: slip.sales.map((s) => ctx.db.normalizeId("sales", s.saleId) ?? refuse(`SCRUM-1083: sale ${s.saleId} is not an id of this deployment.`)),
-      commissionLineIds: slip.lines.map((l) => ctx.db.normalizeId("dealCommissionLines", l.lineId) ?? refuse(`SCRUM-1083: line ${l.lineId} is not an id of this deployment.`)),
-      createdAt: PAID_AT,
-    });
-    items.push({ userId: slip.userId, itemId, slip, recoveredMinor: slip.recoveredMinor, netMinor: slip.netMinor });
-    await hookPayrollAccrued(ctx, { orgId: w.orgId, itemId, runId, userId, amountMinor: slip.salaryMinor, currency: CURRENCY, actorId: w.actor._id, occurredAt: PAID_AT });
-    await requirePosted(ctx, w.orgId, `payroll_accrued_${itemId}`);
-  }
-  return { runId, items };
-}
 
 /** payRun R5 and R6 as they apply to the pinned items (the engine's own helpers are private to payroll.ts). */
 export async function accrualAndIssuanceProblems(ctx: Ctx, orgId: Org, items: ReadonlyArray<ItemRef>): Promise<string[]> {
@@ -213,90 +188,3 @@ export async function accrualAndIssuanceProblems(ctx: Ctx, orgId: Org, items: Re
   return problems;
 }
 
-/** E2: the 150.000 advance Barbari was given in November. Returns its id. */
-export async function issueNewAdvance(ctx: Ctx, w: Writer): Promise<Id<"employeeAdvances">> {
-  const spec = SCRUM1083_DOOR.newAdvance;
-  const userId = ctx.db.normalizeId("users", spec.userId) ?? refuse("SCRUM-1083: the advance holder is not an id of this deployment.");
-  const advanceId = await ctx.db.insert("employeeAdvances", {
-    orgId: w.orgId, userId, amountMinor: spec.amountMinor, recoveredMinor: 0, currency: CURRENCY, date: PAID_AT, method: "CASH", status: "OUTSTANDING",
-    note: "SCRUM-1083 November close: advance given in November, not entered at the time", createdBy: w.actor._id, createdAt: PAID_AT, updatedAt: PAID_AT,
-  });
-  await hookEmployeeAdvancePaid(ctx, { orgId: w.orgId, advanceId, userId, amountMinor: spec.amountMinor, currency: CURRENCY, paymentMethod: "CASH", actorId: w.actor._id, occurredAt: PAID_AT });
-  await requirePosted(ctx, w.orgId, `employee_advance_paid_${advanceId}`);
-  return advanceId;
-}
-
-/** E4: the recovery rows and advance patches of the payslips, by pinned advance id, each recovered in full. No journal (the payroll entry carries it). */
-export async function recordPayslipRecoveries(ctx: Ctx, w: Writer, items: ReadonlyArray<ItemRef>, newAdvanceId: Id<"employeeAdvances">): Promise<void> {
-  const barbari = SCRUM1083_DOOR.newAdvance.userId;
-  for (const item of items) {
-    const recoveries: Array<{ advanceId: Id<"employeeAdvances">; minor: number }> = item.slip.recoveries
-      .map((r) => ({ advanceId: ctx.db.normalizeId("employeeAdvances", r.advanceId) ?? refuse(`SCRUM-1083: advance ${r.advanceId} is not an id of this deployment.`), minor: r.minor }));
-    if (item.userId === barbari) recoveries.push({ advanceId: newAdvanceId, minor: SCRUM1083_DOOR.newAdvance.amountMinor });
-    for (const rec of recoveries) {
-      await ctx.db.patch(rec.advanceId, { recoveredMinor: rec.minor, status: "RECOVERED", updatedAt: PAID_AT });
-      await ctx.db.insert("employeeAdvanceRecoveries", {
-        orgId: w.orgId, advanceId: rec.advanceId, userId: ctx.db.normalizeId("users", item.userId) ?? refuse("SCRUM-1083: employee id."),
-        amountMinor: rec.minor, currency: CURRENCY, source: "PAYROLL", payrollItemId: item.itemId, recoveredAt: PAID_AT, recoveredBy: w.actor._id,
-      });
-    }
-  }
-}
-
-/**
- * E5: pay each payslip. For every item the engine's drain-time guard is called EXPLICITLY before the hook (the domain hook does not
- * run it on the direct path, and R5 reads only the outbox), the entry is posted dated PAID_AT, the commissions are stamped paid at
- * PAID_AT, and the guard is run again on the stored payload.
- */
-export async function payItems(ctx: Ctx, w: Writer, runId: Id<"payrollRuns">, items: ReadonlyArray<ItemRef>): Promise<void> {
-  for (const item of items) {
-    const userId = ctx.db.normalizeId("users", item.userId) ?? refuse("SCRUM-1083: employee id.");
-    const payload = {
-      itemId: String(item.itemId), userId: String(userId), salaryMinor: item.slip.salaryMinor, commissionMinor: item.slip.commissionMinor,
-      advanceRecoveredMinor: item.recoveredMinor, netMinor: item.netMinor, currency: CURRENCY, paymentMethod: "CASH",
-    };
-    const before = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "PAYROLL_PAID", payload });
-    if (before !== null) refuse(`SCRUM-1083: the payment of ${item.userId} is blocked: ${before}.`);
-    await hookPayrollPaid(ctx, {
-      orgId: w.orgId, itemId: item.itemId, userId, salaryMinor: item.slip.salaryMinor, commissionMinor: item.slip.commissionMinor,
-      advanceRecoveredMinor: item.recoveredMinor, netMinor: item.netMinor, currency: CURRENCY, paymentMethod: "CASH", actorId: w.actor._id, occurredAt: PAID_AT,
-    });
-    const event = await requirePosted(ctx, w.orgId, `payroll_paid_${item.itemId}`);
-    for (const pin of item.slip.sales) {
-      const saleId = ctx.db.normalizeId("sales", pin.saleId) ?? refuse("SCRUM-1083: sale id.");
-      await ctx.db.patch(saleId, { commissionPaidAt: PAID_AT, commissionPaidBy: w.actor._id, commissionPaymentMethod: "CASH", commissionBankAccountId: undefined });
-    }
-    for (const pin of item.slip.lines) {
-      const lineId = ctx.db.normalizeId("dealCommissionLines", pin.lineId) ?? refuse("SCRUM-1083: line id.");
-      await ctx.db.patch(lineId, { paidAt: PAID_AT, paidBy: w.actor._id, payrollItemId: item.itemId });
-    }
-    const after = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "PAYROLL_PAID", payload: event.payload });
-    if (after !== null) refuse(`SCRUM-1083: the stored payment of ${item.userId} fails its own guard: ${after}.`);
-  }
-  await ctx.db.patch(runId, { status: "PAID", paidBy: w.actor._id, paidAt: PAID_AT, paidMethod: "CASH", updatedAt: PAID_AT });
-}
-
-/** E1: the owner waived the 1.000 deal-20 placeholder commission; it is stamped paid at PAID_AT (no cash, no payment method). */
-export async function stampWaivedSale(ctx: Ctx, w: Writer): Promise<void> {
-  const saleId = ctx.db.normalizeId("sales", SCRUM1083_DOOR.waivedSale.saleId) ?? refuse("SCRUM-1083: the waived sale is not an id of this deployment.");
-  await ctx.db.patch(saleId, { commissionPaidAt: PAID_AT, commissionPaidBy: w.actor._id });
-}
-
-/** E7: alaa's 100.000 advance is recorded as repaid in cash (a DIRECT recovery, outside payroll), after the guard on the payload the hook will post. */
-export async function recordDirectRecovery(ctx: Ctx, w: Writer): Promise<void> {
-  const spec = SCRUM1083_DOOR.directRecovery;
-  const advanceId = ctx.db.normalizeId("employeeAdvances", spec.advanceId) ?? refuse("SCRUM-1083: the advance is not an id of this deployment.");
-  const userId = ctx.db.normalizeId("users", spec.userId) ?? refuse("SCRUM-1083: the employee is not an id of this deployment.");
-  await ctx.db.patch(advanceId, { recoveredMinor: spec.minor, status: "RECOVERED", updatedAt: PAID_AT });
-  const recoveryId = await ctx.db.insert("employeeAdvanceRecoveries", {
-    orgId: w.orgId, advanceId, userId, amountMinor: spec.minor, currency: CURRENCY, method: "CASH", source: "DIRECT", recoveredAt: PAID_AT, recoveredBy: w.actor._id,
-    idempotencyKey: `scrum1083_E7_${advanceId}`,
-  });
-  const payload = { advanceId: String(advanceId), userId: String(userId), amountMinor: spec.minor, currency: CURRENCY, paymentMethod: "CASH" };
-  const before = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "EMPLOYEE_ADVANCE_RECOVERED", payload });
-  if (before !== null) refuse(`SCRUM-1083: the repayment of the advance is blocked: ${before}.`);
-  await hookEmployeeAdvanceRecovered(ctx, { orgId: w.orgId, advanceId, recoveryId, userId, amountMinor: spec.minor, currency: CURRENCY, paymentMethod: "CASH", actorId: w.actor._id, occurredAt: PAID_AT });
-  const event = await requirePosted(ctx, w.orgId, `employee_advance_recovered_${recoveryId}`);
-  const after = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "EMPLOYEE_ADVANCE_RECOVERED", payload: event.payload });
-  if (after !== null) refuse(`SCRUM-1083: the stored repayment fails its own guard: ${after}.`);
-}

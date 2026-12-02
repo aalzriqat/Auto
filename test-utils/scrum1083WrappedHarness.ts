@@ -5,8 +5,8 @@ import { internalMutation } from "../convex/functions";
 import { postAccountingEvent } from "../convex/accounting/postingEngine";
 import { reverseEventIfPosted } from "../convex/accounting/workflow/reversal";
 import { reverseAccountingEvent } from "../convex/accounting/reversals";
-import { ensureCloseDifferenceAccount } from "../convex/accounting/chartAccountsProvision";
-import { recordRegisteredPartnerMovement } from "../convex/partnerEquity";
+import { ensureCloseDifferenceAccount } from "../convex/accounting/closeDifferenceAccount";
+import { recordRegisteredPartnerMovement } from "../convex/utils/partnerMovementRecord";
 import {
   hookCommissionAccrued, hookCommissionAdjusted, hookDealCommissionLineAccrued, hookEmployeeAdvancePaid,
 } from "../convex/accounting/workflowHooks";
