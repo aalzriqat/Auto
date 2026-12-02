@@ -1,0 +1,56 @@
+{
+  "id": "an-application-with-no-recorded-mode-does-not-qualify-for-owner-self-confirmation",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.declareNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.confirmNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "expectedVersion": 1
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "INDEPENDENT_APPROVER_REQUIRED"
+    },
+    {
+      "observable": "closeout.confirmation",
+      "value": "UNSET"
+    }
+  ],
+  "matrixRow": "SCRUM968-modeless-owner-confirm",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "an application with NO recorded mode does not qualify: the owner cannot confirm his own no-cost closeout"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "58ce6237b69a4eedacfc89625acf9f2f565becd5613b3b016f2cc2c39d37194c"
+}

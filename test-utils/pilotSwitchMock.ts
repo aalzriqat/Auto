@@ -28,3 +28,22 @@ export function pilotSwitchModule(original: Original, state: PilotSwitchState): 
       original.assertSaleInvoiceReceiptDoorsAllowed(disabled),
   };
 }
+
+/**
+ * SCRUM-968: test-only handle on `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED` (convex/utils/saleDebtContainment.ts).
+ *   const pilot = vi.hoisted(() => ({ balanceDisabled: true }));
+ *   vi.mock("./utils/saleDebtContainment", async (importOriginal) =>
+ *     (await import("../test-utils/pilotSwitchMock")).saleDebtSwitchModule(await importOriginal(), pilot));
+ * A suite that does this declares `NON-PILOT-CERTIFYING` in its header.
+ */
+type SaleDebtOriginal = typeof import("../convex/utils/saleDebtContainment");
+export type SaleDebtSwitchState = { balanceDisabled: boolean };
+
+export function saleDebtSwitchModule(original: SaleDebtOriginal, state: SaleDebtSwitchState): SaleDebtOriginal {
+  return {
+    ...original,
+    get CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED() { return state.balanceDisabled as true; },
+    isCashBalanceApprovalDisabled: (disabled: boolean = state.balanceDisabled) => original.isCashBalanceApprovalDisabled(disabled),
+    assertCashBalanceApprovalAllowed: (disabled: boolean = state.balanceDisabled) => original.assertCashBalanceApprovalAllowed(disabled),
+  };
+}

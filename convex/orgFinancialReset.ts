@@ -4,6 +4,7 @@ import { v, ConvexError } from "convex/values";
 import { internalMutation } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { NEW_RESET_TABLES } from "./utils/orgResetNewTables";
 import {
   beginResetGenerationPatch,
   isFreshResetStartRefused,
@@ -76,6 +77,8 @@ const RESET_TABLES = [
   // and (once executed) its RETAINED_CREDIT_REFUNDED event, so it drains before all
   // of them. Nothing references a refund request, so listing it first adds no cycle.
   "retainedCreditRefundRequests",
+  // SCRUM-968: names its application, quote, vehicle, deal and sale, so it drains before them; only an optional sales field points back.
+  "cashSaleBalanceApprovals",
   "invoiceReceiptApplications",
   "accountingEvents",
   // ⚠️ SCRUM-549: `journalLines.journalEntryId` and `.accountId` are REQUIRED, so
@@ -232,7 +235,7 @@ const RESET_TABLES = [
   // ORGANIZATION_DELETION_STEPS).
 ] as const;
 
-type ResetTable = (typeof RESET_TABLES)[number];
+export type ResetTable = (typeof RESET_TABLES)[number];
 
 /**
  * Tables whose rows reference a parent, keyed by that parent.
@@ -260,7 +263,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   commitmentRoots: ["vehicleCommitmentClaims"],
   vehicleSupplierPayables: ["openingPayablePayments", "vehicleCostCorrections", "vehicleOwnershipConversions"],
   // Optional reverse lifecycle links are cleared atomically before their targets.
-  vehicles: ["commitmentAuthorityWork", "journalLines", "vehicleLandedCosts", "vehicleCostCorrections",
+  vehicles: ["cashSaleBalanceApprovals", "commitmentAuthorityWork", "journalLines", "vehicleLandedCosts", "vehicleCostCorrections",
     "consignedSaleCorrections", "vehicleSupplierReceivables", "supplierCostRecoveries", "supplierCostRecoveryReceipts",
     "vehicleSupplierPayables", "vehiclePriceHistory", "vehicleOwnershipConversions", "vehicleReservations",
     "vehicleStatusRequests", "vehicleEdits", "sales", "expenses", "test_drives", "workOrders", "vehicleValuations",
@@ -269,7 +272,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
     "depositCancellationPendings", "receivables", "collectionPayments", "postDatedCheques", "transactions",
     "socialPosts", "profitApprovalRequests"],
 
-  financeApplications: ["vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwards",
+  financeApplications: ["cashSaleBalanceApprovals", "vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwards",
     "financeAppraisals",
     "financeApplicationOverrides",
     "financeDealCustodyEntries",
@@ -354,7 +357,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // SCRUM-534: drain optional and required sale, deal and quote references before deleting their parents.
   // Required references include financeApplications.quoteId and payrollItems.commissionSaleIds.
   // SCRUM-549: preflight refuses a reset while mandatory commitmentAuthorityWork.saleId references exist.
-  sales: ["consignedSaleCorrections", "depositApplications", "depositVehicleHolds", "commitmentRoots", "vehicleCommitmentClaims", "vehicleSupplierPayables", "vehicleSupplierReceivables",
+  sales: ["cashSaleBalanceApprovals", "consignedSaleCorrections", "depositApplications", "depositVehicleHolds", "commitmentRoots", "vehicleCommitmentClaims", "vehicleSupplierPayables", "vehicleSupplierReceivables",
     "invoiceReceiptApplications",
     "financeApplications",
     "deposits",
@@ -369,8 +372,8 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
     // SCRUM-724: `receiptRetainedPositions.originatingSaleId` (immutable lineage).
     "receiptRetainedPositions",
   ],
-  commercialDeals: ["sales", "financeApplications"],
-  quotes: ["depositApplications", "depositRequests", "commitmentRoots", "vehicleCommitmentClaims", "sales", "financeApplications", "deposits", "receivables", "commercialDeals"],
+  commercialDeals: ["cashSaleBalanceApprovals", "sales", "financeApplications"],
+  quotes: ["cashSaleBalanceApprovals", "depositApplications", "depositRequests", "commitmentRoots", "vehicleCommitmentClaims", "sales", "financeApplications", "deposits", "receivables", "commercialDeals"],
   transactions: ["consignedSaleCorrections"],
   openingCommissionLiabilities: ["payrollItems"],
   payrollRuns: ["payrollItems"],
@@ -387,14 +390,6 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
 const RESET_DELETE_BATCH = 500;
 /** Shared across tables so widening the graph cannot multiply the write budget. */
 const RESET_TOTAL_DELETE_BATCH = 500;
-
-export const NEW_RESET_TABLES = [
-  "vehicleCommitmentClaims", "commitmentRoots", "depositApplications", "financeCompanyForwards",
-  "financeCompanyForwardSlices", "vehicles", "vehicleLandedCosts", "vehicleCostCorrections",
-  "consignedSaleCorrections", "vehicleSupplierReceivables", "vehicleSupplierPayables", "vehiclePriceHistory",
-  "vehicleOwnershipConversions", "vehicleReservations", "vehicleStatusRequests", "vehicleEdits", "test_drives",
-  "workOrders", "vehicleValuations", "depositRequests", "depositVehicleHolds", "socialPosts", "profitApprovalRequests",
-] as const satisfies readonly ResetTable[];
 
 /**
  * The index each reset table is read through, so every read is an index range
@@ -450,6 +445,7 @@ const RESET_ORG_INDEX: Record<ResetTable, string> = {
   chartOfAccounts: "by_org",
   invoiceReceiptApplications: "by_org",
   retainedCreditRefundRequests: "by_org",
+  cashSaleBalanceApprovals: "by_org",
   receiptApplications: "by_org",
   receiptRetainedPositions: "by_org",
   receiptMovements: "by_org",

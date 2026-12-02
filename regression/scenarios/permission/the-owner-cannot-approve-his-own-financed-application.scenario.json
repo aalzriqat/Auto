@@ -1,0 +1,46 @@
+{
+  "id": "the-owner-cannot-approve-his-own-financed-application",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "SELF_APPROVAL_REFUSED"
+    },
+    {
+      "observable": "application.status",
+      "value": "UNDER_REVIEW"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-financed-application",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "the owner cannot approve his own FINANCED application"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "7607f369df815f4d787bf97213e38f5519c26c790b0de1c08a34baf61e1662b2"
+}

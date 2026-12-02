@@ -1,0 +1,64 @@
+{
+  "id": "the-system-owner-may-approve-his-own-balance-and-it-is-recorded",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approval.status",
+      "value": "APPROVED"
+    },
+    {
+      "observable": "approval.selfApprovedAsOwner",
+      "value": true
+    },
+    {
+      "observable": "audit.action",
+      "value": "APPROVE_OWN_CASH_SALE_BALANCE"
+    }
+  ],
+  "matrixRow": "SCRUM968-owner-self-approval",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "the system owner may approve his own request: recorded on the row and in the audit log"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-approval-roles",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    },
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "16d3cf0e2052e8d59ddfba0d827fd293ebc4e63d58bc94c456691987cd6766ad"
+}

@@ -486,6 +486,36 @@
   "ruling": "owner ruling needed"
  },
  {
+  "door": "cashSaleBalanceApprovals.cancelBalanceApproval",
+  "class": "NON_FINANCIAL",
+  "reason": "marks a balance approval CANCELLED and posts nothing; stays available while the switch is on so a stranded approval can be withdrawn"
+ },
+ {
+  "door": "cashSaleBalanceApprovals.decideBalanceApproval",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/cashSaleBalanceApprovals.ts",
+    "guard": "assertCashBalanceApprovalAllowed",
+    "code": "CASH_BALANCE_APPROVAL_UNAVAILABLE",
+    "test": "convex/scrum968ApprovedBalance.test.ts"
+   }
+  ],
+  "note": "APPROVED is refused while the switch is on; REJECTED stays an exit"
+ },
+ {
+  "door": "cashSaleBalanceApprovals.requestBalanceApproval",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/cashSaleBalanceApprovals.ts",
+    "guard": "assertCashBalanceApprovalAllowed",
+    "code": "CASH_BALANCE_APPROVAL_UNAVAILABLE",
+    "test": "convex/scrum968ApprovedBalance.test.ts"
+   }
+  ]
+ },
+ {
   "door": "openingPrepaidReclassification.requestPrepaidReclassification",
   "class": "ENABLED_CERTIFIED",
   "effect": "records a request to move opening prepaid into employee advances; posts nothing",

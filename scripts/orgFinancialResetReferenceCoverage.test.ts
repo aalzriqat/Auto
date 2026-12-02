@@ -45,6 +45,8 @@ const ACCEPTED_OPTIONAL_DANGLING: Record<string, string> = {
   "deposits.reservationId->vehicleReservations": "Optional reverse lifecycle link, reservations drain first so expiry has no source; tenant mutations are suspended.",
   "deposits.singleVehicleCommitmentClaimId->vehicleCommitmentClaims": "Optional reverse claim link; claims drain first, with reservations already gone and tenant writers suspended.",
   "financeApplications.currentCommitmentClaims[].claimId->vehicleCommitmentClaims": "Optional reverse claim projection. Claims drain before applications; reservations are gone before claims and tenant writers are suspended.",
+  "sales.cashBalanceApprovalId->cashSaleBalanceApprovals":
+    "Optional, written once at completion (SCRUM-968). The only reader (utils/commissionBalanceHold.ts) null-guards the get and fails closed (commission stays held); approvals drain before sales, and the reset erases every sale.",
   "vehicles.soldBySaleId->sales": "Optional SOLD ownership, erased with vehicle. Sales must drain first because their vehicle link is required; this reset never restores a SOLD vehicle to inventory.",
   "dealCommissionLines.payrollItemId->payrollItems":
     "Written only (payroll.ts payItem patch when a line is paid); no reader dereferences it. Lines are deleted after payroll items, so a pass that stops between them leaves a line pointing at a deleted item that nothing reads.",

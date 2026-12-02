@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import { assertRt11DoorAllowed } from "../../utils/rt11DoorContainment";
+import { isCashBalanceApprovalDisabled } from "../../utils/saleDebtContainment";
 import { type MutationCtx, type QueryCtx } from "../../_generated/server";
 import { type Doc, type Id } from "../../_generated/dataModel";
 import { requireOwnedRow } from "../../utils/tenancy";
@@ -81,7 +82,11 @@ export async function executeRegisterExpectedPayment(
       "Application must be APPROVED before registering expected payment.",
     );
   }
-  if (!app.vehicleHandoverAt)
+  // SCRUM-968: a cash application may name its promised payment date BEFORE handover, because the balance approval and
+  // the handover gate both depend on that date. Only while the approved-balance switch is off; otherwise unchanged.
+  const cashMayRegisterBeforeHandover =
+    !isCashBalanceApprovalDisabled() && (app.quoteModeAtSubmission ?? (await ctx.db.get(app.quoteId))?.mode) === "CASH";
+  if (!app.vehicleHandoverAt && !cashMayRegisterBeforeHandover)
     throw new ConvexError(
       "Register the vehicle handover before the expected payment.",
     );

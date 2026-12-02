@@ -83,6 +83,10 @@ export const PURGE_IMPACT_MAP: Readonly<Record<string, PurgeImpactClass>> = {
   cashDrawerSessions: "NOT_APPLICABLE",
   cashierReconciliations: "NOT_APPLICABLE",
   cashMovements: "REFUSE_IF_REFERENCED",
+  // SCRUM-968: an owner/manager approval to complete a cash sale with an unpaid balance. It names a finance
+  // application, a quote and (once consumed) a sale. A purge never silently deletes an approval record: one that
+  // mentions a purged id refuses, like the other approval and evidence rows.
+  cashSaleBalanceApprovals: "REFUSE_IF_REFERENCED",
   changelogEntries: "NOT_APPLICABLE",
   chartOfAccounts: "KEEP",
   claims: "REFUSE_IF_REFERENCED",
@@ -291,6 +295,7 @@ export const PURGE_ORG_INDEX: Readonly<Record<string, string>> = {
   bankStatementLines: "by_org_bankAccount",
   canonicalPayments: "by_org",
   cashMovements: "by_org",
+  cashSaleBalanceApprovals: "by_org",
   claims: "by_org",
   collectionPayments: "by_org",
   commercialDeals: "by_org",

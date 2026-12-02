@@ -92,6 +92,7 @@ const ECONOMIC_COMMANDS: Record<string, string[]> = {
   // SCRUM-724: standalone refund of customer credit left by a cheque that cleared
   // after its sale was cancelled. Both doors carry a fingerprinted identity.
   "./retainedCreditRefunds": ["respondToRetainedCreditRefund", "executeRetainedCreditRefund"],
+  "./cashSaleBalanceApprovals": ["requestBalanceApproval", "decideBalanceApproval", "cancelBalanceApproval"],
   // ADDED by the SCRUM-313 CENSUS (owner ruling: scope A, mechanism C). These six
   // were outside the SCRUM-57 manifest because that manifest reasoned about
   // `runWithIdempotency` callers, which was only ever a SUBSET of the commands
