@@ -1,0 +1,38 @@
+# A cash deal may close with an approved unpaid balance
+
+Until now a cash sale completed only when deposits alone had paid its whole invoice (SCRUM-802 pay-first, `CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED`). The showroom takes a part deposit (عربون), hands the car over and collects the rest later, so cash application deals stopped at finalize after the car had already left: no sale, no receivable, inventory and the deposit liability overstated. [SCRUM-968](https://autoflowdealer.atlassian.net/browse/SCRUM-968)
+
+Decision. Pay-first stays the default. A cash application whose deposits do not cover the invoice may be handed over and finalized only under a balance approval. The approval records the server-computed terms (invoice, deposits applied, balance, deposit treatment) and the deal's single promised date, `expectedPaymentDate`, which a cash application may now register before handover. One shared function computes the terms for the request, the approval screen, readiness, handover and every completion gate. Completion consumes the approval, opens the receivable for exactly the balance, dates the invoice due on the promised date, and writes the legacy IN row for money actually received. The behaviour ships behind `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED`; the handover refusal ships live. Standalone sales follow later.
+
+Invariant. A cash completion leaves invoice outstanding above zero only when exactly one APPROVED, unconsumed approval for that deal matches the terms recomputed inside the completing mutation, and that mutation consumes it. A cash application is handed over only when its balance is zero or so approved. An approval is valid until the terms change or, before handover, the promised date passes; once the car has been handed over under it, a passed promised date no longer voids it (the car is already with the customer, so finalize must stay reachable) and the overdue balance shows in receivables aging. Validity is judged inside the mutation ([Convex OCC](https://docs.convex.dev/database/advanced/occ), [runtimes](https://docs.convex.dev/functions/runtimes)).
+
+Role policy.
+- Requesting needs the create-application permission. Approving needs `approve:requests` from someone other than the requester and the salesperson.
+- The OWNER role may approve a balance on his own sale; the approval row and the audit log record it.
+- Impersonated sessions cannot request, approve or cancel.
+- Voiding a receipt needs manage-finance.
+
+Consequences.
+- No new posting rule: AR carries the balance, deposits clear against it, revenue is recognised at completion ([IFRS 15](https://www.ifrs.org/issued-standards/list-of-standards/ifrs-15-revenue-from-contracts-with-customers/)).
+- Commission accrues at completion but payroll pays it only once the sale invoice is settled. The shared owed rule is unchanged, so the Commission Payable reconciliation still matches the ledger.
+- Receipt doors open for cash sales only, together with the balance switch. A mistaken receipt is voided by a door that reverses everything it wrote.
+- Cancelling a closed cash application with collections keeps the money as customer credit. It is refunded only through the existing approved-refund doors, and never in cash while the payout switch is on.
+- No balance limit; the approver judges.
+
+Known limits.
+- Consigned cars, trade-ins, tax and fees, and multi-vehicle deals are still refused.
+- The sale is dated at finalize, not at handover.
+- The owner as salesperson still meets the existing four-eyes rules on approving his own application and confirming no costs; this record does not change them.
+- Receipts still awaiting activation at period close are listed, not activated.
+
+Alternatives rejected.
+- Turning pay-first off: it would also allow extras and unlinked receipts, with no way to collect the balance.
+- A ceiling instead of exact terms: it hides changes the approver did not see.
+- Keying the approval on the quote: two promised dates and a request control the owner's screen does not show.
+- Holding commission accrual rather than payment: it breaks earned-time recognition.
+- A cron that expires approvals: a query's frozen clock goes stale, and only the mutation decides.
+
+To roll back, set `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED` back to `true`. Sales already completed with a balance keep their receivable and stay collectable while the receipt doors are on.
+
+Owner rulings behind this record (SCRUM-968, 2026-12-02): cash deals must work with no blockers; the owner may approve a balance on his own sale and it is recorded. Decisions taken within those rulings and recorded on the ticket: validity as above, commission payable on settlement, collected money kept as customer credit on cancel, no balance limit, application path first.
+
