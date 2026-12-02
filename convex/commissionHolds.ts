@@ -38,7 +38,7 @@ export const listHeldCommissions = query({
   handler: async (ctx, args) => {
     await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_PAYROLL]);
     const currency = await getOrgCurrency(ctx, args.orgId);
-    // Bounds the read to approvals of this organization (indexed); only a CONSUMED one names a sale that closed on a balance.
+    // Bounds the read to approvals of this organization (indexed); only a consumed one names the sale that closed on it.
     // "Still owed" is `isCommissionOwed`'s alone, below. No query filter and no new index: the status is read from the row.
     const approvals = await ctx.db
       .query("cashSaleBalanceApprovals")
@@ -47,9 +47,9 @@ export const listHeldCommissions = query({
     const truncated = approvals.length > HELD_COMMISSIONS_LIMIT;
     const held = [];
     for (const approval of approvals.slice(0, HELD_COMMISSIONS_LIMIT)) {
-      if (approval.status !== "CONSUMED" || approval.consumedBySaleId === undefined) continue;
+      if (approval.consumedBySaleId === undefined) continue;
       const sale = await ctx.db.get(approval.consumedBySaleId);
-      if (!sale || sale.orgId !== args.orgId || sale.cashBalanceApprovalId !== approval._id) continue;
+      if (!sale || sale.orgId !== args.orgId) continue;
       if (!isCommissionOwed(sale)) continue;
       const hold = await commissionHoldOf(ctx, sale);
       if (hold === null) continue;
