@@ -50,6 +50,7 @@ import {
   PAYMENT_LINKS_PILOT_DISABLED as PAYMENT_LINKS_VIA_SALE_DEBT,
 } from "../convex/utils/saleDebtContainment";
 import { DEAL_COMMISSION_LINES_PILOT_DISABLED } from "../convex/utils/dealCommissionLines";
+import { CASH_SALE_PILOT_CAPABILITIES } from "./cashSalePilotCapabilities";
 
 /**
  * Every pilot switch, keyed by its constant (or door-map key) name. The value is the RAW switch
@@ -384,36 +385,8 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
       },
     ],
   },
-  {
-    id: "CASH_SALE_PAY_FIRST",
-    switches: ["CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED", "CASH_SALE_EXTRAS_PILOT_REFUSED"],
-    refusalKeys: [
-      "ServerError_CASH_SALE_BALANCE_UNPAID_REFUSED",
-      "ServerError_CASH_SALE_TAX_FEES_WARRANTY_REFUSED",
-      "ServerError_UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED",
-    ],
-    doors: [],
-  },
-  {
-    // SCRUM-968: ships dark. CASH_HANDOVER_BALANCE_UNAPPROVED is live (not behind the switch); listed so both dictionaries carry it.
-    id: "CASH_SALE_APPROVED_BALANCE",
-    switches: ["CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED"],
-    refusalKeys: [
-      "ServerError_CASH_BALANCE_APPROVAL_UNAVAILABLE",
-      "ServerError_CASH_BALANCE_APPROVAL_INVALID",
-      "ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED",
-    ],
-    doors: [
-      whole("cashSaleBalanceApprovals.requestBalanceApproval", "assertCashBalanceApprovalAllowed"),
-      conditional("cashSaleBalanceApprovals.decideBalanceApproval", "assertCashBalanceApprovalAllowed"),
-    ],
-    uiCallers: [{
-      // SCRUM-968 PR 3: the salesperson's request; the server reports approvalAvailable (absent = unavailable).
-      file: "components/applications/cockpit/CashBalanceApprovalPanel.tsx",
-      doors: ["cashSaleBalanceApprovals.requestBalanceApproval"],
-      gate: "approvalAvailable",
-    }],
-  },
+  // CASH_SALE_PAY_FIRST and CASH_SALE_APPROVED_BALANCE, in this position.
+  ...CASH_SALE_PILOT_CAPABILITIES,
   {
     // Enabled for the pilot (the switch is `false`): listed so a future flip is a reviewed, visible change.
     id: "DEAL_COMMISSION_LINES",
