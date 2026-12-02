@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { applyRef, journal, planRef, seedDoorWorld, type DoorWorld } from "../test-utils/scrum1083DoorFixture";
-import { DEC_2_NOON, HARNESS_MODULES } from "../test-utils/scrum1083Fixture";
+import { DEC_2_NOON, DEC_START, HARNESS_MODULES } from "../test-utils/scrum1083Fixture";
 import type { Id } from "./_generated/dataModel";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import schema from "./schema";
@@ -74,6 +74,17 @@ describe("B1: the read-back asserts the balance sheet an accountant reads", () =
     expect(await problems(w)).toEqual([]);
     await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/);
     await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/, "rehearse");
+  }, 180_000);
+
+  test("the same one-sided journal dated 1/12 in December leaves 30/11 balanced but the 1/12 report unbalanced: the door refuses and writes nothing", async () => {
+    const w = await world();
+    await journal(w, {
+      number: "MULTI-CCY-DEC", date: DEC_START + 36_000_000, periodId: w.decPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "multi-ccy-dec",
+      lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }, { accountId: await accountId(w, "2220"), minor: -100_000, currency: "USD" }],
+    });
+    expect(await problems(w)).toEqual([]);
+    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/);
+    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/, "rehearse");
   }, 180_000);
 });
 
