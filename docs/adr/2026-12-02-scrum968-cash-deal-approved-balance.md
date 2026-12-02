@@ -8,7 +8,7 @@ Invariant. A cash completion leaves invoice outstanding above zero only when exa
 
 Role policy.
 - Requesting needs the create-application permission. Approving needs `approve:requests` from someone other than the requester and the salesperson.
-- The OWNER role may approve a balance on his own sale; the approval row and the audit log record it.
+- The OWNER role, on a session that is not impersonated and on a cash deal only, may act for himself at every approval step of the deal: approve a balance on his own sale, approve his own application, and confirm his own no-cost closeout. Each is flagged on the row (`approvedAsOwnerSelf`, `selfConfirmedAsOwner`) and written to the audit log under its own action name. Financed deals keep the two-person rule, and the custodian check is unchanged: an owner who holds the deal's money is still refused.
 - Impersonated sessions cannot request, approve or cancel.
 - Voiding a receipt needs manage-finance.
 
@@ -22,7 +22,8 @@ Consequences.
 Known limits.
 - Consigned cars, trade-ins, tax and fees, and multi-vehicle deals are still refused.
 - The sale is dated at finalize, not at handover.
-- The owner as salesperson still meets the existing four-eyes rules on approving his own application and confirming no costs; this record does not change them.
+- Owner self-approval needs the application's mode to be exactly CASH; a legacy application with no recorded mode does not qualify.
+- The handover gate, the readiness check and the completion gate all stand down when the older pay-first switch is off, so they are enforced wherever pay-first is (production has it on).
 - Receipts still awaiting activation at period close are listed, not activated.
 
 Alternatives rejected.
@@ -34,5 +35,5 @@ Alternatives rejected.
 
 To roll back, set `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED` back to `true`. Sales already completed with a balance keep their receivable and stay collectable while the receipt doors are on.
 
-Owner rulings behind this record (SCRUM-968, 2026-12-02): cash deals must work with no blockers; the owner may approve a balance on his own sale and it is recorded. Decisions taken within those rulings and recorded on the ticket: validity as above, commission payable on settlement, collected money kept as customer credit on cancel, no balance limit, application path first.
+Owner rulings behind this record (SCRUM-968, 2026-12-02): cash deals must work with no blockers; the owner may approve for himself at every step of a cash deal and it is recorded. Decisions taken within those rulings and recorded on the ticket: validity as above, commission payable on settlement, collected money kept as customer credit on cancel, no balance limit, application path first.
 
