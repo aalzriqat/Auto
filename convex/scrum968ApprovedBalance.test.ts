@@ -1,0 +1,290 @@
+// NON-PILOT-CERTIFYING: turns the balance switch off through test-utils/pilotSwitchMock.ts to exercise the dark path; every other switch keeps its shipped value.
+/**
+ * SCRUM-968 PR 1: the cash balance approval (request / decide / cancel).
+ *
+ * Invariant (ADR 2026-12-02): a cash APPLICATION deal may carry an unpaid balance at completion only under exactly one
+ * APPROVED, unconsumed approval whose terms equal the terms recomputed inside the completing mutation. Role policy:
+ * the approver differs from the requester and the salesperson, except the system OWNER (recorded on the row and in the
+ * audit log); impersonated sessions never request, approve or cancel; every id is proven to belong to the caller's org.
+ *
+ * Money literals are minor units (JOD, 3 decimals): 20,000 JOD = 20_000_000. Evidence boundary: convex-test, which
+ * serializes everything, so it proves the rules and not OCC; the PENDING/APPROVED uniqueness rests on an index range read
+ * inside one mutation.
+ */
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test-utils/cashApplicationDealFixture";
+import { refusalDataOf } from "../test-utils/financedDealFixture";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { PERMISSIONS } from "./utils/permissions";
+
+const pilot = vi.hoisted(() => ({ balanceDisabled: true }));
+vi.mock("./utils/saleDebtContainment", async (importOriginal) =>
+  (await import("../test-utils/pilotSwitchMock")).saleDebtSwitchModule(await importOriginal(), pilot));
+vi.mock("./rateLimit", () => ({
+  rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }), check: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }) },
+  checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
+}));
+
+const MODULES = import.meta.glob("./**/*.*s");
+const DAY = 86_400_000;
+let counter = 0;
+const key = () => `k968-${++counter}`;
+
+beforeEach(() => { pilot.balanceDisabled = false; });
+
+async function deal(tag: string, opts: Parameters<typeof seedCashApplicationDeal>[2] = {}) {
+  const s = await seedCashApplicationDeal(tag, MODULES, opts);
+  await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY }));
+  return s;
+}
+const request = (s: SeededCashApplicationDeal, as = s.salesperson.as) =>
+  as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, {
+    orgId: s.orgId, applicationId: s.applicationId, reason: "Customer pays the balance on delivery", idempotencyKey: key(),
+  });
+const decide = (s: SeededCashApplicationDeal, approvalId: Id<"cashSaleBalanceApprovals">, as = s.approver.as, status: "APPROVED" | "REJECTED" = "APPROVED") =>
+  as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, { orgId: s.orgId, approvalId, status, idempotencyKey: key() });
+const row = (s: SeededCashApplicationDeal, id: Id<"cashSaleBalanceApprovals">) => s.t.run((ctx) => ctx.db.get(id));
+async function impersonate(s: SeededCashApplicationDeal, actor: { membershipId: Id<"memberships">; userId: Id<"users"> }) {
+  await s.t.run(async (ctx) => {
+    const grantId = await ctx.db.insert("impersonationGrants", {
+      actorUserId: actor.userId, targetUserId: actor.userId, orgId: s.orgId, membershipId: actor.membershipId,
+      reason: "SCRUM-968 regression", grantedAt: Date.now(), expiresAt: Date.now() + 60_000,
+    });
+    await ctx.db.patch(actor.membershipId, { impersonationGrantId: grantId });
+  });
+}
+
+describe("SCRUM-968 balance approval: request", () => {
+  test("the switch ships on, so a request is refused before it reads or writes anything", async () => {
+    pilot.balanceDisabled = true;
+    const s = await deal("req_dark");
+    expect((await refusalDataOf(request(s)))?.code).toBe("CASH_BALANCE_APPROVAL_UNAVAILABLE");
+    expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(0);
+  });
+
+  test("a salesperson's request stores the server-derived terms: 5,000 deposit on 20,000 leaves a 15,000 balance", async () => {
+    const s = await deal("req_ok");
+    const id = await request(s);
+    expect(await row(s, id)).toMatchObject({
+      status: "PENDING", subjectKind: "APPLICATION", applicationId: s.applicationId, quoteId: s.quoteId,
+      customerId: s.customerId, vehicleId: s.vehicleId, currency: "JOD", invoiceMinor: 20_000_000, quoteDepositMinor: 5_000_000,
+      openingDepositMinor: 0, appliedMinor: 5_000_000, balanceMinor: 15_000_000, requestedBy: s.salesperson.userId,
+      termsFingerprint: "cashterms:v1|JOD|20000000|5000000|0|5000000|15000000|none",
+    });
+  });
+
+  test("a caller without create:finance_application is refused", async () => {
+    const s = await deal("req_perm");
+    await expect(request(s, s.accountant.as)).rejects.toThrow();
+    expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(0);
+  });
+
+  test("a fully paid deal has no balance to approve", async () => {
+    const s = await deal("req_zero", { depositJod: 20000 });
+    await expect(request(s)).rejects.toThrow(/no unpaid balance/i);
+  });
+
+  test("a missing or past promised date is refused", async () => {
+    const s = await deal("req_date");
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() - DAY }));
+    await expect(request(s)).rejects.toThrow(/promised payment date/i);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: undefined }));
+    await expect(request(s)).rejects.toThrow(/promised payment date/i);
+  });
+
+  test("an impersonated session never requests", async () => {
+    const s = await deal("req_imp");
+    await impersonate(s, s.salesperson);
+    await expect(request(s)).rejects.toThrow(/impersonat/i);
+  });
+
+  test("a financed application is out of scope", async () => {
+    const s = await deal("req_financed");
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
+    await expect(request(s)).rejects.toThrow(/cash/i);
+  });
+
+  test("a replay under the same key returns the same row; a new request supersedes the old one", async () => {
+    const s = await deal("req_replay");
+    const idempotencyKey = key();
+    const args = { orgId: s.orgId, applicationId: s.applicationId, reason: "Pays on delivery", idempotencyKey };
+    const first = await s.salesperson.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, args);
+    expect(await s.salesperson.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, args)).toBe(first);
+    expect(await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect())).toHaveLength(1);
+    const second = await request(s);
+    expect(second).not.toBe(first);
+    expect((await row(s, first))?.status).toBe("SUPERSEDED");
+    expect((await row(s, second))?.status).toBe("PENDING");
+  });
+
+  test("an approved request is also superseded by a new one, so at most one live approval exists", async () => {
+    const s = await deal("req_super_approved");
+    const first = await request(s);
+    await decide(s, first);
+    const second = await request(s);
+    expect((await row(s, first))?.status).toBe("SUPERSEDED");
+    const live = (await s.t.run((ctx) => ctx.db.query("cashSaleBalanceApprovals").collect()))
+      .filter((r) => r.status === "PENDING" || r.status === "APPROVED");
+    expect(live.map((r) => r._id)).toEqual([second]);
+  });
+});
+
+describe("SCRUM-968 balance approval: decide", () => {
+  test("an independent approver approves; nothing is marked as an owner self-approval", async () => {
+    const s = await deal("dec_ok");
+    const id = await request(s);
+    await decide(s, id);
+    expect(await row(s, id)).toMatchObject({ status: "APPROVED", decidedBy: s.approver.userId });
+    expect((await row(s, id))?.selfApprovedAsOwner).toBeUndefined();
+  });
+
+  test("a caller without approve:requests is refused", async () => {
+    const s = await deal("dec_perm");
+    const id = await request(s);
+    await expect(decide(s, id, s.accountant.as)).rejects.toThrow();
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("the requester cannot approve their own request", async () => {
+    const s = await deal("dec_self");
+    await s.t.run(async (ctx) => {
+      const role = await ctx.db.get(s.approver.roleId);
+      await ctx.db.patch(s.approver.roleId, { permissions: [...(role?.permissions ?? []), PERMISSIONS.CREATE_FINANCE_APPLICATION] });
+    });
+    const id = await request(s, s.approver.as);
+    await expect(decide(s, id)).rejects.toThrow(/own/i);
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("the application's salesperson cannot approve it", async () => {
+    const s = await deal("dec_salesperson");
+    const id = await request(s);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { salespersonId: s.approver.userId }));
+    await expect(decide(s, id)).rejects.toThrow(/salesperson/i);
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("the system owner may approve his own request: recorded on the row and in the audit log", async () => {
+    const s = await deal("dec_owner", { salespersonIsOwner: true });
+    const id = await request(s, s.owner.as);
+    await decide(s, id, s.owner.as);
+    expect(await row(s, id)).toMatchObject({ status: "APPROVED", decidedBy: s.owner.userId, selfApprovedAsOwner: true });
+    const audits = await s.t.run((ctx) => ctx.db.query("adminAuditLog").collect());
+    const own = audits.filter((a) => a.action === "APPROVE_OWN_CASH_SALE_BALANCE");
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatchObject({ targetTable: "cashSaleBalanceApprovals", targetId: id, orgId: s.orgId });
+  });
+
+  test("an impersonated owner may not self-approve", async () => {
+    const s = await deal("dec_owner_imp", { salespersonIsOwner: true });
+    const id = await request(s, s.owner.as);
+    await impersonate(s, s.owner);
+    await expect(decide(s, id, s.owner.as)).rejects.toThrow(/impersonat/i);
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("an impersonated approver is refused", async () => {
+    const s = await deal("dec_imp");
+    const id = await request(s);
+    await impersonate(s, s.approver);
+    await expect(decide(s, id)).rejects.toThrow(/impersonat/i);
+  });
+
+  test("a rejection records the decision and ends the request; a decided request cannot be decided again", async () => {
+    const s = await deal("dec_reject");
+    const id = await request(s);
+    await decide(s, id, s.approver.as, "REJECTED");
+    expect((await row(s, id))?.status).toBe("REJECTED");
+    await expect(decide(s, id)).rejects.toThrow(/already/i);
+  });
+
+  test("approving is refused while the switch is on (a rejection stays available)", async () => {
+    const s = await deal("dec_dark");
+    const id = await request(s);
+    pilot.balanceDisabled = true;
+    expect((await refusalDataOf(decide(s, id)))?.code).toBe("CASH_BALANCE_APPROVAL_UNAVAILABLE");
+    await decide(s, id, s.approver.as, "REJECTED");
+    expect((await row(s, id))?.status).toBe("REJECTED");
+  });
+
+  test("approval is refused when the deal's terms changed after the request", async () => {
+    const s = await deal("dec_stale");
+    const id = await request(s);
+    await s.t.run((ctx) => ctx.db.patch(s.quoteId, { vehiclePrice: 21000 }));
+    await expect(decide(s, id)).rejects.toThrow(/changed/i);
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("a replay of the same decision under the same key is harmless", async () => {
+    const s = await deal("dec_replay");
+    const id = await request(s);
+    const idempotencyKey = key();
+    const args = { orgId: s.orgId, approvalId: id, status: "APPROVED" as const, idempotencyKey };
+    await s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, args);
+    await s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, args);
+    expect((await row(s, id))?.status).toBe("APPROVED");
+  });
+
+  test("an id from another organization is refused", async () => {
+    const s = await deal("dec_tenancy");
+    const id = await request(s);
+    const otherOrg = await s.t.run(async (ctx) => {
+      const orgId = await ctx.db.insert("organizations", { name: "Other", createdAt: Date.now() });
+      const roleId = await ctx.db.insert("roles", { orgId, name: "Manager", permissions: [PERMISSIONS.APPROVE_REQUESTS] });
+      await ctx.db.insert("memberships", { orgId, userId: s.approver.userId, roleId });
+      return orgId;
+    });
+    await expect(s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, {
+      orgId: otherOrg, approvalId: id, status: "APPROVED", idempotencyKey: key(),
+    })).rejects.toThrow();
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+});
+
+describe("SCRUM-968 balance approval: cancel", () => {
+  const cancel = (s: SeededCashApplicationDeal, id: Id<"cashSaleBalanceApprovals">, as = s.salesperson.as, reason = "Customer paid in full") =>
+    as.mutation(api.cashSaleBalanceApprovals.cancelBalanceApproval, { orgId: s.orgId, approvalId: id, reason, idempotencyKey: key() });
+
+  test("the requester cancels a pending request, with a reason, and it is recorded", async () => {
+    const s = await deal("can_ok");
+    const id = await request(s);
+    await cancel(s, id);
+    expect(await row(s, id)).toMatchObject({ status: "CANCELLED", cancelledBy: s.salesperson.userId, cancelledReason: "Customer paid in full" });
+  });
+
+  test("an approved, unconsumed approval can be cancelled; a consumed or already cancelled one cannot", async () => {
+    const s = await deal("can_approved");
+    const id = await request(s);
+    await decide(s, id);
+    await cancel(s, id);
+    expect((await row(s, id))?.status).toBe("CANCELLED");
+    await expect(cancel(s, id)).rejects.toThrow(/only a pending or approved/i);
+    const other = await request(s);
+    await s.t.run((ctx) => ctx.db.patch(other, { status: "CONSUMED" }));
+    await expect(cancel(s, other)).rejects.toThrow(/only a pending or approved/i);
+  });
+
+  test("a reason is required, and a stranger without either permission is refused", async () => {
+    const s = await deal("can_guard");
+    const id = await request(s);
+    await expect(cancel(s, id, s.salesperson.as, "  ")).rejects.toThrow(/reason/i);
+    await expect(cancel(s, id, s.accountant.as)).rejects.toThrow();
+    expect((await row(s, id))?.status).toBe("PENDING");
+  });
+
+  test("an impersonated session never cancels", async () => {
+    const s = await deal("can_imp");
+    const id = await request(s);
+    await impersonate(s, s.salesperson);
+    await expect(cancel(s, id)).rejects.toThrow(/impersonat/i);
+  });
+
+  test("cancelling stays available while the switch is on, so a stranded approval can always be withdrawn", async () => {
+    const s = await deal("can_dark");
+    const id = await request(s);
+    pilot.balanceDisabled = true;
+    await cancel(s, id);
+    expect((await row(s, id))?.status).toBe("CANCELLED");
+  });
+});

@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AppErrorCode, throwAppError } from "./errors";
+import { CASH_BALANCE_APPROVAL_MESSAGES } from "./cashBalanceApprovalMessages";
 import { PAYMENT_LINKS_PILOT_DISABLED } from "../../lib/pilotCapabilities";
 
 /**
@@ -55,6 +56,16 @@ export const CASH_SALE_EXTRAS_PILOT_REFUSED = true as const;
  * never an env var. To roll back set it back to `true`: sales already completed with a balance keep their receivable.
  */
 export const CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED = true as const;
+
+/** Reads the switch above; `disabled` is for tests of the pure rule only (see test-utils/pilotSwitchMock.ts). */
+export function isCashBalanceApprovalDisabled(disabled: boolean = CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED): boolean {
+  return disabled;
+}
+
+/** The guard the balance-approval doors call: throws while the switch is on. */
+export function assertCashBalanceApprovalAllowed(disabled: boolean = CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED): void {
+  if (disabled) throwAppError(AppErrorCode.CASH_BALANCE_APPROVAL_UNAVAILABLE, CASH_BALANCE_APPROVAL_MESSAGES.CASH_BALANCE_APPROVAL_UNAVAILABLE);
+}
 // English text equals `ServerError_<code>` in lib/i18n/domains/common.ts.
 export const SALE_DEBT_CONTAINMENT_REFUSALS = {
   SALE_DEBT_COMPETING_RECEIVABLE_REFUSED:

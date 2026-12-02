@@ -24,9 +24,9 @@ test that calls the public door and asserts a coded refusal with nothing written
 - **No policy is decided here.** A door classed UNCLASSIFIED is one that no ruling places. It stays as it is and
   needs an owner ruling, whatever it looks like.
 
-## Inventory: 454 public mutations
+## Inventory: 457 public mutations
 
-EXCLUDED_GUARDED 34 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 175.
+EXCLUDED_GUARDED 36 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
 
 SCRUM-635 records the first-payment confirmation and void commands against the named handover test in the
 SCRUM-486 oracle. The test exercises posted dealership receipts, independent finance-company evidence and closing
@@ -102,6 +102,9 @@ Code `CUSTOMER_CREDIT_PAYOUT_DISABLED`. Guard `assertCustomerCreditPayoutAllowed
 | `sales.update` (cancel path that would pay credit out) | `sales.ts:1264` | `accountingReceiptMovement.test.ts`, `chequeCancelledSaleCredit.test.ts`, `scrum486Certification.test.ts` |
 | cancel / teardown disposition `REFUND` (`invoiceReceiptDisposition`) | `accounting/invoiceReceiptDisposition.ts:55` | reached through `applications.cancelApplication` / `sales.update`; same suites |
 | `retainedCreditRefunds.cancelRetainedCreditRefund` | none, by design | an exit: it only marks a request CANCELLED and moves no money |
+| `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968: approving an unpaid balance on a cash application deal) | `cashSaleBalanceApprovals.ts` (`assertCashBalanceApprovalAllowed`, `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED`) | `scrum968ApprovedBalance.test.ts` (mocked switch; shipped state is dark) |
+| `cashSaleBalanceApprovals.decideBalanceApproval` (APPROVED; REJECTED stays as an exit) | same guard | same test |
+| `cashSaleBalanceApprovals.cancelBalanceApproval` | none, by design | an exit: it only marks an approval CANCELLED and moves no money |
 
 ### 2. Sale-invoice receipt application (`SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true`)
 

@@ -124,6 +124,7 @@ const EXPECTED_SHIPPED: Record<PilotSwitchKey, boolean> = {
   PAID_LANDED_COST_CHANGE_PILOT_DISABLED: true,
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED: true,
   CASH_SALE_EXTRAS_PILOT_REFUSED: true,
+  CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED: true,
   // The commission-lines door is open in the pilot: this is the one switch that ships false.
   DEAL_COMMISSION_LINES_PILOT_DISABLED: false,
 };

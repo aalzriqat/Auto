@@ -168,7 +168,8 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // Superseded f02dc2a5...: re-measured from the analyser at this commit.
       // SCRUM-1067 adds MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE, MANUAL_FINANCE_LETTER_NOT_APPROVED and MANUAL_FINANCIER_IS_CONFIGURED_COMPANY refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
       // SCRUM-1054 adds the twelve EXP_PREPAID_* refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded ad8caa57...: re-measured from the analyser at this commit.
-      "6a043962006aaebdaaa7a4c7e86f683f12b0a3bf8d836a88f3c5e23888cdd1a7"
+      // SCRUM-968 adds fourteen CASH_BALANCE_* / CASH_HANDOVER_BALANCE_UNAPPROVED refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
+      "def5c9a60c46a6b7b377d4823e98cc96e78e14907389e8bbdde3b351aa569686"
     ]
   },
   {

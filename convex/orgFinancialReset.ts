@@ -76,6 +76,9 @@ const RESET_TABLES = [
   // and (once executed) its RETAINED_CREDIT_REFUNDED event, so it drains before all
   // of them. Nothing references a refund request, so listing it first adds no cycle.
   "retainedCreditRefundRequests",
+  // SCRUM-968: a cash balance approval names its application, quote, vehicle, deal and (once consumed) its sale, so it
+  // drains before all of them. Only `sales.cashBalanceApprovalId` points back (optional, accepted dangling).
+  "cashSaleBalanceApprovals",
   "invoiceReceiptApplications",
   "accountingEvents",
   // ⚠️ SCRUM-549: `journalLines.journalEntryId` and `.accountId` are REQUIRED, so
@@ -260,7 +263,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   commitmentRoots: ["vehicleCommitmentClaims"],
   vehicleSupplierPayables: ["openingPayablePayments", "vehicleCostCorrections", "vehicleOwnershipConversions"],
   // Optional reverse lifecycle links are cleared atomically before their targets.
-  vehicles: ["commitmentAuthorityWork", "journalLines", "vehicleLandedCosts", "vehicleCostCorrections",
+  vehicles: ["cashSaleBalanceApprovals", "commitmentAuthorityWork", "journalLines", "vehicleLandedCosts", "vehicleCostCorrections",
     "consignedSaleCorrections", "vehicleSupplierReceivables", "supplierCostRecoveries", "supplierCostRecoveryReceipts",
     "vehicleSupplierPayables", "vehiclePriceHistory", "vehicleOwnershipConversions", "vehicleReservations",
     "vehicleStatusRequests", "vehicleEdits", "sales", "expenses", "test_drives", "workOrders", "vehicleValuations",
@@ -269,7 +272,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
     "depositCancellationPendings", "receivables", "collectionPayments", "postDatedCheques", "transactions",
     "socialPosts", "profitApprovalRequests"],
 
-  financeApplications: ["vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwards",
+  financeApplications: ["cashSaleBalanceApprovals", "vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwards",
     "financeAppraisals",
     "financeApplicationOverrides",
     "financeDealCustodyEntries",
@@ -354,7 +357,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // SCRUM-534: drain optional and required sale, deal and quote references before deleting their parents.
   // Required references include financeApplications.quoteId and payrollItems.commissionSaleIds.
   // SCRUM-549: preflight refuses a reset while mandatory commitmentAuthorityWork.saleId references exist.
-  sales: ["consignedSaleCorrections", "depositApplications", "depositVehicleHolds", "commitmentRoots", "vehicleCommitmentClaims", "vehicleSupplierPayables", "vehicleSupplierReceivables",
+  sales: ["cashSaleBalanceApprovals", "consignedSaleCorrections", "depositApplications", "depositVehicleHolds", "commitmentRoots", "vehicleCommitmentClaims", "vehicleSupplierPayables", "vehicleSupplierReceivables",
     "invoiceReceiptApplications",
     "financeApplications",
     "deposits",
@@ -369,8 +372,8 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
     // SCRUM-724: `receiptRetainedPositions.originatingSaleId` (immutable lineage).
     "receiptRetainedPositions",
   ],
-  commercialDeals: ["sales", "financeApplications"],
-  quotes: ["depositApplications", "depositRequests", "commitmentRoots", "vehicleCommitmentClaims", "sales", "financeApplications", "deposits", "receivables", "commercialDeals"],
+  commercialDeals: ["cashSaleBalanceApprovals", "sales", "financeApplications"],
+  quotes: ["cashSaleBalanceApprovals", "depositApplications", "depositRequests", "commitmentRoots", "vehicleCommitmentClaims", "sales", "financeApplications", "deposits", "receivables", "commercialDeals"],
   transactions: ["consignedSaleCorrections"],
   openingCommissionLiabilities: ["payrollItems"],
   payrollRuns: ["payrollItems"],
@@ -450,6 +453,7 @@ const RESET_ORG_INDEX: Record<ResetTable, string> = {
   chartOfAccounts: "by_org",
   invoiceReceiptApplications: "by_org",
   retainedCreditRefundRequests: "by_org",
+  cashSaleBalanceApprovals: "by_org",
   receiptApplications: "by_org",
   receiptRetainedPositions: "by_org",
   receiptMovements: "by_org",

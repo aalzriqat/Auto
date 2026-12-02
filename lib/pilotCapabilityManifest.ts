@@ -43,6 +43,8 @@ import { assertRt11DoorAllowed, isRt11DoorDisabled } from "../convex/utils/rt11D
 import {
   CASH_SALE_EXTRAS_PILOT_REFUSED,
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED,
+  assertCashBalanceApprovalAllowed,
+  isCashBalanceApprovalDisabled,
   PAYMENT_LINKS_PILOT_DISABLED as PAYMENT_LINKS_VIA_SALE_DEBT,
 } from "../convex/utils/saleDebtContainment";
 import { DEAL_COMMISSION_LINES_PILOT_DISABLED } from "../convex/utils/dealCommissionLines";
@@ -77,6 +79,7 @@ export const PILOT_SWITCHES = {
   PAID_LANDED_COST_CHANGE_PILOT_DISABLED: () => isRt11DoorDisabled("PAID_LANDED_COST_CHANGE_PILOT_DISABLED"),
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED: () => CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED as boolean,
   CASH_SALE_EXTRAS_PILOT_REFUSED: () => CASH_SALE_EXTRAS_PILOT_REFUSED as boolean,
+  CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED: () => isCashBalanceApprovalDisabled(),
   DEAL_COMMISSION_LINES_PILOT_DISABLED: () => DEAL_COMMISSION_LINES_PILOT_DISABLED as boolean,
 } as const satisfies Record<string, () => boolean>;
 
@@ -122,6 +125,7 @@ export const PILOT_SERVER_GUARDS: Readonly<Partial<Record<PilotSwitchKey, () => 
   DIRECT_COMMISSION_PAYOUT_PILOT_DISABLED: () => assertRt11DoorAllowed("DIRECT_COMMISSION_PAYOUT_PILOT_DISABLED"),
   VEHICLE_OWNERSHIP_CHANGE_PILOT_DISABLED: () => assertRt11DoorAllowed("VEHICLE_OWNERSHIP_CHANGE_PILOT_DISABLED"),
   PAID_LANDED_COST_CHANGE_PILOT_DISABLED: () => assertRt11DoorAllowed("PAID_LANDED_COST_CHANGE_PILOT_DISABLED"),
+  CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED: () => assertCashBalanceApprovalAllowed(),
 };
 
 /**
@@ -412,6 +416,21 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
       "ServerError_UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED",
     ],
     doors: [],
+  },
+  {
+    // SCRUM-968: a cash application may be finalized with an approved unpaid balance. Ships dark (switch on). The handover
+    // refusal CASH_HANDOVER_BALANCE_UNAPPROVED is NOT behind the switch; its key is listed so both dictionaries carry it.
+    id: "CASH_SALE_APPROVED_BALANCE",
+    switches: ["CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED"],
+    refusalKeys: [
+      "ServerError_CASH_BALANCE_APPROVAL_UNAVAILABLE",
+      "ServerError_CASH_BALANCE_APPROVAL_INVALID",
+      "ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED",
+    ],
+    doors: [
+      whole("cashSaleBalanceApprovals.requestBalanceApproval", "assertCashBalanceApprovalAllowed"),
+      conditional("cashSaleBalanceApprovals.decideBalanceApproval", "assertCashBalanceApprovalAllowed"),
+    ],
   },
   {
     // Enabled for the pilot (the switch is `false`): listed so a future flip is a reviewed, visible change.
