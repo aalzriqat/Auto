@@ -6,6 +6,8 @@ import { reverseAccountingEvent } from "../reversals";
 import { assertNoActiveCorrectionOn, refusePostCutover } from "../postCutoverCorrection";
 import { AppErrorCode } from "../../utils/errors";
 import { OPENING_CLAIM_CORRECTION_EVENT } from "../../utils/openingSupplierClaimCorrectionPayload";
+import { isScrum1083Event } from "../../utils/scrum1083CloseEntryPayload";
+import { refuseNovemberCloseReversal } from "../scrum1083CloseEntry";
 import { enqueuePendingReversal, cancelPendingPostByKey } from "../outboxIngress";
 
 /**
@@ -121,6 +123,8 @@ export async function reverseEventIfPosted(
     await assertNoActiveCorrectionOn(ctx, args.orgId, originalEvent._id);
     // SCRUM-1019: an opening claim correction is undone through its door only, never reversed or queued for reversal.
     if (originalEvent.eventType === OPENING_CLAIM_CORRECTION_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
+    // SCRUM-1083: the November 2026 close entries are never reversed or queued for reversal.
+    if (isScrum1083Event(originalEvent.eventType)) refuseNovemberCloseReversal();
     const period = await getOpenPeriodForDate(ctx, args.orgId, args.reversalDate);
     if (period) {
       await reverseAccountingEvent(ctx, {
