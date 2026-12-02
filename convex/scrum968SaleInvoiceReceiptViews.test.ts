@@ -110,8 +110,8 @@ const snapshot = (s: Seed) => s.t.run(async (ctx) => ({
 }));
 
 describe("SCRUM-968 receipt list: listSaleInvoiceReceipts", () => {
-  const list = (s: Seed, as: Seed["owner"] = s.cashierAs) =>
-    as.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: s.orgId, saleId: s.saleId });
+  const list = async (s: Seed, as: Seed["owner"] = s.cashierAs) =>
+    (await as.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: s.orgId, saleId: s.saleId })).receipts;
   const viewOnly = async (s: Seed) => {
     const m = await member(s.t, s.orgId, `${s.tag}_vo`, ["view:finance"]);
     return s.t.withIdentity({ subject: m.clerkId, clerkId: m.clerkId });
@@ -207,6 +207,70 @@ describe("SCRUM-968 receipt list: listSaleInvoiceReceipts", () => {
       await ctx.db.insert("memberships", { orgId, userId: s.peer.userId, roleId });
       return orgId;
     });
-    expect(await s.peerAs.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: orgB, saleId: s.saleId })).toEqual([]);
+    expect(await s.peerAs.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: orgB, saleId: s.saleId })).toEqual({ receipts: [], truncated: false });
+  });
+
+  // SCRUM-968 flip blocker 4 (SCRUM-968#c26604): the list may not offer a void the server refuses.
+  test("with no open period the list offers no void, and the void refuses the same way", async () => {
+    const s = await seed("l_closed");
+    const paymentId = await record(s);
+    expect((await list(s, s.peerAs))[0].voidMode).toBe("MAY_VOID");
+    await s.t.run(async (ctx) => {
+      for (const period of await ctx.db.query("accountingPeriods").collect()) await ctx.db.patch(period._id, { status: "CLOSED" });
+    });
+    expect((await list(s, s.peerAs))[0].voidMode).toBe("NOT_VOIDABLE");
+    expect(await codeOf(voidIt(s, paymentId))).toBe("RECEIPT_VOID_PERIOD_CLOSED");
+  });
+
+  test("a lineage larger than the void may unwind is not offered, and the void refuses it too", async () => {
+    const s = await seed("l_limit");
+    const paymentId = await record(s);
+    await activate(s);
+    expect((await list(s, s.peerAs))[0].voidMode).toBe("MAY_VOID");
+    // The unwind may not exceed what the receipt held: shrink what it held below what was applied.
+    await s.t.run(async (ctx) => {
+      const movement = (await ctx.db.query("receiptMovements").collect())[0];
+      await ctx.db.patch(movement._id, { initialUnappliedMinor: 1 });
+    });
+    expect((await list(s, s.peerAs))[0].voidMode).toBe("NOT_VOIDABLE");
+    // The plan reader itself proves the lineage broken here ("Active invoice credit exceeds the receipt's retained amount").
+    await expect(voidIt(s, paymentId)).rejects.toThrow(/exceeds the receipt's retained amount/);
+  });
+
+  test("an impersonated session is offered no void", async () => {
+    const s = await seed("l_imp");
+    await record(s);
+    await s.t.run(async (ctx) => {
+      const grantId = await ctx.db.insert("impersonationGrants", {
+        actorUserId: s.peer.userId, targetUserId: s.peer.userId, orgId: s.orgId, membershipId: s.peer.membershipId,
+        reason: "SCRUM-968 regression", grantedAt: Date.now(), expiresAt: Date.now() + 60_000,
+      });
+      await ctx.db.patch(s.peer.membershipId, { impersonationGrantId: grantId });
+    });
+    expect((await list(s, s.peerAs))[0].voidMode).toBe("NOT_VOIDABLE");
+  });
+
+  test("a system owner without the finance permission on his role is still offered the void, as the door admits him", async () => {
+    const s = await seed("l_sysowner");
+    await record(s);
+    await s.t.run(async (ctx) => {
+      const membership = (await ctx.db.query("memberships").collect()).find((m) => m._id === s.ownerMembershipId)!;
+      await ctx.db.patch(membership.roleId, { permissions: ["view:finance"] });
+    });
+    expect((await list(s, s.owner))[0].voidMode).toBe("MAY_VOID");
+  });
+
+  test("the list says when it is cut off, and then offers no void (it cannot prove the receipt is live)", async () => {
+    const s = await seed("l_trunc");
+    await record(s);
+    expect((await list(s, s.peerAs)).length).toBe(1);
+    await s.t.run(async (ctx) => {
+      const claim = (await ctx.db.query("invoiceReceiptApplications").collect())[0];
+      const { _id, _creationTime, ...copy } = claim;
+      for (let i = 0; i < 50; i += 1) await ctx.db.insert("invoiceReceiptApplications", { ...copy, status: "PENDING" });
+    });
+    const full = await s.peerAs.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: s.orgId, saleId: s.saleId });
+    expect(full.truncated).toBe(true);
+    expect(full.receipts.every((row) => row.voidMode === "NOT_VOIDABLE")).toBe(true);
   });
 });

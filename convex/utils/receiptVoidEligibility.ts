@@ -87,6 +87,8 @@ export async function loadReceiptVoidFacts(
     payment: Doc<"collectionPayments">;
     callerId: Id<"users">;
     callerIsSystemOwner: boolean;
+    /** The sale's PENDING and ACTIVE invoice claims when the caller has already read them (the receipt list), so they are not read again per receipt. */
+    liveClaims?: readonly Doc<"invoiceReceiptApplications">[];
   }
 ): Promise<{ facts: ReceiptVoidFacts; movement: Doc<"receiptMovements"> | null; legacy: Doc<"transactions"> | null }> {
   const { orgId, sale, payment } = args;
@@ -102,12 +104,16 @@ export async function loadReceiptVoidFacts(
     .unique();
   if (!movement) return { facts, movement: null, legacy: null };
   facts.movementFound = true;
-  for (const status of ["PENDING", "ACTIVE"] as const) {
-    const claims = await ctx.db
-      .query("invoiceReceiptApplications")
-      .withIndex("by_org_sale_status", (q) => q.eq("orgId", orgId).eq("saleId", sale._id).eq("status", status))
-      .take(RECEIPT_VOID_READ_LIMIT);
-    if (claims.some((row) => row.receiptMovementId === movement._id)) facts.liveClaimFound = true;
+  if (args.liveClaims !== undefined) {
+    facts.liveClaimFound = args.liveClaims.some((row) => row.receiptMovementId === movement._id);
+  } else {
+    for (const status of ["PENDING", "ACTIVE"] as const) {
+      const claims = await ctx.db
+        .query("invoiceReceiptApplications")
+        .withIndex("by_org_sale_status", (q) => q.eq("orgId", orgId).eq("saleId", sale._id).eq("status", status))
+        .take(RECEIPT_VOID_READ_LIMIT);
+      if (claims.some((row) => row.receiptMovementId === movement._id)) facts.liveClaimFound = true;
+    }
   }
   if (!facts.liveClaimFound) return { facts, movement, legacy: null };
 

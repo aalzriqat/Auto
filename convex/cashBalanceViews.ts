@@ -117,8 +117,10 @@ export const cashBalanceApplicationView = query({
     const verdict = cashBalanceRequestVerdict({ app, terms: cashTerms, now, liveApprovalCount: liveCount, timeZone });
     const impersonated = membership.impersonationGrantId !== undefined;
 
+    // requireTenantAuth admits the system owner without the listed permission, so the screen must too (utils/tenancy.ts).
     const canRequest =
-      approvalAvailable && !impersonated && verdict.ok && role.permissions.includes(PERMISSIONS.CREATE_FINANCE_APPLICATION);
+      approvalAvailable && !impersonated && verdict.ok &&
+      (isSystemOwnerRole(role) || role.permissions.includes(PERMISSIONS.CREATE_FINANCE_APPLICATION));
     // The requester withdraws their own request; an approver or the owner may withdraw any; never after handover.
     const mayCancelRole =
       latest !== null && (user._id === latest.requestedBy || isSystemOwnerRole(role) || role.permissions.includes(PERMISSIONS.APPROVE_REQUESTS));
@@ -176,7 +178,7 @@ const pendingRowValidator = v.object({
   reason: v.string(),
   requestedByName: v.union(v.string(), v.null()),
   requestedAt: v.number(),
-  decisionMode: v.union(v.literal("MAY_DECIDE"), v.literal("OWNER_SELF"), v.literal("OWN_REQUEST")),
+  decisionMode: v.union(v.literal("MAY_DECIDE"), v.literal("OWNER_SELF"), v.literal("OWN_REQUEST"), v.literal("SESSION_REFUSED")),
   approvalAvailable: v.boolean(),
 });
 
@@ -185,7 +187,8 @@ const pendingRowValidator = v.object({
  * reachable. Authorized on approve:requests (a default manager holds it without view:finance). Each row carries the terms as
  * requested (the approver judges what was asked; the decision re-checks them live) and the caller's decision mode:
  * MAY_DECIDE when the caller is neither requester nor salesperson, OWNER_SELF when the system owner is either (his own
- * approval is recorded as such), OWN_REQUEST when anyone else is (the server refuses it).
+ * approval is recorded as such), OWN_REQUEST when anyone else is (the server refuses it). SESSION_REFUSED on every row of an
+ * impersonated session: `decideBalanceApproval` refuses it whoever the requester is.
  */
 export const listCashBalancePendingApprovals = query({
   args: { orgId: v.id("organizations"), paginationOpts: paginationOptsValidator },
@@ -197,7 +200,8 @@ export const listCashBalancePendingApprovals = query({
     pageStatus: v.optional(v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null())),
   }),
   handler: async (ctx, args) => {
-    const { user, role } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.APPROVE_REQUESTS]);
+    const { user, membership, role } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.APPROVE_REQUESTS]);
+    const impersonated = membership.impersonationGrantId !== undefined;
     const requested = Number.isNaN(args.paginationOpts.numItems) ? QUEUE_DEFAULT_PAGE : Math.floor(args.paginationOpts.numItems);
     const numItems = Math.min(Math.max(1, requested), QUEUE_MAX_PAGE);
     const result = await ctx.db
@@ -224,7 +228,9 @@ export const listCashBalancePendingApprovals = query({
         reason: row.reason,
         requestedByName: await userName(ctx, args.orgId, row.requestedBy),
         requestedAt: row.requestedAt,
-        decisionMode: !isOwn ? ("MAY_DECIDE" as const) : isOwner ? ("OWNER_SELF" as const) : ("OWN_REQUEST" as const),
+        decisionMode: impersonated
+          ? ("SESSION_REFUSED" as const)
+          : !isOwn ? ("MAY_DECIDE" as const) : isOwner ? ("OWNER_SELF" as const) : ("OWN_REQUEST" as const),
         approvalAvailable,
       };
     }));

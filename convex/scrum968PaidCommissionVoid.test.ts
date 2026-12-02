@@ -43,7 +43,7 @@ const snapshot = (s: Awaited<ReturnType<typeof seedBalanceSale>>["s"]) => s.t.ru
 }));
 const statusOf = async (s: Awaited<ReturnType<typeof seedBalanceSale>>["s"], id: Parameters<typeof voidReceipt>[2]) => (await s.t.run((ctx) => ctx.db.get(id)))?.status;
 const voidModeOf = async (s: Awaited<ReturnType<typeof seedBalanceSale>>["s"], saleId: Parameters<typeof voidReceipt>[1]) =>
-  (await s.owner.as.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: s.orgId, saleId }))[0]?.voidMode;
+  (await s.owner.as.query(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId: s.orgId, saleId })).receipts[0]?.voidMode;
 
 describe("SCRUM-968 receipt void after the commission was paid", () => {
   test("a paid sale commission blocks the void of the receipt that settled the invoice; nothing is written; the list says not voidable", async () => {

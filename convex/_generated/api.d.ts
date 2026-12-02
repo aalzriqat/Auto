@@ -578,6 +578,7 @@ import type * as utils_quoteEconomicsAnchor from "../utils/quoteEconomicsAnchor.
 import type * as utils_quotedCommercialDeal from "../utils/quotedCommercialDeal.js";
 import type * as utils_receiptVoidEligibility from "../utils/receiptVoidEligibility.js";
 import type * as utils_receiptVoidMessages from "../utils/receiptVoidMessages.js";
+import type * as utils_receiptVoidPlanning from "../utils/receiptVoidPlanning.js";
 import type * as utils_receivableDocumentWriter from "../utils/receivableDocumentWriter.js";
 import type * as utils_reportDealFigures from "../utils/reportDealFigures.js";
 import type * as utils_reportFigures from "../utils/reportFigures.js";
@@ -1266,6 +1267,7 @@ declare const fullApi: ApiFromModules<{
   "utils/quotedCommercialDeal": typeof utils_quotedCommercialDeal;
   "utils/receiptVoidEligibility": typeof utils_receiptVoidEligibility;
   "utils/receiptVoidMessages": typeof utils_receiptVoidMessages;
+  "utils/receiptVoidPlanning": typeof utils_receiptVoidPlanning;
   "utils/receivableDocumentWriter": typeof utils_receivableDocumentWriter;
   "utils/reportDealFigures": typeof utils_reportDealFigures;
   "utils/reportFigures": typeof utils_reportFigures;

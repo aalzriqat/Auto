@@ -493,7 +493,7 @@ export type ReceiptRevocationPlan = {
  * make, and `c17504` explicitly forbids inventing.
  */
 export async function planReceiptRevocation(
-  ctx: MutationCtx,
+  ctx: QueryCtx | MutationCtx,
   args: {
     orgId: Id<"organizations">;
     movement: Doc<"receiptMovements">;
