@@ -1,0 +1,80 @@
+{
+  "id": "partner-draw-lowers-equity-and-the-balance-sheet-stays-balanced",
+  "domain": "money",
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingCutover.postOpeningBalanceDirect",
+      "input": {
+        "cashDebitMinor": 300000,
+        "partnerCapitalCreditMinor": 300000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "partnerEquity.recordEquityMovement",
+      "input": {
+        "type": "DRAW",
+        "amountMinor": 100000,
+        "paymentMethod": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingReports.balanceSheet",
+      "input": {
+        "asOfDate": "periodEnd"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "balanceSheet.totalAssets",
+      "value": 200000
+    },
+    {
+      "observable": "balanceSheet.totalEquity",
+      "value": 200000
+    },
+    {
+      "observable": "balanceSheet.isBalanced",
+      "value": true
+    },
+    {
+      "observable": "balanceSheet.partnerDrawingsRowMinor",
+      "value": 100000
+    }
+  ],
+  "bugRef": {
+    "key": "SCRUM-1084",
+    "failingFirst": "0ee2c5ca4d5b7b8575eb2011aae17bf992d428fd"
+  },
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "audit",
+    "runId": "scrum1084-design-review",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "impl": {
+    "file": "convex/balanceSheetContraSign.scrum1084.test.ts",
+    "testName": "a partner draw reduces equity by the draw and the sheet stays balanced"
+  },
+  "matrixRow": "SCRUM1084-balance-sheet-contra-sign",
+  "fingerprint": "d4f198af64b9a185dc80fada6fde41827905cef6d72f18346a7fbacc471ab6c8"
+}
