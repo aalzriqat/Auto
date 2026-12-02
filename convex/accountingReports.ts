@@ -39,7 +39,7 @@ import {
   readBoundedDocuments,
   type CumulativeBalance,
 } from "./accounting/accountSnapshots";
-import { sectionSignedMinor } from "./accounting/sectionSignedBalance";
+import { addToBalanceSheetTotals } from "./accounting/sectionSignedBalance";
 import { computeVehicleCapitalizedCost } from "./utils/vehicleCost";
 import { recognizedDueThroughDateMinor } from "./utils/expenseAmortization";
 import { reconciliationEventFamilySupported, SUPPORTED_SOURCE_FAMILIES, type ReconciliationControlFamily } from "./accounting/reconciliationSourceFamilies";
@@ -527,19 +527,13 @@ export const balanceSheet = query({
     if (!currencies.includes(orgCurrency)) currencies.push(orgCurrency);
 
     const totalsByCurrency = currencies.map((currency) => {
-      let totalAssets = 0, totalLiabilities = 0, totalEquity = 0, netIncomeMinor = 0;
+      const sums = { totalAssets: 0, totalLiabilities: 0, totalEquity: 0, netIncomeMinor: 0 };
       for (const t of totals.values()) {
         if (t.currency !== currency) continue;
         const account = accountMap.get(t.accountId);
-        if (!account) continue;
-        // SCRUM-1084: totals are signed toward the section, so a contra account subtracts.
-        const signed = sectionSignedMinor(account.type, account.normalBalance, t.netMinor);
-        if (account.type === "ASSET") totalAssets = addBalanceMinor(totalAssets, signed);
-        else if (account.type === "LIABILITY") totalLiabilities = addBalanceMinor(totalLiabilities, signed);
-        else if (account.type === "EQUITY") totalEquity = addBalanceMinor(totalEquity, signed);
-        else if (account.type === "REVENUE" || account.type === "OTHER_INCOME") netIncomeMinor = addBalanceMinor(netIncomeMinor, signed);
-        else netIncomeMinor = addBalanceMinor(netIncomeMinor, -signed);
+        if (account) addToBalanceSheetTotals(sums, account.type, account.normalBalance, t.netMinor);
       }
+      const { totalAssets, totalLiabilities, totalEquity, netIncomeMinor } = sums;
       return {
         currency, totalAssets, totalLiabilities, totalEquity, netIncomeMinor,
         // Assets = Liabilities + Equity + Current-period Net Income (pre-close)

@@ -57,6 +57,7 @@ import type * as accounting_receiptOccurrence from "../accounting/receiptOccurre
 import type * as accounting_reconciliationSourceFamilies from "../accounting/reconciliationSourceFamilies.js";
 import type * as accounting_retiredPostings from "../accounting/retiredPostings.js";
 import type * as accounting_reversals from "../accounting/reversals.js";
+import type * as accounting_sectionSignedBalance from "../accounting/sectionSignedBalance.js";
 import type * as accounting_supplierCostRecoveryPosting from "../accounting/supplierCostRecoveryPosting.js";
 import type * as accounting_treasuryTransfer from "../accounting/treasuryTransfer.js";
 import type * as accounting_vehiclePrepExpenseRule from "../accounting/vehiclePrepExpenseRule.js";
@@ -720,6 +721,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/reconciliationSourceFamilies": typeof accounting_reconciliationSourceFamilies;
   "accounting/retiredPostings": typeof accounting_retiredPostings;
   "accounting/reversals": typeof accounting_reversals;
+  "accounting/sectionSignedBalance": typeof accounting_sectionSignedBalance;
   "accounting/supplierCostRecoveryPosting": typeof accounting_supplierCostRecoveryPosting;
   "accounting/treasuryTransfer": typeof accounting_treasuryTransfer;
   "accounting/vehiclePrepExpenseRule": typeof accounting_vehiclePrepExpenseRule;
