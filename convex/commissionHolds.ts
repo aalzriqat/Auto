@@ -38,11 +38,12 @@ export const listHeldCommissions = query({
   handler: async (ctx, args) => {
     await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_PAYROLL]);
     const currency = await getOrgCurrency(ctx, args.orgId);
-    // Bounds the read to approvals of this organization (indexed); only a consumed one names the sale that closed on it.
-    // "Still owed" is `isCommissionOwed`'s alone, below. No query filter and no new index: the status is read from the row.
+    // Only a CONSUMED approval names the sale that closed on it, so only those are read (status index), newest first: a larger
+    // set drops the oldest and says so, and PENDING/REJECTED rows never use up the bound. "Still owed" is `isCommissionOwed`'s alone, below.
     const approvals = await ctx.db
       .query("cashSaleBalanceApprovals")
-      .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
+      .withIndex("by_org_status", (q) => q.eq("orgId", args.orgId).eq("status", "CONSUMED"))
+      .order("desc")
       .take(HELD_COMMISSIONS_LIMIT + 1);
     const truncated = approvals.length > HELD_COMMISSIONS_LIMIT;
     const held = [];

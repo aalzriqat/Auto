@@ -15,12 +15,14 @@ export async function pendingInvoiceReceiptWarnings(
   orgId: Id<"organizations">,
   periodEndDate: number
 ): Promise<string[]> {
+  // Only PENDING claims created on or before the period end are read (status index with a createdAt range), so settled
+  // claims of any age never use up the bound.
   const rows = await ctx.db
     .query("invoiceReceiptApplications")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .withIndex("by_org_status_created", (q) => q.eq("orgId", orgId).eq("status", "PENDING").lte("createdAt", periodEndDate))
     .take(PENDING_RECEIPT_SCAN_LIMIT + 1);
   const truncated = rows.length > PENDING_RECEIPT_SCAN_LIMIT;
-  const pending = rows.slice(0, PENDING_RECEIPT_SCAN_LIMIT).filter((row) => row.status === "PENDING" && row.createdAt <= periodEndDate);
+  const pending = rows.slice(0, PENDING_RECEIPT_SCAN_LIMIT);
   if (pending.length === 0) return [];
   const atLeast = truncated ? "At least " : "";
   return [
