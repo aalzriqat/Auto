@@ -4,6 +4,7 @@ import { api } from "./_generated/api";
 import schema from "./schema";
 import { withFrozenScheduler, settleScheduledOnly } from "../test-utils/outboxWork";
 
+// NON-PILOT-CERTIFYING: opens a contained door only to drive a real posting path; the pilot refusals are pinned elsewhere.
 // SCRUM-1084: the balance sheet must reduce its own section by a contra account
 // (Partner Drawings 3300 = EQUITY/DEBIT, Accumulated Depreciation 1510 = ASSET/CREDIT).
 // Invariant: assets = liabilities + equity + net income at every date.

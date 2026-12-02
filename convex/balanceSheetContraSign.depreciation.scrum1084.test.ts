@@ -3,6 +3,7 @@ import { convexTestWithComponents } from "../test-utils/convexTest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
+// NON-PILOT-CERTIFYING: opens a contained door only to drive a real posting path; the pilot refusals are pinned elsewhere.
 // SCRUM-1084 (contra-asset half): Accumulated Depreciation 1510 is ASSET with a CREDIT normal
 // balance; it must reduce total assets. The lifecycle is contained for the pilot, so this file
 // opens the switch exactly like accountingPhase11.test.ts; the postings go through the real
