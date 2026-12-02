@@ -105,6 +105,7 @@ export function DealClosingDialogs({
       <RegisterExpectedPaymentDialog
         open={expectedPayment.registering}
         withTrigger={false}
+        allowCheque={expectedPayment.allowCheque}
         disabled={expectedPayment.submitting}
         submitting={expectedPayment.submitting}
         error={expectedPayment.error}

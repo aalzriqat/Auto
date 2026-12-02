@@ -351,10 +351,12 @@ export function DealCockpit({
     applicationId,
     trackRecorded,
   });
+  const quoteMode = app?.quoteModeAtSubmission ?? app?.quote?.mode;
   const expectedPaymentActions = useExpectedPaymentActions({
     orgId,
     applicationId,
     deal,
+    chequeAllowed: quoteMode !== "CASH",
     trackRecorded,
     t,
   });
@@ -409,7 +411,6 @@ export function DealCockpit({
   });
   const { legalInvoice } = closingRecords;
   const showNoCost = !!deal && (canCreateApplication || canResolveDeposits);
-  const quoteMode = app?.quoteModeAtSubmission ?? app?.quote?.mode;
   const showCashBalance =
     !!deal && quoteMode === "CASH" && hasPermission(PERMISSIONS.VIEW_SALES);
 

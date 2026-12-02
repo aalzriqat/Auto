@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
@@ -79,6 +79,13 @@ const { queryResults, permissions, mutationCalls } = stubs;
 const ORG = "org1" as Id<"organizations">;
 const APP = "app_1" as Id<"financeApplications">;
 
+// jsdom implements none of the pointer-capture surface Radix Select reaches for (precedent: ApprovalRequestDialog.test.tsx).
+beforeAll(() => {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+  Element.prototype.scrollIntoView = () => {};
+});
 afterEach(() => {
   cleanup();
   queryResults.clear();
@@ -508,6 +515,41 @@ describe("DealCockpit cash balance approval mount (SCRUM-968)", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(mutationCalls.size).toBe(0);
+  });
+
+  // Seat 1 follow-up 15: registerExpectedPayment refuses CHEQUE without a finance company on the deal
+  // (convex/domains/deal/expectedPayment.ts), so the form opened on a cash deal does not offer it.
+  test("on a cash deal the register form offers every method except a finance-company cheque", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    const panel = await screen.findByRole("region", { name: "CashBalanceTitle" });
+    fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
+    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(offered).toEqual(["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodBankTransfer"]);
+  });
+
+  test("on a financed deal the same form, opened from the rail, still offers the finance-company cheque", async () => {
+    setupCashDeal("MANUAL_FINANCE_COMPANY");
+    const deal = queryResults.get("dealWorkspace:financedDealCockpit") as Record<string, unknown>;
+    queryResults.set("dealWorkspace:financedDealCockpit", { ...deal, stages: [
+      { key: "APPROVED_PURCHASE", state: "COMPLETE" }, { key: "DELIVERY_ACTIONS", state: "COMPLETE" },
+      { key: "HANDOVER", state: "COMPLETE" }, { key: "SETTLEMENT", state: "BLOCKED", blocker: "AwaitingSettlement" },
+    ] });
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "RegisterExpectedPaymentAction" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
+    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(offered).toEqual([
+      "PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodCheque", "PaymentMethodBankTransfer",
+    ]);
   });
 
   test("without register:expected_payment the panel says the date is missing but offers no register button", async () => {
