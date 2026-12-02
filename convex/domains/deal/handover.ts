@@ -3,6 +3,8 @@ import { type MutationCtx, type QueryCtx } from "../../_generated/server";
 import { type Doc, type Id } from "../../_generated/dataModel";
 import { projectFinanceApplication } from "../../utils/financeApplicationProjection";
 import { closingRefusalError } from "../../utils/financedSaleRecognition";
+import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "../../utils/cashBalanceApproval";
+import { refuseCashBalanceApproval } from "../../utils/cashBalanceApprovalMessages";
 import { getOrgCurrency } from "../../accounting/workflowHooks";
 import { denominationOf, assertSupportedDenomination } from "../../utils/money";
 import {
@@ -259,6 +261,15 @@ export async function executeRegisterVehicleHandover(
   }
   const refusal = firstPaymentRefusal(firstPayment.status);
   if (refusal) throw closingRefusalError(refusal);
+  // SCRUM-968, LIVE (not behind the approved-balance switch): a car must not leave on a cash deal that still owes money no
+  // one approved, because that leaves a handed-over car with no way to finish the sale. Containment only; the approval
+  // itself stays dark while the switch is on, so until then this refuses every cash handover with a balance.
+  const cashTerms = await applicationCashTerms(ctx, app);
+  if (cashTerms.kind === "CASH" && cashTerms.balanceMinor > 0) {
+    const live = await findApprovedApproval(ctx, args.orgId, app._id);
+    const covered = live.kind === "ONE" && approvalVerdict(live.approval, app, cashTerms, now).valid;
+    if (!covered) refuseCashBalanceApproval("CASH_HANDOVER_BALANCE_UNAPPROVED");
+  }
   await ctx.db.patch(args.applicationId, {
     vehicleHandoverAt: now,
     firstPaymentEvidenceChecked: true,

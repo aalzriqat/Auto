@@ -45,6 +45,8 @@ import { DirectProofBudget, directPaymentLedgerProof } from "./handoverDirectPro
 import { heldDepositRowsForVehicle } from "./saleCompletion";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { toMinorUnits } from "./money";
+import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "./cashBalanceApproval";
+import { isCashBalanceApprovalDisabled } from "./saleDebtContainment";
 import { RETIRED_DEAL_MODE_MESSAGE, isRetiredDealMode } from "./dealModes";
 import { isManualFinanceApplication } from "./manualFinancePayer";
 import { requireCustomerGapToDealer } from "./financingEconomics";
@@ -591,6 +593,24 @@ export async function evaluateClosingReadiness(
     }
     return null;
   });
+
+  // SCRUM-968: a cash deal may close with an unpaid balance only under a valid approval. Added for cash closing only, so
+  // every other deal's checks list is exactly what it was. A balance that cannot be derived (out of scope, undecidable) is
+  // left to the completion's own refusals: NOT_APPLICABLE, never a new refusal.
+  if (cashClosing) {
+    const balanceTerms = await applicationCashTerms(ctx, app);
+    if (balanceTerms.kind !== "CASH" || balanceTerms.balanceMinor <= 0) {
+      add("CUSTOMER_BALANCE_COVERED", balanceTerms.kind === "CASH" ? "READY" : "NOT_APPLICABLE", null);
+    } else {
+      const live = await findApprovedApproval(ctx, app.orgId, app._id);
+      const covered = !isCashBalanceApprovalDisabled() && live.kind === "ONE" && approvalVerdict(live.approval, app, balanceTerms, Date.now()).valid;
+      add(
+        "CUSTOMER_BALANCE_COVERED",
+        covered ? "READY" : "BLOCKED",
+        covered ? null : reasonOf("CUSTOMER_BALANCE_NOT_COVERED", "This cash deal has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing.")
+      );
+    }
+  }
 
   // SCRUM-629 checks the agreed amount. SCRUM-635 checks receipt separately.
   // REMITTANCE_KNOWN already refuses missing approvals. Only quoted deals
