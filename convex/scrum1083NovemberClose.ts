@@ -152,7 +152,7 @@ export async function runScrum1083(ctx: MutationCtx, args: { actorId: Id<"users"
   for (const item of items) await mark(ctx, w.orgId, `payroll_paid_${item.itemId}`, PAID_AT, markers);
   // E6, E7, E8, E9, E10, E11, E12, E13.
   await postClose(ctx, w, "E6", markers);
-  await recordDirectRecovery(ctx, w);
+  await mark(ctx, w.orgId, await recordDirectRecovery(ctx, w), PAID_AT, markers);
   for (const m of SCRUM1083_PARTNER_MOVEMENTS.filter((row) => row.type === "PROFIT_DISTRIBUTION")) await movePartner(ctx, w, m.itemId, markers);
   await raisePayable(ctx, w, markers);
   for (const m of SCRUM1083_PARTNER_MOVEMENTS.filter((row) => row.type === "DRAW")) await movePartner(ctx, w, m.itemId, markers);

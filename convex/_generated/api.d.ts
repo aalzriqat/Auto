@@ -9,6 +9,7 @@
  */
 
 import type * as accounting_accountSnapshots from "../accounting/accountSnapshots.js";
+import type * as accounting_balanceSheetReport from "../accounting/balanceSheetReport.js";
 import type * as accounting_bankAggregateTriggers from "../accounting/bankAggregateTriggers.js";
 import type * as accounting_bankBookBalances from "../accounting/bankBookBalances.js";
 import type * as accounting_bankLineAggregate from "../accounting/bankLineAggregate.js";
@@ -708,6 +709,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   "accounting/accountSnapshots": typeof accounting_accountSnapshots;
+  "accounting/balanceSheetReport": typeof accounting_balanceSheetReport;
   "accounting/bankAggregateTriggers": typeof accounting_bankAggregateTriggers;
   "accounting/bankBookBalances": typeof accounting_bankBookBalances;
   "accounting/bankLineAggregate": typeof accounting_bankLineAggregate;

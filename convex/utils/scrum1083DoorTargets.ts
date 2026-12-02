@@ -52,7 +52,10 @@ export interface DoorTargets {
   untouchedAdvances: ReadonlyArray<PinnedAdvance>;
   /** Every advance of the organisation: exactly this set exists before the door runs. */
   allAdvanceIds: ReadonlyArray<string>;
-  partners: ReadonlyArray<{ partnerId: string; openingMinor: number }>;
+  /** `closingMinor` is the opening base plus the registered movements (E8 distributions, E10 draws): the exact balance after the door. */
+  partners: ReadonlyArray<{ partnerId: string; openingMinor: number; closingMinor: number }>;
+  /** System keys the door posts to by key (E11/E13 General Expense, E12 Miscellaneous Income) and the chart code each must carry here. */
+  systemKeyCodes: ReadonlyArray<{ systemKey: string; code: string }>;
   payable: { payableId: string; amountDue: number; amountPaid: number };
   expenses: { duplicateId: string; duplicateReversedAt: number; reversalJournalNumber: string };
   /** Balances at 30/11 before the door (debit minus credit), for the accounts the production read gives to the fil. */
@@ -195,10 +198,12 @@ export const SCRUM1083_DOOR_PRODUCTION: DoorTargets = {
     "ps754433ej9353pe9k6pvz2wmx8k6spf",
   ],
   partners: [
-    { partnerId: "yd7bpxakcq7t0tg7ggpxb3asvh8hsfj1", openingMinor: 27_220_900 },
-    { partnerId: "yd7cbbpy5jpa684r4603egc02d8hsqpx", openingMinor: 27_220_900 },
-    { partnerId: "yd76w47b1m1d8hm0v770y66rb58hsfvc", openingMinor: 27_220_900 },
+    // Haymon: + 87.334 distribution (his other 1,500.000 goes to his dues, E9). Thaer and Alaa: + 1,587.333 distribution - 1,500.000 draw.
+    { partnerId: "yd7bpxakcq7t0tg7ggpxb3asvh8hsfj1", openingMinor: 27_220_900, closingMinor: 27_308_234 },
+    { partnerId: "yd7cbbpy5jpa684r4603egc02d8hsqpx", openingMinor: 27_220_900, closingMinor: 27_308_233 },
+    { partnerId: "yd76w47b1m1d8hm0v770y66rb58hsfvc", openingMinor: 27_220_900, closingMinor: 27_308_233 },
   ],
+  systemKeyCodes: [{ systemKey: "GENERAL_EXPENSE", code: "6300" }, { systemKey: "MISCELLANEOUS_INCOME", code: "4400" }],
   payable: { payableId: "mh7mznxq8p5apj72n9q2d9pm6x8j1n4h", amountDue: 18986.35, amountPaid: 0 },
   expenses: { duplicateId: "q57f7c6tj5ccq8n8c0b44cpqzn8jvfjg", duplicateReversedAt: 1796166043640, reversalJournalNumber: "JE-41GN8K8933" },
   baseline: {
@@ -206,7 +211,7 @@ export const SCRUM1083_DOOR_PRODUCTION: DoorTargets = {
       { code: "1100", minor: 955_600 }, { code: "1110", minor: 14_686_400 }, { code: "1230", minor: 965_000 },
       { code: "1900", minor: -6_852_400 }, { code: "2300", minor: -866_000 }, { code: "2310", minor: 0 },
       { code: "2500", minor: -18_986_350 }, { code: "3100", minor: 0 }, { code: "3200", minor: -81_662_700 },
-      { code: "3300", minor: 0 }, { code: "6100", minor: 866_000 }, { code: "6820", minor: 0 },
+      { code: "3300", minor: 0 }, { code: "4400", minor: 0 }, { code: "6100", minor: 866_000 }, { code: "6300", minor: 3_202_080 }, { code: "6820", minor: 0 },
     ],
     novemberPnlMinor: -4_410_303,
   },
@@ -215,7 +220,9 @@ export const SCRUM1083_DOOR_PRODUCTION: DoorTargets = {
       { code: "1100", minor: -4_322_926 }, { code: "1110", minor: 14_686_400 }, { code: "1230", minor: 540_000 },
       { code: "1900", minor: -6_852_400 }, { code: "1910", minor: 1_649_223 }, { code: "2300", minor: 0 }, { code: "2310", minor: 0 },
       { code: "2500", minor: -20_486_350 }, { code: "3100", minor: 5_302_000 }, { code: "3200", minor: -84_924_700 },
-      { code: "3300", minor: 3_000_000 }, { code: "6820", minor: 1_750_000 },
+      // 4400: E12 credit 2,035.697 (nothing before). 6100: 866.000 less the waived 1.000 (E1). 6300: 3,202.080 less the duplicate 65.000 (E11).
+      { code: "3300", minor: 3_000_000 }, { code: "4400", minor: -2_035_697 }, { code: "6100", minor: 865_000 }, { code: "6300", minor: 3_137_080 },
+      { code: "6820", minor: 1_750_000 },
     ],
     at01: [{ code: "1100", minor: 10_018_074 }, { code: "1110", minor: 345_400 }],
     profitMinor: 4_762_000,

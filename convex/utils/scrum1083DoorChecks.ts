@@ -33,6 +33,12 @@ export async function baselineProblems(ctx: QueryCtx, orgId: Id<"organizations">
     return problems;
   }
   await pinnedAccounts(ctx, orgId);
+  // E11/E12/E13 post by system key, so the key must resolve to exactly the pinned chart code here (the pins below are by code).
+  const chart = await boundedRows(ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)), "chartOfAccounts");
+  for (const pin of t.systemKeyCodes) {
+    const holders = chart.filter((account) => account.systemKey === pin.systemKey && account.active);
+    if (holders.length !== 1 || holders[0].code !== pin.code) problems.push(`system account ${pin.systemKey} does not resolve to exactly one active account with code ${pin.code}`);
+  }
   for (const bank of t.bankIds) {
     const id = ctx.db.normalizeId("bankAccounts", bank);
     const row = id === null ? null : await ctx.db.get(id);

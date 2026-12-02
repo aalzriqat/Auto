@@ -1,9 +1,10 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { computeBalanceSheet } from "../accounting/balanceSheetReport";
 import { boundedRows } from "./scrum1083DoorReads";
 import { refuse } from "./scrum1019Inspection";
 import {
-  balanceDifferences, cashAndBanks, equationHolds, netByCode, netOf, pnlBetween, reconciliations,
+  balanceDifferences, cashAndBanks, netByCode, netOf, pnlBetween, reconciliations,
 } from "./scrum1083DoorLedger";
 import { SCRUM1083_DOOR } from "./scrum1083DoorTargets";
 import { SCRUM1083_DECEMBER_DATE, SCRUM1083_PAID_AT, SCRUM1083_PARTNER_MOVEMENTS } from "./scrum1083Targets";
@@ -73,6 +74,7 @@ export async function readBack(ctx: MutationCtx, orgId: Org, markers: ReadonlyAr
     const registered = SCRUM1083_PARTNER_MOVEMENTS.filter((m) => m.partnerId === partner.partnerId);
     if (moves.length !== registered.length || moves.some((m) => m.occurredAt !== SCRUM1083_PAID_AT)) problems.push(`partner ${partner.partnerId} does not hold exactly its registered movements`);
     partnerBalances[partner.partnerId] = partner.openingMinor + moves.reduce((sum, m) => sum + (m.type === "DRAW" ? -m.amountMinor : m.amountMinor), 0);
+    if (partnerBalances[partner.partnerId] !== partner.closingMinor) problems.push(`partner ${partner.partnerId} closes at ${partnerBalances[partner.partnerId]}, expected ${partner.closingMinor}`);
   }
   const nov = ctx.db.normalizeId("accountingPeriods", t.periods.novId);
   const novRow = nov === null ? null : await ctx.db.get(nov);
@@ -83,7 +85,11 @@ export async function readBack(ctx: MutationCtx, orgId: Org, markers: ReadonlyAr
   const profit = -pnlBetween(at30, await netByCode(ctx, orgId, novRow.startDate - 1));
   if (profit !== t.closing.profitMinor) problems.push(`November profit is ${profit}, expected ${t.closing.profitMinor}`);
   if (cashAndBanks(at30) !== t.closing.cashAndBanksMinor) problems.push(`cash and banks are ${cashAndBanks(at30)}, expected ${t.closing.cashAndBanksMinor}`);
-  if (!equationHolds(at30) || !equationHolds(at01)) problems.push("the balance sheet equation does not hold");
+  // The balance sheet an accountant reads (accountingReports.balanceSheet, same computation), in every currency, at both dates.
+  for (const [asOfDate, label] of [[SCRUM1083_PAID_AT, "30/11"], [t.firstOfDecemberEnd, "1/12"]] as const) {
+    const sheet = await computeBalanceSheet(ctx, { orgId, asOfDate });
+    if (!sheet.isBalanced || !sheet.totalsByCurrency.every((row) => row.isBalanced)) problems.push(`the balance sheet at ${label} does not balance`);
+  }
   if (netOf(at30, "2310") !== 0) problems.push("Salaries Payable is not zero");
   const recon = await reconciliations(ctx, orgId, SCRUM1083_PAID_AT, t.firstOfDecemberEnd);
   for (const row of recon) if (!row.reconciled || (row.status !== "AVAILABLE")) problems.push(`reconciliation ${row.name} is ${row.status} and ${row.reconciled ? "ties" : "does not tie"}`);

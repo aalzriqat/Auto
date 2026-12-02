@@ -156,5 +156,7 @@ export async function recordRegisteredPartnerMovement(
   }
   return await recordMovement(ctx, {
     orgId, partnerId, type: item.type, amountMinor: item.amountMinor, notes: note, occurredAt: item.occurredAt, actorId, opening,
+    // R4: the registered draws are cash paid out of the till (E10 credits 1100); the row says so, like the public draw form's CASH.
+    paymentMethod: item.type === "DRAW" ? "CASH" : undefined,
   });
 }

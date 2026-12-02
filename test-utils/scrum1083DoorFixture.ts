@@ -54,7 +54,7 @@ const USER_KEYS: Record<string, string> = {
 };
 const SALE_DATE = NOV_START + 20 * 86_400_000;
 
-async function journal(w: CloseWorld, spec: { number: string; date: number; periodId: Id<"accountingPeriods">; category: "SYSTEM" | "REVERSAL"; sourceType: string; sourceId: string; lines: Array<{ accountId: Id<"chartOfAccounts">; minor: number }>; bank?: { accountId: Id<"chartOfAccounts">; bankAccountId: Id<"bankAccounts"> } }): Promise<void> {
+export async function journal(w: CloseWorld, spec: { number: string; date: number; periodId: Id<"accountingPeriods">; category: "SYSTEM" | "REVERSAL"; sourceType: string; sourceId: string; lines: Array<{ accountId: Id<"chartOfAccounts">; minor: number; currency?: string }>; bank?: { accountId: Id<"chartOfAccounts">; bankAccountId: Id<"bankAccounts"> } }): Promise<void> {
   await w.t.run(async (ctx) => {
     const eventId = await ctx.db.insert("accountingEvents", {
       orgId: w.orgId, eventType: "FIXTURE_BASELINE", sourceType: spec.sourceType, sourceId: spec.sourceId, eventVersion: 1, idempotencyKey: `fixture-${spec.number}`,
@@ -70,8 +70,8 @@ async function journal(w: CloseWorld, spec: { number: string; date: number; peri
       n += 1;
       const debitMinor = line.minor > 0 ? line.minor : 0;
       const creditMinor = line.minor < 0 ? -line.minor : 0;
-      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: n, accountId: line.accountId, debitMinor, creditMinor, currency: "JOD", scale: 3, accountingDate: spec.date, reportPosted: true, description: "baseline", ...(spec.bank?.accountId === line.accountId ? { bankAccountId: spec.bank.bankAccountId } : {}) });
-      await incrementAccountSnapshot(ctx as never, { orgId: w.orgId, accountId: line.accountId, currency: "JOD", periodId: spec.periodId, debitMinor, creditMinor });
+      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: n, accountId: line.accountId, debitMinor, creditMinor, currency: line.currency ?? "JOD", scale: 3, accountingDate: spec.date, reportPosted: true, description: "baseline", ...(spec.bank?.accountId === line.accountId ? { bankAccountId: spec.bank.bankAccountId } : {}) });
+      await incrementAccountSnapshot(ctx as never, { orgId: w.orgId, accountId: line.accountId, currency: line.currency ?? "JOD", periodId: spec.periodId, debitMinor, creditMinor });
     }
   });
 }

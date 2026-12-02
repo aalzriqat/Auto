@@ -50,14 +50,6 @@ export function pnlBetween(after: NetByCode, before: NetByCode): number {
   return sumByDigit(after, ["4", "5", "6", "7", "8", "9"]) - sumByDigit(before, ["4", "5", "6", "7", "8", "9"]);
 }
 
-/** The balance sheet's signed equation: assets = liabilities + equity (3300 and all) + profit to date. Every account must be classed. */
-export function equationHolds(nets: NetByCode): boolean {
-  for (const code of nets.keys()) if (!/^[1-9]/.test(code)) return false;
-  const assets = sumByDigit(nets, ["1"]);
-  const rest = sumByDigit(nets, ["2", "3", "4", "5", "6", "7", "8", "9"]);
-  return assets + rest === 0;
-}
-
 export const cashAndBanks = (nets: NetByCode): number => netOf(nets, "1100") + netOf(nets, "1110");
 
 export interface ReconciliationOutcome { name: string; status: string; reconciled: boolean }

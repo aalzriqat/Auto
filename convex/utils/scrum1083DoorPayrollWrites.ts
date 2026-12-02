@@ -107,7 +107,8 @@ export async function stampWaivedSale(ctx: Ctx, w: Writer): Promise<void> {
 }
 
 /** E7: alaa's 100.000 advance is recorded as repaid in cash (a DIRECT recovery, outside payroll), after the guard on the payload the hook will post. */
-export async function recordDirectRecovery(ctx: Ctx, w: Writer): Promise<void> {
+/** E7. Returns the event key of the posted repayment so the caller marks it for the date, period and audit checks. */
+export async function recordDirectRecovery(ctx: Ctx, w: Writer): Promise<string> {
   const spec = SCRUM1083_DOOR.directRecovery;
   const advanceId = ctx.db.normalizeId("employeeAdvances", spec.advanceId) ?? refuse("SCRUM-1083: the advance is not an id of this deployment.");
   const userId = ctx.db.normalizeId("users", spec.userId) ?? refuse("SCRUM-1083: the employee is not an id of this deployment.");
@@ -120,7 +121,9 @@ export async function recordDirectRecovery(ctx: Ctx, w: Writer): Promise<void> {
   const before = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "EMPLOYEE_ADVANCE_RECOVERED", payload });
   if (before !== null) refuse(`SCRUM-1083: the repayment of the advance is blocked: ${before}.`);
   await hookEmployeeAdvanceRecovered(ctx, { orgId: w.orgId, advanceId, recoveryId, userId, amountMinor: spec.minor, currency: CURRENCY, paymentMethod: "CASH", actorId: w.actor._id, occurredAt: PAID_AT });
-  const event = await requirePosted(ctx, w.orgId, `employee_advance_recovered_${recoveryId}`);
+  const key = `employee_advance_recovered_${recoveryId}`;
+  const event = await requirePosted(ctx, w.orgId, key);
   const after = await payrollPostingBlockedReason(ctx, { orgId: w.orgId, eventType: "EMPLOYEE_ADVANCE_RECOVERED", payload: event.payload });
   if (after !== null) refuse(`SCRUM-1083: the stored repayment fails its own guard: ${after}.`);
+  return key;
 }

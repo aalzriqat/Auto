@@ -1,0 +1,151 @@
+// @vitest-environment node
+// NON-PILOT-CERTIFYING: the one-time door posts partner and payroll movements the pilot switches keep closed; it is not a pilot door and certifies nothing about them.
+// SCRUM-1083 fix round 1: what the read-back must assert (the real balance sheet, every partner exactly, the accounts the door moves)
+// and what the door must record (the direct repayment E7 in its audit row, CASH on the partner draws). Each test failed first.
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { dbSnapshot } from "../test-utils/dbSnapshot";
+import { applyRef, journal, planRef, seedDoorWorld, type DoorWorld } from "../test-utils/scrum1083DoorFixture";
+import { DEC_2_NOON, HARNESS_MODULES } from "../test-utils/scrum1083Fixture";
+import type { Id } from "./_generated/dataModel";
+import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
+import schema from "./schema";
+import type { DoorTargets } from "./utils/scrum1083DoorTargets";
+import { SCRUM1083_PAID_AT, type PartnerMovementTarget } from "./utils/scrum1083Targets";
+
+const allow = vi.hoisted(() => ({
+  door: undefined as unknown, org: undefined as string | undefined, movements: undefined as unknown, increase: undefined as unknown,
+}));
+vi.mock("./utils/scrum1083DoorTargets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./utils/scrum1083DoorTargets")>();
+  return { ...actual, get SCRUM1083_DOOR() { return (allow.door as DoorTargets | undefined) ?? actual.SCRUM1083_DOOR; } };
+});
+vi.mock("./utils/scrum1083Targets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./utils/scrum1083Targets")>();
+  return {
+    ...actual,
+    get SCRUM1083_ORG_ID() { return allow.org ?? actual.SCRUM1083_ORG_ID; },
+    get SCRUM1083_PARTNER_MOVEMENTS() { return (allow.movements as ReadonlyArray<PartnerMovementTarget> | undefined) ?? actual.SCRUM1083_PARTNER_MOVEMENTS; },
+    get SCRUM1083_PAYABLE_INCREASE() { return (allow.increase as typeof actual.SCRUM1083_PAYABLE_INCREASE | undefined) ?? actual.SCRUM1083_PAYABLE_INCREASE; },
+  };
+});
+const MODULES = { ...import.meta.glob("./**/*.*s"), ...HARNESS_MODULES };
+const allTables = Object.keys(schema.tables);
+const CONFIRM = "SCRUM-1083";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(DEC_2_NOON));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  allow.door = undefined; allow.org = undefined; allow.movements = undefined; allow.increase = undefined;
+});
+
+let counter = 0;
+async function world(): Promise<DoorWorld> {
+  counter += 1;
+  const w = await seedDoorWorld(MODULES, `r${counter}`);
+  allow.door = w.targets; allow.org = String(w.orgId); allow.movements = w.movements; allow.increase = w.increase;
+  return w;
+}
+const apply = (w: DoorWorld, mode: "rehearse" | "apply") => w.t.mutation(applyRef, { actorId: w.ownerId, confirm: CONFIRM, mode });
+const problems = async (w: DoorWorld) => (await w.t.query(planRef, { confirm: CONFIRM })).problems;
+const accountId = (w: DoorWorld, code: string) => w.t.run(async (ctx) => (await ctx.db.query("chartOfAccounts").collect()).find((a) => a.orgId === w.orgId && a.code === code)!._id);
+
+/** The text of a refusal: the message and the detail the door attached. */
+async function refusal(run: Promise<unknown>): Promise<string> {
+  try { await run; } catch (error) { const e = error as { message?: string; data?: unknown }; return `${e.message ?? ""} ${JSON.stringify(e.data ?? "")}`; }
+  throw new Error("the door did not refuse");
+}
+const refusedWithNothingWritten = async (w: DoorWorld, pattern: RegExp, mode: "rehearse" | "apply" = "apply") => {
+  const before = await dbSnapshot(w.t, allTables);
+  expect(await refusal(apply(w, mode))).toMatch(pattern);
+  expect(await dbSnapshot(w.t, allTables)).toEqual(before);
+};
+
+describe("B1: the read-back asserts the balance sheet an accountant reads", () => {
+  test("a one-sided foreign-currency journal leaves the ledger sum at zero but the report unbalanced: the door refuses and writes nothing", async () => {
+    const w = await world();
+    // Dr 1200 100.000 JOD / Cr 2220 100.000 USD: every account sums to zero across currencies, but neither currency balances on its own.
+    await journal(w, {
+      number: "MULTI-CCY", date: SCRUM1083_PAID_AT - 86_400_000, periodId: w.novPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "multi-ccy",
+      lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }, { accountId: await accountId(w, "2220"), minor: -100_000, currency: "USD" }],
+    });
+    expect(await problems(w)).toEqual([]);
+    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/);
+    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/, "rehearse");
+  }, 180_000);
+});
+
+describe("R1: the direct advance repayment (E7) is checked and audited like every other entry", () => {
+  test("the posted repayment is in the result entries (date, period and journal checked) and in the audit row", async () => {
+    const w = await world();
+    const result = await apply(w, "apply") as { entries: Array<{ key: string; journalNumber: string }> };
+    const keys = result.entries.map((e) => e.key);
+    expect(keys.filter((k) => k.startsWith("employee_advance_recovered_"))).toHaveLength(1);
+    expect(result.entries.find((e) => e.key.startsWith("employee_advance_recovered_"))?.journalNumber).not.toBe("?");
+    const audit = await w.t.run(async (ctx) => (await ctx.db.query("adminAuditLog").collect()).find((row) => row.action === "SCRUM1083_NOVEMBER_CLOSE"));
+    expect(audit).toBeDefined();
+    const logged = (audit?.after as { entries: Array<{ key: string }> }).entries.map((e) => e.key);
+    expect(logged.filter((k) => k.startsWith("employee_advance_recovered_"))).toHaveLength(1);
+  }, 180_000);
+});
+
+describe("R2: every partner closes at its exact pinned balance", () => {
+  test("the three balances are 27,308.234 (Haymon), 27,308.233 (Thaer) and 27,308.233 (Alaa) in the result", async () => {
+    const w = await world();
+    const result = await apply(w, "apply") as { readBack: { partnerBalances: Record<string, number> } };
+    const byProduction = (id: string) => result.readBack.partnerBalances[w.ids.get(id) as string];
+    expect(byProduction("yd7bpxakcq7t0tg7ggpxb3asvh8hsfj1")).toBe(27_308_234);
+    expect(byProduction("yd7cbbpy5jpa684r4603egc02d8hsqpx")).toBe(27_308_233);
+    expect(byProduction("yd76w47b1m1d8hm0v770y66rb58hsfvc")).toBe(27_308_233);
+  }, 180_000);
+
+  test("a registry that moves the same total to the other partners leaves the ledger identical but is refused on the partner balances", async () => {
+    const w = await world();
+    // 1,587.334 to Thaer and 87.333 to Haymon: 3,262.000 in total, so 3100/3200 and every ledger pin are unchanged.
+    allow.movements = w.movements.map((m) => (m.itemId === "M1" ? { ...m, amountMinor: 1_587_334 } : m.itemId === "M3" ? { ...m, amountMinor: 87_333 } : m));
+    await refusedWithNothingWritten(w, /closes at/);
+  }, 180_000);
+});
+
+describe("R3: the accounts the door moves are pinned exactly", () => {
+  test("6100, 6300 and 4400 close at 865.000, 3,137.080 and -2,035.697", async () => {
+    const w = await world();
+    const pins = new Map(w.targets.closing.at30.map((p) => [p.code, p.minor]));
+    expect(pins.get("6100")).toBe(865_000);
+    expect(pins.get("6300")).toBe(3_137_080);
+    expect(pins.get("4400")).toBe(-2_035_697);
+    const baseline = new Map(w.targets.baseline.balances.map((p) => [p.code, p.minor]));
+    expect(baseline.get("6300")).toBe(3_202_080);
+    expect(baseline.get("4400")).toBe(0);
+  }, 120_000);
+
+  test.each([["6300"], ["4400"]])("account %s moved before the door ran: the baseline refuses and nothing is written", async (code) => {
+    const w = await world();
+    const id = await accountId(w, code);
+    await w.t.run(async (ctx) => { await incrementAccountSnapshot(ctx as never, { orgId: w.orgId, accountId: id as Id<"chartOfAccounts">, currency: "JOD", periodId: w.novPeriodId, debitMinor: 1, creditMinor: 0 }); });
+    expect((await problems(w)).join(" ")).toContain(`${code} is`);
+    await refusedWithNothingWritten(w, /SCRUM-1083/);
+  }, 120_000);
+
+  test.each([["GENERAL_EXPENSE", "6300"], ["MISCELLANEOUS_INCOME", "4400"]])("the system key %s must resolve to code %s here, or the door refuses", async (systemKey, code) => {
+    const w = await world();
+    const row = await w.t.run(async (ctx) => (await ctx.db.query("chartOfAccounts").collect()).find((a) => a.orgId === w.orgId && a.systemKey === systemKey)!);
+    await w.t.run(async (ctx) => { await ctx.db.patch(row._id, { code: `${code}9` }); });
+    expect((await problems(w)).join(" ")).toContain(`${systemKey} does not resolve to exactly one active account with code ${code}`);
+    await refusedWithNothingWritten(w, /SCRUM-1083/);
+  }, 120_000);
+});
+
+describe("R4: the registered draws are cash", () => {
+  test("both DRAW rows carry paymentMethod CASH; the profit distributions carry none", async () => {
+    const w = await world();
+    await apply(w, "apply");
+    const rows = await w.t.run(async (ctx) => await ctx.db.query("partnerEquityTransactions").collect());
+    const draws = rows.filter((r) => r.type === "DRAW");
+    expect(draws).toHaveLength(2);
+    expect(draws.every((r) => r.paymentMethod === "CASH")).toBe(true);
+    expect(rows.filter((r) => r.type === "PROFIT_DISTRIBUTION").every((r) => r.paymentMethod === undefined)).toBe(true);
+  }, 180_000);
+});
