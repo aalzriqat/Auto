@@ -490,6 +490,7 @@ Produced by `scripts/purgeOutboundEdges.ts` from `schema.tables` (`allReferences
 | sales (ROOT) | applicationId | financeApplications (ROOT) | MUST_BE_PURGED |
 | sales (ROOT) | branchId | branches (KEEP) | DESCRIPTIVE |
 | sales (ROOT) | canonicalReceivableDocumentId | receivableDocuments (STRUCTURAL) | MUST_BE_PURGED |
+| sales (ROOT) | cashBalanceApprovalId | cashSaleBalanceApprovals (REFUSE_IF_REFERENCED) | DESCRIPTIVE |
 | sales (ROOT) | commissionBankAccountId | bankAccounts (KEEP) | DESCRIPTIVE |
 | sales (ROOT) | commissionPaidBy | users (KEEP) | DESCRIPTIVE |
 | sales (ROOT) | customerId | customers (KEEP) | DESCRIPTIVE |

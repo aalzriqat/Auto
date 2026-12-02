@@ -796,13 +796,13 @@ declare const fullApi: ApiFromModules<{
   branches: typeof branches;
   cashDealCloseout: typeof cashDealCloseout;
   cashDrawer: typeof cashDrawer;
+  cashSaleBalanceApprovals: typeof cashSaleBalanceApprovals;
   changelog: typeof changelog;
   chartOfAccounts: typeof chartOfAccounts;
   chequeLineageAudit: typeof chequeLineageAudit;
   claims: typeof claims;
   collectionReminderActions: typeof collectionReminderActions;
   collections: typeof collections;
-  "cashSaleBalanceApprovals": typeof cashSaleBalanceApprovals;
   "collections/amounts": typeof collections_amounts;
   "collections/approvals": typeof collections_approvals;
   "collections/canonicalReceivables": typeof collections_canonicalReceivables;
