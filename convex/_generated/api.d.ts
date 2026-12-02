@@ -351,6 +351,7 @@ import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
 import type * as utils_chartTypes from "../utils/chartTypes.js";
 import type * as utils_closeWarnings from "../utils/closeWarnings.js";
 import type * as utils_commission from "../utils/commission.js";
+import type * as utils_commissionBalanceHold from "../utils/commissionBalanceHold.js";
 import type * as utils_commissionMode from "../utils/commissionMode.js";
 import type * as utils_commissionSourceLedger from "../utils/commissionSourceLedger.js";
 import type * as utils_commitmentCutover from "../utils/commitmentCutover.js";
@@ -1018,6 +1019,7 @@ declare const fullApi: ApiFromModules<{
   "utils/chartTypes": typeof utils_chartTypes;
   "utils/closeWarnings": typeof utils_closeWarnings;
   "utils/commission": typeof utils_commission;
+  "utils/commissionBalanceHold": typeof utils_commissionBalanceHold;
   "utils/commissionMode": typeof utils_commissionMode;
   "utils/commissionSourceLedger": typeof utils_commissionSourceLedger;
   "utils/commitmentCutover": typeof utils_commitmentCutover;

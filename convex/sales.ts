@@ -58,6 +58,7 @@ import { assertDifferentActors } from "./utils/financialGuards";
 import { throwAppError, AppErrorCode } from "./utils/errors";
 import { assertCustomerCreditPayoutAllowed } from "./utils/customerCreditPayoutContainment";
 import { saleHasActiveDealUnwind } from "./utils/dealUnwindGuard";
+import { commissionHeldForUnsettledBalance } from "./utils/commissionBalanceHold";
 import { DEAL_UNWIND_MESSAGES } from "./utils/dealUnwindMessages";
 import { assertFinancedSaleHasDeal, assertOperatedDealMode } from "./utils/dealModes";
 import { getOrgCurrency, hookCommissionAccrued, hookCommissionAdjusted, hookCommissionPaid, hookSaleCancelled, isPostableNow, reverseCommissionForSale, commissionAccountingDate, commissionAccrualStrandedReason, commissionEntriesOutstandingStatus, hasCommissionAccrual, recognizedCommissionMinor, safeAdjustmentSeq, MAX_COMMISSION_ADJUSTMENTS } from "./accounting/workflowHooks";
@@ -1845,6 +1846,10 @@ export const markCommissionPaid = mutation({
         // SCRUM-693 D1: a deal being unwound is about to reverse this commission.
         if (await saleHasActiveDealUnwind(ctx, args.orgId, sale._id)) {
           throwAppError(AppErrorCode.DEAL_UNWIND_ACTIVE, DEAL_UNWIND_MESSAGES.DEAL_UNWIND_ACTIVE);
+        }
+        // SCRUM-968: a balance sale's commission is payable only once its customer invoice is settled.
+        if (await commissionHeldForUnsettledBalance(ctx, sale)) {
+          throwAppError(AppErrorCode.VALIDATION_FAILED, "This sale's customer invoice is not settled yet, so its commission cannot be paid. Nothing has been changed.");
         }
         if (sale.commissionAmount == null || sale.commissionAmount <= 0) {
           throwAppError(AppErrorCode.VALIDATION_FAILED, "This sale has no commission amount to pay.");
