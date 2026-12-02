@@ -464,7 +464,7 @@ describe("DealInvoiceReceiptsPanel: recorded receipts and their void action (SCR
   test.each(["en", "ar"] as const)("lists each receipt with its recorder, status and the void action in %s", (locale) => {
     stubs.locale = locale;
     stubs.status = baseStatus(DOORS_OPEN);
-    stubs.receipts = [posted, voided];
+    stubs.receipts = { receipts: [posted, voided], truncated: false };
     renderPanel();
 
     expect(stubs.queryArgs.get(LIST)).toEqual({ orgId: "org1", saleId: "sale1" });
@@ -476,11 +476,23 @@ describe("DealInvoiceReceiptsPanel: recorded receipts and their void action (SCR
     expect(rows[1].textContent).toContain(t("SaleReceiptStatus_VOIDED"));
     expect((within(rows[0]).getByRole("button", { name: t("SaleReceiptVoidAction") }) as HTMLButtonElement).disabled).toBe(false);
     expect(within(rows[1]).queryByRole("button", { name: t("SaleReceiptVoidAction") })).toBeNull();
+    expect(within(list).queryByRole("note")).toBeNull();
+  });
+
+  // The server reads a bounded number of claims per status; past that it says `truncated` (and offers no void).
+  test.each(["en", "ar"] as const)("says older receipts are not shown when the server's list is truncated, in %s", (locale) => {
+    stubs.locale = locale;
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [{ ...posted, voidMode: "NOT_VOIDABLE" }], truncated: true };
+    renderPanel();
+    const list = screen.getByRole("region", { name: t("SaleReceiptsTitle") });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByRole("note").textContent).toBe(t("SaleReceiptsTruncated"));
   });
 
   test("says so when no receipt has been recorded against the invoice", () => {
     stubs.status = baseStatus(DOORS_OPEN);
-    stubs.receipts = [];
+    stubs.receipts = { receipts: [], truncated: false };
     renderPanel();
     const list = screen.getByRole("region", { name: EN.SaleReceiptsTitle });
     expect(list.textContent).toContain(EN.SaleReceiptsEmpty);
@@ -490,7 +502,7 @@ describe("DealInvoiceReceiptsPanel: recorded receipts and their void action (SCR
   test("a caller without view:finance never asks for the receipts", () => {
     stubs.permissions = new Set();
     stubs.status = baseStatus(DOORS_OPEN);
-    stubs.receipts = [posted];
+    stubs.receipts = { receipts: [posted], truncated: false };
     renderPanel();
     expect(stubs.queryArgs.has(LIST)).toBe(false);
     expect(screen.queryByRole("region", { name: EN.SaleReceiptsTitle })).toBeNull();

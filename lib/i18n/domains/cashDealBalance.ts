@@ -87,6 +87,10 @@ const messages = defineBilingualMessages({
     "You requested this balance or you are the deal's salesperson, so another approver must decide it.",
     "أنت من طلب هذا الرصيد أو أنت مندوب المبيعات في الصفقة، لذا يجب أن يقرره موافق آخر.",
   ],
+  CashBalanceSessionRefused: [
+    "A support or impersonation session cannot decide this request. Sign in as yourself to decide it.",
+    "لا يمكن البت في هذا الطلب من جلسة دعم أو انتحال. سجّل الدخول بحسابك للبت فيه.",
+  ],
   CashBalanceApprovePaused: [
     "Approving an unpaid balance is not available yet. You can still reject the request.",
     "الموافقة على رصيد غير مدفوع غير متاحة بعد. لا يزال بإمكانك رفض الطلب.",
@@ -112,6 +116,10 @@ const messages = defineBilingualMessages({
   SaleReceiptsLoading: ["Loading receipts…", "جارٍ تحميل الدفعات…"],
   SaleReceiptsEmpty: ["No receipt has been recorded on this invoice yet.", "لم تُسجَّل أي دفعة على هذه الفاتورة بعد."],
   SaleReceiptsLoadFailed: ["Receipts could not be loaded.", "تعذّر تحميل الدفعات."],
+  SaleReceiptsTruncated: [
+    "This invoice has more receipts than can be listed here; older receipts are not shown.",
+    "لهذه الفاتورة دفعات أكثر مما يمكن عرضه هنا؛ لا تظهر الدفعات الأقدم.",
+  ],
   SaleReceiptRecordedBy: ["Recorded by", "سجّلها"],
   SaleReceiptStatus_POSTED: ["Recorded", "مسجّلة"],
   SaleReceiptStatus_VOIDED: ["Voided", "ملغاة"],

@@ -6,7 +6,7 @@
  * deposit queue they came for.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { DEFAULT_ROLE_TEMPLATES } from "@/convex/utils/permissions";
 
 const stubs = vi.hoisted(() => ({
@@ -184,6 +184,19 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
     expect(queue.textContent).toContain("Layla Haddad");
     expect((screen.getByRole("button", { name: "CashBalanceApprove" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "CashBalanceReject" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("an impersonated session sees the request but no decision buttons, with the reason why", () => {
+    stubs.permissions = permissionsOf("MANAGER");
+    stubs.queryResults.set(QUEUE, {
+      results: [{ ...pending, decisionMode: "SESSION_REFUSED" }], status: "Exhausted", loadMore: () => undefined,
+    });
+    stubs.queryResults.set("approvals:listPendingApprovals", []);
+    render(<ApprovalsPage />);
+    const row = screen.getByTestId("cash-balance-approval-row");
+    expect(row.textContent).toContain("Layla Haddad");
+    expect(row.textContent).toContain("CashBalanceSessionRefused");
+    expect(within(row).queryByRole("button")).toBeNull();
   });
 
   test("an empty inbox says so once the last page is read", () => {

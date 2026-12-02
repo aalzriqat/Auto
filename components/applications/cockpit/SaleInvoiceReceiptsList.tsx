@@ -17,7 +17,8 @@ type ListProps = Readonly<{
 
 /**
  * SCRUM-968: the receipts recorded against one sale invoice, newest first, each with who recorded it and the void action
- * the server allows (`voidMode`). Surface: the deal page's invoice receipts panel (DealInvoiceReceiptsPanel ->
+ * the server allows (`voidMode`). The server's read is bounded; when it says `truncated`, a note says older receipts are
+ * not shown. Surface: the deal page's invoice receipts panel (DealInvoiceReceiptsPanel ->
  * DealPendingInvoiceReceipts). Reads saleInvoiceReceiptViews.listSaleInvoiceReceipts (view:finance); it is mounted only
  * inside that panel's invoice body, which renders nothing without view:finance, so the query is never asked of someone it
  * would refuse. A read that still fails degrades to this list's own alert, leaving the rest of the panel working.
@@ -36,7 +37,8 @@ export function SaleInvoiceReceiptsSection(props: ListProps) {
 function SaleInvoiceReceiptsList({ orgId, saleId, saleInvoiceDoorsAvailable }: ListProps) {
   const { t } = useLanguage();
   const format = useCashBalanceFormat();
-  const receipts = useQuery(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId, saleId });
+  const list = useQuery(api.saleInvoiceReceiptViews.listSaleInvoiceReceipts, { orgId, saleId });
+  const receipts = list?.receipts;
 
   let body;
   if (receipts === undefined) body = <p className="text-sm text-muted-foreground">{t("SaleReceiptsLoading")}</p>;
@@ -73,6 +75,8 @@ function SaleInvoiceReceiptsList({ orgId, saleId, saleInvoiceDoorsAvailable }: L
     <section className="space-y-3" aria-label={t("SaleReceiptsTitle")}>
       <h3 className="font-medium">{t("SaleReceiptsTitle")}</h3>
       {body}
+      {/* Precedent: HeldCommissionsPanel's truncated note. The server then withholds void wherever the gap could matter. */}
+      {list?.truncated ? <p role="note" className="text-xs text-muted-foreground">{t("SaleReceiptsTruncated")}</p> : null}
     </section>
   );
 }

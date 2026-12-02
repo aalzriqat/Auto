@@ -73,6 +73,16 @@ test("the requester or salesperson is told another approver must decide, and get
   expect(screen.queryByRole("button")).toBeNull();
 });
 
+// The server refuses every decision from an impersonated (support) session, whoever asked; the row says so (SESSION_REFUSED).
+test.each(["en", "ar"] as const)("an impersonated session is told it cannot decide, and gets no buttons or notes, in %s", (locale) => {
+  state.locale = locale;
+  render(<CashBalanceApprovalDecision orgId={orgId} row={row({ decisionMode: "SESSION_REFUSED" })} />);
+  expect(screen.getByText(dictionaries[locale].CashBalanceSessionRefused)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(state.decide).not.toHaveBeenCalled();
+});
+
 test("rejecting needs a reason; the reason goes as the decision notes", async () => {
   state.decide.mockResolvedValue(approvalId);
   render(<CashBalanceApprovalDecision orgId={orgId} row={row()} />);

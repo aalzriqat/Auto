@@ -31,12 +31,16 @@ export type CashBalancePendingApprovalView = FunctionReturnType<
   typeof api.cashBalanceViews.listCashBalancePendingApprovals
 >["page"][number];
 
-/** MAY_DECIDE: an approver who is neither requester nor salesperson. OWNER_SELF: the system owner on his own deal. */
+/**
+ * MAY_DECIDE: an approver who is neither requester nor salesperson. OWNER_SELF: the system owner on his own deal.
+ * OWN_REQUEST: the requester or salesperson (refused). SESSION_REFUSED: an impersonated session (refused on every row).
+ */
 export type CashBalanceDecisionMode = CashBalancePendingApprovalView["decisionMode"];
 
-export type SaleInvoiceReceiptView = FunctionReturnType<
-  typeof api.saleInvoiceReceiptViews.listSaleInvoiceReceipts
->[number];
+/** `truncated`: a status held more claims than one read returns, so older receipts are missing from `receipts`. */
+export type SaleInvoiceReceiptList = FunctionReturnType<typeof api.saleInvoiceReceiptViews.listSaleInvoiceReceipts>;
+
+export type SaleInvoiceReceiptView = SaleInvoiceReceiptList["receipts"][number];
 
 /** MAY_VOID: a finance manager who did not record it. OWNER_SELF: the owner voiding his own. OWN_RECEIPT: refused. */
 export type SaleReceiptVoidMode = SaleInvoiceReceiptView["voidMode"];

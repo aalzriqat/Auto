@@ -23,7 +23,8 @@ type Decision = CashBalanceDecision;
  * cash deal. Task: read the server's terms exactly, then approve, or reject with a reason.
  *
  * The server owns every rule: `decisionMode` says whether this viewer may decide and whether an approval would be an
- * owner self-approval (recorded as `selfApprovedAsOwner`); `approvalAvailable` is false while the switch is on, when
+ * owner self-approval (recorded as `selfApprovedAsOwner`), and SESSION_REFUSED (an impersonated session, which the server
+ * refuses on every row) gets an explanation instead of buttons; `approvalAvailable` is false while the switch is on, when
  * approve is disabled with its reason and reject stays available as the exit. Precedent:
  * RetainedCreditRefundApprovalQueue (paused approve, available reject, own-request note, coded refusal text).
  */
@@ -95,6 +96,8 @@ export function CashBalanceApprovalDecision({ orgId, row, onDecided }: Readonly<
         </p>
       ) : mode === "OWN_REQUEST" ? (
         <p className="text-muted-foreground">{t("CashBalanceOwnRequest")}</p>
+      ) : mode === "SESSION_REFUSED" ? (
+        <p className="text-muted-foreground">{t("CashBalanceSessionRefused")}</p>
       ) : (
         <div className="space-y-2">
           {mode === "OWNER_SELF" && (
