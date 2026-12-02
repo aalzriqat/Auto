@@ -56,6 +56,7 @@ export const requestBalanceApproval = mutation({
     reason: v.string(),
     idempotencyKey: v.string(),
   },
+  returns: v.id("cashSaleBalanceApprovals"),
   handler: async (ctx, args): Promise<Id<"cashSaleBalanceApprovals">> => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.CREATE_FINANCE_APPLICATION]);
     if (membership.impersonationGrantId) refuse("CASH_BALANCE_APPROVAL_SESSION_REFUSED");
@@ -139,6 +140,7 @@ export const decideBalanceApproval = mutation({
     decisionNotes: v.optional(v.string()),
     idempotencyKey: v.string(),
   },
+  returns: v.id("cashSaleBalanceApprovals"),
   handler: async (ctx, args): Promise<Id<"cashSaleBalanceApprovals">> => {
     const { user, membership, role } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.APPROVE_REQUESTS]);
     if (membership.impersonationGrantId) refuse("CASH_BALANCE_APPROVAL_SESSION_REFUSED");
@@ -203,6 +205,7 @@ export const cancelBalanceApproval = mutation({
     reason: v.string(),
     idempotencyKey: v.string(),
   },
+  returns: v.id("cashSaleBalanceApprovals"),
   handler: async (ctx, args): Promise<Id<"cashSaleBalanceApprovals">> => {
     const { user, membership, role } = await requireTenantAuth(ctx, args.orgId);
     if (membership.impersonationGrantId) refuse("CASH_BALANCE_APPROVAL_SESSION_REFUSED");

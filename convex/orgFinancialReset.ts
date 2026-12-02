@@ -4,6 +4,7 @@ import { v, ConvexError } from "convex/values";
 import { internalMutation } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { NEW_RESET_TABLES } from "./utils/orgResetNewTables";
 import {
   beginResetGenerationPatch,
   isFreshResetStartRefused,
@@ -76,8 +77,7 @@ const RESET_TABLES = [
   // and (once executed) its RETAINED_CREDIT_REFUNDED event, so it drains before all
   // of them. Nothing references a refund request, so listing it first adds no cycle.
   "retainedCreditRefundRequests",
-  // SCRUM-968: a cash balance approval names its application, quote, vehicle, deal and (once consumed) its sale, so it
-  // drains before all of them. Only `sales.cashBalanceApprovalId` points back (optional, accepted dangling).
+  // SCRUM-968: names its application, quote, vehicle, deal and sale, so it drains before them; only an optional sales field points back.
   "cashSaleBalanceApprovals",
   "invoiceReceiptApplications",
   "accountingEvents",
@@ -235,7 +235,7 @@ const RESET_TABLES = [
   // ORGANIZATION_DELETION_STEPS).
 ] as const;
 
-type ResetTable = (typeof RESET_TABLES)[number];
+export type ResetTable = (typeof RESET_TABLES)[number];
 
 /**
  * Tables whose rows reference a parent, keyed by that parent.
@@ -390,14 +390,6 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
 const RESET_DELETE_BATCH = 500;
 /** Shared across tables so widening the graph cannot multiply the write budget. */
 const RESET_TOTAL_DELETE_BATCH = 500;
-
-export const NEW_RESET_TABLES = [
-  "vehicleCommitmentClaims", "commitmentRoots", "depositApplications", "financeCompanyForwards",
-  "financeCompanyForwardSlices", "vehicles", "vehicleLandedCosts", "vehicleCostCorrections",
-  "consignedSaleCorrections", "vehicleSupplierReceivables", "vehicleSupplierPayables", "vehiclePriceHistory",
-  "vehicleOwnershipConversions", "vehicleReservations", "vehicleStatusRequests", "vehicleEdits", "test_drives",
-  "workOrders", "vehicleValuations", "depositRequests", "depositVehicleHolds", "socialPosts", "profitApprovalRequests",
-] as const satisfies readonly ResetTable[];
 
 /**
  * The index each reset table is read through, so every read is an index range

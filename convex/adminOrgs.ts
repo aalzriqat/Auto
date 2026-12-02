@@ -16,6 +16,7 @@ import { detachQuoteDealBatch } from "./utils/quotedCommercialDeal";
 import { FINANCE_EVIDENCE_DELETION_STEPS, PRE_DRAIN_TABLES } from "./utils/orgResetReferences";
 import { deletionRequestStatusValidator } from "./utils/orgDeletionStatus";
 import { countDeletedRows, type DeletedCounts, mergeDeletedCounts } from "./utils/orgDeletionCounts";
+import { addStorageCount, deleteStorageIds } from "./utils/orgDeletionStorage";
 
 const ORG_DELETION_BATCH_SIZE = 50;
 
@@ -457,27 +458,6 @@ async function deleteRowsByOrgBatch(
     deleted += 1;
   }
   return deleted > 0 ? { [table]: deleted } : {};
-}
-
-async function deleteStorageIds(ctx: MutationCtx, storageIds: Id<"_storage">[]) {
-  let deletedCount = 0;
-  const uniqueIds = Array.from(new Set(storageIds.map((id) => id.toString())));
-  for (const storageIdString of uniqueIds) {
-    const storageId = storageIdString as Id<"_storage">;
-    const metadata = await ctx.db.system.get("_storage", storageId);
-    if (!metadata) {
-      continue;
-    }
-    await ctx.storage.delete(storageId);
-    deletedCount += 1;
-  }
-  return deletedCount;
-}
-
-function addStorageCount(counts: DeletedCounts, deletedStorageCount: number) {
-  if (deletedStorageCount > 0) {
-    counts._storage = (counts._storage ?? 0) + deletedStorageCount;
-  }
 }
 
 async function deleteVehiclesWithStorageBatch(ctx: MutationCtx, orgId: Id<"organizations">) {

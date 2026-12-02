@@ -45,8 +45,8 @@ import { DirectProofBudget, directPaymentLedgerProof } from "./handoverDirectPro
 import { heldDepositRowsForVehicle } from "./saleCompletion";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { toMinorUnits } from "./money";
-import { applicationCashTerms, approvalVerdict, findApprovedApproval } from "./cashBalanceApproval";
-import { isCashBalanceApprovalDisabled } from "./saleDebtContainment";
+import { cashBalanceReadiness } from "./cashBalanceReadiness";
+import { hasSettledAwayQuoteDeposit } from "./quoteDepositSettledAway";
 import { RETIRED_DEAL_MODE_MESSAGE, isRetiredDealMode } from "./dealModes";
 import { isManualFinanceApplication } from "./manualFinancePayer";
 import { requireCustomerGapToDealer } from "./financingEconomics";
@@ -594,22 +594,10 @@ export async function evaluateClosingReadiness(
     return null;
   });
 
-  // SCRUM-968: a cash deal may close with an unpaid balance only under a valid approval. Added for cash closing only, so
-  // every other deal's checks list is exactly what it was. A balance that cannot be derived (out of scope, undecidable) is
-  // left to the completion's own refusals: NOT_APPLICABLE, never a new refusal.
+  // SCRUM-968: cash closing only, so every other deal's checks list is unchanged (judged in cashBalanceReadiness).
   if (cashClosing) {
-    const balanceTerms = await applicationCashTerms(ctx, app);
-    if (balanceTerms.kind !== "CASH" || balanceTerms.balanceMinor <= 0) {
-      add("CUSTOMER_BALANCE_COVERED", balanceTerms.kind === "CASH" ? "READY" : "NOT_APPLICABLE", null);
-    } else {
-      const live = await findApprovedApproval(ctx, app.orgId, app._id);
-      const covered = !isCashBalanceApprovalDisabled() && live.kind === "ONE" && approvalVerdict(live.approval, app, balanceTerms, Date.now()).valid;
-      add(
-        "CUSTOMER_BALANCE_COVERED",
-        covered ? "READY" : "BLOCKED",
-        covered ? null : reasonOf("CUSTOMER_BALANCE_NOT_COVERED", "This cash deal has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing.")
-      );
-    }
+    const balance = await cashBalanceReadiness(ctx, app);
+    add("CUSTOMER_BALANCE_COVERED", balance.status, balance.reason);
   }
 
   // SCRUM-629 checks the agreed amount. SCRUM-635 checks receipt separately.
@@ -1163,21 +1151,6 @@ export async function resolveFinancedSalePlan(
     throw new ConvexError(result.refusal.message);
   }
   return result.plan;
-}
-
-/** Whether a deposit taken for this deal's car was already refunded or forfeited before finalizing. */
-async function hasSettledAwayQuoteDeposit(
-  ctx: QueryCtx | MutationCtx,
-  app: Doc<"financeApplications">
-): Promise<boolean> {
-  for (const status of ["REFUNDED", "FORFEITED"] as const) {
-    for await (const deposit of ctx.db
-      .query("deposits")
-      .withIndex("by_quote_status", (q) => q.eq("quoteId", app.quoteId).eq("status", status))) {
-      if (deposit.isDeleted !== true && deposit.vehicleId === app.vehicleId) return true;
-    }
-  }
-  return false;
 }
 
 /**

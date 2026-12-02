@@ -70,10 +70,11 @@ describe("SCRUM-968 handover gate (live)", () => {
   });
 
   test("the refusal carries EN and AR text (the gate ships live, so its copy must)", async () => {
-    const { default: en } = await import("../lib/i18n/domains/common").then((m) => ({ default: m.commonEn as Record<string, string> }));
-    const { commonAr } = await import("../lib/i18n/domains/common");
-    expect(en.ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED).toMatch(/unpaid balance/i);
-    expect((commonAr as Record<string, string>).ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED).toMatch(/[؀-ۿ]/);
+    // Read through the merged dictionaries, so a domain file that is not wired into them fails here.
+    const { dictionaries } = await import("../lib/i18n/dictionaries");
+    const key = "ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED";
+    expect((dictionaries.en as Record<string, string>)[key]).toMatch(/unpaid balance/i);
+    expect((dictionaries.ar as Record<string, string>)[key]).toMatch(/[؀-ۿ]/);
   });
 
   test("a fully paid cash deal is handed over exactly as before, switch on", async () => {

@@ -19,8 +19,22 @@ import type { Id } from "./_generated/dataModel";
 import { PERMISSIONS } from "./utils/permissions";
 
 const pilot = vi.hoisted(() => ({ balanceDisabled: true }));
+/**
+ * `finalizeDeal` evaluates closing readiness before it completes the sale, and the CUSTOMER_BALANCE_COVERED check judges the
+ * same terms as the completion gates, so the gates are a backstop that readiness hides. The completion-gate tests set
+ * `skipReadiness` to put that one check out of the way and reach the gate itself; the ordering tests leave it off.
+ */
+const readiness = vi.hoisted(() => ({ skipReadiness: false }));
 vi.mock("./utils/saleDebtContainment", async (importOriginal) =>
   (await import("../test-utils/pilotSwitchMock")).saleDebtSwitchModule(await importOriginal(), pilot));
+vi.mock("./utils/cashBalanceReadiness", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./utils/cashBalanceReadiness")>();
+  return {
+    ...real,
+    cashBalanceReadiness: (...args: Parameters<typeof real.cashBalanceReadiness>) =>
+      readiness.skipReadiness ? Promise.resolve({ status: "READY" as const, reason: null }) : real.cashBalanceReadiness(...args),
+  };
+});
 vi.mock("./rateLimit", () => ({
   rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }), check: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }) },
   checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
@@ -31,7 +45,7 @@ const DAY = 86_400_000;
 let counter = 0;
 const key = () => `k968-${++counter}`;
 
-beforeEach(() => { pilot.balanceDisabled = false; });
+beforeEach(() => { pilot.balanceDisabled = false; readiness.skipReadiness = false; });
 
 async function deal(tag: string, opts: Parameters<typeof seedCashApplicationDeal>[2] = {}) {
   const s = await seedCashApplicationDeal(tag, MODULES, opts);
@@ -306,6 +320,19 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
   }
   const finalize = (s: SeededCashApplicationDeal) =>
     s.owner.as.mutation(api.applications.finalizeDeal, { orgId: s.orgId, applicationId: s.applicationId, idempotencyKey: key() });
+  /** Reaches the completion gate itself: only the CUSTOMER_BALANCE_COVERED check is set aside, every other readiness check runs. */
+  const finalizeAtGate = (s: SeededCashApplicationDeal) => {
+    readiness.skipReadiness = true;
+    return finalize(s);
+  };
+
+  test("closing readiness refuses an uncovered balance first, with its own code, and writes nothing", async () => {
+    const s = await deal("gate_readiness_first");
+    await ready(s);
+    const before = await counts(s);
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CUSTOMER_BALANCE_NOT_COVERED");
+    expect(await counts(s)).toEqual(before);
+  });
   const approved = async (s: SeededCashApplicationDeal) => {
     const id = await request(s);
     await decide(s, id);
@@ -324,7 +351,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
     await ready(s);
     pilot.balanceDisabled = true;
     const before = await counts(s);
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_SALE_BALANCE_UNPAID_REFUSED");
+    expect((await refusalDataOf(finalizeAtGate(s)))?.code).toBe("CASH_SALE_BALANCE_UNPAID_REFUSED");
     expect(await counts(s)).toEqual(before);
     expect((await row(s, id))?.status).toBe("APPROVED");
   });
@@ -333,7 +360,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
     const s = await deal("gate_none");
     await ready(s);
     const before = await counts(s);
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await refusalDataOf(finalizeAtGate(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
     expect(await counts(s)).toEqual(before);
   });
 
@@ -385,7 +412,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
     await s.owner.as.mutation(api.deposits.create, { orgId: s.orgId, quoteId: s.quoteId, amount: 1000, method: "CASH", idempotencyKey: key() });
     await ready(s);
     const before = await counts(s);
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await refusalDataOf(finalizeAtGate(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
     expect(await counts(s)).toEqual(before);
     expect((await row(s, id))?.status).toBe("APPROVED");
   });
@@ -395,7 +422,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
     const id = await approved(s);
     await ready(s);
     await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 30 * DAY }));
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await refusalDataOf(finalizeAtGate(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
     expect((await row(s, id))?.status).toBe("APPROVED");
   });
 
@@ -405,7 +432,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
       const id = await approved(s);
       await ready(s);
       await s.t.run((ctx) => ctx.db.patch(id, { status }));
-      expect((await refusalDataOf(finalize(s)))?.code, status).toBe("CASH_BALANCE_APPROVAL_INVALID");
+      expect((await refusalDataOf(finalizeAtGate(s)))?.code, status).toBe("CASH_BALANCE_APPROVAL_INVALID");
     }
   });
 
@@ -418,7 +445,7 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
       void _id; void _creationTime;
       await ctx.db.insert("cashSaleBalanceApprovals", copy);
     });
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
+    expect((await refusalDataOf(finalizeAtGate(s)))?.code).toBe("CASH_BALANCE_APPROVAL_INVALID");
   });
 
   test("validity: AFTER handover a passed promise no longer voids the approval, so the deal can still close (the handover-side voiding is pinned in the handover suite)", async () => {

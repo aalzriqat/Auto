@@ -38,9 +38,8 @@ import {
 } from "./cashSalePilotGate";
 import { requireOrgMember } from "./tenancy";
 import { assertNoSaleLinkedLegacyReceivable, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "./saleDebtContainment";
-import { approvalVerdict, consumeApproval, findApprovedApproval } from "./cashBalanceApproval";
-import { cashCompletionTerms } from "./cashCompletionTerms";
-import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
+import { customerBilledLinesMinor, sumBilledLinesMinor } from "./saleBilling";
+import { amountExcludingApprovedBalance, approvedBalanceForCompletion, settleApprovedBalance, type ApprovedBalance } from "./cashBalanceCompletion";
 import { IN_FLIGHT_FINANCE_STATUSES } from "./financeStatuses";
 import { assertNoPendingDepositRequest } from "./depositRequestGuards";
 import { assertOperatedDealMode, FINANCED_SALE_REQUIRES_DEAL_MESSAGE } from "./dealModes";
@@ -70,7 +69,7 @@ import {
   SUPPLIER_CONCESSION_REFUSALS,
 } from "./supplierConcession";
 import { isChartInitialized } from "../chartOfAccounts";
-import { toMinorUnits, fromMinorUnits, denominationOf, isValidMinorAmount, addMinor } from "./money";
+import { toMinorUnits, fromMinorUnits, denominationOf, isValidMinorAmount } from "./money";
 import { requireSupplierAmountMinor, requireTradeInValueMinor } from "./supplierPaymentAmounts";
 import { effectiveCommissionMode } from "./commissionMode";
 import { assertProfitApproved, saleRequiresMinimumProfit } from "./profitApproval";
@@ -98,129 +97,6 @@ import {
   createCanonicalPayment,
   ensureReceivableDocument,
 } from "../subledger";
-
-/**
- * What the customer is billed BY THE DEALERSHIP for one sale, line by line, in
- * minor units. This is the single billing rule: completion sums it into the
- * receivable's `originalAmountMinor`, and the Bill of Sale (SCRUM-258) reads the
- * same lines back from the stored sale row, so the printed itemisation cannot
- * be a different derivation from the one that produced the receivable.
- *
- * On a consigned sale settled DIRECT_TO_SUPPLIER the vehicle itself is NOT
- * billed by the dealership: the buyer paid the supplier, the dealership issued
- * no invoice for the car, and the customer owes it nothing for it
- * (`vehicleSettledWithSupplier`). With a financed settlement plan the financing
- * company is the legal buyer of the car, so the vehicle line is only what the
- * plan says the customer independently owes. Sales tax is billed ON TOP of the
- * price (SCRUM-22) and so is part of the receivable.
- */
-export type CustomerBilledLinesMinor = {
-  vehicle: number;
-  taxes: number;
-  dealerFees: number;
-  warranty: number;
-  gap: number;
-  /** True when the car was paid for outside the dealership's receivable. */
-  vehicleSettledWithSupplier: boolean;
-};
-
-export function customerBilledLinesMinor(input: {
-  salePrice: number;
-  taxAmount?: number | null;
-  dealerFees?: number | null;
-  warrantySold?: number | null;
-  gapSold?: number | null;
-  currency: string;
-  isSourced: boolean;
-  settlementRoute: ConsignedSettlementRoute;
-  financedSalePlan?: { customerReceivableMinor: number } | null;
-}): CustomerBilledLinesMinor {
-  const positiveMinor = (amount: number | null | undefined): number =>
-    amount != null && amount > 0 ? toMinorUnits(amount, input.currency) : 0;
-
-  const vehicleSettledWithSupplier =
-    !input.financedSalePlan && input.isSourced && !dealershipCollectsGross(input.settlementRoute);
-  const vehicle = input.financedSalePlan
-    ? input.financedSalePlan.customerReceivableMinor
-    : vehicleSettledWithSupplier
-      ? 0
-      : toMinorUnits(input.salePrice, input.currency);
-
-  return {
-    vehicle,
-    taxes: positiveMinor(input.taxAmount),
-    dealerFees: positiveMinor(input.dealerFees),
-    warranty: positiveMinor(input.warrantySold),
-    gap: positiveMinor(input.gapSold),
-    vehicleSettledWithSupplier,
-  };
-}
-
-export function sumBilledLinesMinor(lines: CustomerBilledLinesMinor): number {
-  return lines.vehicle + lines.taxes + lines.dealerFees + lines.warranty + lines.gap;
-}
-
-/**
- * The credits booked against a sale's receivable AT THE POINT OF SALE, read back
- * from the LEDGER (the canonical payment allocations), never from the sale row
- * or the deposit tables: the trade-in (`trade_in_payment_<saleId>`) and each
- * applied reservation deposit (`deposit_received_<depositId>`), exactly the two
- * payments `applySaleCompletionSideEffects` books. Any other allocation is a
- * later collection payment and is not part of the position the Bill of Sale
- * states. Query-safe (reads only).
- *
- * Follow-up: `getSafelyReversiblePaymentKeys` in saleCancellation.ts classifies
- * the same two keys and should share this.
- */
-export type SaleTimeCredits =
-  | { ok: true; tradeInMinor: number; depositsMinor: number }
-  | { ok: false; reason: "CURRENCY_MISMATCH" | "DOES_NOT_FOOT" };
-
-export async function classifySaleTimeCredits(
-  ctx: QueryCtx,
-  sale: Doc<"sales">,
-  receivable: Doc<"receivableDocuments">
-): Promise<SaleTimeCredits> {
-  const allocations = await ctx.db
-    .query("paymentAllocations")
-    .withIndex("by_receivable", (q) => q.eq("receivableDocumentId", receivable._id))
-    .collect();
-
-  const tradeInKey = `trade_in_payment_${sale._id}`;
-  let tradeInMinor = 0;
-  let tradeInFound = false;
-  let depositsMinor = 0;
-  try {
-    for (const allocation of allocations) {
-      if (allocation.status !== "ACTIVE" || allocation.orgId !== sale.orgId) continue;
-      const payment = await ctx.db.get(allocation.paymentId);
-      if (!payment || payment.status === "VOIDED" || payment.orgId !== sale.orgId) continue;
-
-      const isTradeIn = payment.idempotencyKey === tradeInKey;
-      const isDeposit = payment.idempotencyKey.startsWith("deposit_received_");
-      if (!isTradeIn && !isDeposit) continue;
-
-      if (allocation.currency !== receivable.currency) return { ok: false, reason: "CURRENCY_MISMATCH" };
-      if (!isValidMinorAmount(allocation.amountMinor)) return { ok: false, reason: "DOES_NOT_FOOT" };
-      if (isTradeIn) {
-        tradeInFound = true;
-        tradeInMinor = addMinor(tradeInMinor, allocation.amountMinor);
-      } else {
-        depositsMinor = addMinor(depositsMinor, allocation.amountMinor);
-      }
-    }
-  } catch (error) {
-    console.error(error);
-    return { ok: false, reason: "DOES_NOT_FOOT" };
-  }
-
-  // The sale says a trade-in was taken but the ledger holds no live credit for
-  // it (reversed, voided or never booked): the position cannot be stated.
-  if (sale.tradeInVehicleId && sale.tradeInValue !== undefined && sale.tradeInValue > 0 && !tradeInFound) {
-    return { ok: false, reason: "DOES_NOT_FOOT" };
-  }
-  return { ok: true, tradeInMinor, depositsMinor };
-}
 
 type SaleStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 type FinancingType = "CASH" | "FINANCED" | "LEASE";
@@ -2461,12 +2337,7 @@ async function finishSaleCompletionSideEffects(
     tradeInAppliedMinor,
     approvedBalanceMinor: pre.approvedBalance?.balanceMinor,
   });
-  if (pre.approvedBalance) {
-    // SCRUM-968: used exactly once, in the mutation that created the sale, after the backstop has proven the invoice
-    // carries exactly the approved balance. A throw anywhere above rolls this back with everything else.
-    await consumeApproval(ctx, pre.approvedBalance.approval, saleId);
-    await ctx.db.patch(saleId, { cashBalanceApprovalId: pre.approvedBalance.approval._id });
-  }
+  if (pre.approvedBalance) await settleApprovedBalance(ctx, pre.approvedBalance, saleId); // SCRUM-968: used exactly once
 
   // For sourced vehicles the dealership owes the supplier his entitlement out
   // of the gross it collected — but only on the route where it actually
@@ -2673,29 +2544,6 @@ export async function createDraftSale(
  * `assertCashSaleDepositsPayInvoiceBeforeWrites`). Sizes the invoice with the same `customerBilledLinesMinor` the completion
  * bills with, so a consigned sale the customer is not billed for is not misjudged.
  */
-/** SCRUM-968: a cash application deal that closes with an unpaid balance under exactly one valid, unconsumed approval. */
-type ApprovedBalance = {
-  approval: Doc<"cashSaleBalanceApprovals">;
-  balanceMinor: number;
-  promisedDate: number;
-};
-
-/**
- * SCRUM-968: the legacy IN row's amount for a sale that closes under an approved balance: the price, less what the deposits
- * already booked as their own rows, less the balance the customer still owes. Never negative: a negative figure would mean the
- * approval covers more than the sale left unpaid, so the completion stops and rolls back.
- */
-function amountExcludingApprovedBalance(
-  salePrice: number,
-  previouslyCollected: number,
-  approved: ApprovedBalance,
-  currency: string
-): number {
-  const netMinor = toMinorUnits(salePrice, currency) - toMinorUnits(previouslyCollected, currency) - approved.balanceMinor;
-  if (netMinor < 0) refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
-  return fromMinorUnits(netMinor, currency);
-}
-
 async function assertCashPayFirstBeforeWrites(
   ctx: MutationCtx,
   args: Pick<
@@ -2741,32 +2589,10 @@ async function assertCashPayFirstBeforeWrites(
     return undefined;
   }
 
-  // SCRUM-968 G1: the same server-derived terms the pay-first refusal judges; a balance passes only under an approval.
-  const terms = await cashCompletionTerms(ctx, termsInput);
-  if (terms.kind !== "CASH" || terms.balanceMinor <= 0) return undefined;
-  if (!CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED) return undefined; // the pay-first rule is off: nothing to approve
-  // G2: one vehicle only; a balance on any line of a several-vehicle completion is refused.
-  if (options?.multiLine) refuseCashBalanceApproval("CASH_BALANCE_SINGLE_VEHICLE_ONLY");
-
-  const app = await ctx.db.get(args.applicationId);
-  if (
-    !app || app.orgId !== args.orgId || app.quoteId !== args.quoteId || app.vehicleId !== args.vehicleId ||
-    app.customerId !== args.customerId
-  ) {
-    return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
-  }
-  const live = await findApprovedApproval(ctx, args.orgId, app._id);
-  if (live.kind !== "ONE") return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
-  const approval = live.approval;
-  if (approval.quoteId !== app.quoteId || approval.vehicleId !== app.vehicleId || approval.customerId !== app.customerId) {
-    return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
-  }
-  const verdict = approvalVerdict(approval, app, terms, Date.now());
-  if (!verdict.valid) {
-    return refuseCashBalanceApproval(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_INVALID");
-  }
-  return { approval, balanceMinor: terms.balanceMinor, promisedDate: approval.promisedDate };
+  // SCRUM-968 G1/G2 (see cashBalanceCompletion).
+  return await approvedBalanceForCompletion(ctx, { ...args, applicationId: args.applicationId }, termsInput, options?.multiLine === true);
 }
+
 /**
  * Runs a completion up to, and not including, its consigned cost gate: every check that depends on the arguments or on server
  * state, the sale row, and the side effects that precede the gate (`beginSaleCompletionSideEffects`). The caller must follow it

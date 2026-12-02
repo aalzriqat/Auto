@@ -15,6 +15,8 @@
  * All modules imported here are leaf modules that the web client already bundles.
  */
 import { PAYMENT_LINKS_PILOT_DISABLED } from "./pilotCapabilities";
+import { conditional, whole, type PilotCapability } from "./pilotCapabilityTypes";
+export type { PilotCapability, PilotDoor, PilotUiCaller } from "./pilotCapabilityTypes";
 import { MANUAL_JOURNALS_PILOT_DISABLED, OPENING_REFUND_BANK_PILOT_DISABLED } from "../convex/utils/pilotSwitches";
 import { assertOpeningRefundBankAllowed } from "../convex/utils/openingDepositContainment";
 import { assertManualJournalsEnabled } from "../convex/utils/manualJournalContainment";
@@ -135,41 +137,6 @@ export const PILOT_SERVER_GUARDS: Readonly<Partial<Record<PilotSwitchKey, () => 
 export function isPilotSwitchOn(key: PilotSwitchKey): boolean {
   return PILOT_SWITCHES[key]();
 }
-
-export interface PilotDoor {
-  /** `<convex module>.<export>` of the public Convex function. */
-  readonly name: string;
-  /** Any one of these identifiers must appear in the door's source. */
-  readonly guards: readonly string[];
-  /**
-   * `whole`: the door refuses every call while the switch is on, so no screen may offer it.
-   * `conditional`: the door refuses only the ruled branch and is shared with enabled behaviour.
-   */
-  readonly scope: "whole" | "conditional";
-}
-
-export interface PilotUiCaller {
-  /** A component under components/ or app/ that references `api.<door>`. */
-  readonly file: string;
-  readonly doors: readonly string[];
-  /** Text that must stay in `gateFile` (default: `file`). The gate that hides or disables the action. */
-  readonly gate: string;
-  readonly gateFile?: string;
-}
-
-export interface PilotCapability {
-  readonly id: string;
-  readonly switches: readonly PilotSwitchKey[];
-  /** `ServerError_*` keys that must exist in the EN and AR dictionaries. */
-  readonly refusalKeys: readonly string[];
-  /** Copy that lives beside the switch instead of in the dictionaries (partner distribution only). */
-  readonly refusalCopy?: Readonly<{ en: string; ar: string }>;
-  readonly doors: readonly PilotDoor[];
-  readonly uiCallers?: readonly PilotUiCaller[];
-}
-
-const whole = (name: string, ...guards: string[]): PilotDoor => ({ name, guards, scope: "whole" });
-const conditional = (name: string, ...guards: string[]): PilotDoor => ({ name, guards, scope: "conditional" });
 
 const RT11_GUARDS = ["assertRt11DoorAllowed", "isRt11DoorDisabled"];
 const SUPPLIER_GUARDS = ["assertSupplierSettlementDoorAllowed", "isSupplierSettlementDoorDisabled"];
@@ -418,8 +385,7 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
     doors: [],
   },
   {
-    // SCRUM-968: a cash application may be finalized with an approved unpaid balance. Ships dark (switch on). The handover
-    // refusal CASH_HANDOVER_BALANCE_UNAPPROVED is NOT behind the switch; its key is listed so both dictionaries carry it.
+    // SCRUM-968: ships dark. CASH_HANDOVER_BALANCE_UNAPPROVED is live (not behind the switch); listed so both dictionaries carry it.
     id: "CASH_SALE_APPROVED_BALANCE",
     switches: ["CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED"],
     refusalKeys: [

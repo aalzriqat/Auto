@@ -25,6 +25,7 @@ import { runWithIdempotency } from "./utils/idempotency";
 import { isCommissionOwed } from "./utils/commission";
 import { saleHasActiveDealUnwind } from "./utils/dealUnwindGuard";
 import { commissionHeldForUnsettledBalance } from "./utils/commissionBalanceHold";
+import { accrualStillQueued, assertSameCurrency } from "./utils/payrollRunGuards";
 import { checkPostingAllowed } from "./accountingPeriods";
 import { listEligibleBanks, requireActiveBankInCurrency } from "./utils/bankAccountGuards";
 import { AppErrorCode, throwAppError } from "./utils/errors";
@@ -660,19 +661,6 @@ async function collectUnpaidCommissionLines(
 }
 
 /**
- * Every stored minor-unit amount is meaningful only in its own currency, and
- * payroll performs no conversion — mixing currencies would silently misvalue
- * pay. Reject rather than guess.
- */
-function assertSameCurrency(recordCurrency: string, runCurrency: string, what: string): void {
-  if (recordCurrency !== runCurrency) {
-    throw new ConvexError(
-      `Cannot process ${what} in ${recordCurrency} on a ${runCurrency} payroll run. Currencies must match.`
-    );
-  }
-}
-
-/**
  * Separation of duties: a non-owner with manage:payroll must not be the
  * beneficiary of their own payroll action (set their own salary, advance
  * themselves, or approve/pay a run that includes their own payslip). The owner
@@ -686,20 +674,6 @@ function assertNotSelfBeneficiary(authCtx: TenantAuthContext, beneficiaryUserId:
       `Only the organization owner can ${action}. Ask an owner to perform or approve this.`
     );
   }
-}
-
-/** True while a payroll accrual for this key is still queued (not yet posted). */
-async function accrualStillQueued(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  idempotencyKey: string
-): Promise<boolean> {
-  const pending = await ctx.db
-    .query("pendingAccountingEvents")
-    .withIndex("by_org_idempotency", (q) => q.eq("orgId", orgId).eq("idempotencyKey", idempotencyKey))
-    .filter((q) => q.neq(q.field("status"), "POSTED"))
-    .first();
-  return pending !== null;
 }
 
 /** Blocks recovery until the advance's issuance debit is actually on the books. */
