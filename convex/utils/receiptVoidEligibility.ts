@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { paidCommissionBlocksInvoiceReopen } from "./commissionBalanceHold";
 import type { ReceiptVoidMessageCode } from "./receiptVoidMessages";
 
 /** Bound on every index read below; a lineage larger than this cannot be judged exactly, so it is refused. */
@@ -19,6 +20,8 @@ export type ReceiptVoidFacts = {
   isSystemOwner: boolean;
   /** An executed customer payout already took part of this receipt back. */
   executedRefund: boolean;
+  /** A commission of the sale was already paid and voiding would leave its invoice unsettled again (no clawback exists). */
+  commissionPaid: boolean;
   /** The legacy ledger row this receipt wrote is found exactly. */
   legacyRowFound: boolean;
 };
@@ -50,6 +53,7 @@ export function receiptVoidRefusal(facts: ReceiptVoidFacts): ReceiptVoidMessageC
   // The voider differs from the cashier; only the system OWNER may void their own.
   if (facts.isOwn && !facts.isSystemOwner) return "RECEIPT_VOID_SELF_REFUSED";
   if (facts.executedRefund) return "RECEIPT_VOID_AFTER_CREDIT_REFUND";
+  if (facts.commissionPaid) return "RECEIPT_VOID_COMMISSION_PAID";
   if (!facts.legacyRowFound) return "RECEIPT_VOID_NOT_ELIGIBLE";
   return null;
 }
@@ -87,7 +91,7 @@ export async function loadReceiptVoidFacts(
 ): Promise<{ facts: ReceiptVoidFacts; movement: Doc<"receiptMovements"> | null; legacy: Doc<"transactions"> | null }> {
   const { orgId, sale, payment } = args;
   const facts: ReceiptVoidFacts = {
-    payment, sale, movementFound: false, liveClaimFound: false, executedRefund: false, legacyRowFound: false,
+    payment, sale, movementFound: false, liveClaimFound: false, executedRefund: false, commissionPaid: false, legacyRowFound: false,
     isOwn: args.callerId === payment.cashierId, isSystemOwner: args.callerIsSystemOwner,
   };
   if (receiptVoidRecordRefusal(payment, sale) !== null) return { facts, movement: null, legacy: null };
@@ -112,6 +116,7 @@ export async function loadReceiptVoidFacts(
     .withIndex("by_org_movement_status", (q) => q.eq("orgId", orgId).eq("receiptMovementId", movement._id).eq("status", "EXECUTED"))
     .first();
   facts.executedRefund = executedRefund !== null;
+  facts.commissionPaid = await paidCommissionBlocksInvoiceReopen(ctx, sale);
   const legacy = await findLegacyLedgerRow(ctx, orgId, payment);
   facts.legacyRowFound = legacy !== null;
   return { facts, movement, legacy };

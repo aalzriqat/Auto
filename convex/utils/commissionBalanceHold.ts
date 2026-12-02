@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { resolveCustomerInvoicePosition } from "./customerInvoiceObligation";
+import { allLinesForSale } from "./dealCommissionLineReads";
 
 /**
  * SCRUM-968: a balance sale's commission accrues at completion (earned-time recognition is unchanged) but is PAYABLE only
@@ -21,6 +22,27 @@ import { resolveCustomerInvoicePosition } from "./customerInvoiceObligation";
  */
 export async function commissionHeldForUnsettledBalance(ctx: QueryCtx, sale: Doc<"sales">): Promise<boolean> {
   return (await commissionHoldOf(ctx, sale)) !== null;
+}
+
+/**
+ * SCRUM-968 flip blocker 1: voiding a receipt of a balance sale's invoice is refused when a commission of that sale was already
+ * PAID and the void would leave the invoice unsettled again (the position is not already OPEN; an unprovable position fails
+ * closed). Payroll pays such a commission only while the invoice is settled, and nothing claws a paid commission back, so the
+ * void would strand it on a sale the customer has not paid for. Precedent: `assertCommissionNotPaid` (saleCancellation.ts) and
+ * `DEAL_UNWIND_COMMISSION_PAID` refuse the other reversals the same way and send the case to a manual accounting correction.
+ *
+ * Paid means the sale's own commission or a live extra commission line that payroll paid. A sale without a balance approval
+ * is not tied to its invoice by the hold, so it is not judged here.
+ */
+export async function paidCommissionBlocksInvoiceReopen(ctx: QueryCtx, sale: Doc<"sales">): Promise<boolean> {
+  if (sale.cashBalanceApprovalId === undefined) return false;
+  const paid =
+    sale.commissionPaidAt != null ||
+    (await allLinesForSale(ctx, sale.orgId, sale._id)).some((line) => line.removedAt === undefined && line.paidAt !== undefined);
+  if (!paid) return false;
+  const currency = await getOrgCurrency(ctx, sale.orgId);
+  const position = await resolveCustomerInvoicePosition(ctx, sale, { orgId: sale.orgId, currency });
+  return position.state !== "OPEN";
 }
 
 /** Why a held commission is held: the invoice still has a balance, or its position cannot be proven (a hold fails closed). */
