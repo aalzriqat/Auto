@@ -476,3 +476,65 @@ describe("DealCockpit closing bindings (TASK-DEAL-04)", () => {
     expect(within(card).queryByRole("button", { name: /RecordLegalInvoice/i })).toBeNull();
   });
 });
+
+// SCRUM-968 PR 3: the salesperson's unpaid-balance approval sits in the closing checklist of a CASH deal, read from
+// cashBalanceViews.cashBalanceApplicationView (view:sales). The promised date is registered through the existing
+// expected-payment dialog (registerExpectedPayment), which a cash application may now use before handover.
+describe("DealCockpit cash balance approval mount (SCRUM-968)", () => {
+  const VIEW = "cashBalanceViews:cashBalanceApplicationView";
+  const cashView = {
+    applicationId: APP, approvalAvailable: true, handedOver: false,
+    terms: { currency: "JOD", invoiceMinor: 10_000_000, appliedMinor: 2_000_000, balanceMinor: 8_000_000 },
+    promisedDate: null, canRequest: true, canCancel: false, latest: null,
+  };
+  // A cash application is one whose quote was CASH at submission (the server's own test in registerExpectedPayment).
+  function setupCashDeal(mode: "CASH" | "MANUAL_FINANCE_COMPANY" = "CASH") {
+    setupDeal();
+    const app = queryResults.get("applications:get") as { quote: Record<string, unknown> };
+    queryResults.set("applications:get", { ...app, quoteModeAtSubmission: mode, quote: { ...app.quote, mode } });
+    queryResults.set(VIEW, cashView);
+  }
+
+  test("a cash deal shows the balance approval in the closing checklist; its promised-date button opens the register dialog", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    const card = await screen.findByTestId("deal-closing-checklist");
+    const panel = within(card).getByRole("region", { name: "CashBalanceTitle" });
+    expect(within(panel).getByText("CashBalancePromisedDateMissing")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(mutationCalls.size).toBe(0);
+  });
+
+  test("without register:expected_payment the panel says the date is missing but offers no register button", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    const panel = await screen.findByRole("region", { name: "CashBalanceTitle" });
+    expect(within(panel).getByText("CashBalancePromisedDateMissing")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "CashBalanceRegisterPromisedDate" })).toBeNull();
+  });
+
+  test("a caller without view:sales is not shown the balance approval", async () => {
+    setupCashDeal();
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    await screen.findByTestId("deal-closing-checklist");
+    expect(screen.queryByRole("region", { name: "CashBalanceTitle" })).toBeNull();
+    expect(screen.queryByText("CashBalanceLoading")).toBeNull();
+  });
+
+  test("a financed deal never shows the cash balance approval", async () => {
+    setupCashDeal("MANUAL_FINANCE_COMPANY");
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    await screen.findByTestId("deal-closing-checklist");
+    expect(screen.queryByRole("region", { name: "CashBalanceTitle" })).toBeNull();
+  });
+});
