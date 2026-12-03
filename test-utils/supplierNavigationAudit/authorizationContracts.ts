@@ -171,7 +171,8 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // SCRUM-968 adds fourteen CASH_BALANCE_* / CASH_HANDOVER_BALANCE_UNAPPROVED refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
       // SCRUM-968 review round adds CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER (refusal code only). Superseded def5c9a6...: re-measured from the analyser at this commit.
       // SCRUM-1083 adds NOVEMBER_CLOSE_NOT_REVERSIBLE refusal code to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
-      "bb4eb83566260ccf1f23fd2c32f30447cde8f99f2d3555006798aab8b6a692c2"
+      // SCRUM-1083 review round adds NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE (refusal code only; no authorization helper or decision changes). Superseded bb4eb835...: re-measured from the analyser at this commit.
+      "2388c284d163852d0f792ec948e7c20f674120c5f9ee14170c98607bf4759039"
     ]
   },
   {

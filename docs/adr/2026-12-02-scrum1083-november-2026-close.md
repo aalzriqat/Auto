@@ -25,6 +25,8 @@ Consequences.
 - The door depends on the balance-sheet fix for contra accounts (SCRUM-1084, on main): its read-back runs the balance-sheet report's own calculation at 30 November and 1 December and refuses unless both balance, and partner draws would leave that report unbalanced without the fix.
 - December payroll is untouched and still has the engine's limits; the payroll redesign owns that.
 
+The payroll and advance events the close writes (PAYROLL_ACCRUED, PAYROLL_PAID, EMPLOYEE_ADVANCE_PAID, EMPLOYEE_ADVANCE_RECOVERED) share their event types with ordinary payroll, so their type cannot refuse a reversal. Invariant: no door reverses an occurrence the close wrote, and every ordinary occurrence of the same types still reverses as before. The engine identifies a close occurrence by following its source to the payroll item, advance or recovery row and finding the close instant in that row's persisted columns; the instant is in the past, so no later write can carry it. The refusal (NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE) runs before any write in the shared reversal engine, the workflow reversal and the pending-reversal queue, so every caller reaches it. A second apply stays a no-op rather than an error: once no door can reverse these events, a reversed close occurrence cannot arise through the application.
+
 Alternatives rejected.
 - Driving the payroll engine: needs lasting changes to code that is being redesigned.
 - Journals only: nothing is marked paid, so the payroll sweep, the commissions page and the commission reconciliation reopen.
