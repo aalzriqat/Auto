@@ -1,11 +1,12 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { findApprovedApproval } from "./cashBalanceApproval";
 import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
-import { inTurn } from "./transactionReadHeadroom";
 
-/** Bound on the applications one quote or customer can hold; more than this cannot be judged, so it is not scanned further. */
-const MAX_SCOPE_APPLICATIONS = 50;
+/**
+ * Bound on the live (APPROVED, not yet consumed) approvals one organisation can hold at once. They are the deals between approval
+ * and finalize, a handful at a time; more than this cannot be judged, so the lock REFUSES (fails closed) rather than guess.
+ */
+const MAX_LIVE_APPROVALS = 200;
 
 export type CashBalanceTermsScope = {
   quoteId?: Id<"quotes">;
@@ -27,30 +28,8 @@ export async function assertCashBalanceTermsNotLocked(
   orgId: Id<"organizations">,
   scope: CashBalanceTermsScope
 ): Promise<void> {
-  const applications: Doc<"financeApplications">[] = [];
-  if (scope.applicationId !== undefined) {
-    const app = await ctx.db.get(scope.applicationId);
-    if (app !== null) applications.push(app);
-  }
-  const quoteId = scope.quoteId;
-  if (quoteId !== undefined) {
-    applications.push(
-      ...(await ctx.db
-        .query("financeApplications")
-        .withIndex("by_org_quote", (q) => q.eq("orgId", orgId).eq("quoteId", quoteId))
-        .take(MAX_SCOPE_APPLICATIONS))
-    );
-  }
-  const customerId = scope.customerId;
-  if (customerId !== undefined) {
-    applications.push(
-      ...(await ctx.db
-        .query("financeApplications")
-        .withIndex("by_customer", (q) => q.eq("customerId", customerId))
-        .take(MAX_SCOPE_APPLICATIONS))
-    );
-  }
-  await refuseWhenLive(ctx, orgId, applications);
+  await refuseWhenLive(ctx, orgId, (approval) =>
+    approval.applicationId === scope.applicationId || approval.quoteId === scope.quoteId || approval.customerId === scope.customerId);
 }
 
 /**
@@ -64,18 +43,30 @@ export async function assertOpeningAllocationsNotLocked(
 ): Promise<void> {
   const customerIds = new Set<Id<"customers">>();
   for (const row of allocations ?? []) if (row.kind === "CUSTOMER_DEPOSIT") customerIds.add(row.customerId);
-  await inTurn([...customerIds], (customerId) => assertCashBalanceTermsNotLocked(ctx, orgId, { customerId }));
+  if (customerIds.size === 0) return;
+  await refuseWhenLive(ctx, orgId, (approval) => customerIds.has(approval.customerId));
 }
 
-async function refuseWhenLive(ctx: QueryCtx, orgId: Id<"organizations">, applications: Doc<"financeApplications">[]): Promise<void> {
-  for (const app of applications) {
-    // by_customer is not org-keyed; the tenant boundary is findApprovedApproval's org key (an application of another
-    // organisation has no APPROVED row under this orgId). Pinned by the cross-organisation test, and mutant-proven: an
-    // extra explicit org comparison here is unobservable, so none is written.
+async function refuseWhenLive(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  inScope: (approval: Doc<"cashSaleBalanceApprovals">) => boolean
+): Promise<void> {
+  // Driven from the live approvals, never from the application history: an index keyed by quote or customer is ordered by creation
+  // time, so a bounded prefix of it can never prove that a later application holds no live approval (Convex indexes: the last key
+  // is creation time). The live approvals are few and bounded by their own status; one more than the bound is a refusal.
+  // The read is keyed by the organisation, so another organisation's approval is never seen.
+  const live = await ctx.db
+    .query("cashSaleBalanceApprovals")
+    .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", "APPROVED"))
+    .take(MAX_LIVE_APPROVALS + 1);
+  if (live.length > MAX_LIVE_APPROVALS) refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+  for (const approval of live) {
+    if (!inScope(approval)) continue;
+    const app = await ctx.db.get(approval.applicationId);
     // A cancelled deal keeps its handover stamp (the car did leave) but is no longer going to finalize, so nothing is left to
     // protect: its deposit and the customer's other deposits must be free again (defence in depth behind the cancel ending the row).
-    if (app.vehicleHandoverAt === undefined || app.status === "CANCELLED") continue;
-    const live = await findApprovedApproval(ctx, orgId, app._id);
-    if (live.kind !== "NONE") refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+    if (app === null || app.orgId !== orgId || app.vehicleHandoverAt === undefined || app.status === "CANCELLED") continue;
+    refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
   }
 }

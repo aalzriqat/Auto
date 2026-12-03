@@ -29,8 +29,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/cancellationTeardown.ts",
-    bytes: 17860,
-    sha256: "3779332c01009835358e780074adcd3318a63d841417679d4929b453bf150639",
+    bytes: 18121,
+    sha256: "fbdb32492ef9cce41974f2a0af68d7db0880a9d0f80246bb047fcdeaed53007f",
   },
   {
     file: "convex/domains/deal/closingReadiness.ts",

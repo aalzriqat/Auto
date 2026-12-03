@@ -109,6 +109,8 @@ const BALANCE_SWITCH_SUITES: readonly string[] = [
   "convex/scrum968HandoverDoors.test.ts",
   "convex/scrum968PaidCommissionVoid.test.ts",
   "convex/scrum968PromisedDayZone.test.ts",
+  "convex/scrum968ReceiptVoidTwoSales.test.ts",
+  "convex/scrum968TermsLockBound.test.ts",
 ];
 const BALANCE_ADAPTER = /saleDebtSwitchModule\(\s*await importOriginal\(\)\s*,\s*\w+\s*\)/;
 function flipsOnlyTheBalanceSwitch(src: string): boolean {
