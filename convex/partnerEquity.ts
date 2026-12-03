@@ -1,25 +1,19 @@
 import { v, ConvexError } from "convex/values";
 import { PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED, PARTNER_PROFIT_DISTRIBUTION_UNAVAILABLE } from "./utils/partnerDistributionContainment";
-import { query, MutationCtx, QueryCtx } from "./_generated/server";
+import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { paginationOptsValidator } from "convex/server";
-import { Doc, Id } from "./_generated/dataModel";
+import { Id } from "./_generated/dataModel";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS } from "./utils/permissions";
 import { notifyOwner, getActorName } from "./utils/notifications";
-import { toMinorSameCurrencyOrUndefined } from "./utils/money";
-import {
-  hookCapitalContributed,
-  hookPartnerDrew,
-  hookProfitDistributed,
-  getOrgCurrency,
-  shouldPost,
-} from "./accounting/workflowHooks";
-import { paymentMethodValidator, PaymentMethod } from "./utils/paymentMethods";
+import { getOrgCurrency } from "./accounting/workflowHooks";
+import { paymentMethodValidator, type PaymentMethod } from "./utils/paymentMethods";
 import { runWithIdempotency } from "./utils/idempotency";
 import { listEligibleBanks, requireActiveBankInCurrency } from "./utils/bankAccountGuards";
 import { partnerEquityNeedsBank } from "./utils/partnerEquityBank";
-import { loadPartnerOpening, openingPartnerBasis, type PartnerOpeningContext } from "./utils/openingPartnerBasis";
+import { loadPartnerOpening } from "./utils/openingPartnerBasis";
+import { derivePartnerBalanceMinor, recordMovement } from "./utils/partnerMovementRecord";
 
 const movementTypeValidator = v.union(
   v.literal("CONTRIBUTION"),
@@ -53,46 +47,6 @@ async function validateMovementBank(
     missingMessage: "Select the physical bank for this partner movement. Nothing has been recorded.",
     currencySubject: "partner movement",
   });
-}
-
-/**
- * GL Phase 12 balance model: the partner's opening base plus every movement
- * since is an immutable partnerEquityTransactions row. The live balance is
- * always base + Σtransactions — never a directly-patched number.
- *
- * GL Phase 17: the base itself prefers openingBalanceMinor (the backfilled
- * minor-unit value) when present, falling back to converting the legacy
- * major-unit currentBalance live for rows the backfill migration hasn't
- * reached yet — see accountingMigration.backfillPartnerEquityMinorUnits.
- */
-async function derivePartnerBalanceMinor(
-  ctx: QueryCtx,
-  partner: Doc<"partnerEquity">,
-  orgCurrency: string,
-  opening: PartnerOpeningContext
-): Promise<{ balanceMinor: number | null; balanceStatus: "VERIFIED" | "UNAVAILABLE"; transactionCount: number }> {
-  const transactions = await ctx.db
-    .query("partnerEquityTransactions")
-    .withIndex("by_org_partner_time", (q) =>
-      q.eq("orgId", partner.orgId).eq("partnerId", partner._id)
-    )
-    .collect();
-
-  let delta = 0;
-  let validMovements = true;
-  for (const tx of transactions) {
-    if (tx.currency !== orgCurrency || !Number.isSafeInteger(tx.amountMinor) || tx.amountMinor <= 0 ||
-        (opening.parent && tx.occurredAt < opening.parent.asOfDate)) validMovements = false;
-    delta += tx.type === "DRAW" ? -tx.amountMinor : tx.amountMinor;
-  }
-  const legacyBaseMinor = partner.openingBalanceMinor ??
-    toMinorSameCurrencyOrUndefined(partner.currentBalance ?? 0, orgCurrency, orgCurrency) ?? Number.NaN;
-  const basis = openingPartnerBasis(partner, orgCurrency, opening, legacyBaseMinor);
-  const balanceMinor = basis.kind === "INVALID" ? null : basis.amountMinor + delta;
-  if (!validMovements || !Number.isSafeInteger(balanceMinor)) {
-    return { balanceMinor: null, balanceStatus: "UNAVAILABLE", transactionCount: transactions.length };
-  }
-  return { balanceMinor, balanceStatus: "VERIFIED", transactionCount: transactions.length };
 }
 
 export const list = query({
@@ -240,78 +194,6 @@ export const add = mutation({
     );
   },
 });
-
-async function recordMovement(
-  ctx: MutationCtx,
-  args: {
-    orgId: Id<"organizations">;
-    partnerId: Id<"partnerEquity">;
-    type: "CONTRIBUTION" | "DRAW" | "PROFIT_DISTRIBUTION";
-    amountMinor: number;
-    paymentMethod?: PaymentMethod;
-    bankAccountId?: Id<"bankAccounts">;
-    notes?: string;
-    occurredAt?: number;
-    actorId: Id<"users">;
-    opening?: PartnerOpeningContext;
-  }
-): Promise<Id<"partnerEquityTransactions">> {
-  if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
-    throw new ConvexError("Amount must be a positive integer minor-unit amount.");
-  }
-
-  const currency = await getOrgCurrency(ctx, args.orgId);
-  const occurredAt = args.occurredAt ?? Date.now();
-  if (!Number.isSafeInteger(occurredAt) || occurredAt < 0 || occurredAt > Date.now()) {
-    throw new ConvexError("Choose a valid partner movement date that is not in the future.");
-  }
-  const opening = args.opening ?? await loadPartnerOpening(ctx, args.orgId);
-  const partner = await requireOwnedRow(ctx, args.orgId, "partnerEquity", args.partnerId, "Partner not found in this organization.");
-  const legacyBase = partner.openingBalanceMinor ??
-    toMinorSameCurrencyOrUndefined(partner.currentBalance ?? 0, currency, currency) ?? Number.NaN;
-  if (openingPartnerBasis(partner, currency, opening, legacyBase).kind === "INVALID") {
-    throw new ConvexError("The partner opening balance cannot be verified. Ask finance to review it.");
-  }
-  if (opening.parent && occurredAt < opening.parent.asOfDate) {
-    throw new ConvexError("A partner movement cannot precede the posted opening date.");
-  }
-  // Use the exact predicate that postOrEnqueue uses. A CLOSING period is not
-  // postable even though the general period guard has not marked it CLOSED.
-  if (!(await shouldPost(ctx, args.orgId, occurredAt))) {
-    throw new ConvexError("Set up accounting and open the period before recording a partner movement.");
-  }
-
-  const transactionId = await ctx.db.insert("partnerEquityTransactions", {
-    orgId: args.orgId,
-    partnerId: args.partnerId,
-    type: args.type,
-    amountMinor: args.amountMinor,
-    currency,
-    paymentMethod: args.paymentMethod,
-    bankAccountId: args.bankAccountId,
-    occurredAt,
-    notes: args.notes,
-    actorId: args.actorId,
-    createdAt: Date.now(),
-  });
-
-  const hookArgs = {
-    orgId: args.orgId,
-    transactionId,
-    partnerId: args.partnerId,
-    amountMinor: args.amountMinor,
-    currency,
-    paymentMethod: args.paymentMethod,
-    bankAccountId: args.bankAccountId,
-    actorId: args.actorId,
-    occurredAt,
-  };
-  if (args.type === "CONTRIBUTION") await hookCapitalContributed(ctx, hookArgs);
-  else if (args.type === "DRAW") await hookPartnerDrew(ctx, hookArgs);
-  else await hookProfitDistributed(ctx, hookArgs);
-
-  return transactionId;
-}
 
 export const recordEquityMovement = mutation({
   args: {

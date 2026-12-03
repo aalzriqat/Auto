@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-second-open-period-covering-the-date-is-refused",
+  "fingerprint": "99b426029909de89138b59d3921369b501c3946b71632265f8de0717a92df5c4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "apply",
+        "ledger": "extra-OPEN-period-covers-30-11"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "posting-period-not-the-pinned-one",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1083ReadBack.test.ts",
+    "testName": "an earlier-starting OPEN period that also covers 30/11 is refused before any write, in the plan and in both modes"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

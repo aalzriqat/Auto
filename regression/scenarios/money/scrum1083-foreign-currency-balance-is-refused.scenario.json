@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-foreign-currency-balance-is-refused",
+  "fingerprint": "b2705f9b87599b635c86f81ac52b21bc98fb029fdc485a79044084e03b2cdbe1",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "apply",
+        "ledger": "balanced-USD-journal-cancels-a-JOD-journal"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "organisation-currency-refusal",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1083ReadBack.test.ts",
+    "testName": "a balanced USD journal that cancels a JOD one in the per-code sum is refused, in the plan and in both modes, and nothing is written"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

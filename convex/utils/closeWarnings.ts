@@ -111,6 +111,14 @@ export const OPENING_RECON_UNAVAILABLE_WARNING_BY_FAMILY = {
 export const OPENING_SUSPENSE_OPEN_WARNING =
   "The opening-balance suspense account still carries a balance. Clearing it to its real accounts needs a manual journal, and manual journals are turned off during the pilot, so it stays open for now; it is never moved to equity automatically.";
 
+/**
+ * SCRUM-1083: account 1910 (the owner-approved November 2026 close difference) is non-zero. Fixed text: the close matches it verbatim.
+ */
+export const CLOSE_DIFFERENCE_OPEN_WARNING =
+  "The November 2026 close difference account (1910) still carries an owner-approved, unexplained balance. It is visible here on purpose and is never moved automatically; reclassifying it needs its own owner ruling and a reviewed close entry.";
+export const CLOSE_DIFFERENCE_UNAVAILABLE_WARNING =
+  "[CLOSE_DIFFERENCE_UNAVAILABLE] The balance of the November 2026 close difference account (1910) could not be verified. Review the ledger, then re-check.";
+
 export const OPENING_SUSPENSE_UNAVAILABLE_WARNING =
   "[OPENING_SUSPENSE_UNAVAILABLE] The opening-balance suspense balance could not be verified. Review the opening source and ledger, then re-check.";
 export const OPENING_SUSPENSE_UNAVAILABLE_WARNING_AR =

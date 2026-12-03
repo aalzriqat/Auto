@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-one-sided-organisation-currency-journal-is-refused",
+  "fingerprint": "37ad9beb138392c38350c2a37b5e18da59066339eeeca235f00635341b42247c",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "apply",
+        "ledger": "one-sided-JOD-journal"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "balance-sheet-does-not-balance",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1083ReadBack.test.ts",
+    "testName": "a one-sided JOD journal in November is refused by the 30/11 balance-sheet check, in both modes, and nothing is written"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

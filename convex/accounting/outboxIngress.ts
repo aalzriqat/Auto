@@ -9,6 +9,7 @@ import { type PostCommand } from "./postingEngine";
 import { ConvexError } from "convex/values";
 import { manualJournalQueueRefusal } from "./manualJournalPosting";
 import { isPostedReversalOf, reversalKeyConflict } from "./reversals";
+import { assertNotNovemberCloseOccurrence } from "./scrum1083CloseOccurrence";
 
 // ─── Enqueue helpers (called from workflow hooks) ─────────────────────────────
 
@@ -77,6 +78,10 @@ export async function enqueuePendingReversal(
   }
 ): Promise<void> {
   await assertOrgEconomicallyActive(ctx, args.orgId);
+  // SCRUM-1083: the one door every deferred reversal passes. A close-owned payroll or advance event is never queued for
+  // reversal (the engine refuses it at drain time too, but a queued row would sit failing instead of never existing).
+  const original = await ctx.db.get(args.originalEventId);
+  if (original && original.orgId === args.orgId) await assertNotNovemberCloseOccurrence(ctx, original);
 
   // SCRUM-515 (see isPostedReversalOf): the only no-op is a pending/posted reversal
   // of THIS original; any other key holder fails closed before any write.
