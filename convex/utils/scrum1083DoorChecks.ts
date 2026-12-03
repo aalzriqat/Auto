@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { boundedRows } from "./scrum1083DoorReads";
 import { SCRUM1083_DOOR } from "./scrum1083DoorTargets";
+import { periodResolutionProblems } from "./scrum1083DoorPeriods";
 import { balanceDifferences, netByCode, pinnedAccounts, pnlBetween } from "./scrum1083DoorLedger";
 import { SCRUM1083_DECEMBER_DATE, SCRUM1083_PAID_AT, SCRUM1083_PAYABLE_INCREASE } from "./scrum1083Targets";
 
@@ -32,6 +33,8 @@ export async function baselineProblems(ctx: QueryCtx, orgId: Id<"organizations">
     problems.push("the November period does not end at the pinned instant, or December does not start right after it");
     return problems;
   }
+  // H-1: the engine files each entry into the first period by start date that covers its date; that must be exactly the pinned one.
+  problems.push(...(await periodResolutionProblems(ctx, orgId)));
   await pinnedAccounts(ctx, orgId);
   // E11/E12/E13 post by system key, so the key must resolve to exactly the pinned chart code here (the pins below are by code).
   const chart = await boundedRows(ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)), "chartOfAccounts");

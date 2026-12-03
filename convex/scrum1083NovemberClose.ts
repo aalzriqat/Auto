@@ -18,6 +18,7 @@ import { OPENING_PAYABLE_INCREASE_EVENT, OPENING_PAYABLE_INCREASE_SOURCE, OPENIN
 import { boundedRows } from "./utils/scrum1083DoorReads";
 import { refuse } from "./utils/scrum1019Inspection";
 import { baselineProblems } from "./utils/scrum1083DoorChecks";
+import { pinnedPeriodIdFor } from "./utils/scrum1083DoorPeriods";
 import { accrualAndIssuanceProblems, owedCommissionProblems, payrollBaselineProblems, postedEvent, requirePosted, type Writer } from "./utils/scrum1083DoorPayroll";
 import { createRunAndAccruals, issueNewAdvance, payItems, recordDirectRecovery, recordPayslipRecoveries, stampWaivedSale } from "./utils/scrum1083DoorPayrollWrites";
 import { type PostedMarker, readBack, untouchedSnapshot, type ReadBackResult } from "./utils/scrum1083DoorReadBack";
@@ -84,7 +85,8 @@ async function mark(ctx: MutationCtx, orgId: Id<"organizations">, key: string, a
   const event = await requirePosted(ctx, orgId, key);
   const journal = event.journalEntryId === undefined ? null : await ctx.db.get(event.journalEntryId);
   if (journal === null) return refuse(`SCRUM-1083: ${key} has no journal.`);
-  markers.push({ key, accountingDate, periodId: String(journal.periodId) });
+  // The expected period comes from the owner-approved pins, never from the row just written (that would compare the period with itself).
+  markers.push({ key, accountingDate, periodId: pinnedPeriodIdFor(accountingDate) });
 }
 
 async function movePartner(ctx: MutationCtx, w: Writer, itemId: string, markers: PostedMarker[]): Promise<void> {

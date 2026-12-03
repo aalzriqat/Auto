@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { applyRef, journal, planRef, seedDoorWorld, type DoorWorld } from "../test-utils/scrum1083DoorFixture";
-import { DEC_2_NOON, DEC_START, HARNESS_MODULES } from "../test-utils/scrum1083Fixture";
+import { DEC_2_NOON, DEC_END, DEC_START, HARNESS_MODULES } from "../test-utils/scrum1083Fixture";
 import type { Id } from "./_generated/dataModel";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import schema from "./schema";
@@ -111,6 +111,55 @@ describe("B2: books held in more than one currency are never added together (IAS
     await crossCurrencyPair(w, DEC_START + 36_000_000, w.decPeriodId, "DEC");
     await refusedWithNothingWritten(w, /organisation currency JOD/);
     await refusedWithNothingWritten(w, /organisation currency JOD/, "rehearse");
+  }, 180_000);
+});
+
+describe("B-1: the read-back refuses a balance sheet that does not balance, in the organisation currency", () => {
+  // Dr 1200 100.000 JOD with no credit, on an account the baseline does not pin: every per-code pin, the P&L and cash stay untouched, so
+  // the plan is clean and only the balance-sheet check of the read-back can stop it.
+  test("a one-sided JOD journal in November is refused by the 30/11 balance-sheet check, in both modes, and nothing is written", async () => {
+    const w = await world();
+    await journal(w, {
+      number: "ONE-SIDED-NOV", date: SCRUM1083_PAID_AT - 86_400_000, periodId: w.novPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "one-sided-nov",
+      lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }],
+    });
+    expect(await problems(w)).toEqual([]);
+    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/);
+    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/, "rehearse");
+  }, 180_000);
+
+  test("the same one-sided JOD journal dated 1/12 is refused by the 1/12 balance-sheet check, in both modes, and nothing is written", async () => {
+    const w = await world();
+    await journal(w, {
+      number: "ONE-SIDED-DEC", date: DEC_START + 36_000_000, periodId: w.decPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "one-sided-dec",
+      lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }],
+    });
+    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/);
+    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/, "rehearse");
+  }, 180_000);
+});
+
+describe("H-1: every entry lands in the pinned period, never in another period that also covers the date", () => {
+  // The posting engine files an entry into the FIRST period by start date that covers the date (postingPeriod.findFirstPeriodStartingBy).
+  // accountingPeriods.create refuses overlap, but a direct insert does not, so the door checks the resolution itself.
+  const rogue = (w: DoorWorld, startDate: number, endDate: number) => w.t.run((ctx) => ctx.db.insert("accountingPeriods", {
+    orgId: w.orgId, startDate, endDate, fiscalYear: 2026, periodNumber: 9, status: "OPEN", createdAt: 2,
+  }));
+
+  test("an earlier-starting OPEN period that also covers 30/11 is refused before any write, in the plan and in both modes", async () => {
+    const w = await world();
+    await rogue(w, Date.UTC(2026, 8, 1), DEC_END);
+    expect((await problems(w)).join(" ")).toMatch(/resolves to .* not the pinned/);
+    await refusedWithNothingWritten(w, /resolves to .* not the pinned/);
+    await refusedWithNothingWritten(w, /resolves to .* not the pinned/, "rehearse");
+  }, 180_000);
+
+  test("an earlier-starting OPEN period that covers only 1/12 (it starts on the last millisecond of November) is refused before any write", async () => {
+    const w = await world();
+    await rogue(w, SCRUM1083_PAID_AT, DEC_END);
+    expect((await problems(w)).join(" ")).toMatch(/resolves to .* not the pinned/);
+    await refusedWithNothingWritten(w, /resolves to .* not the pinned/);
+    await refusedWithNothingWritten(w, /resolves to .* not the pinned/, "rehearse");
   }, 180_000);
 });
 
