@@ -609,6 +609,7 @@ import type * as utils_scrum1083DoorChecks from "../utils/scrum1083DoorChecks.js
 import type * as utils_scrum1083DoorLedger from "../utils/scrum1083DoorLedger.js";
 import type * as utils_scrum1083DoorPayroll from "../utils/scrum1083DoorPayroll.js";
 import type * as utils_scrum1083DoorPayrollWrites from "../utils/scrum1083DoorPayrollWrites.js";
+import type * as utils_scrum1083DoorPeriods from "../utils/scrum1083DoorPeriods.js";
 import type * as utils_scrum1083DoorReadBack from "../utils/scrum1083DoorReadBack.js";
 import type * as utils_scrum1083DoorReads from "../utils/scrum1083DoorReads.js";
 import type * as utils_scrum1083DoorTargets from "../utils/scrum1083DoorTargets.js";
@@ -1310,6 +1311,7 @@ declare const fullApi: ApiFromModules<{
   "utils/scrum1083DoorLedger": typeof utils_scrum1083DoorLedger;
   "utils/scrum1083DoorPayroll": typeof utils_scrum1083DoorPayroll;
   "utils/scrum1083DoorPayrollWrites": typeof utils_scrum1083DoorPayrollWrites;
+  "utils/scrum1083DoorPeriods": typeof utils_scrum1083DoorPeriods;
   "utils/scrum1083DoorReadBack": typeof utils_scrum1083DoorReadBack;
   "utils/scrum1083DoorReads": typeof utils_scrum1083DoorReads;
   "utils/scrum1083DoorTargets": typeof utils_scrum1083DoorTargets;
