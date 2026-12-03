@@ -1,0 +1,61 @@
+{
+  "id": "another-sale-cannot-take-an-opening-deposit-of-a-live-handed-over-approval",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "approvedBalance": "LIVE",
+        "openingDeposit": "UNBOUND_RESERVATION_1000"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "CASH_HANDOVER_BALANCE_UNAPPROVED"
+    },
+    {
+      "observable": "openingDeposit.status",
+      "value": "HELD"
+    },
+    {
+      "observable": "applicationA.finalize",
+      "value": "CONSUMES_THE_OPENING_DEPOSIT"
+    }
+  ],
+  "matrixRow": "SCRUM968-opening-deposit-live-approval",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "another sale of the customer cannot take it: it sees less cover, its handover refuses (it needs its own approval), the deposit stays HELD and A still finalizes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "8362d99e85791a8bf823673b450096ddac5881a56fe80dcdbdbb404fb11136ae"
+}

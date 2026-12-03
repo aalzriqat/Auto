@@ -107,6 +107,7 @@ const BALANCE_SWITCH_SUITES: readonly string[] = [
   "convex/scrum968HeldCommissions.test.ts",
   "convex/scrum968CashHandoverGate.test.ts",
   "convex/scrum968HandoverDoors.test.ts",
+  "convex/scrum968OpeningDepositShared.test.ts",
   "convex/scrum968PaidCommissionVoid.test.ts",
   "convex/scrum968PromisedDayZone.test.ts",
   "convex/scrum968ReceiptVoidTwoSales.test.ts",
