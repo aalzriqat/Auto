@@ -11,7 +11,7 @@
  * Money literals are minor units (JOD, 3 decimals). Evidence boundary: convex-test (serialized; proves rules, not OCC).
  */
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test-utils/cashApplicationDealFixture";
+import { addCashApplication, seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test-utils/cashApplicationDealFixture";
 import { refusalDataOf } from "../test-utils/financedDealFixture";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -228,15 +228,33 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     expect((await appOf(s))?.expectedPaymentDate).toBeUndefined();
   });
 
-  test("an approval of another application on the same customer does not lock this deal's doors (tenancy of the lookup)", async () => {
-    const { s } = await approvedDeal("a1_other_org");
+  test("one handed-over approval locks its own deal and the customer's opening deposits, and leaves another deal of the same customer open (scope of the lookup, one database)", async () => {
+    // A: approved and handed over. B: a second application of the SAME customer, in the SAME database, with its own quote and deposit.
+    const { s } = await approvedDeal("a1_same_customer");
     await handover(s);
-    const other = await deal("a1_other_org_b");
-    await other.t.run((ctx) => ctx.db.patch(other.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH", vehicleHandoverAt: Date.now() }));
-    await other.accountant.as.mutation(api.applications.correctExpectedPayment, { orgId: other.orgId, applicationId: other.applicationId, reason: "wrong date" });
-    expect((await other.t.run((ctx) => ctx.db.get(other.applicationId)))?.expectedPaymentDate).toBeUndefined();
-  });
+    const b = await addCashApplication(s, "a1_same_customer_b");
+    await s.t.run((ctx) => ctx.db.patch(b.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH", vehicleHandoverAt: Date.now() }));
+    const voidDeposit = (depositId: Id<"deposits">) => s.owner.as.mutation(api.deposits.voidDeposit, { orgId: s.orgId, depositId, reason: "entered in error" });
+    const correctB = () => s.accountant.as.mutation(api.applications.correctExpectedPayment, { orgId: s.orgId, applicationId: b.applicationId, reason: "wrong date" });
 
+    // Controls: the live approval really locks A's own doors (a lock that never fired would make the open results below meaningless).
+    expect(await codeOf(correct(s))).toBe(BLOCKED);
+    expect(await codeOf(voidDeposit(s.depositId!))).toBe(BLOCKED);
+
+    // B's promised date (application scope) and B's quote deposit (quote scope) are not inputs of A's approval: open.
+    await correctB();
+    expect((await s.t.run((ctx) => ctx.db.get(b.applicationId)))?.expectedPaymentDate).toBeUndefined();
+    await voidDeposit(b.depositId!);
+    expect((await s.t.run((ctx) => ctx.db.get(b.depositId!)))?.status).toBe("VOIDED");
+
+    // An opening deposit of the customer has no quote and is an input of every approval of that customer: locked customer-wide.
+    const openingId = await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(s.depositId!))!;
+      return ctx.db.insert("deposits", { ...copy, quoteId: undefined, status: "HELD" });
+    });
+    expect(await codeOf(voidDeposit(openingId))).toBe(BLOCKED);
+    expect((await s.t.run((ctx) => ctx.db.get(openingId)))?.status).toBe("HELD");
+  });
   test("an opening deposit (no quote) of the customer is locked through the same chokepoint when its customer's deal is handed over", async () => {
     const { s } = await approvedDeal("a1_opening_door");
     await handover(s);
@@ -277,7 +295,7 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     expect(await codeOf(run(s.orgId, s.customerId))).toBe(BLOCKED);
     const stranger = await s.t.run((ctx) => ctx.db.insert("customers", { orgId: s.orgId, firstName: "Other", lastName: "Buyer" }));
     await run(s.orgId, stranger);
-    // The same customer id seen from another organisation finds nothing: by_customer is not org-keyed.
+    // The same customer id seen from another organisation finds nothing: the live approvals are read by organisation.
     const otherOrg = await s.t.run((ctx) => ctx.db.insert("organizations", { name: "Other org", createdAt: Date.now() }));
     await run(otherOrg, s.customerId);
   });
