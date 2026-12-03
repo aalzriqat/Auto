@@ -100,6 +100,17 @@ describe("the close's own payroll and advance events cannot be reversed at any d
     expect(SCRUM1083_CLOSE_INSTANT).toBe(SCRUM1083_PAID_AT);
   });
 
+  // The scenario record regression/scenarios/money/scrum1083-close-payroll-accrual-cannot-be-reversed.scenario.json names this test.
+  test("reversing the close payroll accrual through the ledger is refused and the books stay as closed", async () => {
+    const w = await world();
+    const original = await closeEvent(w, "PAYROLL_ACCRUED");
+    const before = await dbSnapshot(w.t, allTables);
+    await refusedWithCode(() => w.asOwner.mutation(internal.accountingLedger.reverse, {
+      orgId: w.orgId, originalEventId: original._id, reversalDate: Date.UTC(2026, 10, 30), reason: "attempt", idempotencyKey: "rev-scenario-accrual",
+    }));
+    expect(await dbSnapshot(w.t, allTables)).toEqual(before);
+  }, 120_000);
+
   describe.each(KINDS)("%s", (kind) => {
     test("internal accountingLedger.reverse refuses and writes nothing", async () => {
       const w = await world();
