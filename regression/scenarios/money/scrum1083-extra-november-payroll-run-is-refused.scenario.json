@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-extra-november-payroll-run-is-refused",
+  "fingerprint": "57c9bb195ac8eafca12ec322bb34b31b7be9d9a08246242333dc3811d1cad0da",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "baseline": "EXTRA_NOVEMBER_RUN",
+        "confirm": "SCRUM-1083",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "testName": "a November payroll run beyond the three pinned cancelled ones is refused with no writes",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

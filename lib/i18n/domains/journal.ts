@@ -57,6 +57,8 @@ const messages = defineBilingualMessages({
   JournalEvent_OPENING_EXPENSE_MOVED_TO_PREPAID: ["Opening expense moved to prepaid expenses", "مصروف من قيد الافتتاح نُقل إلى المصروفات المدفوعة مقدماً"],
   JournalEvent_OPENING_PRE_SYSTEM_RESULT_UNDONE: ["Undo of sales and cost of sales before the system started", "التراجع عن مبيعات وتكلفة مبيعات الأيام السابقة لبدء النظام"],
   JournalEvent_OPENING_SUPPLIER_CLAIM_CORRECTED: ["Opening supplier claim corrected", "تصحيح مطالبة مورد افتتاحية"],
+  JournalEvent_OPENING_PAYABLE_INCREASED: ["Opening supplier payable increased", "زيادة ذمة مورد افتتاحية"],
+  JournalEvent_SCRUM1083_CLOSE_ENTRY: ["November 2026 close entry", "قيد إقفال نوفمبر 2026"],
   JournalEvent_MANUAL_JOURNAL_POSTED: ["Manual journal", "قيد يدوي"],
   JournalEvent_POST_CUTOVER_CORRECTION: ["Post-cutover correction", "تصحيح ما بعد الإطلاق"],
   JournalEvent_OPENING_PRE_SYSTEM_RESULT_RECOGNISED: ["Sales and cost of sales before the system started", "مبيعات وتكلفة مبيعات الأيام السابقة لبدء النظام"],
