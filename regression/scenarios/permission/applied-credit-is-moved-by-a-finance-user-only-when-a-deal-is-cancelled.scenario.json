@@ -37,6 +37,10 @@
   },
   "rulings": [
     {
+      "id": "SCRUM-968#c26665",
+      "digest": "a72afe1fdc1e546edd761638ab23863f4062e7f745a3943251c5c8230a6678cf"
+    },
+    {
       "id": "SCRUM-968#c26636",
       "digest": "0018e9d72dfdbaa916bb22e536378a961e5b0354e8dd3cf514bd45c8ab89d58d"
     },
