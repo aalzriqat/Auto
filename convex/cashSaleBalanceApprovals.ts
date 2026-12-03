@@ -17,6 +17,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { writeAuditLog } from "./utils/auditLog";
 import { applicationCashTerms, approvalVerdict } from "./utils/cashBalanceApproval";
+import { getOrgCurrency } from "./accounting/workflowHooks";
+import { assertOpeningCoverIndependentOfOtherApprovals } from "./utils/openingDepositSelection";
 import { cashBalanceRequestVerdict } from "./utils/cashBalanceRequestEligibility";
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
@@ -79,6 +81,7 @@ export const requestBalanceApproval = mutation({
       async () => {
         const app = await requireApplication(ctx, args.orgId, args.applicationId);
         assertApplicationOpen(app);
+        await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         const terms = await applicationCashTerms(ctx, app);
         const now = Date.now();
 
@@ -183,6 +186,7 @@ export const decideBalanceApproval = mutation({
 
         if (args.status === "APPROVED") {
           assertApplicationOpen(app);
+          await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
           const now = Date.now();
           const verdict = approvalVerdict(
             { ...approval, status: "APPROVED" },

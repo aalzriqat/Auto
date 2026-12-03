@@ -94,6 +94,10 @@ const messages = defineBilingualMessages({
     "An unpaid balance cannot be approved on a sale with more than one vehicle. Nothing has been changed.",
     "لا يمكن الموافقة على رصيد غير مدفوع في بيع يتضمن أكثر من مركبة. لم يتم تغيير أي شيء.",
   ],
+  ServerError_CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL: [
+    "Another approved balance of this customer already counts an opening deposit this sale could count. Finalize or cancel that deal first, then request this balance. Nothing has been changed.",
+    "موافقة رصيد أخرى لهذا العميل تحتسب بالفعل عربونًا افتتاحيًا كان يمكن احتسابه في هذا البيع. أتمم تلك الصفقة أو ألغها أولاً ثم اطلب هذا الرصيد. لم يتم تغيير أي شيء.",
+  ],
   ServerError_CASH_HANDOVER_BALANCE_UNAPPROVED: [
     "This cash deal still has an unpaid balance. Record the payment as a deposit, or get the balance approved, before handing over the vehicle. Nothing has been changed.",
     "ما زال في هذه الصفقة النقدية رصيد غير مدفوع. سجّل الدفعة كعربون أو احصل على موافقة الرصيد قبل تسليم المركبة. لم يتم تغيير أي شيء.",

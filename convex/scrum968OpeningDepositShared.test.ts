@@ -105,3 +105,65 @@ describe("an unbound opening deposit that is an input of another deal's live han
     expect(await depositStatus(a, openingId)).toBe("APPLIED");
   });
 });
+
+/** A reservation that names the car (B's own), so only a sale of that VIN may take it. */
+const boundOpening = (s: SeededCashApplicationDeal, vehicleId: Id<"vehicles">) =>
+  s.t.run((ctx) =>
+    ctx.db.insert("deposits", {
+      orgId: s.orgId, customerId: s.customerId, vehicleId, amount: 1000, amountMinor: 1_000_000, currency: "JOD", status: "HELD",
+      holdActive: false, usesVehicleHoldRows: false, origin: "OPENING", openingDepositKind: "RESERVATION",
+      createdBy: s.owner.userId, createdAt: Date.now(),
+    }));
+
+describe("the exclusion hides only what the approved deal could have counted (round 7)", () => {
+  test("a reservation bound to the other sale's own car stays its own: it is handed over without an approval, and finalizes after A closes", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_own_car", 19000);
+    const ownCarId = await boundOpening(a, b.vehicleId);
+    await handover(a);
+    await declareNoCosts(a);
+    // B: 19,000 quote deposit + its own car's 1,000 reservation covers the invoice, so no approval is needed.
+    await handover(b);
+    await declareNoCosts(b);
+    await finalize(a);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
+    expect(await depositStatus(a, openingId)).toBe("APPLIED");
+    await finalize(b);
+    expect(await depositStatus(a, ownCarId)).toBe("APPLIED");
+  });
+
+  test("a balance approval for another sale is refused while a live approval counts a deposit that sale could count (so no approved deal depends on another's lifetime)", async () => {
+    const { b } = await dealAWithSecondSale("o7_request", 5000);
+    expect(await refusalDataOf(request(b))).toMatchObject({ code: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL" });
+  });
+
+  test("a pending request made before the other approval cannot be approved while that approval is live", async () => {
+    const a = await seedCashApplicationDeal("o7_decide", MODULES);
+    await a.t.run((ctx) => ctx.db.patch(a.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
+    const added = await addCashApplication(a, "o7_decideb", { depositJod: 5000 });
+    const b: SeededCashApplicationDeal = { ...a, ...added, depositId: added.depositId as never };
+    await a.t.run((ctx) => ctx.db.patch(added.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
+    await unboundOpening(a);
+    const pendingB = await request(b);
+    await decide(a, await request(a));
+    expect(await refusalDataOf(decide(b, pendingB))).toMatchObject({ code: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL" });
+  });
+
+  test("unrelated live approvals elsewhere in the organisation never strand an approved deal's finalize", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_org_wide", 5000);
+    await handover(a);
+    await declareNoCosts(a);
+    const other = await a.t.run((ctx) => ctx.db.insert("customers", { orgId: a.orgId, firstName: "Other", lastName: "Buyer" }));
+    await a.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(approvalId))!;
+      for (let i = 0; i < 201; i++) {
+        await ctx.db.insert("cashSaleBalanceApprovals", {
+          ...row, applicationId: b.applicationId, quoteId: b.quoteId, vehicleId: b.vehicleId, customerId: other,
+          status: "APPROVED", idempotencyKey: `unrelated-${i}`,
+        });
+      }
+    });
+    await finalize(a);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
+    expect(await depositStatus(a, openingId)).toBe("APPLIED");
+  });
+});
