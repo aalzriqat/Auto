@@ -8,7 +8,8 @@ import { reverseAccountingEvent } from "../convex/accounting/reversals";
 import { ensureCloseDifferenceAccount } from "../convex/accounting/closeDifferenceAccount";
 import { recordRegisteredPartnerMovement } from "../convex/utils/partnerMovementRecord";
 import {
-  hookCommissionAccrued, hookCommissionAdjusted, hookDealCommissionLineAccrued, hookEmployeeAdvancePaid,
+  hookCommissionAccrued, hookCommissionAdjusted, hookDealCommissionLineAccrued, hookEmployeeAdvancePaid, hookEmployeeAdvanceRecovered,
+  hookPayrollAccrued, hookPayrollPaid,
 } from "../convex/accounting/workflowHooks";
 
 /** Posts one command through the engine on the production builder. */
@@ -64,6 +65,9 @@ export const seedHook = internalMutation({
     else if (a.kind === "lineAccrued") await hookDealCommissionLineAccrued(ctx, x as never);
     else if (a.kind === "saleAdjusted") await hookCommissionAdjusted(ctx, x as never);
     else if (a.kind === "advancePaid") await hookEmployeeAdvancePaid(ctx, x as never);
+    else if (a.kind === "advanceRecovered") await hookEmployeeAdvanceRecovered(ctx, x as never);
+    else if (a.kind === "payrollAccrued") await hookPayrollAccrued(ctx, x as never);
+    else if (a.kind === "payrollPaid") await hookPayrollPaid(ctx, x as never);
     else throw new Error(`unknown hook ${a.kind}`);
     return null;
   },

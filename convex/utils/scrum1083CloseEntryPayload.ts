@@ -14,6 +14,12 @@ export const SCRUM1083_CLOSE_EVENT = "SCRUM1083_CLOSE_ENTRY";
 /** A name only: no table of this name exists. */
 export const SCRUM1083_CLOSE_SOURCE = "scrum1083CloseEntries";
 export const SCRUM1083_CLOSE_VERSION = 1;
+/**
+ * 2026-11-30T23:59:59.999Z: the one instant every row the close writes carries as its creation time. It lies in the past, so
+ * no later write can carry it; the reversal refusal of the close's payroll and advance events identifies them by it. Must equal
+ * SCRUM1083_PAID_AT of the one-time targets (a test pins that), and stays when those are deleted.
+ */
+export const SCRUM1083_CLOSE_INSTANT = 1796083199999;
 
 /** One key per entry: the database itself refuses a second posting. */
 export function closeEntryKey(entryId: string): string {
