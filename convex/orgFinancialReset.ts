@@ -325,9 +325,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // SCRUM-724: `receiptRetainedPositions.sourceChequeId` (immutable lineage).
   postDatedCheques: ["receiptRetainedPositions"],
   // SCRUM-549 — the ledger. `journalLines.journalEntryId` / `.accountId` and
-  // `accountBalanceSnapshots.accountId` are REQUIRED.
-  //
-  // SCRUM-559 (E2). `accountingEvents.journalEntryId`:
+  // `accountBalanceSnapshots.accountId` are REQUIRED. SCRUM-559 (E2). `accountingEvents.journalEntryId`:
   // `accounting/reversals.reverseAccountingEvent` patches
   // `original.journalEntryId` (`ctx.db.patch`, throws on a deleted row) and
   // loads its lines through it. The reverse edge (`journalEntries.accountingEventId`)
@@ -338,7 +336,7 @@ const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // `paymentVouchers.depositId` is REQUIRED; `commitmentAuthorityWork.depositId`
   // is too (not behaviour-tested: the authority preflight refuses a destructive
   // reset while those rows exist).
-  deposits: ["depositApplications", "financeCompanyForwardSlices", "depositVehicleHolds", "depositRequests", "vehicleReservations", "vehicleCommitmentClaims", "paymentVouchers", "commitmentAuthorityWork", "depositCancellationPendings"],
+  deposits: ["cashSaleBalanceApprovals", "depositApplications", "financeCompanyForwardSlices", "depositVehicleHolds", "depositRequests", "vehicleReservations", "vehicleCommitmentClaims", "paymentVouchers", "commitmentAuthorityWork", "depositCancellationPendings"],
   commitmentAuthorityWork: ["commitmentAuthorityAttempt"],
   pendingAccountingEvents: ["commitmentAuthorityWork"],
   // SCRUM-559 (E3). `pendingAccountingEvents.originalEventId`: the outbox

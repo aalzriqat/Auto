@@ -437,11 +437,9 @@ export const AppErrorCode = {
   DEAL_UNWIND_ALLOCATION_SHAPE: "DEAL_UNWIND_ALLOCATION_SHAPE",
   DEAL_UNWIND_REVERSAL_UNPROVEN: "DEAL_UNWIND_REVERSAL_UNPROVEN",
   DEAL_UNWIND_DISPOSITION_REQUIRED: "DEAL_UNWIND_DISPOSITION_REQUIRED",
-  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts. Translated under ServerError_<code>.
   DEPOSIT_OTHER_TREATMENT_DISABLED: "DEPOSIT_OTHER_TREATMENT_DISABLED",
-  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts. Translated under ServerError_<code>.
   OPENING_DEPOSIT_PAYOUT_REFUSED: "OPENING_DEPOSIT_PAYOUT_REFUSED",
   OPENING_REFUND_BANK_PILOT_DISABLED: "OPENING_REFUND_BANK_PILOT_DISABLED",
   OPENING_REFUND_PAYOUT_TIME_INVALID: "OPENING_REFUND_PAYOUT_TIME_INVALID",
@@ -461,8 +459,7 @@ export const AppErrorCode = {
   SUPPLIER_AMOUNT_PRECISION: "SUPPLIER_AMOUNT_PRECISION",
   TRADE_IN_VALUE_PRECISION: "TRADE_IN_VALUE_PRECISION",
   SUPPLIER_PAYMENT_CHANGED: "SUPPLIER_PAYMENT_CHANGED",
-  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts. Translated under ServerError_<code>.
   OPENING_INVENTORY_SOURCED_REFUSED: "OPENING_INVENTORY_SOURCED_REFUSED",
   // SCRUM-766 PR-C follow-up (SCRUM-760 c23812 ruling 3): a supplier concession is refused on a deal that does
   // not close on the current (v3) sale plan with a finance company. Message in convex/utils/supplierConcession.ts;
