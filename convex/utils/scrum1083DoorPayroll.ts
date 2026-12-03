@@ -161,7 +161,7 @@ export async function owedCommissionProblems(ctx: ReadCtx, orgId: Org): Promise<
       if (sale !== null && sale.orgId === orgId && sale.isDeleted !== true && sale.status === "COMPLETED" && sale.saleDate <= PAID_AT && !(await saleHasActiveDealUnwind(ctx, orgId, sale._id))) lines.push(String(line._id));
     }
   }
-  if (lines.sort().join() !== slips.flatMap((s) => s.lines.map((r) => r.lineId)).sort().join()) problems.push("the owed commission lines are not exactly the pinned ones");
+  if (!sameIds(lines, slips.flatMap((s) => s.lines.map((r) => r.lineId)))) problems.push("the owed commission lines are not exactly the pinned ones");
   return problems;
 }
 
