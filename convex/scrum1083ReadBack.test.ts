@@ -64,6 +64,8 @@ const refusedWithNothingWritten = async (w: DoorWorld, pattern: RegExp, mode: "r
 };
 
 describe("B1: the read-back asserts the balance sheet an accountant reads", () => {
+  // Since the round-3 finding (B2) a balance in another currency is refused where the ledger is read, before the balance sheet is
+  // built, so these two journals are now stopped one step earlier than they were; they remain the proof that they are stopped.
   test("a one-sided foreign-currency journal leaves the ledger sum at zero but the report unbalanced: the door refuses and writes nothing", async () => {
     const w = await world();
     // Dr 1200 100.000 JOD / Cr 2220 100.000 USD: every account sums to zero across currencies, but neither currency balances on its own.
@@ -71,9 +73,9 @@ describe("B1: the read-back asserts the balance sheet an accountant reads", () =
       number: "MULTI-CCY", date: SCRUM1083_PAID_AT - 86_400_000, periodId: w.novPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "multi-ccy",
       lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }, { accountId: await accountId(w, "2220"), minor: -100_000, currency: "USD" }],
     });
-    expect(await problems(w)).toEqual([]);
-    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/);
-    await refusedWithNothingWritten(w, /the balance sheet at 30\/11 does not balance/, "rehearse");
+    expect(await refusal(w.t.query(planRef, { confirm: CONFIRM }))).toMatch(/organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/, "rehearse");
   }, 180_000);
 
   test("the same one-sided journal dated 1/12 in December leaves 30/11 balanced but the 1/12 report unbalanced: the door refuses and writes nothing", async () => {
@@ -82,9 +84,33 @@ describe("B1: the read-back asserts the balance sheet an accountant reads", () =
       number: "MULTI-CCY-DEC", date: DEC_START + 36_000_000, periodId: w.decPeriodId, category: "SYSTEM", sourceType: "fixture", sourceId: "multi-ccy-dec",
       lines: [{ accountId: await accountId(w, "1200"), minor: 100_000, currency: "JOD" }, { accountId: await accountId(w, "2220"), minor: -100_000, currency: "USD" }],
     });
-    expect(await problems(w)).toEqual([]);
-    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/);
-    await refusedWithNothingWritten(w, /the balance sheet at 1\/12 does not balance/, "rehearse");
+    await refusedWithNothingWritten(w, /organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/, "rehearse");
+  }, 180_000);
+});
+
+describe("B2: books held in more than one currency are never added together (IAS 21)", () => {
+  // Two balanced journals of 100.000: JOD Dr 1100 / Cr 4100 and USD Dr 4100 / Cr 1100. Every per-code net is unchanged, yet the JOD books moved.
+  const crossCurrencyPair = async (w: DoorWorld, date: number, periodId: Id<"accountingPeriods">, tag: string) => {
+    const cash = await accountId(w, "1100");
+    const sales = await accountId(w, "4100");
+    await journal(w, { number: `JOD-${tag}`, date, periodId, category: "SYSTEM", sourceType: "fixture", sourceId: `jod-${tag}`, lines: [{ accountId: cash, minor: 100_000, currency: "JOD" }, { accountId: sales, minor: -100_000, currency: "JOD" }] });
+    await journal(w, { number: `USD-${tag}`, date, periodId, category: "SYSTEM", sourceType: "fixture", sourceId: `usd-${tag}`, lines: [{ accountId: sales, minor: 100_000, currency: "USD" }, { accountId: cash, minor: -100_000, currency: "USD" }] });
+  };
+
+  test("a balanced USD journal that cancels a JOD one in the per-code sum is refused, in the plan and in both modes, and nothing is written", async () => {
+    const w = await world();
+    await crossCurrencyPair(w, SCRUM1083_PAID_AT - 86_400_000, w.novPeriodId, "NOV");
+    expect(await refusal(w.t.query(planRef, { confirm: CONFIRM }))).toMatch(/organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/, "rehearse");
+  }, 180_000);
+
+  test("the same pair dated in December is refused too (the 1/12 read is a ledger read as well)", async () => {
+    const w = await world();
+    await crossCurrencyPair(w, DEC_START + 36_000_000, w.decPeriodId, "DEC");
+    await refusedWithNothingWritten(w, /organisation currency JOD/);
+    await refusedWithNothingWritten(w, /organisation currency JOD/, "rehearse");
   }, 180_000);
 });
 

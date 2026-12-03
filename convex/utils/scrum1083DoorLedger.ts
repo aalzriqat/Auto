@@ -17,14 +17,29 @@ type Ctx = QueryCtx;
 
 export type NetByCode = ReadonlyMap<string, number>;
 
-/** Debit minus credit per account code at `asOf` (inclusive), REVERSED journals included exactly as the reports count them. */
+/** The organisation's own (functional) currency: its settings row, JOD when none is set, as every report reads it. */
+async function organisationCurrency(ctx: Ctx, orgId: Id<"organizations">): Promise<string> {
+  const settings = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", orgId)).unique();
+  return settings?.currency ?? "JOD";
+}
+
+/**
+ * Debit minus credit per account code at `asOf` (inclusive), REVERSED journals included exactly as the reports count them.
+ * Amounts in different currencies are not additive without translation (IAS 21), so the close runs only on books kept in the
+ * organisation currency: any balance row in another currency is refused, whatever its net (a balanced foreign pair would
+ * otherwise cancel a real movement of the organisation-currency books in the per-code sum).
+ */
 export async function netByCode(ctx: Ctx, orgId: Id<"organizations">, asOf: number): Promise<NetByCode> {
   const accounts = await boundedRows(ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", orgId)), "chartOfAccounts");
   const code = new Map(accounts.map((account) => [String(account._id), account.code] as const));
+  const currency = await organisationCurrency(ctx, orgId);
   const out = new Map<string, number>();
   for (const balance of await getCumulativeBalancesAsOf(ctx, orgId, asOf)) {
     const key = code.get(String(balance.accountId));
     if (key === undefined) return refuse("SCRUM-1083: the ledger holds a balance on an account that is not in the chart.");
+    if (balance.currency !== currency) {
+      return refuse(`SCRUM-1083: the ledger holds a ${balance.currency} balance on account ${key}; the close runs only on books kept in the organisation currency ${currency}.`);
+    }
     out.set(key, (out.get(key) ?? 0) + balance.debitMinor - balance.creditMinor);
   }
   return out;
