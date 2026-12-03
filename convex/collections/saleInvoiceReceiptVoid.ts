@@ -5,7 +5,7 @@ import { cancelOpenRefundRequestsForMovement, cancelPendingInvoiceReceiptsForMov
 import { retireReceiptRevocationState } from "../accounting/receiptMovement";
 import { rehydrateReceiptOccurrence } from "../accounting/receiptOccurrence";
 import { getOrgCurrency, revokeReceiptApplicationOccurrence, revokeReceiptOccurrence } from "../accounting/workflowHooks";
-import { readReceiptVoidPlans, receiptVoidPeriodRefusal, receiptVoidPlansTooLarge } from "../utils/receiptVoidPlanning";
+import { readReceiptVoidPlans, receiptVoidPeriodRefusal, receiptVoidPlansRefusal } from "../utils/receiptVoidPlanning";
 import { writeAuditLog } from "../utils/auditLog";
 import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
 import { assertSaleInvoiceReceiptDoorsAllowed } from "../utils/customerCreditPayoutContainment";
@@ -69,12 +69,15 @@ export async function voidSaleInvoiceReceiptHandler(
       // The receipt list judges this and the plan bound below with the same helpers (receiptVoidPlanning.ts).
       const periodRefusal = await receiptVoidPeriodRefusal(ctx, args.orgId, now);
       if (periodRefusal !== null) return refuseReceiptVoid(periodRefusal);
+      // Every refusal of the void is judged here, before its first write: the plan reads (they do not depend on open refund requests)
+      // and every invoice the void reopens, then the writes begin.
+      const plans = await readReceiptVoidPlans(ctx, args.orgId, movement);
+      const planRefusal = await receiptVoidPlansRefusal(ctx, args.orgId, movement, sale, plans);
+      if (planRefusal !== null) return refuseReceiptVoid(planRefusal);
       await cancelOpenRefundRequestsForMovement(ctx, {
         orgId: args.orgId, receiptMovementId: movement._id, actorId: user._id,
         reason: "Cancelled automatically: the source receipt was voided.",
       });
-      const plans = await readReceiptVoidPlans(ctx, args.orgId, movement);
-      if (receiptVoidPlansTooLarge(plans, movement)) return refuseReceiptVoid("RECEIPT_VOID_NOT_ELIGIBLE");
       const { plan, invoicePlan } = plans;
       const currency = await getOrgCurrency(ctx, args.orgId);
       for (const unwind of plan.applications) {
