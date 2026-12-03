@@ -105,7 +105,7 @@ export const listSaleInvoiceReceipts = query({
         const refusal = receiptVoidRefusal(facts);
         if (refusal === null) {
           // The void also refuses a lineage it cannot unwind within its bound; offer it only when the same plan reads accept.
-          const planRefusal = factsMovement ? await receiptVoidPlanRefusal(ctx, args.orgId, factsMovement) : "RECEIPT_VOID_NOT_ELIGIBLE";
+          const planRefusal = factsMovement ? await receiptVoidPlanRefusal(ctx, args.orgId, factsMovement, sale) : "RECEIPT_VOID_NOT_ELIGIBLE";
           if (planRefusal === null) voidMode = facts.isOwn ? "OWNER_SELF" : "MAY_VOID";
         } else if (refusal === "RECEIPT_VOID_SELF_REFUSED") voidMode = "OWN_RECEIPT";
       }

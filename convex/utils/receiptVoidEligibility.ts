@@ -58,6 +58,9 @@ export function receiptVoidRefusal(facts: ReceiptVoidFacts): ReceiptVoidMessageC
   return null;
 }
 
+/** Bound on the same-day collection ledger rows read to prove one row is the only match; more than this cannot be proven, so it is refused. */
+const LEGACY_ROW_SCAN_LIMIT = 200;
+
 /** The legacy COLLECTION_PAYMENT ledger row this receipt wrote, found exactly (date, amount, receipt key); absent = refuse. */
 export async function findLegacyLedgerRow(
   ctx: QueryCtx | MutationCtx,
@@ -69,7 +72,9 @@ export async function findLegacyLedgerRow(
     .query("transactions")
     .withIndex("by_org_category_type_deleted_date", (q) =>
       q.eq("orgId", orgId).eq("category", "COLLECTION_PAYMENT").eq("type", "IN").eq("isDeleted", undefined).eq("date", payment.paymentDate))
-    .take(RECEIPT_VOID_READ_LIMIT);
+    .take(LEGACY_ROW_SCAN_LIMIT + 1);
+  // One more than the bound is behind a full page: a second matching row could be hidden, so uniqueness cannot be proven (fail closed).
+  if (rows.length > LEGACY_ROW_SCAN_LIMIT) return null;
   const match = rows.filter((row) => row.idempotencyKey === payment.idempotencyKey && row.amount === payment.amount);
   return match.length === 1 ? match[0] : null;
 }

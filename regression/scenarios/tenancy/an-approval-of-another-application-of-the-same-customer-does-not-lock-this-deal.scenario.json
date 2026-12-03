@@ -10,20 +10,52 @@
       },
       "action": "deposits.voidDeposit",
       "input": {
-        "depositId": "DEPOSIT_ID_OF_OTHER_DEAL_CUSTOMER"
+        "depositId": "QUOTE_DEPOSIT_OF_OTHER_APPLICATION_OF_SAME_CUSTOMER"
+      }
+    },
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "applications.correctExpectedPayment",
+      "input": {
+        "applicationId": "OTHER_APPLICATION_OF_SAME_CUSTOMER"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.voidDeposit",
+      "input": {
+        "depositId": "OPENING_DEPOSIT_OF_SAME_CUSTOMER_NO_QUOTE"
       }
     }
   ],
   "expected": [
     {
-      "observable": "deposit.status",
+      "observable": "step1.deposit.status",
       "value": "VOIDED"
+    },
+    {
+      "observable": "step2.application.expectedPaymentDate",
+      "value": "UNSET"
+    },
+    {
+      "observable": "step3.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "step3.deposit.status",
+      "value": "HELD"
     }
   ],
   "matrixRow": "SCRUM968-terms-lock-tenancy",
   "impl": {
     "file": "convex/scrum968FlipBlockers.test.ts",
-    "testName": "an approval of another application on the same customer does not lock this deal's doors (tenancy of the lookup)"
+    "testName": "one handed-over approval locks its own deal and the customer's opening deposits, and leaves another deal of the same customer open (scope of the lookup, one database)"
   },
   "status": "active",
   "source": {
@@ -37,5 +69,5 @@
       "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
     }
   ],
-  "fingerprint": "52a918f1193f1d634ae56631d71ccbca519b695b1644b3a49e20fdf8ac26a2ae"
+  "fingerprint": "e8ac875d94a7121e113a5b6a9a761d3d17b2a4dfe1d4bb2053467fccfb91fc49"
 }

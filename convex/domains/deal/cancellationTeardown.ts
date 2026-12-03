@@ -325,24 +325,28 @@ async function endLiveCashBalanceApprovals(
   const { app } = args;
   const actor = await ctx.db.get(args.actorId);
   for (const status of ["PENDING", "APPROVED"] as const) {
-    const rows = await ctx.db
-      .query("cashSaleBalanceApprovals")
-      .withIndex("by_org_application_status", (q) => q.eq("orgId", app.orgId).eq("applicationId", app._id).eq("status", status))
-      .take(10);
-    for (const row of rows) {
-      const reason = `The application was cancelled: ${args.cancellationReason}`.slice(0, 500);
-      await ctx.db.patch(row._id, { status: "CANCELLED", cancelledBy: args.actorId, cancelledAt: args.now, cancelledReason: reason });
-      if (actor) {
-        await writeAuditLog(ctx, actor, {
-          action: "CANCEL_CASH_SALE_BALANCE",
-          orgId: app.orgId,
-          targetTable: "cashSaleBalanceApprovals",
-          targetId: row._id,
-          before: { status },
-          after: { status: "CANCELLED", reason },
-        });
+    // Drained in batches: ending a row removes it from this status, so a full batch is read again until a short one proves none are left.
+    let rows: Doc<"cashSaleBalanceApprovals">[];
+    do {
+      rows = await ctx.db
+        .query("cashSaleBalanceApprovals")
+        .withIndex("by_org_application_status", (q) => q.eq("orgId", app.orgId).eq("applicationId", app._id).eq("status", status))
+        .take(10);
+      for (const row of rows) {
+        const reason = `The application was cancelled: ${args.cancellationReason}`.slice(0, 500);
+        await ctx.db.patch(row._id, { status: "CANCELLED", cancelledBy: args.actorId, cancelledAt: args.now, cancelledReason: reason });
+        if (actor) {
+          await writeAuditLog(ctx, actor, {
+            action: "CANCEL_CASH_SALE_BALANCE",
+            orgId: app.orgId,
+            targetTable: "cashSaleBalanceApprovals",
+            targetId: row._id,
+            before: { status },
+            after: { status: "CANCELLED", reason },
+          });
+        }
       }
-    }
+    } while (rows.length === 10);
   }
 }
 /**
