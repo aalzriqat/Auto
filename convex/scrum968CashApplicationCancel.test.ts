@@ -110,11 +110,27 @@ describe("SCRUM-968 cancel of a closed cash application with collections", () =>
       return { clerkId: "x_perm_mgr" };
     });
     const before = await state(c);
-    await expect(cancelDeal(c.s, c.s.t.withIdentity({ subject: manager.clerkId, clerkId: manager.clerkId }))).rejects.toThrow();
+    await expect(cancelDeal(c.s, c.s.t.withIdentity({ subject: manager.clerkId, clerkId: manager.clerkId }))).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
     expect(await state(c)).toEqual(before);
     expect(before.app).toBe("CLOSED");
   });
 
+  test("a non-owner holding the cancel permissions plus manage:finance cancels a deal with applied receipts and the credit moves", async () => {
+    const c = await closedDeal("x_perm_pos");
+    await record(c);
+    await activate(c);
+    const finance = await c.s.t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { clerkId: "x_perm_fin", email: "x.fin@e.com", name: "Finance closer" });
+      const roleId = await ctx.db.insert("roles", { orgId: c.s.orgId, name: "Finance closer", permissions: [PERMISSIONS.CANCEL_CLOSED_DEAL, PERMISSIONS.VIEW_SALES, PERMISSIONS.MANAGE_FINANCE] });
+      await ctx.db.insert("memberships", { orgId: c.s.orgId, userId, roleId });
+      return { clerkId: "x_perm_fin" };
+    });
+    expect((await state(c)).positions).toEqual([0]);
+    await cancelDeal(c.s, c.s.t.withIdentity({ subject: finance.clerkId, clerkId: finance.clerkId }));
+    expect(await state(c)).toEqual({
+      app: "CANCELLED", sale: "CANCELLED", claims: ["REVERSED"], positions: [3_000_000], payouts: 0, refundEvents: 0,
+    });
+  });
   test("a replay of the cancel with the same key changes nothing more", async () => {
     const c = await closedDeal("x_replay");
     await record(c);
