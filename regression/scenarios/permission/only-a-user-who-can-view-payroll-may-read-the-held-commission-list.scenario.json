@@ -35,8 +35,12 @@
       "digest": "0018e9d72dfdbaa916bb22e536378a961e5b0354e8dd3cf514bd45c8ab89d58d"
     },
     {
-      "id": "SCRUM-968#c26608",
-      "digest": "ee557c48bf490ab92cf04bfaacc80c9bac90a98644e98d7b97c2314df0d87007"
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    },
+    {
+      "id": "SCRUM-902#c24475",
+      "digest": "b2809b05f5fe0098068675e7c35cf3f2c4d06d528b39e5262cbaddf39b8cac11"
     }
   ],
   "fingerprint": "95c3152bb6dc0ff4c29d45544e30e570c123ca317e7bb6662858a07552a3e8a2"
