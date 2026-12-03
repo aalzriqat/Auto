@@ -211,7 +211,7 @@ export const SCRUM1083_DOOR_PRODUCTION: DoorTargets = {
       { code: "1100", minor: 955_600 }, { code: "1110", minor: 14_686_400 }, { code: "1230", minor: 965_000 },
       { code: "1900", minor: -6_852_400 }, { code: "2300", minor: -866_000 }, { code: "2310", minor: 0 },
       { code: "2500", minor: -18_986_350 }, { code: "3100", minor: 0 }, { code: "3200", minor: -81_662_700 },
-      { code: "3300", minor: 0 }, { code: "4400", minor: 0 }, { code: "6100", minor: 866_000 }, { code: "6300", minor: 3_202_080 }, { code: "6820", minor: 0 },
+      { code: "3300", minor: 0 }, { code: "4400", minor: 0 }, { code: "6100", minor: 866_000 }, { code: "6300", minor: 3_202_081 }, { code: "6820", minor: 0 },
     ],
     novemberPnlMinor: -4_410_303,
   },
@@ -220,8 +220,8 @@ export const SCRUM1083_DOOR_PRODUCTION: DoorTargets = {
       { code: "1100", minor: -4_322_926 }, { code: "1110", minor: 14_686_400 }, { code: "1230", minor: 540_000 },
       { code: "1900", minor: -6_852_400 }, { code: "1910", minor: 1_649_223 }, { code: "2300", minor: 0 }, { code: "2310", minor: 0 },
       { code: "2500", minor: -20_486_350 }, { code: "3100", minor: 5_302_000 }, { code: "3200", minor: -84_924_700 },
-      // 4400: E12 credit 2,035.697 (nothing before). 6100: 866.000 less the waived 1.000 (E1). 6300: 3,202.080 less the duplicate 65.000 (E11).
-      { code: "3300", minor: 3_000_000 }, { code: "4400", minor: -2_035_697 }, { code: "6100", minor: 865_000 }, { code: "6300", minor: 3_137_080 },
+      // 4400: E12 credit 2,035.697 (nothing before). 6100: 866.000 less the waived 1.000 (E1). 6300: 3,202.081 (production journal lines to 30/11, re-read 2026-12-04) less the duplicate 65.000 (E11).
+      { code: "3300", minor: 3_000_000 }, { code: "4400", minor: -2_035_697 }, { code: "6100", minor: 865_000 }, { code: "6300", minor: 3_137_081 },
       { code: "6820", minor: 1_750_000 },
     ],
     at01: [{ code: "1100", minor: 10_018_074 }, { code: "1110", minor: 345_400 }],
