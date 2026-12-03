@@ -36,7 +36,8 @@ function cleanReason(text: string): string | null {
  * out here. While CASH_SALE_APPROVED_BALANCE is dark the server reports `approvalAvailable: false` and folds the switch
  * into `canRequest`, which is then false for everyone; so the mounting parent says who could request (`mayRequest`:
  * create:finance_application), and only that caller sees the request disabled with the reason (SCRUM-724 precedent).
- * Anyone else sees neither. With the switch on, the server's `canRequest` alone decides. Precedents: CashNoCostCloseout
+ * Anyone else sees neither. With the switch on, the server's `canRequest` alone decides. An approved, valid approval
+ * claims cover only while approvals are on; after a rollback every viewer is told it is paused. Precedents: CashNoCostCloseout
  * (cash-deal cockpit section), RetainedCreditRefundApprovalQueue (paused note, coded refusals), ClearChequeBankDialog
  * (retained key).
  */
@@ -185,9 +186,13 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate, 
           {latest.decisionNotes && (
             <CashBalanceFact label={t("CashBalanceDecisionNotes")}><bdi dir="auto">{latest.decisionNotes}</bdi></CashBalanceFact>
           )}
-          {latest.status === "APPROVED" && latest.validity === "VALID" && (
+          {/* The server judges validity without the switch (cashBalanceViews), so cover is claimed only while approvals
+              are on; after a rollback every viewer is told the approval is paused, as handover and closing refuse. */}
+          {latest.status === "APPROVED" && latest.validity === "VALID" && (approvalAvailable ? (
             <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{t("CashBalanceCovered")}</p>
-          )}
+          ) : (
+            <p role="note" className="text-sm font-medium text-amber-800 dark:text-amber-300">{t("CashBalanceApprovedPaused")}</p>
+          ))}
           {unhonoured && <p className="text-sm text-destructive">{t(`CashBalanceValidity_${unhonoured}`)}</p>}
           {view?.canCancel === true ? (
             <CancelForm open={cancelOpen} onOpen={() => { setCancelOpen(true); setFailure(null); }}

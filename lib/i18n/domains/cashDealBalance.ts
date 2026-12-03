@@ -52,6 +52,10 @@ const messages = defineBilingualMessages({
     "This approval covers the balance. The car can be handed over and the deal closed with this amount owed by the customer.",
     "هذه الموافقة تغطي الرصيد. يمكن تسليم المركبة وإغلاق الصفقة مع بقاء هذا المبلغ مستحقًا على العميل.",
   ],
+  CashBalanceApprovedPaused: [
+    "Balance approvals are switched off, so this approval is paused. The car cannot be handed over and the deal cannot close with this balance unpaid until approvals are switched back on.",
+    "الموافقة على الأرصدة متوقفة، لذا هذه الموافقة معلّقة. لا يمكن تسليم المركبة ولا إغلاق الصفقة مع بقاء هذا الرصيد غير مدفوع حتى يُعاد تشغيل الموافقات.",
+  ],
   CashBalanceRequestReason: ["Reason for the request", "سبب الطلب"],
   CashBalanceRequestSubmit: ["Request balance approval", "طلب الموافقة على الرصيد"],
   CashBalanceRequestNew: ["Request a new approval", "طلب موافقة جديدة"],

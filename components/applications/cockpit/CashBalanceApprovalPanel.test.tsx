@@ -172,7 +172,22 @@ test("an approved, valid approval says it covers the balance", () => {
   render(<CashBalanceApprovalPanel orgId={orgId} view={view({ canRequest: false, latest: latest({ status: "APPROVED", decidedByName: "Huda" }) })} />);
   expect(screen.getByText(en.CashBalanceStatus_APPROVED)).toBeTruthy();
   expect(screen.getByText(en.CashBalanceCovered)).toBeTruthy();
+  expect(screen.queryByText(en.CashBalanceApprovedPaused)).toBeNull();
   expect(screen.queryByText(en.CashBalanceOwnerSelfApproved)).toBeNull();
+});
+
+// Seat 2 on 876695fda: the server judges validity without the switch, so after a rollback a live APPROVED+VALID row
+// remains while handover, readiness and completion refuse. Every viewer is told it is paused; nothing claims cover.
+test.each([
+  ["en", false], ["en", true], ["ar", false], ["ar", true],
+] as const)("switch off with an approved, valid approval (%s, could request: %s): paused, never covered", (locale, mayRequest) => {
+  state.locale = locale;
+  const approved = latest({ status: "APPROVED", decidedByName: "Huda" });
+  render(<CashBalanceApprovalPanel orgId={orgId} mayRequest={mayRequest}
+    view={view({ approvalAvailable: false, canRequest: false, latest: approved })} />);
+  const words = dictionaries[locale];
+  expect(screen.queryByText(words.CashBalanceCovered)).toBeNull();
+  expect(within(screen.getByTestId("cash-balance-latest")).getByText(words.CashBalanceApprovedPaused)).toBeTruthy();
 });
 
 test.each([
