@@ -7,6 +7,7 @@ import {
   balanceDifferences, cashAndBanks, netByCode, netOf, pnlBetween, reconciliations,
 } from "./scrum1083DoorLedger";
 import { SCRUM1083_DOOR } from "./scrum1083DoorTargets";
+import { sameIds } from "./scrum1083SameIds";
 import { SCRUM1083_DECEMBER_DATE, SCRUM1083_PAID_AT, SCRUM1083_PARTNER_MOVEMENTS } from "./scrum1083Targets";
 
 /**
@@ -48,7 +49,7 @@ export async function readBack(ctx: MutationCtx, orgId: Org, markers: ReadonlyAr
   const run = (await boundedRows(ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)), "payrollRuns")).filter((row) => row.status !== "CANCELLED");
   if (run.length !== 1 || run[0].status !== "PAID" || run[0].paidAt !== SCRUM1083_PAID_AT || run[0].totalGrossMinor !== t.payroll.grossMinor || run[0].totalNetMinor !== t.payroll.netMinor) problems.push("the November run is not the one PAID run of the pinned totals");
   const items = run.length === 1 ? await boundedRows(ctx.db.query("payrollItems").withIndex("by_run", (q) => q.eq("runId", run[0]._id)), "payrollItems") : [];
-  if (items.map((i) => String(i.userId)).sort().join() !== t.payroll.payslips.map((s) => s.userId).sort().join()) problems.push("the run does not hold exactly the seven pinned employees");
+  if (!sameIds(items.map((i) => String(i.userId)), t.payroll.payslips.map((s) => s.userId))) problems.push("the run does not hold exactly the seven pinned employees");
   for (const slip of t.payroll.payslips) {
     for (const sale of slip.sales) {
       const id = ctx.db.normalizeId("sales", sale.saleId);

@@ -10,6 +10,7 @@ import { openingAdvanceBasis } from "./openingAdvanceBasis";
 import { boundedRows } from "./scrum1083DoorReads";
 import { refuse } from "./scrum1019Inspection";
 import { SCRUM1083_DOOR, type PinnedPayslip } from "./scrum1083DoorTargets";
+import { sameIds } from "./scrum1083SameIds";
 import { SCRUM1083_CURRENCY, SCRUM1083_PAID_AT } from "./scrum1083Targets";
 
 /**
@@ -22,11 +23,6 @@ type Ctx = MutationCtx;
 type ReadCtx = QueryCtx;
 type Org = Id<"organizations">;
 
-/** True when both id lists hold the same ids in the same quantities. Sorts copies with an explicit code-unit comparator (ids are opaque strings), never the caller's arrays. */
-const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
-  const byCodeUnit = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
-  return [...a].sort(byCodeUnit).join() === [...b].sort(byCodeUnit).join();
-};
 const CURRENCY = SCRUM1083_CURRENCY;
 const PAID_AT = SCRUM1083_PAID_AT;
 const outboxOpen = async (ctx: ReadCtx, orgId: Org, key: string): Promise<boolean> =>
@@ -125,7 +121,7 @@ async function payslipProblems(ctx: ReadCtx, orgId: Org, slip: PinnedPayslip): P
   if (userId === null || user === null || (user.disabled === true) !== slip.disabled) out.push(`employee ${slip.userId} is missing or differs in disabled state`);
   if (userId !== null) {
     const pay = (await boundedRows(ctx.db.query("employeeCompensation").withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId)), "employeeCompensation"))
-      .filter((row) => row.effectiveFrom <= PAID_AT).sort((a, b) => b.effectiveFrom - a.effectiveFrom)[0];
+      .filter((row) => row.effectiveFrom <= PAID_AT).sort((a, b) => b.effectiveFrom - a.effectiveFrom).at(0);
     if (pay === undefined || pay.monthlySalaryMinor !== slip.salaryMinor || pay.currency !== CURRENCY || !pay.active) out.push(`the salary in force for ${slip.userId} is not ${slip.salaryMinor}`);
   }
   for (const sale of slip.sales) { const bad = await saleProblem(ctx, orgId, slip.userId, sale); if (bad !== null) out.push(bad); }

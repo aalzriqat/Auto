@@ -615,6 +615,7 @@ import type * as utils_scrum1083DoorReads from "../utils/scrum1083DoorReads.js";
 import type * as utils_scrum1083DoorTargets from "../utils/scrum1083DoorTargets.js";
 import type * as utils_scrum1083PartnerMovements from "../utils/scrum1083PartnerMovements.js";
 import type * as utils_scrum1083PayableIncreaseItem from "../utils/scrum1083PayableIncreaseItem.js";
+import type * as utils_scrum1083SameIds from "../utils/scrum1083SameIds.js";
 import type * as utils_scrum1083Targets from "../utils/scrum1083Targets.js";
 import type * as utils_scrum987Inspection from "../utils/scrum987Inspection.js";
 import type * as utils_scrum987LedgerProof from "../utils/scrum987LedgerProof.js";
@@ -1317,6 +1318,7 @@ declare const fullApi: ApiFromModules<{
   "utils/scrum1083DoorTargets": typeof utils_scrum1083DoorTargets;
   "utils/scrum1083PartnerMovements": typeof utils_scrum1083PartnerMovements;
   "utils/scrum1083PayableIncreaseItem": typeof utils_scrum1083PayableIncreaseItem;
+  "utils/scrum1083SameIds": typeof utils_scrum1083SameIds;
   "utils/scrum1083Targets": typeof utils_scrum1083Targets;
   "utils/scrum987Inspection": typeof utils_scrum987Inspection;
   "utils/scrum987LedgerProof": typeof utils_scrum987LedgerProof;
