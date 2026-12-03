@@ -264,7 +264,7 @@ describe("the supplier payment doors", () => {
     const row = (await w.t.run((ctx) => ctx.db.get(p.payableId)))!;
     expect(row).toMatchObject({ status: "PAID", amountDue: 20_486.35, amountPaid: 20_486.35 });
     const payments = (await w.t.run((ctx) => ctx.db.query("openingPayablePayments").collect())).filter((r) => r.payableId === p.payableId);
-    expect(payments.map((r) => r.amountMinor).sort()).toEqual([1_486_350, 19_000_000]);
+    expect(payments.map((r) => r.amountMinor).sort((x, y) => x - y)).toEqual([1_486_350, 19_000_000]);
     expect(payments.every((r) => r.occurredAt === DEC_2_NOON)).toBe(true);
   });
 });

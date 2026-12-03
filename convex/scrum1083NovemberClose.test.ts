@@ -133,7 +133,7 @@ describe("the closing figures", () => {
     const before = await untouched();
     await apply(w, "apply");
     expect(await untouched()).toBe(before);
-    const recovered = await w.t.run(async (ctx) => (await ctx.db.query("employeeAdvanceRecoveries").collect()).filter((r) => r.recoveredAt === SCRUM1083_PAID_AT).map((r) => String(r.advanceId)).sort());
+    const recovered = await w.t.run(async (ctx) => (await ctx.db.query("employeeAdvanceRecoveries").collect()).filter((r) => r.recoveredAt === SCRUM1083_PAID_AT).map((r) => String(r.advanceId)).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
     const pinned = [...T.payroll.payslips.flatMap((s) => s.recoveries.map((r) => fx(w, r.advanceId))), fx(w, T.directRecovery.advanceId)];
     // The new 150 advance is created inside the door and recovered in full on the same payslip.
     expect(recovered).toHaveLength(pinned.length + 1);
