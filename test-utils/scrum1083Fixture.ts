@@ -90,14 +90,14 @@ export interface PayableWorld {
   payableId: Id<"vehicleSupplierPayables">;
   draftId: Id<"openingBalanceDrafts">;
   supplierId: Id<"suppliers">;
-  /** The control account the opening credited (the AP account of the default chart). */
+  /** The control account the opening credited: the default chart's AP, or production's custom 2500 when seeded with CUSTOM_2500. */
   controlAccountId: Id<"chartOfAccounts">;
   /** The reviewed one-time item, as pointing at the rows this fixture created. */
   item: { itemId: string; payableId: string; openingDraftId: string; openingRowKey: string; baseAmountMinor: number; increaseMinor: number; accountingDate: number };
 }
 
 /** A real opening entry (2026-11-10) with one SUPPLIER_PAYABLE allocation shaped like Haymon's row, through the real opening path. */
-export async function seedOpeningPayable(w: CloseWorld, paidAt: number): Promise<PayableWorld> {
+export async function seedOpeningPayable(w: CloseWorld, paidAt: number, control: "CANONICAL" | "CUSTOM_2500" = "CANONICAL"): Promise<PayableWorld> {
   registerRateLimiter(w.t);
   await w.t.run((ctx) => ctx.db.insert("supplierRegistryState", { orgId: w.orgId, version: 0 }));
   const supplierId = await seedSupplier(w.t, { orgId: w.orgId, userId: w.ownerId, displayName: "Haymon supplier", version: 3 });
@@ -107,7 +107,12 @@ export async function seedOpeningPayable(w: CloseWorld, paidAt: number): Promise
     if (!row) throw new Error(`Missing system account ${key}`);
     return row._id;
   };
-  const controlAccountId = keyed("ACCOUNTS_PAYABLE_SUPPLIERS");
+  // Production shape (SCRUM-1083 facts H): Haymon's opening payable sits on a CUSTOM liability account 2500 "Due to Partners" with no
+  // system key, not on the canonical Accounts Payable (2400). The opening writer admits it for SUPPLIER_PAYABLE (no system key,
+  // code outside the default chart); the settlement of that row then debits the account the opening used, not the canonical one.
+  const controlAccountId = control === "CUSTOM_2500"
+    ? await w.asOwner.mutation(api.chartOfAccounts.create, { orgId: w.orgId, code: "2500", name: "Due to Partners", nameAr: "ذمم دائنة للشركاء", type: "LIABILITY", normalBalance: "CREDIT" })
+    : keyed("ACCOUNTS_PAYABLE_SUPPLIERS");
   await w.asOwner.mutation(api.accountingCutover.postOpeningBalanceDirect, {
     orgId: w.orgId, expectedCurrency: "JOD", asOfDate: OPENING_ASOF,
     allocations: [{

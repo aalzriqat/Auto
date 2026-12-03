@@ -261,14 +261,18 @@ describe("the reconciliations (T11-T14)", () => {
     expect(await w.asOwner.query(api.accountingReports.partnerCapitalReconciliation, { orgId: w.orgId })).toMatchObject({ isReconciled: true });
   }, 180_000);
 
-  test("T13: supplier payables tie at 30/11 and 1/12; before the increase date the report says UNAVAILABLE, never a wrong tie", async () => {
+  test("T13: supplier payables (on production's custom account 2500) tie at 30/11 and 1/12 at 20,486.350; the day before the increase they tie at the old 18,986.350, never at the new figure", async () => {
     const w = await world();
     await apply(w, "apply");
     for (const toDate of [SCRUM1083_PAID_AT, T.firstOfDecemberEnd]) {
-      expect(await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId, toDate })).toMatchObject({ isReconciled: true });
+      const result = await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId, toDate });
+      expect(result).toMatchObject({ status: "AVAILABLE", isReconciled: true });
+      expect(result.byCurrency.JOD).toMatchObject({ glBalanceMinor: 20_486_350, subledgerBalanceMinor: 20_486_350 });
     }
-    expect(await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId, toDate: SCRUM1083_PAID_AT - 86_400_000 }))
-      .toMatchObject({ status: "UNAVAILABLE", unavailableReason: "POST_CUTOFF_ACTIVITY", isReconciled: false });
+    // The increase is dated 30/11: the day before it, both sides hold the old figure (an old date is read as it was, not as the stored row now stands).
+    const before = await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId, toDate: SCRUM1083_PAID_AT - 86_400_000 });
+    expect(before).toMatchObject({ status: "AVAILABLE", isReconciled: true });
+    expect(before.byCurrency.JOD).toMatchObject({ glBalanceMinor: 18_986_350, subledgerBalanceMinor: 18_986_350 });
   }, 180_000);
 
   test("T14: a 1,500.000 partial payment posts Dr 2500 and the reconciliation still ties; a payment above the remaining 20,486.350 is refused", async () => {
@@ -276,9 +280,9 @@ describe("the reconciliations (T11-T14)", () => {
     await apply(w, "apply");
     const payable = String(w.payable.payableId);
     const pay = (amount: number, key: string) => w.asOwner.mutation(api.sourcingPayables.recordPartialPayment, { orgId: w.orgId, payableId: w.payable.payableId, amount, paymentMethod: "CASH", idempotencyKey: key });
-    const before = (await ledger(w, Number.MAX_SAFE_INTEGER))[w.targets.accounts.find((a) => a.systemKey === "ACCOUNTS_PAYABLE_SUPPLIERS")!.code];
+    const before = (await ledger(w, Number.MAX_SAFE_INTEGER))["2500"];
     await pay(1_500, "t14-a");
-    const after = (await ledger(w, Number.MAX_SAFE_INTEGER))[w.targets.accounts.find((a) => a.systemKey === "ACCOUNTS_PAYABLE_SUPPLIERS")!.code];
+    const after = (await ledger(w, Number.MAX_SAFE_INTEGER))["2500"];
     expect(after - before).toBe(1_500_000);
     expect(await w.asOwner.query(api.accountingReports.supplierPayablesReconciliation, { orgId: w.orgId })).toMatchObject({ isReconciled: true });
     const snapshot = await dbSnapshot(w.t, allTables);

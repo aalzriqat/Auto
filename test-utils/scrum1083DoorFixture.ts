@@ -87,7 +87,7 @@ export async function seedDoorWorld(modules: Record<string, () => Promise<unknow
   const w = await seedCloseWorld(modules, suffix);
   const ids = new Map<string, string>([[T.ownerId, String(w.ownerId)], [T.periods.novId, String(w.novPeriodId)], [T.periods.decId, String(w.decPeriodId)]]);
   const users: Record<string, Id<"users">> = { owner: w.ownerId };
-  const payable = await seedOpeningPayable(w, SCRUM1083_PAID_AT);
+  const payable = await seedOpeningPayable(w, SCRUM1083_PAID_AT, "CUSTOM_2500");
   ids.set(T.payable.payableId, String(payable.payableId));
   ids.set(SCRUM1083_PAYABLE_INCREASE.openingDraftId, String(payable.draftId));
   const partners = await seedPartners(w);
@@ -175,19 +175,12 @@ export async function seedDoorWorld(modules: Record<string, () => Promise<unknow
   const accounts = await w.t.run((ctx) => ctx.db.query("chartOfAccounts").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect());
   const byKey = (key: string) => accounts.find((a) => a.systemKey === key);
   const pinnedAccounts = T.accounts.map((pin) => {
-    const row = pin.code === "2500" ? byKey("ACCOUNTS_PAYABLE_SUPPLIERS") : accounts.find((a) => a.code === pin.code);
+    const row = accounts.find((a) => a.code === pin.code);
     if (!row) throw new Error(`fixture chart lacks ${pin.code}`);
     ids.set(pin.id, String(row._id));
     return { pin, row };
   });
-  const apCode = pinnedAccounts.find((p) => p.pin.code === "2500")!.row.code;
-  const mappedTargets = remap(T, ids);
-  const targets: DoorTargets = {
-    ...mappedTargets,
-    accounts: mappedTargets.accounts.map((a) => (a.code === "2500" ? { ...a, code: apCode, systemKey: byKey("ACCOUNTS_PAYABLE_SUPPLIERS")?.systemKey } : a)),
-    baseline: { ...mappedTargets.baseline, balances: mappedTargets.baseline.balances.map((b) => (b.code === "2500" ? { ...b, code: apCode } : b)) },
-    closing: { ...mappedTargets.closing, at30: mappedTargets.closing.at30.map((b) => (b.code === "2500" ? { ...b, code: apCode } : b)) },
-  };
+  const targets: DoorTargets = remap(T, ids);
   const codeToId = new Map(accounts.map((a) => [a.code, a._id] as const));
   const bank1110 = codeToId.get("1110") as Id<"chartOfAccounts">;
   const current = new Map(Object.entries(await w.t.run(async (ctx) => Object.fromEntries(await netByCode(ctx as never, w.orgId, SCRUM1083_PAID_AT)))));
