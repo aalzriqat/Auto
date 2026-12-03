@@ -3,7 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { cashCompletionTerms, type CashCompletionTerms, type PayFirstDepositTreatment } from "./cashCompletionTerms";
 import { toMinorUnits } from "./money";
-import { calendarDateInTimeZone, instantRangeOfCalendarDate } from "./orgBusinessDay";
+import { calendarDateInTimeZone, calendarDateOfKey, instantRangeOfCalendarDate, isUtcMidnight, type CalendarDate } from "./orgBusinessDay";
 
 /**
  * SCRUM-968: the single reader of a cash application's balance approval (ADR 2026-12-02).
@@ -20,14 +20,22 @@ import { calendarDateInTimeZone, instantRangeOfCalendarDate } from "./orgBusines
 const LIVE_APPROVAL_READ_LIMIT = 2;
 
 /**
- * The last millisecond of the calendar day the customer promised to pay on, in the ORGANISATION's time zone (the same reading
- * `sameOrgDay` gives the promised date), so the day ends at local midnight and not at UTC midnight. Instants of consecutive
- * org days tile the timeline, so this is one millisecond before the next local day begins.
+ * The calendar day a promised date names. The screen sends the chosen date as a CALENDAR KEY, its UTC midnight (lib/dateInput.ts
+ * `dateInputToUtcMs`), and a key is read by its UTC calendar date: placing it in a zone west of UTC would name the day before.
+ * Any other integer is an instant and is read in the organisation's zone (the same two-kind rule as `paymentDateKindOfCalendarInput`).
  */
-export function endOfPromisedDayMs(promisedDate: number, timeZone: string): number {
-  return instantRangeOfCalendarDate(timeZone, calendarDateInTimeZone(timeZone, promisedDate)).end;
+function promisedCalendarDate(timeZone: string, promisedDate: number): CalendarDate {
+  return isUtcMidnight(promisedDate) ? calendarDateOfKey(promisedDate) : calendarDateInTimeZone(timeZone, promisedDate);
 }
 
+/**
+ * The last millisecond of the calendar day the customer promised to pay on, in the ORGANISATION's time zone, so the day ends at
+ * local midnight and not at UTC midnight. Instants of consecutive org days tile the timeline, so this is one millisecond before
+ * the next local day begins.
+ */
+export function endOfPromisedDayMs(promisedDate: number, timeZone: string): number {
+  return instantRangeOfCalendarDate(timeZone, promisedCalendarDate(timeZone, promisedDate)).end;
+}
 /** Terms of a cash APPLICATION deal as the completion will recompute them (SOURCED cars and non-cash modes are refused). */
 export async function applicationCashTerms(
   ctx: QueryCtx | MutationCtx,
@@ -59,11 +67,10 @@ export async function applicationCashTerms(
 
 function sameOrgDay(timeZone: string, a: number | undefined, b: number): boolean {
   if (a === undefined) return false;
-  const first = calendarDateInTimeZone(timeZone, a);
-  const second = calendarDateInTimeZone(timeZone, b);
+  const first = promisedCalendarDate(timeZone, a);
+  const second = promisedCalendarDate(timeZone, b);
   return first.year === second.year && first.month === second.month && first.day === second.day;
 }
-
 export type ApprovalVerdict =
   | { valid: true }
   | { valid: false; reason: "NOT_APPROVED" | "TERMS_CHANGED" | "DATE_CHANGED" | "PROMISE_EXPIRED" | "NOT_CASH" };
