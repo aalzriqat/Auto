@@ -81,7 +81,6 @@ export const requestBalanceApproval = mutation({
       async () => {
         const app = await requireApplication(ctx, args.orgId, args.applicationId);
         assertApplicationOpen(app);
-        await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         const terms = await applicationCashTerms(ctx, app);
         const now = Date.now();
 
@@ -99,6 +98,7 @@ export const requestBalanceApproval = mutation({
           app, terms, now, liveApprovalCount: live.length, timeZone: await getOrgTimeZone(ctx, args.orgId),
         });
         if (!verdict.ok) return refuse(verdict.code);
+        await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
@@ -186,7 +186,6 @@ export const decideBalanceApproval = mutation({
 
         if (args.status === "APPROVED") {
           assertApplicationOpen(app);
-          await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
           const now = Date.now();
           const verdict = approvalVerdict(
             { ...approval, status: "APPROVED" },
@@ -198,6 +197,7 @@ export const decideBalanceApproval = mutation({
           if (!verdict.valid) {
             return refuse(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_TERMS_CHANGED");
           }
+          await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         }
 
         await ctx.db.patch(approval._id, {

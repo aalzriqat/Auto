@@ -1,0 +1,63 @@
+{
+  "id": "the-approved-deals-own-finalize-never-reads-other-live-approvals",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "approvedBalance": "LIVE_HANDED_OVER",
+        "otherLiveApprovalsOfSameCustomer": 51
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "approval": "NONE",
+        "otherLiveApprovalsOfSameCustomer": 51
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "approvalA.status",
+      "value": "CONSUMED"
+    },
+    {
+      "observable": "openingDeposit.status",
+      "value": "APPLIED"
+    }
+  ],
+  "matrixRow": "SCRUM968-opening-own-approval-shortcut",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "51 live approvals of the SAME customer refuse another sale's pay-first on overflow, yet the approved deal's own finalize never reads them"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "8c1fa614374bf7a313301ac3ac64786cfa21155081cda0230de86f9d127896c4"
+}

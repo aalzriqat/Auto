@@ -167,3 +167,24 @@ describe("the exclusion hides only what the approved deal could have counted (ro
     expect(await depositStatus(a, openingId)).toBe("APPLIED");
   });
 });
+
+describe("the approved deal's own shortcut (round 7)", () => {
+  test("51 live approvals of the SAME customer refuse another sale's pay-first on overflow, yet the approved deal's own finalize never reads them", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_same_customer", 19000);
+    await handover(a);
+    await declareNoCosts(a);
+    await a.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(approvalId))!;
+      for (let i = 0; i < 51; i++) {
+        await ctx.db.insert("cashSaleBalanceApprovals", {
+          ...row, applicationId: b.applicationId, vehicleId: b.vehicleId, openingDepositMinor: 0, idempotencyKey: `same-customer-${i}`,
+        });
+      }
+    });
+    const refusal = await refusalDataOf(handover(b));
+    expect(refusal?.code).toBe("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+    await finalize(a);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
+    expect(await depositStatus(a, openingId)).toBe("APPLIED");
+  });
+});
