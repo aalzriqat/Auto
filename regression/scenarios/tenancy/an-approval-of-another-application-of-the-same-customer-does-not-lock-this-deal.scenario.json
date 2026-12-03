@@ -30,7 +30,7 @@
       },
       "action": "deposits.voidDeposit",
       "input": {
-        "depositId": "OPENING_DEPOSIT_OF_SAME_CUSTOMER_NO_QUOTE"
+        "depositId": "QUOTELESS_NON_OPENING_DEPOSIT_OF_SAME_CUSTOMER"
       }
     }
   ],
@@ -55,7 +55,7 @@
   "matrixRow": "SCRUM968-terms-lock-tenancy",
   "impl": {
     "file": "convex/scrum968FlipBlockers.test.ts",
-    "testName": "one handed-over approval locks its own deal and the customer's opening deposits, and leaves another deal of the same customer open (scope of the lookup, one database)"
+    "testName": "one handed-over approval locks its own deal and the customer's quote-less deposits, and leaves another deal of the same customer open (scope of the lookup, one database)"
   },
   "status": "active",
   "source": {
@@ -69,5 +69,5 @@
       "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
     }
   ],
-  "fingerprint": "e8ac875d94a7121e113a5b6a9a761d3d17b2a4dfe1d4bb2053467fccfb91fc49"
+  "fingerprint": "473246fe3088d73c4f2ada8272d7a340b47f3b624c5959361f19290f3c5af64a"
 }
