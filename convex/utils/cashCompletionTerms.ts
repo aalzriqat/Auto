@@ -77,6 +77,8 @@ export type CashCompletionTerms =
       quoteDepositMinor: number;
       /** What a named opening reservation deposit pays toward the invoice. */
       openingDepositMinor: number;
+      /** The exact opening deposit rows behind `openingDepositMinor` (a balance approval records them). */
+      openingDepositIds: Id<"deposits">[];
       /** `quoteDepositMinor + openingDepositMinor`. */
       appliedMinor: number;
       /** Invoice minus applied: what the customer still owes at completion. Never negative. */
@@ -124,28 +126,32 @@ export async function cashCompletionTerms(
   if (!isCashCompletion(args)) return { kind: "NOT_CASH" };
   const reason = outOfScopeReason(args.scope);
   if (reason) return { kind: "OUT_OF_SCOPE", reason };
-  const finish = (quoteDepositMinor: number, openingDepositMinor: number): CashCompletionTerms => {
+  const finish = (quoteDepositMinor: number, openingDepositMinor: number, openingDepositIds: Id<"deposits">[] = []): CashCompletionTerms => {
     const appliedMinor = quoteDepositMinor + openingDepositMinor;
     const balanceMinor = Math.max(0, args.invoiceMinor - appliedMinor);
     const parts = {
       currency: args.currency, invoiceMinor: args.invoiceMinor, quoteDepositMinor, openingDepositMinor, appliedMinor,
       balanceMinor, treatment: effectivePayFirstTreatment(args.treatment),
     };
-    return { kind: "CASH", ...parts, fingerprint: cashTermsFingerprint(parts) };
+    return { kind: "CASH", ...parts, openingDepositIds, fingerprint: cashTermsFingerprint(parts) };
   };
   if (args.invoiceMinor <= 0) return finish(0, 0);
 
-  const openingCoversMinor = async (capMinor: number): Promise<number> =>
-    (await selectOpeningDepositsForSale(ctx, {
+  const openingPicks = (capMinor: number) =>
+    selectOpeningDepositsForSale(ctx, {
       orgId: args.opening.orgId,
       customerId: args.opening.customerId,
       vehicleId: args.vehicleId,
       quoteId: args.quoteId,
       currency: args.currency,
       capMinor,
-    })).reduce((sum, pick) => sum + pick.rowMinor, 0);
+    });
+  const openingFinish = async (quoteDepositMinor: number, capMinor: number): Promise<CashCompletionTerms> => {
+    const picks = await openingPicks(capMinor);
+    return finish(quoteDepositMinor, Math.min(picks.reduce((sum, pick) => sum + pick.rowMinor, 0), capMinor), picks.map((pick) => pick.deposit._id));
+  };
 
-  if (!args.quoteId) return finish(0, Math.min(await openingCoversMinor(args.invoiceMinor), args.invoiceMinor));
+  if (!args.quoteId) return openingFinish(0, args.invoiceMinor);
 
   const allocation = await allocatedDepositForVehicle(ctx, {
     quoteId: args.quoteId,
@@ -176,6 +182,5 @@ export async function cashCompletionTerms(
   }
   if (appliedMinor === "LEFT_TO_COMPLETION") return { kind: "UNDECIDABLE" };
   const stillDueMinor = args.invoiceMinor - appliedMinor;
-  const openingMinor = stillDueMinor > 0 ? Math.min(await openingCoversMinor(stillDueMinor), stillDueMinor) : 0;
-  return finish(appliedMinor, openingMinor);
+  return stillDueMinor > 0 ? openingFinish(appliedMinor, stillDueMinor) : finish(appliedMinor, 0);
 }

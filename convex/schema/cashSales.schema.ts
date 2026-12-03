@@ -304,6 +304,10 @@ export const cashSalesTables = {
     invoiceMinor: v.number(),
     quoteDepositMinor: v.number(),
     openingDepositMinor: v.number(),
+    // SCRUM-968 round 8: the exact opening deposit rows the terms counted, recorded when the approval is APPROVED. The approved deal
+    // takes exactly these (never rows released or added later) and every other sale leaves them alone. Absent = a legacy row: it
+    // holds every row it could count against other sales (fail closed), never an empty list.
+    openingDepositIds: v.optional(v.array(v.id("deposits"))),
     appliedMinor: v.number(),
     balanceMinor: v.number(),
     depositTreatment: v.optional(v.union(

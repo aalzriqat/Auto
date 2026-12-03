@@ -171,8 +171,8 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // SCRUM-968 adds fourteen CASH_BALANCE_* / CASH_HANDOVER_BALANCE_UNAPPROVED refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
       // SCRUM-968 review round adds CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER (refusal code only). Superseded def5c9a6...: re-measured from the analyser at this commit.
       // SCRUM-968 PR 2 adds the receipt-void refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6ffc400b...: re-measured from the analyser at this commit.
-      // SCRUM-968 round 7 adds CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL (refusal code only). Superseded 5f8332dd...: re-measured from the analyser at this commit.
-      "536e73021ea3059d77d87dfa09a90c378156d480ae0e36fc7277cb26469aa53a"
+      // SCRUM-968 round 8 re-measured the analyser: the branch pin was stale (no errors.ts text change; the round-7 refusal code was removed again). Superseded 5f8332dd...: re-measured from the analyser at this commit.
+      "ccc210a2e86bc31e16ae0486d427989ad0328509bef7b54b7d00df36188f1d6b"
     ]
   },
   {

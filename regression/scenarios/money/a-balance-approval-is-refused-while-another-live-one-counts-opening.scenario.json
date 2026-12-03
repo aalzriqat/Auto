@@ -27,7 +27,7 @@
     "file": "convex/scrum968OpeningDepositShared.test.ts",
     "testName": "a balance approval for another sale is refused while a live approval counts a deposit that sale could count (so no approved deal depends on another's lifetime)"
   },
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum968-flip-blockers",
@@ -39,5 +39,7 @@
       "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
     }
   ],
-  "fingerprint": "fe12162fc8137967ea0c30b88c32cca6df707160b54b924931e2a9c40fa8b6b2"
+  "fingerprint": "fe12162fc8137967ea0c30b88c32cca6df707160b54b924931e2a9c40fa8b6b2",
+  "retiredByRuling": "SCRUM-968#c26604",
+  "retiredReason": "Superseded by round 8: an approval records the opening rows it counted, so a second approval simply sees less cover instead of being refused; see a-pending-request-cannot-be-approved-with-a-row-another-approval-recorded."
 }

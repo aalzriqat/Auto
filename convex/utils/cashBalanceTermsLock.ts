@@ -58,41 +58,48 @@ async function refuseWhenLive(
 /** One customer holds a handful of live approvals at most; one more than this is read as an anomaly and refuses. */
 const MAX_CUSTOMER_LIVE_APPROVALS = 50;
 
+export type CustomerLiveApprovals =
+  /** The asking sale holds its own live approval: its terms are that approval's, and no other row is read. */
+  | { kind: "OWN"; approval: Doc<"cashSaleBalanceApprovals"> }
+  /** Two live approvals for the asking sale's own quote: the invariant broke elsewhere, so none is honoured. */
+  | { kind: "AMBIGUOUS" }
+  /** The asking sale has none: these are the customer's other live approvals (handed over or not, not cancelled). */
+  | { kind: "OTHERS"; approvals: Doc<"cashSaleBalanceApprovals">[] };
+
 /**
- * SCRUM-968 round 6/7: the OTHER live approvals of one customer that count opening deposits (`openingDepositMinor > 0`), for the
- * selection of opening deposits and the request guard. Customer-scoped on purpose: it reads the customer's APPROVED rows through
- * `by_org_customer_status_quote` and nothing else in the organisation, so unrelated approvals can never change what a sale sees.
- * With `ownApprovalShortCircuits`, a sale that holds its own live approval gets none (its terms never depend on other rows), and
- * the probe is one equality read on the sale's own quote. `handedOverOnly` keeps those whose car has left and is not cancelled.
+ * SCRUM-968 round 8: the live (APPROVED) approvals one customer holds, for the selection of opening deposits. An approval owns the
+ * opening rows its terms counted, so the selection needs to know whether the asking sale has its own (it takes exactly those) or
+ * not (it must leave every row another live approval holds). Customer-scoped on purpose: it reads this customer's APPROVED rows
+ * through `by_org_customer_status_quote` and nothing else in the organisation, so unrelated approvals can never change what a sale
+ * sees; the sale's own approval is one equality read on its quote, and then nothing else is read. One more than the per-customer
+ * bound refuses (fail closed). Same fail-closed refusal and cancelled-deal rule as the org-wide lock above.
  */
-export async function otherLiveApprovalsCountingOpening(
+export async function liveApprovalsOfCustomer(
   ctx: QueryCtx,
   orgId: Id<"organizations">,
   customerId: Id<"customers">,
-  exceptQuoteId: Id<"quotes"> | undefined,
-  opts: { handedOverOnly: boolean; ownApprovalShortCircuits: boolean }
-): Promise<Doc<"cashSaleBalanceApprovals">[]> {
-  if (opts.ownApprovalShortCircuits && exceptQuoteId !== undefined) {
+  askingQuoteId: Id<"quotes"> | undefined
+): Promise<CustomerLiveApprovals> {
+  if (askingQuoteId !== undefined) {
     const own = await ctx.db
       .query("cashSaleBalanceApprovals")
       .withIndex("by_org_customer_status_quote", (q) =>
-        q.eq("orgId", orgId).eq("customerId", customerId).eq("status", "APPROVED").eq("quoteId", exceptQuoteId))
-      .first();
-    if (own !== null) return [];
+        q.eq("orgId", orgId).eq("customerId", customerId).eq("status", "APPROVED").eq("quoteId", askingQuoteId))
+      .take(2);
+    if (own.length > 1) return { kind: "AMBIGUOUS" };
+    if (own.length === 1) return { kind: "OWN", approval: own[0] };
   }
   const live = await ctx.db
     .query("cashSaleBalanceApprovals")
     .withIndex("by_org_customer_status_quote", (q) => q.eq("orgId", orgId).eq("customerId", customerId).eq("status", "APPROVED"))
     .take(MAX_CUSTOMER_LIVE_APPROVALS + 1);
   if (live.length > MAX_CUSTOMER_LIVE_APPROVALS) refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
-  const holding: Doc<"cashSaleBalanceApprovals">[] = [];
+  const approvals: Doc<"cashSaleBalanceApprovals">[] = [];
   for (const approval of live) {
-    if (approval.quoteId === exceptQuoteId || approval.openingDepositMinor <= 0) continue;
-    if (await isStillGoingToFinalize(ctx, orgId, approval, opts.handedOverOnly)) holding.push(approval);
+    if (await isStillGoingToFinalize(ctx, orgId, approval, false)) approvals.push(approval);
   }
-  return holding;
+  return { kind: "OTHERS", approvals };
 }
-
 /** The live (APPROVED, not consumed) approvals in scope whose deal has handed the car over and is not cancelled. */
 async function liveHandedOverApprovals(
   ctx: QueryCtx,

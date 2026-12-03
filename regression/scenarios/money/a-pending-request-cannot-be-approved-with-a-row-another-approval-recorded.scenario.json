@@ -1,0 +1,73 @@
+{
+  "id": "a-pending-request-cannot-be-approved-with-a-row-another-approval-recorded",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "countsOpeningDeposit": "UNBOUND_RESERVATION_1000"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "countsOpeningDeposit": "UNBOUND_RESERVATION_1000",
+        "decision": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approval": "REQUEST_OF_B",
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "CASH_BALANCE_APPROVAL_TERMS_CHANGED"
+    },
+    {
+      "observable": "approvalA.openingDepositIds",
+      "value": "THE_ROW"
+    },
+    {
+      "observable": "approvalB.openingDepositIds",
+      "value": "EMPTY"
+    }
+  ],
+  "matrixRow": "SCRUM968-no-row-in-two-approvals",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "a pending request made before the other approval cannot be approved with the row the other approval recorded: two approvals never record the same row"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "bca97e819c2c48df37d08d2a8d275d4dca10f4e38f23804dee6611184eabad34"
+}

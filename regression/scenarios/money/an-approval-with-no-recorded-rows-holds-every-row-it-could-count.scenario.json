@@ -1,0 +1,47 @@
+{
+  "id": "an-approval-with-no-recorded-rows-holds-every-row-it-could-count",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "otherLiveApproval": "LEGACY_NO_RECORDED_ROWS",
+        "openingDeposit": "UNBOUND_RESERVATION_1000"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CASH_HANDOVER_BALANCE_UNAPPROVED"
+    },
+    {
+      "observable": "openingDeposit.status",
+      "value": "HELD"
+    }
+  ],
+  "matrixRow": "SCRUM968-legacy-approval-holds-rows",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "an approval with no recorded rows (legacy) is not an empty list: it holds every row it could count against another sale"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "2404950fdda61aba037b61740862ffede76df342fffc0d43a5f6c6d499caa50b"
+}

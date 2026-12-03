@@ -1,0 +1,51 @@
+{
+  "id": "a-deposit-added-after-approval-never-enters-the-approved-terms",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "approvedBalance": "LIVE",
+        "openingDepositAddedAfterApproval": "UNBOUND_RESERVATION_1000"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approvalA.status",
+      "value": "CONSUMED"
+    },
+    {
+      "observable": "approvedOpeningDeposit.status",
+      "value": "APPLIED"
+    },
+    {
+      "observable": "addedOpeningDeposit.status",
+      "value": "HELD"
+    }
+  ],
+  "matrixRow": "SCRUM968-added-row-not-in-terms",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "a deposit added after the approval never enters the approved terms: A finalizes without it and it stays HELD"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26604",
+      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+    }
+  ],
+  "fingerprint": "f24045575cf44886c06fe4aade955d83468fd2471dd405a740434248c92a7a02"
+}
