@@ -22,6 +22,11 @@ type Ctx = MutationCtx;
 type ReadCtx = QueryCtx;
 type Org = Id<"organizations">;
 
+/** True when both id lists hold the same ids in the same quantities. Sorts copies with an explicit code-unit comparator (ids are opaque strings), never the caller's arrays. */
+const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
+  const byCodeUnit = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
+  return [...a].sort(byCodeUnit).join() === [...b].sort(byCodeUnit).join();
+};
 const CURRENCY = SCRUM1083_CURRENCY;
 const PAID_AT = SCRUM1083_PAID_AT;
 const outboxOpen = async (ctx: ReadCtx, orgId: Org, key: string): Promise<boolean> =>
@@ -81,7 +86,7 @@ export async function payrollBaselineProblems(ctx: ReadCtx, orgId: Org): Promise
   const t = SCRUM1083_DOOR;
   const problems: string[] = [];
   const runs = await boundedRows(ctx.db.query("payrollRuns").withIndex("by_org_period", (q) => q.eq("orgId", orgId).eq("periodYear", t.payroll.periodYear).eq("periodMonth", t.payroll.periodMonth)), "payrollRuns");
-  if (runs.map((r) => String(r._id)).sort().join() !== [...t.payroll.cancelledRunIds].sort().join() || runs.some((r) => r.status !== "CANCELLED")) {
+  if (!sameIds(runs.map((r) => String(r._id)), t.payroll.cancelledRunIds) || runs.some((r) => r.status !== "CANCELLED")) {
     problems.push("the November payroll runs are not exactly the three cancelled ones");
   }
   for (const eventType of ["PAYROLL_ACCRUED", "PAYROLL_PAID"]) {
@@ -93,8 +98,8 @@ export async function payrollBaselineProblems(ctx: ReadCtx, orgId: Org): Promise
     problems.push("the posting outbox holds a row that is not POSTED");
   }
   for (const slip of t.payroll.payslips) problems.push(...(await payslipProblems(ctx, orgId, slip)));
-  const everyAdvance = (await boundedRows(ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvances")).map((a) => String(a._id)).sort();
-  if (everyAdvance.join() !== [...t.allAdvanceIds].sort().join()) problems.push("the organisation's advances are not exactly the pinned seventeen");
+  const everyAdvance = (await boundedRows(ctx.db.query("employeeAdvances").withIndex("by_org", (q) => q.eq("orgId", orgId)), "employeeAdvances")).map((a) => String(a._id));
+  if (!sameIds(everyAdvance, t.allAdvanceIds)) problems.push("the organisation's advances are not exactly the pinned seventeen");
   for (const keep of t.untouchedAdvances) {
     const bad = await advanceProblem(ctx, orgId, keep.advanceId, { userId: keep.userId, amountMinor: keep.amountMinor, recoveredMinor: 0, status: "OUTSTANDING", method: keep.method });
     if (bad !== null) problems.push(bad);
@@ -145,7 +150,7 @@ export async function owedCommissionProblems(ctx: ReadCtx, orgId: Org): Promise<
     if (isCommissionOwed(sale) && people.has(String(sale.salespersonId)) && sale.saleDate <= PAID_AT && !(await saleHasActiveDealUnwind(ctx, orgId, sale._id))) owed.push(String(sale._id));
   }
   const problems: string[] = [];
-  if (owed.sort().join() !== slips.flatMap((s) => s.sales.map((r) => r.saleId)).sort().join()) problems.push("the owed sale commissions are not exactly the pinned ones");
+  if (!sameIds(owed, slips.flatMap((s) => s.sales.map((r) => r.saleId)))) problems.push("the owed sale commissions are not exactly the pinned ones");
   const lines: string[] = [];
   for (const slip of slips) {
     const userId = ctx.db.normalizeId("users", slip.userId);
