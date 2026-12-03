@@ -228,7 +228,7 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     expect((await appOf(s))?.expectedPaymentDate).toBeUndefined();
   });
 
-  test("one handed-over approval locks its own deal and the customer's opening deposits, and leaves another deal of the same customer open (scope of the lookup, one database)", async () => {
+  test("one handed-over approval locks its own deal and the customer's quote-less deposits, and leaves another deal of the same customer open (scope of the lookup, one database)", async () => {
     // A: approved and handed over. B: a second application of the SAME customer, in the SAME database, with its own quote and deposit.
     const { s } = await approvedDeal("a1_same_customer");
     await handover(s);
@@ -247,15 +247,25 @@ describe("A1: a handed-over deal under a live approval keeps its terms", () => {
     await voidDeposit(b.depositId!);
     expect((await s.t.run((ctx) => ctx.db.get(b.depositId!)))?.status).toBe("VOIDED");
 
-    // An opening deposit of the customer has no quote and is an input of every approval of that customer: locked customer-wide.
-    const openingId = await s.t.run(async (ctx) => {
+    // A quote-less NON-opening deposit of the customer: no door can tell which approval it feeds, so the chokepoint locks it
+    // customer-wide as a deliberate fail-closed choice (A's terms read only A's quote deposits and the customer's OPENING reservations).
+    const quotelessId = await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...copy } = (await ctx.db.get(s.depositId!))!;
       return ctx.db.insert("deposits", { ...copy, quoteId: undefined, status: "HELD" });
     });
-    expect(await codeOf(voidDeposit(openingId))).toBe(BLOCKED);
+    expect(await codeOf(voidDeposit(quotelessId))).toBe(BLOCKED);
+    expect((await s.t.run((ctx) => ctx.db.get(quotelessId)))?.status).toBe("HELD");
+
+    // A real opening reservation (origin OPENING) never reaches the lock through voidDeposit: the opening payout refusal answers first.
+    // Its lock is pinned through the doors that do reach it (scrum968HandoverDoors: cancelOpeningRefundReservation, recordBankReturn, opening void).
+    const openingId = await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(s.depositId!))!;
+      return ctx.db.insert("deposits", { ...copy, quoteId: undefined, status: "HELD", origin: "OPENING", openingDepositKind: "RESERVATION" });
+    });
+    expect(await codeOf(voidDeposit(openingId))).toBe("OPENING_DEPOSIT_PAYOUT_REFUSED");
     expect((await s.t.run((ctx) => ctx.db.get(openingId)))?.status).toBe("HELD");
   });
-  test("an opening deposit (no quote) of the customer is locked through the same chokepoint when its customer's deal is handed over", async () => {
+  test("a quote-less non-opening deposit of the customer is locked customer-wide through the same chokepoint (deliberate fail-closed: the chokepoint cannot tell which approval it feeds)", async () => {
     const { s } = await approvedDeal("a1_opening_door");
     await handover(s);
     await s.t.run((ctx) => ctx.db.patch(s.depositId!, { quoteId: undefined }));
