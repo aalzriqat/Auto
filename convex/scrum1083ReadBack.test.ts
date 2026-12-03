@@ -9,6 +9,7 @@ import { DEC_2_NOON, DEC_END, DEC_START, HARNESS_MODULES } from "../test-utils/s
 import type { Id } from "./_generated/dataModel";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import schema from "./schema";
+import { netByCode } from "./utils/scrum1083DoorLedger";
 import type { DoorTargets } from "./utils/scrum1083DoorTargets";
 import { SCRUM1083_PAID_AT, type PartnerMovementTarget } from "./utils/scrum1083Targets";
 
@@ -196,14 +197,16 @@ describe("R2: every partner closes at its exact pinned balance", () => {
 });
 
 describe("R3: the accounts the door moves are pinned exactly", () => {
-  test("6100, 6300 and 4400 close at 865.000, 3,137.080 and -2,035.697", async () => {
+  test("6100, 6300 and 4400 close at 865.000, 3,137.081 and -2,035.697; 6300 stands at the production sum 3,202.081 before the door", async () => {
     const w = await world();
     const pins = new Map(w.targets.closing.at30.map((p) => [p.code, p.minor]));
     expect(pins.get("6100")).toBe(865_000);
-    expect(pins.get("6300")).toBe(3_137_080);
+    expect(pins.get("6300")).toBe(3_137_081);
     expect(pins.get("4400")).toBe(-2_035_697);
     const baseline = new Map(w.targets.baseline.balances.map((p) => [p.code, p.minor]));
-    expect(baseline.get("6300")).toBe(3_202_080);
+    expect(baseline.get("6300")).toBe(3_202_081); // production journalLines on 6300 up to 30/11, re-read 2026-12-04
+    expect((await w.t.run(async (ctx) => Object.fromEntries(await netByCode(ctx as never, w.orgId, SCRUM1083_PAID_AT))))["6300"]).toBe(3_202_081);
+    expect(await problems(w)).toEqual([]);
     expect(baseline.get("4400")).toBe(0);
   }, 120_000);
 
