@@ -215,6 +215,48 @@ describe("refusals", () => {
     await unchangedAfterRefusal(w, /SCRUM-1083/, "rehearse");
   }, 120_000);
 
+  // One isolated drift per pinned-list comparison in scrum1083DoorPayroll: each must be named by its own problem line, refused, and write nothing.
+  const refusedNamingOnly = async (w: DoorWorld, message: string) => {
+    expect((await problems(w)).filter((p) => p.includes(message))).toHaveLength(1);
+    await unchangedAfterRefusal(w, /SCRUM-1083/);
+    await unchangedAfterRefusal(w, /SCRUM-1083/, "rehearse");
+  };
+  // The owed-commission comparisons run inside the door, after E1 (payRun R2), so the plan cannot see them: apply and rehearse refuse by name and the whole transaction rolls back.
+  const refusedAtOwedCheck = async (w: DoorWorld, message: string) => {
+    expect(await problems(w)).toEqual([]);
+    await unchangedAfterRefusal(w, new RegExp(message));
+    await unchangedAfterRefusal(w, new RegExp(message), "rehearse");
+  };
+  const cloneRow = async <TableName extends "sales" | "dealCommissionLines">(w: DoorWorld, table: TableName, production: string) => w.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get(fx(w, production) as never))! as Record<string, unknown>;
+    void _id; void _creationTime;
+    await ctx.db.insert(table, row as never);
+  });
+
+  test("a November payroll run beyond the three pinned cancelled ones is refused with no writes", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => { await ctx.db.insert("payrollRuns", { orgId: w.orgId, periodYear: 2026, periodMonth: 11, currency: "JOD", status: "CANCELLED", totalGrossMinor: 0, totalNetMinor: 0, createdAt: 1, updatedAt: 1 }); });
+    await refusedNamingOnly(w, "the November payroll runs are not exactly the three cancelled ones");
+  }, 120_000);
+
+  test("a pinned November payroll run that is no longer CANCELLED is refused with no writes", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => { await ctx.db.patch(fx(w, T.payroll.cancelledRunIds[0]) as never, { status: "PAID" }); });
+    await refusedNamingOnly(w, "the November payroll runs are not exactly the three cancelled ones");
+  }, 120_000);
+
+  test("an extra owed sale commission beyond the pinned ones is refused with no writes", async () => {
+    const w = await world();
+    await cloneRow(w, "sales", T.payroll.payslips[0].sales[0].saleId);
+    await refusedAtOwedCheck(w, "the owed sale commissions are not exactly the pinned ones");
+  }, 120_000);
+
+  test("an extra owed commission line beyond the pinned ones is refused with no writes", async () => {
+    const w = await world();
+    await cloneRow(w, "dealCommissionLines", T.payroll.payslips.flatMap((s) => s.lines)[0].lineId);
+    await refusedAtOwedCheck(w, "the owed commission lines are not exactly the pinned ones");
+  }, 120_000);
+
   test("T17: a 1910 code clash rolls back everything; a missing MISCELLANEOUS_INCOME refuses", async () => {
     const clash = await world();
     await clash.t.run(async (ctx) => {
