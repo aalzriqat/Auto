@@ -63,6 +63,7 @@ import type * as accounting_reconciliationSourceFamilies from "../accounting/rec
 import type * as accounting_retiredPostings from "../accounting/retiredPostings.js";
 import type * as accounting_reversals from "../accounting/reversals.js";
 import type * as accounting_scrum1083CloseEntry from "../accounting/scrum1083CloseEntry.js";
+import type * as accounting_scrum1083CloseOccurrence from "../accounting/scrum1083CloseOccurrence.js";
 import type * as accounting_sectionSignedBalance from "../accounting/sectionSignedBalance.js";
 import type * as accounting_supplierCostRecoveryPosting from "../accounting/supplierCostRecoveryPosting.js";
 import type * as accounting_treasuryTransfer from "../accounting/treasuryTransfer.js";
@@ -763,6 +764,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/retiredPostings": typeof accounting_retiredPostings;
   "accounting/reversals": typeof accounting_reversals;
   "accounting/scrum1083CloseEntry": typeof accounting_scrum1083CloseEntry;
+  "accounting/scrum1083CloseOccurrence": typeof accounting_scrum1083CloseOccurrence;
   "accounting/sectionSignedBalance": typeof accounting_sectionSignedBalance;
   "accounting/supplierCostRecoveryPosting": typeof accounting_supplierCostRecoveryPosting;
   "accounting/treasuryTransfer": typeof accounting_treasuryTransfer;
