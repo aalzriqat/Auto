@@ -52,6 +52,53 @@ async function refuseWhenLive(
   orgId: Id<"organizations">,
   inScope: (approval: Doc<"cashSaleBalanceApprovals">) => boolean
 ): Promise<void> {
+  if ((await liveHandedOverApprovals(ctx, orgId, inScope)).length > 0) refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+}
+
+/** One customer holds a handful of live approvals at most; one more than this is read as an anomaly and refuses. */
+const MAX_CUSTOMER_LIVE_APPROVALS = 50;
+
+/**
+ * SCRUM-968 round 6/7: the OTHER live approvals of one customer that count opening deposits (`openingDepositMinor > 0`), for the
+ * selection of opening deposits and the request guard. Customer-scoped on purpose: it reads the customer's APPROVED rows through
+ * `by_org_customer_status_quote` and nothing else in the organisation, so unrelated approvals can never change what a sale sees.
+ * With `ownApprovalShortCircuits`, a sale that holds its own live approval gets none (its terms never depend on other rows), and
+ * the probe is one equality read on the sale's own quote. `handedOverOnly` keeps those whose car has left and is not cancelled.
+ */
+export async function otherLiveApprovalsCountingOpening(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  customerId: Id<"customers">,
+  exceptQuoteId: Id<"quotes"> | undefined,
+  opts: { handedOverOnly: boolean; ownApprovalShortCircuits: boolean }
+): Promise<Doc<"cashSaleBalanceApprovals">[]> {
+  if (opts.ownApprovalShortCircuits && exceptQuoteId !== undefined) {
+    const own = await ctx.db
+      .query("cashSaleBalanceApprovals")
+      .withIndex("by_org_customer_status_quote", (q) =>
+        q.eq("orgId", orgId).eq("customerId", customerId).eq("status", "APPROVED").eq("quoteId", exceptQuoteId))
+      .first();
+    if (own !== null) return [];
+  }
+  const live = await ctx.db
+    .query("cashSaleBalanceApprovals")
+    .withIndex("by_org_customer_status_quote", (q) => q.eq("orgId", orgId).eq("customerId", customerId).eq("status", "APPROVED"))
+    .take(MAX_CUSTOMER_LIVE_APPROVALS + 1);
+  if (live.length > MAX_CUSTOMER_LIVE_APPROVALS) refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+  const holding: Doc<"cashSaleBalanceApprovals">[] = [];
+  for (const approval of live) {
+    if (approval.quoteId === exceptQuoteId || approval.openingDepositMinor <= 0) continue;
+    if (await isStillGoingToFinalize(ctx, orgId, approval, opts.handedOverOnly)) holding.push(approval);
+  }
+  return holding;
+}
+
+/** The live (APPROVED, not consumed) approvals in scope whose deal has handed the car over and is not cancelled. */
+async function liveHandedOverApprovals(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  inScope: (approval: Doc<"cashSaleBalanceApprovals">) => boolean
+): Promise<Doc<"cashSaleBalanceApprovals">[]> {
   // Driven from the live approvals, never from the application history: an index keyed by quote or customer is ordered by creation
   // time, so a bounded prefix of it can never prove that a later application holds no live approval (Convex indexes: the last key
   // is creation time). The live approvals are few and bounded by their own status; one more than the bound is a refusal.
@@ -61,12 +108,23 @@ async function refuseWhenLive(
     .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", "APPROVED"))
     .take(MAX_LIVE_APPROVALS + 1);
   if (live.length > MAX_LIVE_APPROVALS) refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+  const handedOver: Doc<"cashSaleBalanceApprovals">[] = [];
   for (const approval of live) {
     if (!inScope(approval)) continue;
-    const app = await ctx.db.get(approval.applicationId);
-    // A cancelled deal keeps its handover stamp (the car did leave) but is no longer going to finalize, so nothing is left to
-    // protect: its deposit and the customer's other deposits must be free again (defence in depth behind the cancel ending the row).
-    if (app === null || app.orgId !== orgId || app.vehicleHandoverAt === undefined || app.status === "CANCELLED") continue;
-    refuseCashBalanceApproval("CASH_TERMS_LOCKED_AFTER_HANDOVER");
+    if (await isStillGoingToFinalize(ctx, orgId, approval, true)) handedOver.push(approval);
   }
+  return handedOver;
+}
+
+async function isStillGoingToFinalize(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  approval: Doc<"cashSaleBalanceApprovals">,
+  requireHandover: boolean
+): Promise<boolean> {
+  const app = await ctx.db.get(approval.applicationId);
+  // A cancelled deal keeps its handover stamp (the car did leave) but is no longer going to finalize, so nothing is left to
+  // protect: its deposit and the customer's other deposits must be free again (defence in depth behind the cancel ending the row).
+  if (app === null || app.orgId !== orgId || app.status === "CANCELLED") return false;
+  return !requireHandover || app.vehicleHandoverAt !== undefined;
 }

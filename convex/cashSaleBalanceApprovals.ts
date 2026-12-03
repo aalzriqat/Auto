@@ -17,6 +17,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { writeAuditLog } from "./utils/auditLog";
 import { applicationCashTerms, approvalVerdict } from "./utils/cashBalanceApproval";
+import { getOrgCurrency } from "./accounting/workflowHooks";
+import { assertOpeningCoverIndependentOfOtherApprovals } from "./utils/openingDepositSelection";
 import { cashBalanceRequestVerdict } from "./utils/cashBalanceRequestEligibility";
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
@@ -96,6 +98,7 @@ export const requestBalanceApproval = mutation({
           app, terms, now, liveApprovalCount: live.length, timeZone: await getOrgTimeZone(ctx, args.orgId),
         });
         if (!verdict.ok) return refuse(verdict.code);
+        await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
@@ -194,6 +197,7 @@ export const decideBalanceApproval = mutation({
           if (!verdict.valid) {
             return refuse(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_TERMS_CHANGED");
           }
+          await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         }
 
         await ctx.db.patch(approval._id, {

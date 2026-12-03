@@ -75,11 +75,9 @@ export const AppErrorCode = {
   ALREADY_ADMIN: "ALREADY_ADMIN",
   CANNOT_REMOVE_OWNER: "CANNOT_REMOVE_OWNER",
   CANNOT_CHANGE_OWNER_ROLE: "CANNOT_CHANGE_OWNER_ROLE",
-  // SCRUM-51. Claims is retired as an accounting authority; its five
-  // writers refuse rather than open a second finance-company receivable.
+  // SCRUM-51. Claims is retired as an accounting authority; its five writers refuse rather than open a second finance-company receivable.
   CLAIMS_RETIRED: "CLAIMS_RETIRED",
-  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door
-  // that would create or finalize a deal in one refuses with this code.
+  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door that would create or finalize a deal in one refuses with this code.
   DEAL_MODE_RETIRED: "DEAL_MODE_RETIRED",
   // SCRUM-504. A financed sale exists only through the Deal (`applications.finalizeDeal`),
   // which carries the finance application; a sale door that names FINANCED without one refuses.
@@ -293,6 +291,7 @@ export const AppErrorCode = {
   CASH_TERMS_LOCKED_AFTER_HANDOVER: "CASH_TERMS_LOCKED_AFTER_HANDOVER",
   CASH_BALANCE_APPROVAL_REASON_REQUIRED: "CASH_BALANCE_APPROVAL_REASON_REQUIRED",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY: "CASH_BALANCE_SINGLE_VEHICLE_ONLY",
+  CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL",
   CASH_HANDOVER_BALANCE_UNAPPROVED: "CASH_HANDOVER_BALANCE_UNAPPROVED",
   // SCRUM-724/SCRUM-795 c22479 + Sol Q7: pilot containment of customer-credit payouts. Translated under ServerError_<code>.
   CUSTOMER_CREDIT_PAYOUT_DISABLED: "CUSTOMER_CREDIT_PAYOUT_DISABLED",

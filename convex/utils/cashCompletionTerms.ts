@@ -140,6 +140,7 @@ export async function cashCompletionTerms(
       orgId: args.opening.orgId,
       customerId: args.opening.customerId,
       vehicleId: args.vehicleId,
+      quoteId: args.quoteId,
       currency: args.currency,
       capMinor,
     })).reduce((sum, pick) => sum + pick.rowMinor, 0);

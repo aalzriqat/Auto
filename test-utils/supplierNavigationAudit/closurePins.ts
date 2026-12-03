@@ -149,9 +149,9 @@ export const EXECUTABLE_CLOSURE: readonly ClosurePin[] = [
     "file": "test-utils/supplierNavigationAudit/authorizationContracts.ts",
     "hashes": [
       "3f2ea66a44a4323cb55f23340f296bec0145928eac54d298d6b052780d64d0e4",
-      "4e2c6612c0a5ff1601fe9ed90a8da23edc8de0ffea3784dcd6a2243e993136f9"
+      "479f9e5c590bc1146c4e4de8ec43760aa470ac0532d531d11b341641cd3965fb"
     ],
-    "textHash": "e29afedce5a0e4bd35acaa145e2e474e81dd416ac5d6ce44e3ec76e04425481d"
+    "textHash": "693906015320d84854017bb4c1e7419fa7ed4f186c88f30a0a6dd7abd6220ee0"
   },
   {
     "file": "test-utils/supplierNavigationAudit/authorizationDecisions.ts",
