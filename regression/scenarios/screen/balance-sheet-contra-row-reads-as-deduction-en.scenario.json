@@ -1,0 +1,90 @@
+{
+  "id": "balance-sheet-contra-row-reads-as-deduction-en",
+  "fingerprint": "4cca91a4215e5f10aef6e7f6c117ac246ecc2ab98b68f5af83f9234c36d6f28b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "audit",
+    "runId": "scrum1086-contra-row-screen",
+    "firstSeen": "2026-12-04"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "balanceSheetReport.render",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "en",
+        "direction": "ltr",
+        "currency": "JOD",
+        "equityRows": [
+          {
+            "code": "3100",
+            "netMinor": 3000000,
+            "isContra": false
+          },
+          {
+            "code": "3300",
+            "netMinor": 1000000,
+            "isContra": true
+          }
+        ],
+        "assetRows": [
+          {
+            "code": "1010",
+            "netMinor": 2500000,
+            "isContra": false
+          },
+          {
+            "code": "1510",
+            "netMinor": 500000,
+            "isContra": true
+          }
+        ],
+        "totalAssets": 2000000,
+        "totalEquity": 2000000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "contraRows.accountLabelPrefixKey",
+      "value": "BalanceSheetContraLess"
+    },
+    {
+      "observable": "contraRows.screenReaderDescriptionKey",
+      "value": "BalanceSheetContraDeducted"
+    },
+    {
+      "observable": "contraRows.amountText",
+      "value": "ownSideAmountUnchanged"
+    },
+    {
+      "observable": "ordinaryRow.marker",
+      "value": "none"
+    },
+    {
+      "observable": "page.direction",
+      "value": "ltr"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1086#c26671",
+      "digest": "0cbc40c63674188fb3f85755e3abe6039c8b7164de325117ab85e479fc83746f"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/reports/BalanceSheetReport.test.tsx",
+    "testName": "SCRUM-1086: EN balance sheet shows Partner Drawings and Accumulated Depreciation as deductions"
+  },
+  "sourceGlobs": [
+    "components/accounting/reports/BalanceSheetReport.tsx",
+    "components/accounting/reports/FinancialReportShared.tsx",
+    "lib/i18n/domains/reports.ts"
+  ]
+}
