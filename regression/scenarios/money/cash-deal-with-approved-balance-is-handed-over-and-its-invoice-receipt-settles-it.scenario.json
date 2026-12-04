@@ -23,6 +23,6 @@
   },
   "status": "active",
   "source": { "hunter": "scripted", "runId": "scrum968-pr4-switch-on", "firstSeen": "2026-12-05" },
-  "rulings": [ { "id": "SCRUM-968#c26609", "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b" } ],
+  "rulings": [ { "id": "SCRUM-968#c26610", "digest": "1c6f0c3e03886dc08104754b4a25d10320491db89121368f7c365c0bd27d0c96" } ],
   "fingerprint": "eb45b7133f72840ac616b70bcad015c2a894010fd5381c738624f14ff93fbf76"
 }
