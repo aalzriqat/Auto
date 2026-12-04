@@ -31,8 +31,10 @@ import {
 import {
   areSaleInvoiceReceiptDoorsDisabled,
   assertCustomerCreditPayoutAllowed,
+  assertSaleInvoiceChequeAllowed,
   assertSaleInvoiceReceiptDoorsAllowed,
   isCustomerCreditPayoutDisabled,
+  isSaleInvoiceChequeDisabled,
 } from "../convex/utils/customerCreditPayoutContainment";
 import { DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED } from "../convex/utils/depositOtherContainment";
 import {
@@ -65,6 +67,7 @@ export const PILOT_SWITCHES = {
   PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED: () => PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED as boolean,
   CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED: () => isCustomerCreditPayoutDisabled(),
   SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: () => areSaleInvoiceReceiptDoorsDisabled(),
+  SALE_INVOICE_CHEQUE_PILOT_DISABLED: () => isSaleInvoiceChequeDisabled(),
   DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED: () => DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED as boolean,
   LEGACY_COLLECTION_REFUND_PILOT_DISABLED: () => isLegacyCollectionRefundDisabled(),
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: () => isClearedChequeReturnDisabled(),
@@ -114,6 +117,7 @@ export const PILOT_SERVER_GUARDS: Readonly<Partial<Record<PilotSwitchKey, () => 
   FIXED_ASSET_LIFECYCLE_PILOT_DISABLED: () => assertFixedAssetLifecycleAllowed(),
   CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED: () => assertCustomerCreditPayoutAllowed(),
   SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: () => assertSaleInvoiceReceiptDoorsAllowed(),
+  SALE_INVOICE_CHEQUE_PILOT_DISABLED: () => assertSaleInvoiceChequeAllowed(),
   LEGACY_COLLECTION_REFUND_PILOT_DISABLED: () => assertLegacyCollectionRefundAllowed(),
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: () => assertClearedChequeReturnAllowed(),
   SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED: () => assertSupplierSettlementDoorAllowed("SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED"),
@@ -143,6 +147,7 @@ const RT11_GUARDS = ["assertRt11DoorAllowed", "isRt11DoorDisabled"];
 const SUPPLIER_GUARDS = ["assertSupplierSettlementDoorAllowed", "isSupplierSettlementDoorDisabled"];
 const PAYOUT_GUARDS = ["assertCustomerCreditPayoutAllowed", "CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED"];
 const RECEIPT_GUARDS = ["assertSaleInvoiceReceiptDoorsAllowed", "SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED"];
+const CHEQUE_GUARDS = ["assertSaleInvoiceChequeAllowed", "SALE_INVOICE_CHEQUE_PILOT_DISABLED"];
 
 export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
   {
@@ -257,7 +262,6 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
       "ServerError_SALE_INVOICE_RECEIPT_CASH_ONLY",
     ],
     doors: [
-      whole("collections.registerSaleInvoiceCheque", ...RECEIPT_GUARDS),
       whole("collections.reserveSaleInvoiceReceipt", ...RECEIPT_GUARDS),
       whole("collections.activateSaleInvoiceReceipt", ...RECEIPT_GUARDS),
       whole("collections.releaseSaleInvoiceReceipt", ...RECEIPT_GUARDS),
@@ -267,10 +271,7 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
     uiCallers: [
       {
         file: "components/applications/cockpit/DealInvoiceReceiptsPanel.tsx",
-        doors: [
-          "collections.registerSaleInvoiceCheque",
-          "collections.reserveSaleInvoiceReceipt",
-        ],
+        doors: ["collections.reserveSaleInvoiceReceipt"],
         gate: "saleInvoiceDoorsAvailable",
       },
       {
@@ -283,6 +284,24 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
         file: "components/applications/cockpit/VoidSaleInvoiceReceiptAction.tsx",
         doors: ["collections.voidSaleInvoiceReceipt"],
         gate: "saleInvoiceDoorsAvailable",
+      },
+    ],
+  },
+  {
+    // SCRUM-968 PR 4 review fix: a cheque cannot be returned once cleared, so its registration stays shut while the cash doors are open.
+    id: "SALE_INVOICE_CHEQUE",
+    switches: ["SALE_INVOICE_CHEQUE_PILOT_DISABLED"],
+    refusalKeys: ["ServerError_SALE_INVOICE_CHEQUE_DISABLED"],
+    doors: [
+      whole("collections.registerSaleInvoiceCheque", ...CHEQUE_GUARDS),
+      // Replacing a sale-invoice cheque mints a new one; only that branch refuses.
+      conditional("collections.replaceCheque", ...CHEQUE_GUARDS),
+    ],
+    uiCallers: [
+      {
+        file: "components/applications/cockpit/DealInvoiceReceiptsPanel.tsx",
+        doors: ["collections.registerSaleInvoiceCheque"],
+        gate: "saleInvoiceChequeAvailable",
       },
     ],
   },

@@ -9,7 +9,8 @@
  *   vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) =>
  *     (await import("../test-utils/pilotSwitchMock")).pilotSwitchModule(await importOriginal(), pilot));
  */
-export type PilotSwitchState = { payoutDisabled: boolean; invoiceDoorsDisabled: boolean };
+/** `chequeDisabled` defaults to `invoiceDoorsDisabled`: a suite that opens the receipt doors to test the cheque lifecycle opens the cheque door with them. */
+export type PilotSwitchState = { payoutDisabled: boolean; invoiceDoorsDisabled: boolean; chequeDisabled?: boolean };
 
 type Original = typeof import("../convex/utils/customerCreditPayoutContainment");
 
@@ -18,6 +19,11 @@ export function pilotSwitchModule(original: Original, state: PilotSwitchState): 
     ...original,
     get CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED() { return state.payoutDisabled as true; },
     get SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED() { return state.invoiceDoorsDisabled as typeof original.SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED; },
+    get SALE_INVOICE_CHEQUE_PILOT_DISABLED() { return (state.chequeDisabled ?? state.invoiceDoorsDisabled) as typeof original.SALE_INVOICE_CHEQUE_PILOT_DISABLED; },
+    isSaleInvoiceChequeDisabled: (disabled: boolean = state.chequeDisabled ?? state.invoiceDoorsDisabled) =>
+      original.isSaleInvoiceChequeDisabled(disabled),
+    assertSaleInvoiceChequeAllowed: (disabled: boolean = state.chequeDisabled ?? state.invoiceDoorsDisabled) =>
+      original.assertSaleInvoiceChequeAllowed(disabled),
     assertCustomerCreditPayoutAllowed: (disabled: boolean = state.payoutDisabled) =>
       original.assertCustomerCreditPayoutAllowed(disabled),
     isCustomerCreditPayoutDisabled: (disabled: boolean = state.payoutDisabled) =>

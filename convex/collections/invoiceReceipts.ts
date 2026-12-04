@@ -10,9 +10,15 @@ import {
   reservePendingInvoiceReceipt,
 } from "../accounting/invoiceReceiptReservation";
 import { getOrgCurrency } from "../accounting/workflowHooks";
-import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
+import { assertSaleInvoiceReceiptSaleIsCash, saleIsCashCompletion } from "../utils/cashSalePilotGate";
 import { getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
-import { areSaleInvoiceReceiptDoorsDisabled, assertSaleInvoiceReceiptDoorsAllowed, isCustomerCreditPayoutDisabled } from "../utils/customerCreditPayoutContainment";
+import {
+  areSaleInvoiceReceiptDoorsDisabled,
+  assertSaleInvoiceChequeAllowed,
+  assertSaleInvoiceReceiptDoorsAllowed,
+  isCustomerCreditPayoutDisabled,
+  isSaleInvoiceChequeDisabled,
+} from "../utils/customerCreditPayoutContainment";
 import { runWithIdempotency } from "../utils/idempotency";
 import { fromMinorUnits } from "../utils/money";
 import { PERMISSIONS } from "../utils/permissions";
@@ -64,6 +70,7 @@ export async function saleInvoiceReceiptStatusHandler(
   }));
   const outstandingMinor = invoice ? await getReceivableOutstandingMinor(ctx, invoice._id) : null;
   const pendingMinor = invoice ? await pendingSaleInvoiceReceiptMinor(ctx, args.orgId, sale._id) : null;
+  const cashSale = await saleIsCashCompletion(ctx, sale);
   return {
     ...pending,
     page,
@@ -78,9 +85,11 @@ export async function saleInvoiceReceiptStatusHandler(
     receiptCurrency: await getOrgCurrency(ctx, args.orgId),
     // Additive (SCRUM-724): the UI shows its disabled state from these.
     // Absent (older backend) must be read as unavailable by every client.
-    saleInvoiceDoorsAvailable: !areSaleInvoiceReceiptDoorsDisabled(),
+    // SCRUM-968 PR 4: the receipt doors serve a CASH sale only, so a financed sale shows them unavailable.
+    saleInvoiceDoorsAvailable: !areSaleInvoiceReceiptDoorsDisabled() && cashSale,
     retainedCreditPayoutAvailable: !isCustomerCreditPayoutDisabled(),
-    pendingClaimReleaseAvailable: !areSaleInvoiceReceiptDoorsDisabled(),
+    pendingClaimReleaseAvailable: !areSaleInvoiceReceiptDoorsDisabled() && cashSale,
+    saleInvoiceChequeAvailable: !areSaleInvoiceReceiptDoorsDisabled() && !isSaleInvoiceChequeDisabled() && cashSale,
   };
 }
 
@@ -120,6 +129,8 @@ export async function registerSaleInvoiceChequeHandler(
 ) {
   const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
   assertSaleInvoiceReceiptDoorsAllowed();
+  // SCRUM-968 PR 4: a cheque cannot be returned after it clears, so its door stays shut while the cash doors are open.
+  assertSaleInvoiceChequeAllowed();
   const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.saleId);
   await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
   const invoice = sale.canonicalReceivableDocumentId

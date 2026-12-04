@@ -13,6 +13,7 @@ import { isFcLineage } from "../utils/fcCheque";
 import { runWithIdempotency } from "../utils/idempotency";
 import { PERMISSIONS } from "../utils/permissions";
 import { requireOwnedRow, requireTenantAuth } from "../utils/tenancy";
+import { saleIsCashCompletion } from "../utils/cashSalePilotGate";
 import { insertLedgerTransaction, mirrorCollectionPaymentToCanonical } from "./canonicalReceivables";
 import { assertChequeInvoiceIntentLive, markChequeClearedInTransaction } from "./chequeLifecycle";
 import { assertCustomerChequeNotSaleLinked } from "./collectionLinks";
@@ -217,8 +218,11 @@ export async function clearChequeHandler(
 
       // Reservation is a new claim on 2110 credit: only a LIVE intent, and
       // only while the pilot invoice-door switch is off. Otherwise the whole
-      // face stays unreserved credit (SCRUM-724 Sol 6 Q1/Q2).
-      if (cheque.invoiceSaleId && invoiceIntent === "LIVE" && !areSaleInvoiceReceiptDoorsDisabled()) {
+      // face stays unreserved credit (SCRUM-724 Sol 6 Q1/Q2). SCRUM-968 PR 4: and only for a CASH sale, the only sale
+      // whose invoice the receipt doors serve; a financed sale's cheque stays unreserved credit.
+      const invoiceSale = cheque.invoiceSaleId ? await ctx.db.get(cheque.invoiceSaleId) : null;
+      if (cheque.invoiceSaleId && invoiceIntent === "LIVE" && !areSaleInvoiceReceiptDoorsDisabled() &&
+        invoiceSale?.orgId === args.orgId && (await saleIsCashCompletion(ctx, invoiceSale))) {
         await reservePendingInvoiceReceipt(ctx, {
           orgId: args.orgId, saleId: cheque.invoiceSaleId,
           receiptMovementId: movementId, amountMinor: split.unappliedMinor,

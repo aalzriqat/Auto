@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { ReceiptBankSelect, useReceiptBankOptions } from "@/components/accounting/ReceiptBankSelect";
 import { ClearChequeBankDialog } from "@/components/accounting/ClearChequeBankDialog";
 import { DealPendingInvoiceReceipts, type PendingReceiptNotice } from "./DealPendingInvoiceReceipts";
+import { DealInvoiceChequeEntry } from "./DealInvoiceChequeEntry";
 
 type ReceiptMethod = "CASH" | "BANK_TRANSFER";
 type PaymentAttempt = {
@@ -49,6 +50,7 @@ export function DealInvoiceReceiptsPanel({ orgId, saleId }: Readonly<{
   const canManage = !isLoading && hasPermission(PERMISSIONS.MANAGE_FINANCE);
   const command = useCommandIdentity();
   const doorsReasonId = useId();
+  const chequeReasonId = useId();
   const payoutReasonId = useId();
   const recordPayment = useMutation(api.collections.recordPayment);
   const reserve = useMutation(api.collections.reserveSaleInvoiceReceipt);
@@ -100,6 +102,8 @@ export function DealInvoiceReceiptsPanel({ orgId, saleId }: Readonly<{
   // and why it cannot be used yet.
   const doorsAvailable = status?.saleInvoiceDoorsAvailable === true;
   const payoutAvailable = status?.retainedCreditPayoutAvailable === true;
+  // SCRUM-968 PR 4: a cheque cannot be returned once cleared, so its action has its own availability flag. Absent = unavailable.
+  const chequeAvailable = doorsAvailable && status?.saleInvoiceChequeAvailable === true;
   const doorsReason = doorsAvailable ? undefined : doorsReasonId;
   const payoutReason = payoutAvailable ? undefined : payoutReasonId;
   // The invoice can still take money: the precondition of every receipt door.
@@ -204,7 +208,7 @@ export function DealInvoiceReceiptsPanel({ orgId, saleId }: Readonly<{
   }
 
   async function onRegisterCheque() {
-    if (!doorsAvailable || !canManage || !invoice || !receiptCurrencyMatches || busy) return;
+    if (!chequeAvailable || !canManage || !invoice || !receiptCurrencyMatches || busy) return;
     const chequeDateMs = dateInputToUtcMs(chequeDate);
     if (!chequeBank.trim() || !chequeNumber.trim() || !Number.isFinite(chequeDateMs) ||
       parsedCheque.minor === null || parsedCheque.minor <= 0 ||
@@ -308,22 +312,10 @@ export function DealInvoiceReceiptsPanel({ orgId, saleId }: Readonly<{
         <section className="space-y-3" aria-label={t("DealReceiptChequeHeading")}>
           <h3 className="font-medium">{t("DealReceiptChequeHeading")}</h3>
           <p className="text-xs text-muted-foreground">{t("DealReceiptChequeExplanation")}</p>
-          {canReceive && <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label htmlFor="sale-cheque-bank">{t("DealReceiptChequeBank")}</Label>
-              <Input id="sale-cheque-bank" value={chequeBank} disabled={busy || !doorsAvailable}
-                aria-describedby={doorsReason} onChange={(event) => setChequeBank(event.target.value)} /></div>
-            <div><Label htmlFor="sale-cheque-number">{t("DealReceiptChequeNumber")}</Label>
-              <Input id="sale-cheque-number" value={chequeNumber} disabled={busy || !doorsAvailable}
-                aria-describedby={doorsReason} onChange={(event) => setChequeNumber(event.target.value)} /></div>
-            <div><Label htmlFor="sale-cheque-date">{t("DealReceiptChequeDate")}</Label>
-              <Input id="sale-cheque-date" type="date" value={chequeDate} disabled={busy || !doorsAvailable}
-                aria-describedby={doorsReason} onChange={(event) => setChequeDate(event.target.value)} /></div>
-            <div><Label htmlFor="sale-cheque-amount">{t("DealReceiptAmount")}</Label>
-              <Input id="sale-cheque-amount" inputMode="decimal" value={chequeAmount} disabled={busy || !doorsAvailable}
-                aria-describedby={doorsReason} onChange={(event) => setChequeAmount(event.target.value)} /></div>
-            <Button className="w-fit" disabled={busy || !doorsAvailable} aria-describedby={doorsReason}
-              onClick={onRegisterCheque}>{t("DealReceiptRegisterCheque")}</Button>
-          </div>}
+          <DealInvoiceChequeEntry available={chequeAvailable} busy={busy} canManage={canManage} canReceive={canReceive}
+            reasonId={chequeReasonId} bank={chequeBank} number={chequeNumber} date={chequeDate} amount={chequeAmount}
+            onBank={setChequeBank} onNumber={setChequeNumber} onDate={setChequeDate} onAmount={setChequeAmount}
+            onRegister={onRegisterCheque} />
           {cheques.status === "LoadingFirstPage" && <p className="text-sm">{t("Loading")}</p>}
           {cheques.results.length > 0 && <ul className="space-y-2 text-sm">{cheques.results.map((cheque) => {
             const held = cheque.status === "HELD";
