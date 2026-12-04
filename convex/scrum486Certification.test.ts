@@ -3151,9 +3151,9 @@ describe("SCRUM-760 deal unwind and vehicle cost correction cells (harness only)
 
   /**
    * Positive ACTIVE customer credit on the sale invoice: a customer cheque of 10 JOD clears, of which 4 is reserved
-   * against the reopened invoice and 3 activated. The public receipt-application doors are dark in the pilot
-   * (SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED), so this setup state can only come from the internal helpers; it models
-   * legacy or pre-pilot data. The unwind under test is still driven through its public doors.
+   * against the reopened invoice and 3 activated. Since SCRUM-968 PR 4 the receipt doors are open for cash sales, but the
+   * cheque door (SALE_INVOICE_CHEQUE_PILOT_DISABLED) is shut, so this setup state still comes only from the internal
+   * helpers and models legacy data. The unwind under test is still driven through its public doors.
    */
   async function addActiveCustomerCredit(d: PaidDeal) {
     const { s } = d;

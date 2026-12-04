@@ -44,8 +44,8 @@
     }
   ],
   "impl": {
-    "file": "convex/pilotBlockedDoors.scrum795.test.ts",
-    "testName": "registerSaleInvoiceCheque refuses the sale-invoice receipt without writes"
+    "file": "convex/pilotBlockedDoors.scrum968Rollback.test.ts",
+    "testName": "rollback: with the receipt switch set back to ON, registerSaleInvoiceCheque refuses with the receipt code before the cheque code"
   },
   "matrixRow": "SCRUM-760-DECISION-B-BLOCKED-DOORS"
 }

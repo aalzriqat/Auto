@@ -44,8 +44,8 @@
     }
   ],
   "impl": {
-    "file": "convex/pilotBlockedDoors.scrum795.test.ts",
-    "testName": "activateSaleInvoiceReceipt refuses the sale-invoice receipt without writes"
+    "file": "convex/pilotBlockedDoors.scrum968Rollback.test.ts",
+    "testName": "rollback: activateSaleInvoiceReceipt refuses the sale-invoice receipt without writes"
   },
   "matrixRow": "SCRUM-760-DECISION-B-BLOCKED-DOORS"
 }

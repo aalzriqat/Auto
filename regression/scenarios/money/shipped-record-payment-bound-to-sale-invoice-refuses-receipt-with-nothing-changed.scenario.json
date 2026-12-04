@@ -45,8 +45,8 @@
     }
   ],
   "impl": {
-    "file": "convex/pilotBlockedDoors.scrum795.test.ts",
-    "testName": "recordPayment bound to a sale invoice refuses the receipt without writes"
+    "file": "convex/pilotBlockedDoors.scrum968Rollback.test.ts",
+    "testName": "rollback: recordPayment bound to a sale invoice refuses the receipt without writes"
   },
   "matrixRow": "SCRUM-760-DECISION-B-BLOCKED-DOORS"
 }

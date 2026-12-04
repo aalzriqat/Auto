@@ -13,6 +13,8 @@ import { describe, expect, test, vi } from "vitest";
 import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test-utils/cashApplicationDealFixture";
 import { refusalDataOf } from "../test-utils/financedDealFixture";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { getReceivableOutstandingMinor } from "./subledger";
 import { CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED } from "./utils/saleDebtContainment";
 import { SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED } from "./utils/customerCreditPayoutContainment";
 
@@ -46,6 +48,17 @@ const handover = async (s: SeededCashApplicationDeal) => {
   });
 };
 
+/** The sale invoice's outstanding balance, and whether every posted journal line balances (total debits equal total credits). */
+const ledgerOf = (s: SeededCashApplicationDeal, saleId: Id<"sales">) => s.t.run(async (ctx) => {
+  const lines = await ctx.db.query("journalLines").collect();
+  return {
+    outstandingMinor: await getReceivableOutstandingMinor(ctx, (await ctx.db.get(saleId))!.canonicalReceivableDocumentId!),
+    debitMinor: lines.reduce((sum, line) => sum + line.debitMinor, 0),
+    creditMinor: lines.reduce((sum, line) => sum + line.creditMinor, 0),
+    lineCount: lines.length,
+  };
+});
+
 describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved balance", () => {
   test("the two switches ship off (the doors are open)", () => {
     expect(CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED).toBe(false);
@@ -68,6 +81,7 @@ describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved 
     expect((await s.t.run((ctx) => ctx.db.get(approvalId)))?.consumedBySaleId).toBe(sale._id);
 
     // The customer pays the balance against the sale invoice; the claim is applied by the owner.
+    expect((await ledgerOf(s, sale._id)).outstandingMinor).toBe(BALANCE_MINOR);
     await s.accountant.as.mutation(api.collections.recordPayment, {
       orgId: s.orgId, customerId: s.customerId, amount: BALANCE_MINOR / 1000, method: "CASH", paymentDate: Date.now(),
       idempotencyKey: key(), invoiceSaleId: sale._id,
@@ -78,6 +92,11 @@ describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved 
       orgId: s.orgId, applicationId: claim._id, amountMinor: claim.amountMinor, idempotencyKey: key(),
     });
     expect((await s.t.run((ctx) => ctx.db.get(claim._id)))?.status).toBe("ACTIVE");
+    // The activation settles the invoice and the ledger still balances.
+    const ledger = await ledgerOf(s, sale._id);
+    expect(ledger.outstandingMinor).toBe(0);
+    expect(ledger.lineCount).toBeGreaterThan(0);
+    expect(ledger.debitMinor).toBe(ledger.creditMinor);
   });
 
   // Cash-only scope (coordinator 2026-12-05): the receipt doors ship open, but only for a cash sale. No mock: shipped switch values.
@@ -111,7 +130,7 @@ describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved 
     const refusal = await refusalDataOf(s.salesperson.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, {
       orgId: s.orgId, approvalId, status: "APPROVED", idempotencyKey: key(),
     }));
-    expect(refusal?.code).toBeTruthy();
+    expect(refusal?.code).toBe("FORBIDDEN");
     expect((await s.t.run((ctx) => ctx.db.get(approvalId)))?.status).toBe("PENDING");
   });
 });
