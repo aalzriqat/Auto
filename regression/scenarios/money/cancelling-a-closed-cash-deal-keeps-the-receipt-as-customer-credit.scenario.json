@@ -1,0 +1,45 @@
+{
+  "id": "cancelling-a-closed-cash-deal-keeps-the-receipt-as-customer-credit",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "applications.cancelApplication",
+      "input": {
+        "applicationId": "CLOSED_APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "customer.retainedCredit",
+      "value": "RECEIPT_TOTAL"
+    },
+    {
+      "observable": "payout.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-cancel-retain-credit",
+  "impl": {
+    "file": "convex/scrum968CashApplicationCancel.test.ts",
+    "testName": "an applied receipt returns to the customer's credit; nothing is paid out"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-cancel-credit",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "7d0c6959a00bff73178d2e83d0a0bae267bc2431c24407cec6125b9c9bdd98d7"
+}

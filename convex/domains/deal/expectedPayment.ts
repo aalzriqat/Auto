@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { assertCashBalanceTermsNotLocked } from "../../utils/cashBalanceTermsLock";
 import { assertRt11DoorAllowed } from "../../utils/rt11DoorContainment";
 import { isCashBalanceApprovalDisabled } from "../../utils/saleDebtContainment";
 import { type MutationCtx, type QueryCtx } from "../../_generated/server";
@@ -208,6 +209,8 @@ export async function executeCorrectExpectedPayment(
   if (app.status === "CANCELLED")
     throw new ConvexError("This application was cancelled.");
   await assertNoActiveDealUnwind(ctx, args.orgId, args.applicationId);
+  // SCRUM-968 A1: the promised date is an input of the approved balance; after handover it is frozen.
+  await assertCashBalanceTermsNotLocked(ctx, args.orgId, { applicationId: args.applicationId });
   if (
     app.disbursedAt !== undefined ||
     app.supplierDisbursementConfirmedAt !== undefined

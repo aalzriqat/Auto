@@ -1,0 +1,49 @@
+{
+  "id": "a-pending-receipt-is-named-as-a-close-warning-and-never-blocks",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "accounting.periodCloseReadiness",
+      "input": {
+        "periodId": "PERIOD_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "warnings.pendingInvoiceReceipt",
+      "value": 1
+    },
+    {
+      "observable": "blockers.count",
+      "value": 0
+    },
+    {
+      "observable": "claim.status",
+      "value": "PENDING"
+    }
+  ],
+  "matrixRow": "SCRUM968-close-pending-warning",
+  "impl": {
+    "file": "convex/scrum968PendingReceiptClose.test.ts",
+    "testName": "a PENDING receipt is named as a warning and is not a blocker; the claim is left untouched"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-close-warning",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "3225eab3d5bfb86e345640bd32ae4319c9952c23d5ae2120bae75594d9d6c18c"
+}

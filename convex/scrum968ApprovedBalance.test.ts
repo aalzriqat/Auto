@@ -393,10 +393,11 @@ describe("SCRUM-968 completion gates (G1, G2, G4): a cash application closes wit
   };
 
   test("closing readiness refuses an uncovered balance first, with its own code, and writes nothing", async () => {
+    // finalize needs a handover, so the code is the after-handover one (A5); the pre-handover text is in scrum968FlipBlockers.
     const s = await deal("gate_readiness_first");
     await ready(s);
     const before = await counts(s);
-    expect((await refusalDataOf(finalize(s)))?.code).toBe("CUSTOMER_BALANCE_NOT_COVERED");
+    expect((await refusalDataOf(finalize(s)))?.code).toBe("CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER");
     expect(await counts(s)).toEqual(before);
   });
   const approved = async (s: SeededCashApplicationDeal) => {

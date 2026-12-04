@@ -4,14 +4,13 @@ import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
 import { isSystemOwnerRole, PERMISSIONS, type Permission } from "./utils/permissions";
-import { assertOrgEconomicallyActive } from "./utils/orgLifecycle";
 import { orgResetState } from "./utils/orgResetGeneration";
 import { getOpenPeriodForDate } from "./accountingPeriods";
 import { auditLog } from "./financialAudit";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { openingJournalLines, openingLedgerHasActivity, verifiedOpeningVoidPair } from "./utils/openingVoidProof";
 import { openingChangeBoundary, refuseOpeningChange } from "./utils/openingMaintenanceErrors";
-import { prepareOpeningVoidTargets, removeOpeningVoidTargets } from "./utils/openingVoidCleanup";
+import { assertVoidStartable, prepareOpeningVoidTargets, removeOpeningVoidTargets } from "./utils/openingVoidCleanup";
 import { assertNoOpeningVoidReferences } from "./utils/openingVoidReferences";
 import { inTurn } from "./utils/transactionReadHeadroom";
 import { openingAllocationValidator } from "./utils/openingAllocationValidators";
@@ -35,7 +34,7 @@ async function requireOpeningMaintenanceAuthority(ctx: QueryCtx, draft: Opening)
 }
 
 async function inspectVoid(ctx: QueryCtx, draft: Opening) {
-  await assertOrgEconomicallyActive(ctx, draft.orgId);
+  await assertVoidStartable(ctx, draft);
   const org = await ctx.db.get(draft.orgId);
   if (orgResetState(org).inProgress || org?.openingCleanupPayableScan || org?.openingCleanupReferenceScan) refuseOpeningChange("OPENING_VOID_CONFLICT");
   if (draft.status !== "POSTED" || !draft.journalEntryId) refuseOpeningChange("OPENING_CHANGE_STATE");

@@ -17,8 +17,7 @@ import { PERMISSIONS } from "../utils/permissions";
 import { assertClearedChequeReturnAllowed } from "../utils/postDeliveryDoorContainment";
 import { RETAINED_CREDIT_MESSAGES } from "../utils/retainedCreditMessages";
 import { requireTenantAuth } from "../utils/tenancy";
-import { roundMoney } from "./amounts";
-import type { ReceivableStatus } from "./receivableState";
+import { reopenLegacyReceivableDebt } from "./receivableState";
 
 export async function returnClearedChequeHandler(
   ctx: MutationCtx,
@@ -181,30 +180,8 @@ export async function returnClearedChequeHandler(
        * payment survives the return. C5 is the control that stops "always
        * OPEN" — a surviving cash payment must still read PARTIALLY_PAID.
        */
-      const reopenLegacyReceivable = async (
-        receivableId: Id<"receivables">,
-        amountMinor: number
-      ) => {
-        const receivable = await ctx.db.get(receivableId);
-        if (!receivable || receivable.orgId !== args.orgId) return;
-        const outstandingAmount = roundMoney(
-          (receivable.outstandingAmount ?? 0) + fromMinorUnits(amountMinor, currency),
-          currency
-        );
-        const reopenedStatus: ReceivableStatus =
-          outstandingAmount <= 0
-            ? "PAID"
-            : receivable.dueDate < now
-              ? "OVERDUE"
-              : outstandingAmount >= receivable.originalAmount
-                ? "OPEN"
-                : "PARTIALLY_PAID";
-        await ctx.db.patch(receivable._id, {
-          outstandingAmount,
-          status: reopenedStatus,
-          updatedAt: now,
-        });
-      };
+      const reopenLegacyReceivable = (receivableId: Id<"receivables">, amountMinor: number) =>
+        reopenLegacyReceivableDebt(ctx, { orgId: args.orgId, receivableId, amountMinor, currency, now });
 
       if (clearedPayment) {
         // ── 1. PROVE THE WHOLE UNWIND BEFORE WRITING ANY OF IT ──────────────

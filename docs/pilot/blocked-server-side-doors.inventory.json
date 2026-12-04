@@ -1065,6 +1065,18 @@
   "ruling": "owner ruling needed"
  },
  {
+  "door": "collections.voidSaleInvoiceReceipt",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/collections/saleInvoiceReceiptVoid.ts",
+    "guard": "assertSaleInvoiceReceiptDoorsAllowed",
+    "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
+    "test": "convex/scrum968ReceiptVoid.test.ts"
+   }
+  ]
+ },
+ {
   "door": "customerFinanceCompanyPayments.confirmFirstPayment",
   "class": "ENABLED_CERTIFIED",
   "certification": {

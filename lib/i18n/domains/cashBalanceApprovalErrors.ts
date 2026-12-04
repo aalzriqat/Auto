@@ -2,6 +2,34 @@ import { defineBilingualMessages } from "../defineBilingualMessages";
 
 /** SCRUM-968: refusal texts for the cash-deal balance approval and the live handover gate, kept apart from common.ts under the file-size ratchet. */
 const messages = defineBilingualMessages({
+  ServerError_SALE_INVOICE_RECEIPT_CASH_ONLY: [
+    "Only a cash sale's invoice can receive a payment recorded against it. A financed or leased deal is paid through its own financing steps. Nothing has been changed.",
+    "يمكن تسجيل دفعة على فاتورة البيع النقدي فقط. الصفقة الممولة أو المؤجرة تُسدَّد عبر خطوات التمويل الخاصة بها. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_NOT_ELIGIBLE: [
+    "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque, a customer payout or a reconciled cashier day, can be voided. Nothing has been changed.",
+    "لا يمكن إلغاء هذه الدفعة من هنا. يمكن إلغاء الدفعة المسجلة على فاتورة بيع نقدي فقط، بشرط ألا تكون جزءًا من شيك تمت تسويته أو من دفعة مردودة للعميل أو من يوم صندوق تمت مطابقته. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_AFTER_CREDIT_REFUND: [
+    "Part of this receipt was already paid back to the customer, so it cannot be voided. An accountant must recover and reconcile that payout first. Nothing has been changed.",
+    "تم رد جزء من هذه الدفعة إلى العميل، لذا لا يمكن إلغاؤها. على المحاسب استرداد تلك الدفعة وتسويتها أولًا. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_SELF_REFUSED: [
+    "A receipt cannot be voided by the person who recorded it. Ask another finance manager to void it. Nothing has been changed.",
+    "لا يمكن إلغاء الدفعة من قبل الشخص الذي سجّلها. اطلب من مدير مالي آخر إلغاءها. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_PERIOD_CLOSED: [
+    "There is no open accounting period for today, so the receipt cannot be voided now. Ask an accountant to open the period first. Nothing has been changed.",
+    "لا توجد فترة محاسبية مفتوحة لهذا اليوم، لذا لا يمكن إلغاء الدفعة الآن. اطلب من المحاسب فتح الفترة أولًا. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_COMMISSION_PAID: [
+    "The commission on this sale was already paid because this receipt settled its invoice, so the receipt cannot be voided. An accountant must make a manual correction. Nothing has been changed.",
+    "تم دفع عمولة هذا البيع بعد أن سددت هذه الدفعة فاتورته، لذا لا يمكن إلغاء الدفعة. على المحاسب إجراء تصحيح يدوي. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_RECEIPT_VOID_SESSION_REFUSED: [
+    "A receipt cannot be voided from a support or impersonation session. Nothing has been changed.",
+    "لا يمكن إلغاء الدفعة من جلسة دعم أو انتحال. لم يتم تغيير أي شيء.",
+  ],
   ServerError_CASH_BALANCE_APPROVAL_UNAVAILABLE: [
     "Approving an unpaid balance on a cash deal is not available yet. Nothing has been changed.",
     "الموافقة على رصيد غير مدفوع في صفقة نقدية غير متاحة بعد. لم يتم تغيير أي شيء.",
@@ -49,6 +77,14 @@ const messages = defineBilingualMessages({
   ServerError_CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER: [
     "The vehicle has already been handed over, so this balance approval can no longer be cancelled or replaced. Finalize the deal. Nothing has been changed.",
     "تم تسليم المركبة بالفعل، لذا لا يمكن إلغاء موافقة الرصيد هذه أو استبدالها بعد الآن. أتمم الصفقة. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_CASH_PENDING_LOCKED_AFTER_HANDOVER: [
+    "The vehicle has already been handed over, so this pending balance request can no longer be cancelled. Reject it instead. Nothing has been changed.",
+    "تم تسليم المركبة بالفعل، لذا لا يمكن إلغاء طلب الرصيد المعلّق هذا بعد الآن. ارفضه بدلًا من ذلك. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_CASH_TERMS_LOCKED_AFTER_HANDOVER: [
+    "The vehicle has already been handed over under an approved balance, so the amounts and promised date it was approved for can no longer be changed. Finalize the deal, or cancel it. Nothing has been changed.",
+    "تم تسليم المركبة بالفعل بموجب رصيد موافق عليه، لذا لا يمكن تغيير المبالغ والتاريخ الموعود الذي تمت الموافقة عليه. أتمم الصفقة أو ألغها. لم يتم تغيير أي شيء.",
   ],
   ServerError_CASH_BALANCE_APPROVAL_REASON_REQUIRED: [
     "Give a reason of at most 500 characters. Nothing has been changed.",

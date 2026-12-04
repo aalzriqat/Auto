@@ -1,0 +1,45 @@
+{
+  "id": "an-impersonation-session-cannot-void-a-receipt",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER_IMPERSONATED",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "SESSION_REFUSED"
+    },
+    {
+      "observable": "claim.status",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-impersonated",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "an impersonation session is refused"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "b1ec7db4c0d30f503ef16964c651f761ce16483d01ffb8b583b112ce742f90bf"
+}

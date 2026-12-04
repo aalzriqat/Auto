@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { ReceivableCreditKey } from "../accounting/postingRules";
 import { openingReceivableBasis } from "../utils/openingReceivableBasis";
+import { fromMinorUnits } from "../utils/money";
 import { requireOwnedRow } from "../utils/tenancy";
 import { roundMoney } from "./amounts";
 
@@ -77,4 +78,31 @@ export async function applyPostedPayment(
     updatedAt: Date.now(),
   };
   await ctx.db.patch(receivable._id, patch);
+}
+
+/**
+ * Gives an amount back to a legacy receivable that an undone receipt had relieved. Status is derived from the
+ * debt's own due date, never hardcoded (`nextStatus` has no OPEN branch, and a full restoration must read OPEN):
+ * PAID when nothing is owed, OVERDUE when late, OPEN when the whole original is back, else PARTIALLY_PAID.
+ * Shared by the returned-cheque unwind and the sale-invoice receipt void (owner ruling c17783).
+ */
+export async function reopenLegacyReceivableDebt(
+  ctx: MutationCtx,
+  args: { orgId: Id<"organizations">; receivableId: Id<"receivables">; amountMinor: number; currency: string; now: number },
+): Promise<void> {
+  const receivable = await ctx.db.get(args.receivableId);
+  if (!receivable || receivable.orgId !== args.orgId) return;
+  const outstandingAmount = roundMoney(
+    (receivable.outstandingAmount ?? 0) + fromMinorUnits(args.amountMinor, args.currency),
+    args.currency,
+  );
+  const status: ReceivableStatus =
+    outstandingAmount <= 0
+      ? "PAID"
+      : receivable.dueDate < args.now
+        ? "OVERDUE"
+        : outstandingAmount >= receivable.originalAmount
+          ? "OPEN"
+          : "PARTIALLY_PAID";
+  await ctx.db.patch(receivable._id, { outstandingAmount, status, updatedAt: args.now });
 }

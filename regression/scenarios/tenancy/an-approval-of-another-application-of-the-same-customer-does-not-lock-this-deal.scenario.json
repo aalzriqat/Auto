@@ -1,0 +1,73 @@
+{
+  "id": "an-approval-of-another-application-of-the-same-customer-does-not-lock-this-deal",
+  "domain": "tenancy",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.voidDeposit",
+      "input": {
+        "depositId": "QUOTE_DEPOSIT_OF_OTHER_APPLICATION_OF_SAME_CUSTOMER"
+      }
+    },
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "applications.correctExpectedPayment",
+      "input": {
+        "applicationId": "OTHER_APPLICATION_OF_SAME_CUSTOMER"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "deposits.voidDeposit",
+      "input": {
+        "depositId": "QUOTELESS_NON_OPENING_DEPOSIT_OF_SAME_CUSTOMER"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.deposit.status",
+      "value": "VOIDED"
+    },
+    {
+      "observable": "step2.application.expectedPaymentDate",
+      "value": "UNSET"
+    },
+    {
+      "observable": "step3.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "step3.deposit.status",
+      "value": "HELD"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-tenancy",
+  "impl": {
+    "file": "convex/scrum968FlipBlockers.test.ts",
+    "testName": "one handed-over approval locks its own deal and the customer's quote-less deposits, and leaves another deal of the same customer open (scope of the lookup, one database)"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "473246fe3088d73c4f2ada8272d7a340b47f3b624c5959361f19290f3c5af64a"
+}

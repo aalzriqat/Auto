@@ -30,6 +30,10 @@ export const CASH_BALANCE_APPROVAL_MESSAGES = {
     "Only a pending or approved balance approval that has not been used can be cancelled. Nothing has been changed.",
   CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER:
     "The vehicle has already been handed over, so this balance approval can no longer be cancelled or replaced. Finalize the deal. Nothing has been changed.",
+  CASH_PENDING_LOCKED_AFTER_HANDOVER:
+    "The vehicle has already been handed over, so this pending balance request can no longer be cancelled. Reject it instead. Nothing has been changed.",
+  CASH_TERMS_LOCKED_AFTER_HANDOVER:
+    "The vehicle has already been handed over under an approved balance, so the amounts and promised date it was approved for can no longer be changed. Finalize the deal, or cancel it. Nothing has been changed.",
   CASH_BALANCE_APPROVAL_REASON_REQUIRED:
     "Give a reason of at most 500 characters. Nothing has been changed.",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY:

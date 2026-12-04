@@ -50,8 +50,28 @@ export async function seedCashApplicationDeal(
   const period = (await owner.as.query(api.accountingPeriods.list, { orgId }))[0];
   await owner.as.mutation(api.accountingPeriods.open, { orgId, periodId: period._id });
 
-  const priceJod = opts.priceJod ?? 20000;
   const customerId = await t.run((ctx) => ctx.db.insert("customers", { orgId, firstName: "Cash", lastName: "Buyer" }));
+  const added = await addCashApplication({ t, orgId, owner, salesperson, customerId }, tag, opts);
+  const { vehicleId, quoteId, applicationId, depositId, priceJod, depositJod } = added;
+  return { t, orgId, owner, salesperson, approver, accountant, customerId, vehicleId, quoteId, applicationId, depositId, priceJod, depositJod };
+}
+/** What a further application needs from an already seeded org (typed apart from the seed's return type, which it feeds). */
+export type CashApplicationBase = {
+  t: ReturnType<typeof convexTestWithComponents>;
+  orgId: Id<"organizations">;
+  owner: { userId: Id<"users">; as: ReturnType<ReturnType<typeof convexTestWithComponents>["withIdentity"]> };
+  salesperson: { userId: Id<"users"> };
+  customerId: Id<"customers">;
+};
+
+/** One more cash APPLICATION (own vehicle, quote, deposit) for the same customer of an already seeded org; `tag` keeps the VIN unique. */
+export async function addCashApplication(
+  base: CashApplicationBase,
+  tag: string,
+  opts: { depositJod?: number; priceJod?: number; beforeApplication?: (ids: { quoteId: Id<"quotes">; vehicleId: Id<"vehicles"> }) => Promise<void> } = {}
+) {
+  const { t, orgId, owner, salesperson, customerId } = base;
+  const priceJod = opts.priceJod ?? 20000;
   const vehicleId = await t.run((ctx) =>
     ctx.db.insert("vehicles", {
       orgId, vin: `VIN968${tag}`, make: "Toyota", model: "Camry", year: 2024, mileage: 0, color: "White", fuelType: "Petrol",
@@ -68,6 +88,7 @@ export async function seedCashApplicationDeal(
       orgId, quoteId, amount: depositJod, method: "CASH", idempotencyKey: crypto.randomUUID(),
     })) as Id<"deposits">;
   }
+  await opts.beforeApplication?.({ quoteId, vehicleId });
   const applicationId = await t.run(async (ctx) => {
     const quote = (await ctx.db.get(quoteId))!;
     const snapshot = {
@@ -84,6 +105,7 @@ export async function seedCashApplicationDeal(
       customerQuotePricingSnapshot: snapshot, createdAt: Date.now(), updatedAt: Date.now(),
     });
   });
-  return { t, orgId, owner, salesperson, approver, accountant, customerId, vehicleId, quoteId, applicationId, depositId, priceJod, depositJod };
+  return { vehicleId, quoteId, applicationId, depositId, priceJod, depositJod };
 }
+
 export type SeededCashApplicationDeal = Awaited<ReturnType<typeof seedCashApplicationDeal>>;
