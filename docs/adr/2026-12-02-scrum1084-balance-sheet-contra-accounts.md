@@ -16,3 +16,5 @@ Consequences.
 Alternatives rejected.
 - Flipping the normal side of 3300 and 1510 in the chart: it changes how every ledger view presents them and rewrites what existing rows mean.
 - Routing every report through the helper: the income statement sums by type and no income or expense account has a side opposite to its type (the live chart was read on 2026-12-02: only 3300 and 1510 differ); the partner-capital reconciliation already nets capital and drawings.
+
+Amendment 2026-12-04, the contra flag. [SCRUM-1086](https://autoflowdealer.atlassian.net/browse/SCRUM-1086) decision c26671, under SCRUM-760 gate item 1 (the enabled Accounting is correct and truthful): every balance-sheet row carries `isContra`, true exactly when its section total subtracts the row. `isContraToSection` in `sectionSignedBalance.ts` decides both the flag and the sign, so they cannot disagree. Today only 3300 and 1510 are contra. The field is additive: no figure, total or permission changes, and role policy is unchanged. The screen marker is the second change; no partner draw is recorded in production until both are deployed.
