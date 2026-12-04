@@ -1,3 +1,11 @@
+import { defineBilingualMessages } from "../defineBilingualMessages";
+
+// SCRUM-1086: a balance sheet contra row (Partner Drawings, Accumulated Depreciation) is subtracted from its section
+const balanceSheetContraMessages = defineBilingualMessages({
+  BalanceSheetContraLess: ["Less:", "يُطرح:"],
+  BalanceSheetContraDeducted: ["deducted from the section total", "مطروح من مجموع القسم"],
+});
+
 export const reportsEn = {
   // Tab labels
   SalesProfit: "Sales & Profit",
@@ -118,6 +126,8 @@ export const reportsEn = {
   NoExpensesFoundPeriod: "No expenses found in this period.",
   NoPerformanceData: "No performance data found in this period.",
   NoLeadMetrics: "No lead metrics found in this period.",
+
+  ...balanceSheetContraMessages.en,
 };
 
 export const reportsAr = {
@@ -228,4 +238,6 @@ export const reportsAr = {
   NoExpensesFoundPeriod: "لم يتم العثور على مصروفات في هذه الفترة.",
   NoPerformanceData: "لم يتم العثور على بيانات أداء في هذه الفترة.",
   NoLeadMetrics: "لم يتم العثور على مقاييس عملاء محتملين في هذه الفترة.",
+
+  ...balanceSheetContraMessages.ar,
 };

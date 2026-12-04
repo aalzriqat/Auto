@@ -38,8 +38,6 @@ export const CASH_BALANCE_APPROVAL_MESSAGES = {
     "Give a reason of at most 500 characters. Nothing has been changed.",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY:
     "An unpaid balance cannot be approved on a sale with more than one vehicle. Nothing has been changed.",
-  CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL:
-    "Another approved balance of this customer already counts an opening deposit this sale could count. Finalize or cancel that deal first, then request this balance. Nothing has been changed.",
   CASH_HANDOVER_BALANCE_UNAPPROVED:
     "This cash deal still has an unpaid balance. Record the payment as a deposit, or get the balance approved, before handing over the vehicle. Nothing has been changed.",
 } as const satisfies Partial<Record<AppErrorCode, string>>;

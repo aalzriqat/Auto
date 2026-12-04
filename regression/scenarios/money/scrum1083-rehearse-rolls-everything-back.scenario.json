@@ -1,0 +1,46 @@
+{
+  "id": "scrum1083-rehearse-rolls-everything-back",
+  "fingerprint": "7e2524e691dbcb87aa9dbc8fc862d882427a6c36601f1eb67ccbcb407da40e78",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-02"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "rehearse"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "SCRUM1083_REHEARSAL_ROLLED_BACK",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1083NovemberClose.test.ts",
+    "testName": "rehearse does everything, reads back, rolls back with a result and writes nothing"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

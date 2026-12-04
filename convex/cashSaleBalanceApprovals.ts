@@ -17,8 +17,6 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { writeAuditLog } from "./utils/auditLog";
 import { applicationCashTerms, approvalVerdict } from "./utils/cashBalanceApproval";
-import { getOrgCurrency } from "./accounting/workflowHooks";
-import { assertOpeningCoverIndependentOfOtherApprovals } from "./utils/openingDepositSelection";
 import { cashBalanceRequestVerdict } from "./utils/cashBalanceRequestEligibility";
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
@@ -98,7 +96,6 @@ export const requestBalanceApproval = mutation({
           app, terms, now, liveApprovalCount: live.length, timeZone: await getOrgTimeZone(ctx, args.orgId),
         });
         if (!verdict.ok) return refuse(verdict.code);
-        await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
         const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
@@ -184,24 +181,29 @@ export const decideBalanceApproval = mutation({
         const selfApprovedAsOwner = args.status === "APPROVED" && isOwn;
         if (selfApprovedAsOwner && !isSystemOwnerRole(role)) refuse("CASH_BALANCE_APPROVAL_SELF_APPROVAL_REFUSED");
 
+        let openingDepositIds: Id<"deposits">[] | undefined;
         if (args.status === "APPROVED") {
           assertApplicationOpen(app);
           const now = Date.now();
+          const terms = await applicationCashTerms(ctx, app);
           const verdict = approvalVerdict(
             { ...approval, status: "APPROVED" },
             app,
-            await applicationCashTerms(ctx, app),
+            terms,
             now,
             await getOrgTimeZone(ctx, args.orgId)
           );
           if (!verdict.valid) {
             return refuse(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_TERMS_CHANGED");
           }
-          await assertOpeningCoverIndependentOfOtherApprovals(ctx, { orgId: args.orgId, customerId: app.customerId, vehicleId: app.vehicleId, quoteId: app.quoteId, currency: await getOrgCurrency(ctx, args.orgId) });
+          // The approval OWNS the opening rows these terms counted (SCRUM-968 round 8): the verdict above proved the fingerprint, whose
+          // openingDepositMinor is the sum of exactly these rows. Recorded once, here, and never rewritten.
+          if (terms.kind === "CASH") openingDepositIds = terms.openingDepositIds;
         }
 
         await ctx.db.patch(approval._id, {
           status: args.status,
+          ...(openingDepositIds ? { openingDepositIds } : {}),
           decidedBy: user._id,
           decidedAt: Date.now(),
           decisionNotes: args.decisionNotes?.trim() || undefined,

@@ -11,6 +11,7 @@ import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { isCommissionOwed } from "./utils/commission";
+import { PERMISSIONS, type Permission } from "./utils/permissions";
 
 const pilot = vi.hoisted(() => ({ balanceDisabled: false, payoutDisabled: true, invoiceDoorsDisabled: false }));
 vi.mock("./utils/saleDebtContainment", async (importOriginal) =>
@@ -144,7 +145,24 @@ describe("SCRUM-968 held commissions: the listing", () => {
 
   test("only a user who can view payroll may read it; a stranger to the organization cannot", async () => {
     const { s } = await balanceSale("h_auth");
-    await expect(s.accountant.as.query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId })).rejects.toThrow();
-    await expect(s.t.withIdentity({ subject: "not-a-member" }).query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId })).rejects.toThrow();
+    await expect(s.accountant.as.query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(s.t.withIdentity({ subject: "not-a-member" }).query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId })).rejects.toMatchObject({ data: { code: "USER_NOT_FOUND" } });
+  });
+
+  test("a non-owner whose role grants view:payroll but not manage:payroll reads the list; one with manage:payroll alone is refused", async () => {
+    const { s, saleId } = await balanceSale("h_auth_pos");
+    const member = async (clerkId: string, permissions: Permission[]) => {
+      await s.t.run(async (ctx) => {
+        const userId = await ctx.db.insert("users", { clerkId, email: `${clerkId}@e.com`, name: clerkId });
+        const roleId = await ctx.db.insert("roles", { orgId: s.orgId, name: clerkId, permissions });
+        await ctx.db.insert("memberships", { orgId: s.orgId, userId, roleId });
+      });
+      return s.t.withIdentity({ subject: clerkId, clerkId });
+    };
+    const viewer = await member("h_viewer", [PERMISSIONS.VIEW_PAYROLL]);
+    const result = await viewer.query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId });
+    expect(result.held.map((row) => row.saleId)).toEqual([saleId]);
+    const manager = await member("h_manager_only", [PERMISSIONS.MANAGE_PAYROLL]);
+    await expect(manager.query(api.commissionHolds.listHeldCommissions, { orgId: s.orgId })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   });
 });

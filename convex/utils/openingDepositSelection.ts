@@ -1,8 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import { ConvexError } from "convex/values";
-import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
-import { otherLiveApprovalsCountingOpening } from "./cashBalanceTermsLock";
+import { liveApprovalsOfCustomer } from "./cashBalanceTermsLock";
 import { toMinorUnits } from "./money";
 
 /**
@@ -18,10 +17,9 @@ import { toMinorUnits } from "./money";
  *     customer credit and is taken by the customer's sale.
  *   - A row is taken whole or not at all, and never beyond what the customer was
  *     billed. A row that does not fit stays HELD for a later sale.
- *   - SCRUM-968 rounds 6-7: while ANOTHER sale's approved balance is live and its car has left, a row that approval could
- *     have counted (a row naming no VIN, or that approval's own VIN) is not taken: it is an input of that approval's terms.
- *     A row naming this sale's own VIN stays this sale's. The sale then sees less cover, so pay-first refuses it, and the
- *     approved deal's own sale (its quote) still takes everything it was approved with.
+ *   - SCRUM-968 round 8: a balance approval OWNS the rows its terms counted (`openingDepositIds`, recorded when it is approved).
+ *     The approved deal takes exactly those and nothing released or added since; every other sale leaves every row any live
+ *     approval of the customer holds (handed over or not), so it sees less cover and pay-first refuses it.
  *
  * Imports only types, `./money`, `convex/values` and the terms lock (itself a leaf over the approval refusal), so the
  * gate and the writer can both import it without creating a cycle.
@@ -60,33 +58,19 @@ export async function eligibleOpeningRows(ctx: QueryCtx | MutationCtx, args: Ope
   return eligible;
 }
 
-/** What an approval counting opening deposits could have counted: a row naming no VIN, or the approval's own VIN. */
-const couldBeCountedBy = (approval: Doc<"cashSaleBalanceApprovals">, row: Doc<"deposits">): boolean =>
-  row.vehicleId === undefined || row.vehicleId === approval.vehicleId;
-
 /**
- * SCRUM-968 round 7: no approved deal may depend on another deal's lifetime. A balance approval for a sale is refused while another
- * live approval of the customer counts opening deposits and a row it could count is one this sale could count too: when that deal
- * finalizes or is cancelled the row would reappear or vanish and this approval would turn TERMS_CHANGED after the car left.
+ * Whether a live approval holds `row` against every other sale. An approval that recorded its rows holds exactly those; one with
+ * nothing recorded (a legacy row) is NOT an empty list: it holds every row it could count (a row naming no VIN, or its own VIN).
  */
-export async function assertOpeningCoverIndependentOfOtherApprovals(
-  ctx: QueryCtx | MutationCtx,
-  args: OpeningRowQuery & { quoteId: Id<"quotes"> }
-): Promise<void> {
-  const rows = await eligibleOpeningRows(ctx, args);
-  if (rows.length === 0) return;
-  const others = await otherLiveApprovalsCountingOpening(ctx, args.orgId, args.customerId, args.quoteId, {
-    handedOverOnly: false, ownApprovalShortCircuits: false,
-  });
-  if (others.some((approval) => rows.some((row) => couldBeCountedBy(approval, row)))) {
-    refuseCashBalanceApproval("CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL");
-  }
-}
+const holds = (approval: Doc<"cashSaleBalanceApprovals">, row: Doc<"deposits">): boolean =>
+  approval.openingDepositIds === undefined
+    ? row.vehicleId === undefined || row.vehicleId === approval.vehicleId
+    : approval.openingDepositIds.includes(row._id);
 
 export async function selectOpeningDepositsForSale(
   ctx: QueryCtx | MutationCtx,
   args: OpeningRowQuery & {
-    /** The asking sale's own quote: its own approval never excludes the deposits it was approved with. */
+    /** The asking sale's own quote: it finds the sale's own live approval, if any. */
     quoteId?: Id<"quotes">;
     /** What the customer was billed and has not already covered by another deposit. */
     capMinor: number;
@@ -96,10 +80,16 @@ export async function selectOpeningDepositsForSale(
 
   let eligible = await eligibleOpeningRows(ctx, args);
   if (eligible.length === 0) return [];
-  const heldByOthers = await otherLiveApprovalsCountingOpening(ctx, args.orgId, args.customerId, args.quoteId, {
-    handedOverOnly: true, ownApprovalShortCircuits: true,
-  });
-  eligible = eligible.filter((row) => !heldByOthers.some((approval) => couldBeCountedBy(approval, row)));
+  const live = await liveApprovalsOfCustomer(ctx, args.orgId, args.customerId, args.quoteId);
+  if (live.kind === "AMBIGUOUS") return [];
+  if (live.kind === "OWN") {
+    // The approved deal takes exactly the rows its terms were approved with, never one released or added since. A legacy approval
+    // with nothing recorded keeps taking what the live set gives it, as it did before rows were recorded.
+    const recorded = live.approval.openingDepositIds;
+    if (recorded !== undefined) eligible = eligible.filter((row) => recorded.includes(row._id));
+  } else {
+    eligible = eligible.filter((row) => !live.approvals.some((approval) => holds(approval, row)));
+  }
   if (eligible.length === 0) return [];
   const customer = await ctx.db.get(args.customerId);
   if (!customer || customer.orgId !== args.orgId || customer.isDeleted) return [];

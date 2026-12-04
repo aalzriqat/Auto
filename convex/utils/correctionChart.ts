@@ -1,5 +1,6 @@
 import type { DefaultAccountDef } from "./chartTypes";
 import { PRE_SYSTEM_CHART_ROWS, PRE_SYSTEM_KEYS } from "./preSystemChart";
+import { CLOSE_DIFFERENCE_KEYS } from "./closeDifferenceChart";
 
 /**
  * SCRUM-1019: the two liability accounts that carry cash the showroom holds for, or has borrowed from, people who are
@@ -40,5 +41,6 @@ export const CORRECTION_CHART_ROWS: DefaultAccountDef[] = [
 ];
 
 /** The system accounts that are not in REQUIRED_SYSTEM_KEYS (SCRUM-997 and SCRUM-1019), as one spread for defaultChart.ts under its file-size ratchet. */
-export const CHART_ADDITION_KEYS = { ...PRE_SYSTEM_KEYS, ...CORRECTION_KEYS } as const;
+// SCRUM-1083: CLOSE_DIFFERENCE_KEYS is the KEY only; the account row is created by the one-time door, not given to every organisation.
+export const CHART_ADDITION_KEYS = { ...PRE_SYSTEM_KEYS, ...CORRECTION_KEYS, ...CLOSE_DIFFERENCE_KEYS } as const;
 export const CHART_ADDITION_ROWS: DefaultAccountDef[] = [...PRE_SYSTEM_CHART_ROWS, ...CORRECTION_CHART_ROWS];

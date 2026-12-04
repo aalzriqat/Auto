@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-pinned-payroll-run-not-cancelled-is-refused",
+  "fingerprint": "a468d5c52452d2a712cfc57d727692a2b1a94ca2a51c6f6bb67c38d692c2f08a",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "baseline": "PINNED_RUN_NOT_CANCELLED",
+        "confirm": "SCRUM-1083",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "testName": "a pinned November payroll run that is no longer CANCELLED is refused with no writes",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

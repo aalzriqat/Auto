@@ -75,9 +75,11 @@ export const AppErrorCode = {
   ALREADY_ADMIN: "ALREADY_ADMIN",
   CANNOT_REMOVE_OWNER: "CANNOT_REMOVE_OWNER",
   CANNOT_CHANGE_OWNER_ROLE: "CANNOT_CHANGE_OWNER_ROLE",
-  // SCRUM-51. Claims is retired as an accounting authority; its five writers refuse rather than open a second finance-company receivable.
+  // SCRUM-51. Claims is retired as an accounting authority; its five
+  // writers refuse rather than open a second finance-company receivable.
   CLAIMS_RETIRED: "CLAIMS_RETIRED",
-  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door that would create or finalize a deal in one refuses with this code.
+  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door
+  // that would create or finalize a deal in one refuses with this code.
   DEAL_MODE_RETIRED: "DEAL_MODE_RETIRED",
   // SCRUM-504. A financed sale exists only through the Deal (`applications.finalizeDeal`),
   // which carries the finance application; a sale door that names FINANCED without one refuses.
@@ -291,7 +293,6 @@ export const AppErrorCode = {
   CASH_TERMS_LOCKED_AFTER_HANDOVER: "CASH_TERMS_LOCKED_AFTER_HANDOVER",
   CASH_BALANCE_APPROVAL_REASON_REQUIRED: "CASH_BALANCE_APPROVAL_REASON_REQUIRED",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY: "CASH_BALANCE_SINGLE_VEHICLE_ONLY",
-  CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL",
   CASH_HANDOVER_BALANCE_UNAPPROVED: "CASH_HANDOVER_BALANCE_UNAPPROVED",
   // SCRUM-724/SCRUM-795 c22479 + Sol Q7: pilot containment of customer-credit payouts. Translated under ServerError_<code>.
   CUSTOMER_CREDIT_PAYOUT_DISABLED: "CUSTOMER_CREDIT_PAYOUT_DISABLED",
@@ -436,11 +437,9 @@ export const AppErrorCode = {
   DEAL_UNWIND_ALLOCATION_SHAPE: "DEAL_UNWIND_ALLOCATION_SHAPE",
   DEAL_UNWIND_REVERSAL_UNPROVEN: "DEAL_UNWIND_REVERSAL_UNPROVEN",
   DEAL_UNWIND_DISPOSITION_REQUIRED: "DEAL_UNWIND_DISPOSITION_REQUIRED",
-  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts. Translated under ServerError_<code>.
   DEPOSIT_OTHER_TREATMENT_DISABLED: "DEPOSIT_OTHER_TREATMENT_DISABLED",
-  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts. Translated under ServerError_<code>.
   OPENING_DEPOSIT_PAYOUT_REFUSED: "OPENING_DEPOSIT_PAYOUT_REFUSED",
   OPENING_REFUND_BANK_PILOT_DISABLED: "OPENING_REFUND_BANK_PILOT_DISABLED",
   OPENING_REFUND_PAYOUT_TIME_INVALID: "OPENING_REFUND_PAYOUT_TIME_INVALID",
@@ -460,8 +459,7 @@ export const AppErrorCode = {
   SUPPLIER_AMOUNT_PRECISION: "SUPPLIER_AMOUNT_PRECISION",
   TRADE_IN_VALUE_PRECISION: "TRADE_IN_VALUE_PRECISION",
   SUPPLIER_PAYMENT_CHANGED: "SUPPLIER_PAYMENT_CHANGED",
-  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts. Translated under ServerError_<code>.
   OPENING_INVENTORY_SOURCED_REFUSED: "OPENING_INVENTORY_SOURCED_REFUSED",
   // SCRUM-766 PR-C follow-up (SCRUM-760 c23812 ruling 3): a supplier concession is refused on a deal that does
   // not close on the current (v3) sale plan with a finance company. Message in convex/utils/supplierConcession.ts;
@@ -531,6 +529,8 @@ export const AppErrorCode = {
   PRE_SYSTEM_UNDO_STATE: "PRE_SYSTEM_UNDO_STATE",
   POST_CUTOVER_NOT_REVERSIBLE: "POST_CUTOVER_NOT_REVERSIBLE",
   POST_CUTOVER_OFFSET_ACTIVE: "POST_CUTOVER_OFFSET_ACTIVE",
+  NOVEMBER_CLOSE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_NOT_REVERSIBLE",
+  NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE",
 } as const;
 
 export type AppErrorCode = typeof AppErrorCode[keyof typeof AppErrorCode];

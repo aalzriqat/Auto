@@ -80,3 +80,25 @@ test("a partner draw reduces equity by the draw and the sheet stays balanced", a
     expect(bs.equityRows.find((row) => row.code === "3300")?.netMinor).toBe(100_000);
   });
 });
+
+// SCRUM-1086: the report tells the screen which rows are contra (deducted from their section), derived from the
+// same predicate that signs them. Additive: no figure moves (the SCRUM-1084 test above pins every figure).
+test("SCRUM-1086: Partner Drawings is flagged contra in equity and ordinary rows are not", async () => {
+  await withFrozenScheduler(async () => {
+    const seed = await fixture();
+    const partnerId = await openWithPartnerCapital(seed);
+    await seed.owner.mutation(api.partnerEquity.recordEquityMovement, {
+      orgId: seed.orgId, partnerId, type: "DRAW", amountMinor: 100_000, paymentMethod: "CASH",
+      occurredAt: seed.asOfDate, idempotencyKey: "contra-flag-draw",
+    });
+    await settleScheduledOnly(seed.t, seed.orgId);
+    const bs = await sheet(seed);
+    expect(bs.equityRows.find((row) => row.code === "3300")?.isContra).toBe(true);
+    expect(bs.equityRows.filter((row) => row.code !== "3300").map((row) => row.isContra)).toEqual([false]);
+    expect(bs.assetRows.length).toBeGreaterThan(0);
+    expect(bs.assetRows.every((row) => row.isContra === false)).toBe(true);
+    expect(bs.liabilityRows.every((row) => row.isContra === false)).toBe(true);
+    // Figures are unchanged by the flag.
+    expect(bs).toMatchObject({ totalAssets: 200_000, totalEquity: 200_000, isBalanced: true });
+  });
+});

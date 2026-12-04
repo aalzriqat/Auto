@@ -70,6 +70,7 @@ async function dealAWithSecondSale(tag: string, bDepositJod: number) {
   const b: SeededCashApplicationDeal = { ...a, ...added, depositId: added.depositId as never };
   return { a, b, approvalId, openingId };
 }
+const approvalOf = (s: SeededCashApplicationDeal, id: Id<"cashSaleBalanceApprovals">) => s.t.run((ctx) => ctx.db.get(id));
 const depositStatus = (s: SeededCashApplicationDeal, id: Id<"deposits">) => s.t.run(async (ctx) => (await ctx.db.get(id))?.status);
 
 describe("an unbound opening deposit that is an input of another deal's live handed-over approval", () => {
@@ -97,14 +98,16 @@ describe("an unbound opening deposit that is an input of another deal's live han
     expect(await depositStatus(a, openingId)).toBe("APPLIED");
   });
 
-  test("before A is handed over nothing is locked: another sale may still take the opening deposit", async () => {
-    const { b, openingId, a } = await dealAWithSecondSale("o6_before", 19000);
-    await handover(b);
-    await declareNoCosts(b);
-    await finalize(b);
+  test("the row is A's from the moment A is approved, handed over or not: another sale cannot take it, and A still finalizes with it (round 8)", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o6_before", 19000);
+    expect(await refusalDataOf(handover(b))).toMatchObject({ code: "CASH_HANDOVER_BALANCE_UNAPPROVED" });
+    expect(await depositStatus(a, openingId)).toBe("HELD");
+    await handover(a);
+    await declareNoCosts(a);
+    await finalize(a);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
     expect(await depositStatus(a, openingId)).toBe("APPLIED");
-  });
-});
+  });});
 
 /** A reservation that names the car (B's own), so only a sale of that VIN may take it. */
 const boundOpening = (s: SeededCashApplicationDeal, vehicleId: Id<"vehicles">) =>
@@ -131,23 +134,38 @@ describe("the exclusion hides only what the approved deal could have counted (ro
     expect(await depositStatus(a, ownCarId)).toBe("APPLIED");
   });
 
-  test("a balance approval for another sale is refused while a live approval counts a deposit that sale could count (so no approved deal depends on another's lifetime)", async () => {
-    const { b } = await dealAWithSecondSale("o7_request", 5000);
-    expect(await refusalDataOf(request(b))).toMatchObject({ code: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL" });
+  test("a balance approval for another sale simply sees less cover while a live approval holds the row, and stays valid whatever happens to that deal (no approved deal depends on another's lifetime)", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_request", 5000);
+    const bApproval = await request(b);
+    await decide(b, bApproval);
+    expect(await approvalOf(b, bApproval)).toMatchObject({ openingDepositMinor: 0, balanceMinor: 15_000_000, openingDepositIds: [] });
+    await handover(a);
+    await handover(b);
+    await declareNoCosts(a);
+    await declareNoCosts(b);
+    await finalize(a);
+    expect(await depositStatus(a, openingId)).toBe("APPLIED");
+    await finalize(b);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
+    expect(await statusOf(b, bApproval)).toBe("CONSUMED");
   });
 
-  test("a pending request made before the other approval cannot be approved while that approval is live", async () => {
+  test("a pending request made before the other approval cannot be approved with the row the other approval recorded: two approvals never record the same row", async () => {
     const a = await seedCashApplicationDeal("o7_decide", MODULES);
     await a.t.run((ctx) => ctx.db.patch(a.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
     const added = await addCashApplication(a, "o7_decideb", { depositJod: 5000 });
     const b: SeededCashApplicationDeal = { ...a, ...added, depositId: added.depositId as never };
     await a.t.run((ctx) => ctx.db.patch(added.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
-    await unboundOpening(a);
+    const openingId = await unboundOpening(a);
     const pendingB = await request(b);
-    await decide(a, await request(a));
-    expect(await refusalDataOf(decide(b, pendingB))).toMatchObject({ code: "CASH_BALANCE_OPENING_DEPOSIT_IN_ANOTHER_APPROVAL" });
+    const aApproval = await request(a);
+    await decide(a, aApproval);
+    expect(await refusalDataOf(decide(b, pendingB))).toMatchObject({ code: "CASH_BALANCE_APPROVAL_TERMS_CHANGED" });
+    expect((await approvalOf(a, aApproval))?.openingDepositIds).toEqual([openingId]);
+    const again = await request(b);
+    await decide(b, again);
+    expect((await approvalOf(b, again))?.openingDepositIds).toEqual([]);
   });
-
   test("unrelated live approvals elsewhere in the organisation never strand an approved deal's finalize", async () => {
     const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_org_wide", 5000);
     await handover(a);
@@ -173,11 +191,12 @@ describe("the approved deal's own shortcut (round 7)", () => {
     const { a, b, approvalId, openingId } = await dealAWithSecondSale("o7_same_customer", 19000);
     await handover(a);
     await declareNoCosts(a);
+    const third = await addCashApplication(a, "o7_same_customer_c", { depositJod: 5000 });
     await a.t.run(async (ctx) => {
       const { _id, _creationTime, ...row } = (await ctx.db.get(approvalId))!;
       for (let i = 0; i < 51; i++) {
         await ctx.db.insert("cashSaleBalanceApprovals", {
-          ...row, applicationId: b.applicationId, vehicleId: b.vehicleId, openingDepositMinor: 0, idempotencyKey: `same-customer-${i}`,
+          ...row, applicationId: third.applicationId, quoteId: third.quoteId, vehicleId: third.vehicleId, openingDepositMinor: 0, openingDepositIds: [], idempotencyKey: `same-customer-${i}`,
         });
       }
     });
@@ -186,5 +205,71 @@ describe("the approved deal's own shortcut (round 7)", () => {
     await finalize(a);
     expect(await statusOf(a, approvalId)).toBe("CONSUMED");
     expect(await depositStatus(a, openingId)).toBe("APPLIED");
+  });
+});
+
+describe("the approval owns the opening rows its terms counted (round 8)", () => {
+  const cancelReservation = (s: SeededCashApplicationDeal, depositId: Id<"deposits">) =>
+    s.owner.as.mutation(api.openingDepositRefunds.cancelOpeningRefundReservation, {
+      orgId: s.orgId, depositId, reservationKey: "reservation-1", confirmedUnpaid: true, reason: "payout never happened",
+    });
+  const reservedUnbound = (s: SeededCashApplicationDeal) =>
+    s.t.run(async (ctx) => {
+      const period = (await ctx.db.query("accountingPeriods").first())!;
+      return ctx.db.insert("deposits", {
+        orgId: s.orgId, customerId: s.customerId, amount: 1000, amountMinor: 1_000_000, currency: "JOD", status: "HELD",
+        holdActive: false, usesVehicleHoldRows: false, origin: "OPENING", openingDepositKind: "RESERVATION",
+        openingRefundReservation: { key: "reservation-1", reservedBy: s.owner.userId, reservedAt: Date.now(), periodId: period._id, method: "CASH" },
+        createdBy: s.owner.userId, createdAt: Date.now(),
+      });
+    });
+  const setPayment = (s: SeededCashApplicationDeal) =>
+    s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
+
+  test("Seat 2's sequence: B approved without the row, the reservation cancelled, A approved with it and handed over; B can never take it and A finalizes", async () => {
+    const a = await seedCashApplicationDeal("o8_seat2", MODULES);
+    const added = await addCashApplication(a, "o8_seat2b", { depositJod: 19000 });
+    const b: SeededCashApplicationDeal = { ...a, ...added, depositId: added.depositId as never };
+    await setPayment(a);
+    await setPayment(b);
+    const rowId = await reservedUnbound(a);
+    const bApproval = await request(b);
+    await decide(b, bApproval);
+    await cancelReservation(a, rowId);
+    const aApproval = await request(a);
+    await decide(a, aApproval);
+    await handover(a);
+    await handover(b);
+    await declareNoCosts(a);
+    await declareNoCosts(b);
+    await finalize(b);
+    expect(await depositStatus(a, rowId)).toBe("HELD");
+    expect(await statusOf(b, bApproval)).toBe("CONSUMED");
+    await finalize(a);
+    expect(await statusOf(a, aApproval)).toBe("CONSUMED");
+    expect(await depositStatus(a, rowId)).toBe("APPLIED");
+  });
+
+  test("a deposit added after the approval never enters the approved terms: A finalizes without it and it stays HELD", async () => {
+    const { a, approvalId, openingId } = await dealAWithSecondSale("o8_added", 5000);
+    const lateId = await unboundOpening(a);
+    await handover(a);
+    await declareNoCosts(a);
+    await finalize(a);
+    expect(await statusOf(a, approvalId)).toBe("CONSUMED");
+    expect(await depositStatus(a, openingId)).toBe("APPLIED");
+    expect(await depositStatus(a, lateId)).toBe("HELD");
+  });
+
+  test("the approval records the exact rows its terms counted", async () => {
+    const { a, approvalId, openingId } = await dealAWithSecondSale("o8_records", 5000);
+    expect(await approvalOf(a, approvalId)).toMatchObject({ openingDepositMinor: 1_000_000, openingDepositIds: [openingId] });
+  });
+
+  test("an approval with no recorded rows (legacy) is not an empty list: it holds every row it could count against another sale", async () => {
+    const { a, b, approvalId, openingId } = await dealAWithSecondSale("o8_legacy", 19000);
+    await a.t.run((ctx) => ctx.db.patch(approvalId, { openingDepositIds: undefined }));
+    expect(await refusalDataOf(handover(b))).toMatchObject({ code: "CASH_HANDOVER_BALANCE_UNAPPROVED" });
+    expect(await depositStatus(a, openingId)).toBe("HELD");
   });
 });

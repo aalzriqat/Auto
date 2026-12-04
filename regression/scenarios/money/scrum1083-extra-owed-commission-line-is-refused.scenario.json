@@ -1,0 +1,47 @@
+{
+  "id": "scrum1083-extra-owed-commission-line-is-refused",
+  "fingerprint": "261ee3bdc5d88136bc1316096cbea20a520be0f6237460428b6ba692ce477a3f",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-03"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "baseline": "EXTRA_OWED_LINE",
+        "confirm": "SCRUM-1083",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "testName": "an extra owed commission line beyond the pinned ones is refused with no writes",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

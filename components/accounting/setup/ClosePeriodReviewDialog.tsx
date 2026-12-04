@@ -28,6 +28,8 @@ import {
   OPENING_DIFFERENCE_WARNING_BY_FAMILY,
   OPENING_RECON_UNAVAILABLE_WARNING_BY_FAMILY,
   CUSTOMER_DEPOSITS_RECON_UNAVAILABLE_WARNING,
+  CLOSE_DIFFERENCE_OPEN_WARNING,
+  CLOSE_DIFFERENCE_UNAVAILABLE_WARNING,
   OPENING_SUSPENSE_OPEN_WARNING,
   OPENING_SUSPENSE_UNAVAILABLE_WARNING,
   SUPPLIER_PAYABLES_RECON_INCONSISTENT_REFERENCE_WARNING,
@@ -66,6 +68,9 @@ const KNOWN_WARNING_KEYS: Readonly<Record<string, string>> = {
   // Owner ruling 2026-11-04: the opening difference sits in suspense as an open item, never closed to equity.
   [OPENING_SUSPENSE_OPEN_WARNING]: "ClosePeriodWarnOpeningSuspenseOpen",
   [OPENING_SUSPENSE_UNAVAILABLE_WARNING]: "ClosePeriodWarnOpeningSuspenseUnavailable",
+  // SCRUM-1083: the owner-approved unexplained November 2026 difference (account 1910) stays visible until reclassified.
+  [CLOSE_DIFFERENCE_OPEN_WARNING]: "ClosePeriodWarnCloseDifferenceOpen",
+  [CLOSE_DIFFERENCE_UNAVAILABLE_WARNING]: "ClosePeriodWarnCloseDifferenceUnavailable",
 };
 
 function displayWarning(warning: string, t: Translate): string {

@@ -151,6 +151,22 @@ describe("SCRUM-968 receipt void: what it undoes", () => {
     expect(await codeOf(voidIt(s, paymentId))).toBe("RECEIPT_VOID_NOT_ELIGIBLE");
     expect(await snapshot(s)).toEqual(done);
   });
+
+  test("the same key with a different reason is refused and a replay leaves the ledger net exactly where the first void put it", async () => {
+    const s = await seed("v_replay_scope");
+    const paymentId = await record(s);
+    const first = key();
+    await voidIt(s, paymentId, s.peerAs, first);
+    const done = await snapshot(s);
+    const ledgerDone = await ledger(s);
+    await voidIt(s, paymentId, s.peerAs, first);
+    expect(await ledger(s)).toEqual(ledgerDone);
+    await expect(s.peerAs.mutation(api.collections.voidSaleInvoiceReceipt, {
+      orgId: s.orgId, saleId: s.saleId, collectionPaymentId: paymentId, reason: "A different reason", idempotencyKey: first,
+    })).rejects.toThrow(/Idempotency key reused with different request content/);
+    expect(await snapshot(s)).toEqual(done);
+    expect(await ledger(s)).toEqual(ledgerDone);
+  });
 });
 
 describe("SCRUM-968 receipt void: who may void", () => {

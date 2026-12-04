@@ -1,0 +1,80 @@
+{
+  "id": "balance-sheet-flags-partner-drawings-as-a-contra-row",
+  "fingerprint": "ca7560f9625481644c003231aa2cd72cc9830536d6bbc690be284c2eab987813",
+  "domain": "money",
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingCutover.postOpeningBalanceDirect",
+      "input": {
+        "cashDebitMinor": 300000,
+        "partnerCapitalCreditMinor": 300000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "partnerEquity.recordEquityMovement",
+      "input": {
+        "type": "DRAW",
+        "amountMinor": 100000,
+        "paymentMethod": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingReports.balanceSheet",
+      "input": {
+        "asOfDate": "periodEnd"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "balanceSheet.partnerDrawingsRowIsContra",
+      "value": true
+    },
+    {
+      "observable": "balanceSheet.ordinaryRowsIsContra",
+      "value": false
+    },
+    {
+      "observable": "balanceSheet.totalAssets",
+      "value": 200000
+    },
+    {
+      "observable": "balanceSheet.totalEquity",
+      "value": 200000
+    },
+    {
+      "observable": "balanceSheet.isBalanced",
+      "value": true
+    }
+  ],
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "audit",
+    "runId": "scrum1086-contra-row-api",
+    "firstSeen": "2026-12-04"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-1086#c26671",
+      "digest": "0cbc40c63674188fb3f85755e3abe6039c8b7164de325117ab85e479fc83746f"
+    }
+  ],
+  "impl": {
+    "file": "convex/balanceSheetContraSign.scrum1084.test.ts",
+    "testName": "SCRUM-1086: Partner Drawings is flagged contra in equity and ordinary rows are not"
+  },
+  "matrixRow": "SCRUM1086-balance-sheet-contra-row-flag"
+}

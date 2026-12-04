@@ -57,3 +57,18 @@ test("accumulated depreciation reduces total assets and the sheet stays balanced
   expect(bs.isBalanced).toBe(true);
   expect(bs.assetRows.find((row) => row.code === "1510")?.netMinor).toBe(100_000);
 });
+
+test("SCRUM-1086: Accumulated Depreciation is flagged contra in assets and the cost row is not", async () => {
+  const seed = await fixture();
+  const assetId = await seed.owner.mutation(api.fixedAssets.capitalize, {
+    idempotencyKey: "contra-flag-capitalize", orgId: seed.orgId, name: "Synthetic van",
+    purchaseDate: Date.UTC(seed.year, 0, 1), costMinor: 1_200_000, usefulLifeMonths: 12, paymentMethod: "CASH",
+  });
+  await seed.t.mutation(internal.fixedAssets.depreciateAssetForMonth, {
+    orgId: seed.orgId, assetId, yearMonth: `${seed.year}-01`, occurredAt: Date.UTC(seed.year, 0, 15, 12), systemActorId: seed.userId,
+  });
+  const bs = await seed.owner.query(api.accountingReports.balanceSheet, { orgId: seed.orgId, asOfDate: seed.endDate });
+  expect(bs.assetRows.find((row) => row.code === "1510")?.isContra).toBe(true);
+  expect(bs.assetRows.find((row) => row.code === "1500")?.isContra).toBe(false);
+  expect(bs.totalAssets).toBe(-100_000);
+});

@@ -1,0 +1,96 @@
+{
+  "id": "an-approval-owns-the-opening-rows-its-terms-counted",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "openingDeposit": "UNBOUND_RESERVATION_RESERVED_FOR_REFUND"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "openingDepositRefunds.cancelOpeningRefundReservation",
+      "input": {
+        "depositId": "OPENING_DEPOSIT"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "countsOpeningDeposit": "OPENING_DEPOSIT"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "after": "BOTH_HANDED_OVER"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.openingDeposit.status",
+      "value": "HELD"
+    },
+    {
+      "observable": "approvalB.status",
+      "value": "CONSUMED"
+    },
+    {
+      "observable": "approvalA.status",
+      "value": "CONSUMED"
+    },
+    {
+      "observable": "step5.openingDeposit.status",
+      "value": "APPLIED_TO_A"
+    }
+  ],
+  "matrixRow": "SCRUM968-approval-owns-opening-rows",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "Seat 2's sequence: B approved without the row, the reservation cancelled, A approved with it and handed over; B can never take it and A finalizes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26663",
+      "digest": "29ebcd9359364aab1ccd808b15c4ee086bdb9dd4ec276f2bbe06da674a7be141"
+    }
+  ],
+  "fingerprint": "75ea65ffb8adc4537b47edc1a9bdeab6951116fbee9deec57e65bf06f43e42b3"
+}
