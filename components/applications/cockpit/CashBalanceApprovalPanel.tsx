@@ -34,7 +34,7 @@ function cleanReason(text: string): string | null {
  *
  * Displays only the `view` the server computed (cashBalanceApprovalView.ts); no money, validity or permission is worked
  * out here. While CASH_SALE_APPROVED_BALANCE is dark the server reports `approvalAvailable: false` and folds the switch
- * into `canRequest`, which is then false for everyone; so the mounting parent says who could request (`mayRequest`:
+ * into `canRequest`, which is then false for everyone; so the mounting parent names who could ask (`mayRequest`:
  * create:finance_application), and only that caller sees the request disabled with the reason (SCRUM-724 precedent).
  * Anyone else sees neither. With the switch on, the server's `canRequest` alone decides. An approved, valid approval
  * claims cover only while approvals are on; after a rollback every viewer is told it is paused. Precedents: CashNoCostCloseout
@@ -84,12 +84,12 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate, 
   const showUnavailable = hasBalance && !approvalAvailable && mayRequest;
   const unavailableNote = showUnavailable ? unavailableNoteId : undefined;
 
-  async function run(scope: Scope, intent: string, call: (key: string) => Promise<unknown>, success: TranslationKey) {
+  async function run(scope: Scope, intent: string, call: () => Promise<unknown>, success: TranslationKey) {
     setBusy(true);
     setFailure(null);
     setDone(null);
     try {
-      await call(command.for(intent));
+      await call();
       command.retire(intent);
       setFrozen(null);
       setDone(t(success));
@@ -109,8 +109,8 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate, 
     const cleaned = cleanReason(reason);
     if (cleaned === null) { setFailure({ scope: "request", text: t("CashBalanceReasonRequired") }); return; }
     const intent = `cash-balance-request:${applicationId}`;
-    void run("request", intent, (idempotencyKey) =>
-      request({ orgId, applicationId, reason: cleaned, idempotencyKey }), "CashBalanceRequested");
+    void run("request", intent, () =>
+      request({ orgId, applicationId, reason: cleaned, idempotencyKey: command.for(intent) }), "CashBalanceRequested");
   }
 
   function submitCancel() {
@@ -119,8 +119,8 @@ export function CashBalanceApprovalPanel({ orgId, view, onRegisterPromisedDate, 
     if (cleaned === null) { setFailure({ scope: "cancel", text: t("CashBalanceReasonRequired") }); return; }
     const approvalId = latest.approvalId;
     const intent = `cash-balance-cancel:${approvalId}`;
-    void run("cancel", intent, (idempotencyKey) =>
-      cancel({ orgId, approvalId, reason: cleaned, idempotencyKey }), "CashBalanceCancelled");
+    void run("cancel", intent, () =>
+      cancel({ orgId, approvalId, reason: cleaned, idempotencyKey: command.for(intent) }), "CashBalanceCancelled");
   }
 
   const live = latest !== null && (latest.status === "PENDING" || latest.status === "APPROVED");
