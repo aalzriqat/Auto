@@ -3,7 +3,9 @@
   "fingerprint": "17ca6e65ec064a0232d25c97b42ae3859c1b4ecc6fa38955d5aea70a876d4ac5",
   "domain": "money",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
+  "retiredReason": "Owner pre-approval 2026-12-02 (SCRUM-968): the sale-invoice receipt doors now ship open, so this refusal is gone from the shipped build. The bound test still proves it with the switch injected true (rollback). Shipped path is the cash-deal-with-approved-balance record.",
+  "retiredByRuling": "SCRUM-968#c26609",
   "source": {
     "hunter": "scripted",
     "runId": "scrum795-blocked-server-side-doors",

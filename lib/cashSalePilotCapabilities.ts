@@ -18,7 +18,7 @@ export const CASH_SALE_PILOT_CAPABILITIES: readonly PilotCapability[] = [
     doors: [],
   },
   {
-    // SCRUM-968: ships dark. CASH_HANDOVER_BALANCE_UNAPPROVED is live (not behind the switch); listed so both dictionaries carry it.
+    // SCRUM-968: shipped ON (switch false) by PR 4, owner pre-approval 2026-12-02. CASH_HANDOVER_BALANCE_UNAPPROVED is live (not behind the switch); listed so both dictionaries carry it.
     id: "CASH_SALE_APPROVED_BALANCE",
     switches: ["CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED"],
     refusalKeys: [

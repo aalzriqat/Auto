@@ -1,4 +1,6 @@
+// NON-PILOT-CERTIFYING: injects the sale-invoice receipt switch ON through test-utils/pilotSwitchMock.ts (the shipped value is now OFF); the payout switch keeps its shipped value (ON).
 import { afterEach, expect, test, vi } from "vitest";
+import { pilotSwitchModule } from "../test-utils/pilotSwitchMock";
 import { convexTestWithComponents, registerRateLimiter } from "../test-utils/convexTest";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { refusalDataOf } from "../test-utils/financedDealFixture";
@@ -7,10 +9,12 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ALL_PERMISSIONS } from "./utils/permissions";
 import { commonEn, commonAr } from "../lib/i18n/domains/common";
-import {
-  CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED,
-  SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED,
-} from "./utils/customerCreditPayoutContainment";
+
+// SCRUM-968 PR 4 (owner pre-approval 2026-12-02): the sale-invoice receipt switch now SHIPS OFF, so the receipt-door refusals below
+// are proven by injecting the switch ON through the module's test seam (test-utils/pilotSwitchMock.ts). The payout switch keeps
+// its shipped value (ON). The shipped (OFF) receipt behaviour is proven end to end, with no mock, in scrum968CashSwitchEnabled.test.ts.
+const pilot = vi.hoisted(() => ({ payoutDisabled: true, invoiceDoorsDisabled: true }));
+vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) => pilotSwitchModule(await importOriginal(), pilot));
 
 // SCRUM-795 / SCRUM-760 decision B: the customer-credit payout doors and the sale-invoice receipt doors
 // are excluded from the pilot and must refuse on the server. The behavioural suites that exercise these
@@ -80,9 +84,10 @@ const receiptMovementId = () => missingId("receiptMovements");
 const refundRequestId = () => missingId("retainedCreditRefundRequests");
 const receiptApplicationId = () => missingId("invoiceReceiptApplications");
 
-test("the shipped switches for the excluded payout and receipt doors are ON", () => {
-  expect(CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED).toBe(true);
-  expect(SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED).toBe(true);
+test("the payout switch ships ON, and the receipt-door refusals below run with the receipt switch injected ON", async () => {
+  const real = await vi.importActual<typeof import("./utils/customerCreditPayoutContainment")>("./utils/customerCreditPayoutContainment");
+  expect(real.CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED).toBe(true);
+  expect(pilot.invoiceDoorsDisabled).toBe(true);
 });
 
 test("requestRetainedCreditRefund refuses the customer-credit payout without writes", async () => {

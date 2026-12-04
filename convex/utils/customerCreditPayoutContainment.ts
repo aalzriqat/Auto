@@ -81,7 +81,9 @@ export function assertCustomerCreditPayoutMethodSupported(method: string): void 
  * and the reservation bound must stay equal to the reversal bound
  * (`MAX_PENDING_APPLICATIONS` = the 100-row return plan).
  */
-export const SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true as const;
+// SCRUM-968 PR 4 (owner pre-approval 2026-12-02): ships `false`, the receipt doors are open (they serve cash sales only).
+// To roll back set it back to `true`.
+export const SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = false as const;
 
 export const SALE_INVOICE_RECEIPT_DOOR_REFUSALS = {
   SALE_INVOICE_RECEIPT_DOORS_DISABLED:

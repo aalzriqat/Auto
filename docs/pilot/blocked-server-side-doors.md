@@ -102,11 +102,11 @@ Code `CUSTOMER_CREDIT_PAYOUT_DISABLED`. Guard `assertCustomerCreditPayoutAllowed
 | `sales.update` (cancel path that would pay credit out) | `sales.ts:1264` | `accountingReceiptMovement.test.ts`, `chequeCancelledSaleCredit.test.ts`, `scrum486Certification.test.ts` |
 | cancel / teardown disposition `REFUND` (`invoiceReceiptDisposition`) | `accounting/invoiceReceiptDisposition.ts:55` | reached through `applications.cancelApplication` / `sales.update`; same suites |
 | `retainedCreditRefunds.cancelRetainedCreditRefund` | none, by design | an exit: it only marks a request CANCELLED and moves no money |
-| `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968: approving an unpaid balance on a cash application deal) | `cashSaleBalanceApprovals.ts` (`assertCashBalanceApprovalAllowed`, `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED`) | `scrum968ApprovedBalance.test.ts` (mocked switch; shipped state is dark) |
+| `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968: approving an unpaid balance on a cash application deal) | `cashSaleBalanceApprovals.ts` (`assertCashBalanceApprovalAllowed`, `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED`) | `scrum968ApprovedBalance.test.ts` (switch injected back to true for the rollback refusal; the shipped state is OPEN since SCRUM-968 PR 4, owner pre-approval 2026-12-02) |
 | `cashSaleBalanceApprovals.decideBalanceApproval` (APPROVED; REJECTED stays as an exit) | same guard | same test |
 | `cashSaleBalanceApprovals.cancelBalanceApproval` | none, by design | an exit: it only marks an approval CANCELLED and moves no money |
 
-### 2. Sale-invoice receipt application (`SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true`)
+### 2. Sale-invoice receipt application (`SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = false` since SCRUM-968 PR 4; the doors are OPEN, and the refusals below apply only if the switch is set back to `true`)
 
 Code `SALE_INVOICE_RECEIPT_DOORS_DISABLED`. Guard `assertSaleInvoiceReceiptDoorsAllowed()`. Unlinked customer receipts
 and cheques are separately refused while a cash sale invoice is open (SCRUM-802,

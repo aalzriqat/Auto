@@ -17,7 +17,7 @@ export function pilotSwitchModule(original: Original, state: PilotSwitchState): 
   return {
     ...original,
     get CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED() { return state.payoutDisabled as true; },
-    get SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED() { return state.invoiceDoorsDisabled as true; },
+    get SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED() { return state.invoiceDoorsDisabled as typeof original.SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED; },
     assertCustomerCreditPayoutAllowed: (disabled: boolean = state.payoutDisabled) =>
       original.assertCustomerCreditPayoutAllowed(disabled),
     isCustomerCreditPayoutDisabled: (disabled: boolean = state.payoutDisabled) =>
@@ -42,7 +42,7 @@ export type SaleDebtSwitchState = { balanceDisabled: boolean };
 export function saleDebtSwitchModule(original: SaleDebtOriginal, state: SaleDebtSwitchState): SaleDebtOriginal {
   return {
     ...original,
-    get CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED() { return state.balanceDisabled as true; },
+    get CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED() { return state.balanceDisabled as typeof original.CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED; },
     isCashBalanceApprovalDisabled: (disabled: boolean = state.balanceDisabled) => original.isCashBalanceApprovalDisabled(disabled),
     assertCashBalanceApprovalAllowed: (disabled: boolean = state.balanceDisabled) => original.assertCashBalanceApprovalAllowed(disabled),
   };
