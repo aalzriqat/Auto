@@ -16,7 +16,15 @@ export type BalanceSheetTotals = { totalAssets: number; totalLiabilities: number
  * table that forces every custom account to follow its type.
  */
 export function sectionSignedMinor(type: AccountType, normalBalance: NormalBalance, ownSideNetMinor: number): number {
-  return NORMAL_BALANCE_BY_ACCOUNT_TYPE[type] === normalBalance ? ownSideNetMinor : -ownSideNetMinor;
+  return isContraToSection(type, normalBalance) ? -ownSideNetMinor : ownSideNetMinor;
+}
+
+/**
+ * SCRUM-1086: true when the account's own normal side opposes its section's (the contra case). The one predicate behind
+ * both the section sign above and the report's per-row `isContra` flag, so the flag and the sign cannot disagree.
+ */
+export function isContraToSection(type: AccountType, normalBalance: NormalBalance): boolean {
+  return NORMAL_BALANCE_BY_ACCOUNT_TYPE[type] !== normalBalance;
 }
 
 /** Adds one account's own-side balance to its section total (income types add, cost types subtract from net income). */

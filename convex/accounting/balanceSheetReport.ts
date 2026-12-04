@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import { addBalanceMinor } from "../utils/money";
 import { openingDatabase } from "../utils/openingSourceIdentity";
 import { getCumulativeBalancesAsOf } from "./accountSnapshots";
-import { addToBalanceSheetTotals } from "./sectionSignedBalance";
+import { addToBalanceSheetTotals, isContraToSection } from "./sectionSignedBalance";
 
 /**
  * The balance sheet figures as of a date, without the permission checks. `accountingReports.balanceSheet` calls this after its
@@ -45,6 +45,8 @@ export async function computeBalanceSheet(ctx: QueryCtx, args: { orgId: Id<"orga
       rows.push({
         accountId: account._id, code: account.code, name: account.name, nameAr: account.nameAr,
         type: account.type, netMinor: t.netMinor, currency: t.currency,
+        // SCRUM-1086: additive; the screen shows a contra row as a deduction. Same predicate as the section sign.
+        isContra: isContraToSection(account.type, account.normalBalance),
       });
     }
     rows.sort((a, b) => a.code.localeCompare(b.code) || a.currency.localeCompare(b.currency));
