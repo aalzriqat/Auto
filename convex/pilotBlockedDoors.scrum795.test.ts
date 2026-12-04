@@ -1,6 +1,4 @@
-// NON-PILOT-CERTIFYING: injects the sale-invoice receipt switch ON through test-utils/pilotSwitchMock.ts (the shipped value is now OFF); the payout switch keeps its shipped value (ON).
 import { afterEach, expect, test, vi } from "vitest";
-import { pilotSwitchModule } from "../test-utils/pilotSwitchMock";
 import { convexTestWithComponents, registerRateLimiter } from "../test-utils/convexTest";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { refusalDataOf } from "../test-utils/financedDealFixture";
@@ -8,15 +6,14 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ALL_PERMISSIONS } from "./utils/permissions";
-import { commonEn, commonAr } from "../lib/i18n/domains/common";
+import { dictionaries } from "../lib/i18n/dictionaries";
+import {
+  CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED,
+  SALE_INVOICE_CHEQUE_PILOT_DISABLED,
+  SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED,
+} from "./utils/customerCreditPayoutContainment";
 
-// SCRUM-968 PR 4 (owner pre-approval 2026-12-02): the sale-invoice receipt switch now SHIPS OFF, so the receipt-door refusals below
-// are proven by injecting the switch ON through the module's test seam (test-utils/pilotSwitchMock.ts). The payout switch keeps
-// its shipped value (ON). The shipped (OFF) receipt behaviour is proven end to end, with no mock, in scrum968CashSwitchEnabled.test.ts.
-const pilot = vi.hoisted(() => ({ payoutDisabled: true, invoiceDoorsDisabled: true }));
-vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) => pilotSwitchModule(await importOriginal(), pilot));
-
-// SCRUM-795 / SCRUM-760 decision B: the customer-credit payout doors and the sale-invoice receipt doors
+// SCRUM-795 / SCRUM-760 decision B: the customer-credit payout doors and the sale-invoice cheque door (SCRUM-968 PR 4: the cash receipt doors are open, their rollback refusals live in pilotBlockedDoors.scrum968Rollback.test.ts)
 // are excluded from the pilot and must refuse on the server. The behavioural suites that exercise these
 // doors (chequeCancelledSaleCredit, dealUnwind, scrum486Certification) mock the switch module so they can
 // also test the open state. This file mocks nothing: the real shipped constants and the real public
@@ -67,8 +64,8 @@ async function refused(s: Seed, code: string, call: () => Promise<unknown>) {
   const result = await refusalDataOf(call());
   expect(result?.code, result?.message ?? "Mutation succeeded instead of refusing").toBe(code);
   expect(result?.message).toContain("Nothing has been changed.");
-  const english: Record<string, string> = commonEn;
-  const arabic: Record<string, string> = commonAr;
+  const english = dictionaries.en as Record<string, string>;
+  const arabic = dictionaries.ar as Record<string, string>;
   expect(english[`ServerError_${code}`]).toBe(result?.message);
   expect(arabic[`ServerError_${code}`]).toMatch(/[؀-ۿ]/);
   expect(await snapshot(s)).toEqual(before);
@@ -77,17 +74,16 @@ async function refused(s: Seed, code: string, call: () => Promise<unknown>) {
 // These ids only have to pass the argument validator: convex-test reads the table from the id suffix and no
 // such row exists. A door that looked the row up before its guard would answer with a not-found error instead
 // of the pilot code, and the assertion on the code would fail.
-const missingId = <T extends "receiptMovements" | "retainedCreditRefundRequests" | "invoiceReceiptApplications" | "sales">(table: T) =>
+const missingId = <T extends "receiptMovements" | "retainedCreditRefundRequests" | "sales">(table: T) =>
   `99999${table}` as Id<T>;
 const missingSaleId = () => missingId("sales");
 const receiptMovementId = () => missingId("receiptMovements");
 const refundRequestId = () => missingId("retainedCreditRefundRequests");
-const receiptApplicationId = () => missingId("invoiceReceiptApplications");
 
-test("the payout switch ships ON, and the receipt-door refusals below run with the receipt switch injected ON", async () => {
-  const real = await vi.importActual<typeof import("./utils/customerCreditPayoutContainment")>("./utils/customerCreditPayoutContainment");
-  expect(real.CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED).toBe(true);
-  expect(pilot.invoiceDoorsDisabled).toBe(true);
+test("the shipped switches for the excluded payout and cheque doors are ON, and the receipt doors are open", () => {
+  expect(CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED).toBe(true);
+  expect(SALE_INVOICE_CHEQUE_PILOT_DISABLED).toBe(true);
+  expect(SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED).toBe(false);
 });
 
 test("requestRetainedCreditRefund refuses the customer-credit payout without writes", async () => {
@@ -111,38 +107,9 @@ test("executeRetainedCreditRefund refuses the customer-credit payout without wri
   }));
 });
 
-test("registerSaleInvoiceCheque refuses the sale-invoice receipt without writes", async () => {
+test("registerSaleInvoiceCheque refuses the sale-invoice cheque without writes", async () => {
   const s = await seed();
-  await refused(s, "SALE_INVOICE_RECEIPT_DOORS_DISABLED", () => s.as.mutation(api.collections.registerSaleInvoiceCheque, {
+  await refused(s, "SALE_INVOICE_CHEQUE_DISABLED", () => s.as.mutation(api.collections.registerSaleInvoiceCheque, {
     orgId: s.orgId, saleId: missingSaleId(), bank: "Test Bank", chequeNumber: "000123", chequeDate: Date.now(), amountMinor: 1000,
-  }));
-});
-
-test("reserveSaleInvoiceReceipt refuses the sale-invoice receipt without writes", async () => {
-  const s = await seed();
-  await refused(s, "SALE_INVOICE_RECEIPT_DOORS_DISABLED", () => s.as.mutation(api.collections.reserveSaleInvoiceReceipt, {
-    orgId: s.orgId, saleId: missingSaleId(), receiptMovementId: receiptMovementId(), amountMinor: 1000, idempotencyKey: crypto.randomUUID(),
-  }));
-});
-
-test("activateSaleInvoiceReceipt refuses the sale-invoice receipt without writes", async () => {
-  const s = await seed();
-  await refused(s, "SALE_INVOICE_RECEIPT_DOORS_DISABLED", () => s.as.mutation(api.collections.activateSaleInvoiceReceipt, {
-    orgId: s.orgId, applicationId: receiptApplicationId(), amountMinor: 1000, idempotencyKey: crypto.randomUUID(),
-  }));
-});
-
-test("releaseSaleInvoiceReceipt refuses the sale-invoice receipt without writes", async () => {
-  const s = await seed();
-  await refused(s, "SALE_INVOICE_RECEIPT_DOORS_DISABLED", () => s.as.mutation(api.collections.releaseSaleInvoiceReceipt, {
-    orgId: s.orgId, saleId: missingSaleId(), applicationId: receiptApplicationId(),
-  }));
-});
-
-test("recordPayment bound to a sale invoice refuses the receipt without writes", async () => {
-  const s = await seed();
-  await refused(s, "SALE_INVOICE_RECEIPT_DOORS_DISABLED", () => s.as.mutation(api.collections.recordPayment, {
-    orgId: s.orgId, customerId: s.customerId, invoiceSaleId: s.saleId, amount: 10, method: "CASH",
-    paymentDate: Date.now(), idempotencyKey: crypto.randomUUID(),
   }));
 });
