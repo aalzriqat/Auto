@@ -54,8 +54,7 @@ import { useCommandIdentity } from "@/hooks/useCommandIdentity";
 import { useStoppedDealDepositActions } from "./useStoppedDealDepositActions";
 import { useDealCostPresentation } from "./useDealCostPresentation";
 import { useDealClosingRecords } from "./useDealClosingRecords";
-import { CashNoCostCloseout } from "./CashNoCostCloseout";
-import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceErrorBoundary";
+import { DealCashCloseouts } from "./DealCashCloseouts";
 import { useFinancedClosingReadiness } from "./useClosingReadiness";
 import { useFinancedCockpitReads } from "./useFinancedCockpitReads";
 import { useDealFinalization } from "./useDealFinalization";
@@ -352,10 +351,12 @@ export function DealCockpit({
     applicationId,
     trackRecorded,
   });
+  const quoteMode = app?.quoteModeAtSubmission ?? app?.quote?.mode;
   const expectedPaymentActions = useExpectedPaymentActions({
     orgId,
     applicationId,
     deal,
+    chequeAllowed: quoteMode !== "CASH",
     trackRecorded,
     t,
   });
@@ -409,6 +410,9 @@ export function DealCockpit({
     t,
   });
   const { legalInvoice } = closingRecords;
+  const showNoCost = !!deal && (canCreateApplication || canResolveDeposits);
+  const showCashBalance =
+    !!deal && quoteMode === "CASH" && hasPermission(PERMISSIONS.VIEW_SALES);
 
   // Keep the redirect fallback below all hooks.
   if (finalizedSaleId) return <Skeleton className="h-64 w-full" />;
@@ -568,17 +572,16 @@ export function DealCockpit({
         onCorrectSettlementAdvice={supplierSettlement.correctAdvice}
         onRecordSupplierReceipt={recordSupplierReceipt}
         noCostCloseout={
-          deal && (canCreateApplication || canResolveDeposits) ? (
-            <MoneySurfaceErrorBoundary
-              key={applicationId}
-              fallback={<p role="status">{t("CashNoCostUnavailable")}</p>}
-            >
-              <CashNoCostCloseout
-                orgId={orgId}
-                applicationId={applicationId}
-                t={t}
-              />
-            </MoneySurfaceErrorBoundary>
+          showNoCost || showCashBalance ? (
+            <DealCashCloseouts
+              orgId={orgId}
+              applicationId={applicationId}
+              noCost={showNoCost}
+              cashBalance={showCashBalance}
+              canRegisterPayment={canRegisterPayment}
+              mayRequest={canCreateApplication}
+              openPayment={expectedPaymentActions.payment.onOpenChange}
+            />
           ) : undefined
         }
         closingChecklist={

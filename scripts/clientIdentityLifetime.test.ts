@@ -274,18 +274,13 @@ describe("SCRUM-313 client identity lifetime", () => {
     // replay-safe) and no screen, component or mobile source calls either of
     // them (checked by grep, 2026-10-29), so they join the list until a dispute
     // action lands in the sourcing payables and receivables sections.
-    // `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968 PR 1) is
-    // identity-guarded and ships backend-first, dark behind the balance switch;
-    // its screen is the second pull request, and it joins the list until then.
-    // `cashSaleBalanceApprovals.decideBalanceApproval` is the same: identity-guarded,
-    // backend-first, and no screen calls it yet.
-    // SCRUM-968 PR 2: `collections.voidSaleInvoiceReceipt` (the receipt void door, dark behind the invoice-receipt
-    // switch) are backend-first as well; no screen calls them yet, so they join the list until the screens land.
+    // `cashSaleBalanceApprovals.requestBalanceApproval` and `decideBalanceApproval`
+    // (SCRUM-968 PR 1) and `collections.voidSaleInvoiceReceipt` (PR 2) shipped
+    // backend-first and left this list when their screens landed (PR 3:
+    // CashBalanceApprovalPanel, CashBalanceApprovalDecision and
+    // VoidSaleInvoiceReceiptAction, all through the retained `command.for`).
     expect(commandsWithNoClientCaller.sort((a, b) => a.localeCompare(b))).toEqual([
-      "cashSaleBalanceApprovals.decideBalanceApproval",
-      "cashSaleBalanceApprovals.requestBalanceApproval",
       "collections.applyRetainedCredit",
-      "collections.voidSaleInvoiceReceipt",
       "financeDealCosts.migrateLegacyCustodyToLedger",
       "sourcingPayables.recordPartialPayment",
       "sourcingPayables.setDisputed",

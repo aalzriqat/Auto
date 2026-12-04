@@ -15,6 +15,7 @@ export function useExpectedPaymentActions({
   orgId,
   applicationId,
   deal,
+  chequeAllowed,
   trackRecorded,
   t,
 }: Readonly<{
@@ -23,6 +24,8 @@ export function useExpectedPaymentActions({
   deal:
     | FunctionReturnType<typeof api.dealWorkspace.financedDealCockpit>
     | undefined;
+  /** False on a cash deal, where the form must not offer the finance-company cheque the server refuses. */
+  chequeAllowed: boolean;
   trackRecorded: ReturnType<typeof useRecordedFeedback>["track"];
   t: (key: string) => string;
 }>) {
@@ -41,6 +44,7 @@ export function useExpectedPaymentActions({
     registering: registeringPayment,
     submitting: paymentSubmitting,
     error: paymentError,
+    allowCheque: chequeAllowed,
     onOpenChange: (open) => {
       // Every way in (rail or cheque panel) opens a fresh form, never one
       // still carrying a previous attempt's refusal.

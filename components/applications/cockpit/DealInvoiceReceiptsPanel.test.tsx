@@ -24,6 +24,7 @@ const stubs = vi.hoisted(() => ({
   status: undefined as unknown,
   cheques: [] as Array<Record<string, unknown>>,
   credits: [] as Array<Record<string, unknown>>,
+  receipts: undefined as unknown,
   queryArgs: new Map<string, unknown>(),
   mutations: new Map<string, ReturnType<typeof vi.fn>>(),
 }));
@@ -54,6 +55,11 @@ vi.mock("convex/react", async () => {
       if (args === "skip") return undefined;
       if (name === "collections:listReceiptBankOptions") {
         return { banks: [{ _id: "bank1", name: "Operating bank", currency: "JOD" }], truncated: false };
+      }
+      if (name === "saleInvoiceReceiptViews:listSaleInvoiceReceipts") {
+        // As the real hook does: a refused read throws during render.
+        if (stubs.receipts instanceof Error) throw stubs.receipts;
+        return stubs.receipts;
       }
       return name === "collections:saleInvoiceReceiptStatus" ? stubs.status : undefined;
     },
@@ -116,6 +122,7 @@ afterEach(() => {
   stubs.status = undefined;
   stubs.cheques = [];
   stubs.credits = [];
+  stubs.receipts = undefined;
   stubs.queryArgs.clear();
   stubs.mutations.clear();
 });
@@ -441,5 +448,77 @@ describe("CR-1: the five money handlers surface coded refusals in the user's lan
     const notice = await screen.findByRole("status");
     expect(notice.tagName).toBe("OUTPUT");
     expect(notice.textContent).toBe(EN.DealReceiptActivated);
+  });
+});
+
+// SCRUM-968 PR 3: the receipts recorded against this invoice (saleInvoiceReceiptViews.listSaleInvoiceReceipts, view:finance),
+// each with who recorded it and the server's void verdict, sit in the receipts panel next to the form that records them.
+describe("DealInvoiceReceiptsPanel: recorded receipts and their void action (SCRUM-968)", () => {
+  const LIST = "saleInvoiceReceiptViews:listSaleInvoiceReceipts";
+  const posted = {
+    collectionPaymentId: "p2", amountMinor: 250000, currency: "JOD", receivedAt: Date.UTC(2026, 11, 1), status: "POSTED",
+    voidMode: "MAY_VOID", voidedAsOwnerSelf: false, recordedByName: "Rami Haddad",
+  };
+  const voided = { ...posted, collectionPaymentId: "p1", status: "VOIDED", voidMode: "NOT_VOIDABLE", recordedByName: null };
+
+  test.each(["en", "ar"] as const)("lists each receipt with its recorder, status and the void action in %s", (locale) => {
+    stubs.locale = locale;
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [posted, voided], truncated: false };
+    renderPanel();
+
+    expect(stubs.queryArgs.get(LIST)).toEqual({ orgId: "org1", saleId: "sale1" });
+    const list = screen.getByRole("region", { name: t("SaleReceiptsTitle") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Rami Haddad");
+    expect(rows[0].textContent).toContain(t("SaleReceiptStatus_POSTED"));
+    expect(rows[1].textContent).toContain(t("SaleReceiptStatus_VOIDED"));
+    expect((within(rows[0]).getByRole("button", { name: t("SaleReceiptVoidAction") }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(rows[1]).queryByRole("button", { name: t("SaleReceiptVoidAction") })).toBeNull();
+    expect(within(list).queryByRole("note")).toBeNull();
+  });
+
+  // The server reads a bounded number of claims per status; past that it says `truncated` (and offers no void).
+  test.each(["en", "ar"] as const)("says older receipts are not shown when the server's list is truncated, in %s", (locale) => {
+    stubs.locale = locale;
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [{ ...posted, voidMode: "NOT_VOIDABLE" }], truncated: true };
+    renderPanel();
+    const list = screen.getByRole("region", { name: t("SaleReceiptsTitle") });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByRole("note").textContent).toBe(t("SaleReceiptsTruncated"));
+  });
+
+  test("says so when no receipt has been recorded against the invoice", () => {
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [], truncated: false };
+    renderPanel();
+    const list = screen.getByRole("region", { name: EN.SaleReceiptsTitle });
+    expect(list.textContent).toContain(EN.SaleReceiptsEmpty);
+    expect(within(list).queryByRole("listitem")).toBeNull();
+  });
+
+  test("a caller without view:finance never asks for the receipts", () => {
+    stubs.permissions = new Set();
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [posted], truncated: false };
+    renderPanel();
+    expect(stubs.queryArgs.has(LIST)).toBe(false);
+    expect(screen.queryByRole("region", { name: EN.SaleReceiptsTitle })).toBeNull();
+  });
+
+  test("a refused receipts read degrades to its own alert and the rest of the panel stays", () => {
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = new Error("backend refused");
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      renderPanel();
+    } finally {
+      console.error = original;
+    }
+    expect(screen.getByRole("alert").textContent).toBe(EN.SaleReceiptsLoadFailed);
+    expect(screen.getByRole("region", { name: EN.DealReceiptChequeHeading })).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
@@ -79,6 +79,10 @@ const { queryResults, permissions, mutationCalls } = stubs;
 const ORG = "org1" as Id<"organizations">;
 const APP = "app_1" as Id<"financeApplications">;
 
+// jsdom implements none of the pointer-capture surface Radix Select reaches for (precedent: ApprovalRequestDialog.test.tsx).
+beforeAll(() => void Object.assign(Element.prototype, {
+  hasPointerCapture: () => false, setPointerCapture: () => {}, releasePointerCapture: () => {}, scrollIntoView: () => {},
+}));
 afterEach(() => {
   cleanup();
   queryResults.clear();
@@ -474,5 +478,122 @@ describe("DealCockpit closing bindings (TASK-DEAL-04)", () => {
 
     const card = await screen.findByTestId("deal-closing-checklist");
     expect(within(card).queryByRole("button", { name: /RecordLegalInvoice/i })).toBeNull();
+  });
+});
+
+// SCRUM-968 PR 3: the salesperson's unpaid-balance approval sits in the closing checklist of a CASH deal, read from
+// cashBalanceViews.cashBalanceApplicationView (view:sales). The promised date is registered through the existing
+// expected-payment dialog (registerExpectedPayment), which a cash application may now use before handover.
+describe("DealCockpit cash balance approval mount (SCRUM-968)", () => {
+  const VIEW = "cashBalanceViews:cashBalanceApplicationView";
+  const cashView = {
+    applicationId: APP, approvalAvailable: true, handedOver: false,
+    terms: { currency: "JOD", invoiceMinor: 10_000_000, appliedMinor: 2_000_000, balanceMinor: 8_000_000 },
+    promisedDate: null, canRequest: true, canCancel: false, latest: null,
+  };
+  // A cash application is one whose quote was CASH at submission (the server's own test in registerExpectedPayment).
+  function setupCashDeal(mode: "CASH" | "MANUAL_FINANCE_COMPANY" = "CASH") {
+    setupDeal();
+    const app = queryResults.get("applications:get") as { quote: Record<string, unknown> };
+    queryResults.set("applications:get", { ...app, quoteModeAtSubmission: mode, quote: { ...app.quote, mode } });
+    queryResults.set(VIEW, cashView);
+  }
+
+  test("a cash deal shows the balance approval in the closing checklist; its promised-date button opens the register dialog", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    const card = await screen.findByTestId("deal-closing-checklist");
+    const panel = within(card).getByRole("region", { name: "CashBalanceTitle" });
+    expect(within(panel).getByText("CashBalancePromisedDateMissing")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(mutationCalls.size).toBe(0);
+  });
+
+  /** Opens the register form's method list and returns what it offers. */
+  async function offeredPaymentMethods() {
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "PaymentMethodLabel" }), { key: "Enter", code: "Enter" });
+    return (await screen.findAllByRole("option")).map((option) => option.textContent);
+  }
+
+  // Seat 1 follow-up 15: registerExpectedPayment refuses CHEQUE without a finance company (expectedPayment.ts).
+  test("on a cash deal the register form offers every method except a finance-company cheque", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+    const panel = await screen.findByRole("region", { name: "CashBalanceTitle" });
+    fireEvent.click(within(panel).getByRole("button", { name: "CashBalanceRegisterPromisedDate" }));
+    expect(await offeredPaymentMethods()).toEqual(["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodBankTransfer"]);
+  });
+
+  test("on a financed deal the same form, opened from the rail, still offers the finance-company cheque", async () => {
+    setupCashDeal("MANUAL_FINANCE_COMPANY");
+    const deal = queryResults.get("dealWorkspace:financedDealCockpit") as { stages: Array<Record<string, string>> };
+    const stages = [...deal.stages.slice(0, 3), { key: "SETTLEMENT", state: "BLOCKED", blocker: "AwaitingSettlement" }];
+    queryResults.set("dealWorkspace:financedDealCockpit", { ...deal, stages });
+    permissions.add(PERMISSIONS.REGISTER_EXPECTED_PAYMENT);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+    fireEvent.click(await screen.findByRole("button", { name: "RegisterExpectedPaymentAction" }));
+    expect(await offeredPaymentMethods()).toEqual(
+      ["PaymentMethodCash", "PaymentMethodInternalInstallment", "PaymentMethodCheque", "PaymentMethodBankTransfer"]);
+  });
+
+  // Seat 1 follow-up 12: while the switch is dark the server's canRequest is false for everyone, so the cockpit passes
+  // create:finance_application to say who could request; only they see the disabled request and its reason.
+  async function renderDarkSwitchPanel() {
+    queryResults.set(VIEW, { ...cashView, approvalAvailable: false, canRequest: false });
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+    return screen.findByRole("region", { name: "CashBalanceTitle" });
+  }
+
+  test("switch dark: a caller with create:finance_application sees the disabled request and why", async () => {
+    setupCashDeal();
+    const panel = await renderDarkSwitchPanel();
+    const request = within(panel).getByRole("button", { name: "CashBalanceRequestSubmit" }) as HTMLButtonElement;
+    expect(request.disabled).toBe(true);
+    expect(within(panel).getByText("CashBalanceUnavailable")).toBeTruthy();
+  });
+
+  test("switch dark: a caller without create:finance_application sees no request and no not-available hint", async () => {
+    setupCashDeal();
+    permissions.delete(PERMISSIONS.CREATE_FINANCE_APPLICATION);
+    const panel = await renderDarkSwitchPanel();
+    expect(within(panel).queryByRole("button", { name: "CashBalanceRequestSubmit" })).toBeNull();
+    expect(within(panel).queryByText("CashBalanceUnavailable")).toBeNull();
+  });
+
+  test("without register:expected_payment the panel says the date is missing but offers no register button", async () => {
+    setupCashDeal();
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    const panel = await screen.findByRole("region", { name: "CashBalanceTitle" });
+    expect(within(panel).getByText("CashBalancePromisedDateMissing")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "CashBalanceRegisterPromisedDate" })).toBeNull();
+  });
+
+  test("a caller without view:sales is not shown the balance approval", async () => {
+    setupCashDeal();
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    await screen.findByTestId("deal-closing-checklist");
+    expect(screen.queryByRole("region", { name: "CashBalanceTitle" })).toBeNull();
+    expect(screen.queryByText("CashBalanceLoading")).toBeNull();
+  });
+
+  test("a financed deal never shows the cash balance approval", async () => {
+    setupCashDeal("MANUAL_FINANCE_COMPANY");
+    permissions.add(PERMISSIONS.VIEW_SALES);
+    render(<DealCockpit orgId={ORG} applicationId={APP} />);
+
+    await screen.findByTestId("deal-closing-checklist");
+    expect(screen.queryByRole("region", { name: "CashBalanceTitle" })).toBeNull();
   });
 });

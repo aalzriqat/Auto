@@ -74,6 +74,8 @@ import ApprovalsPage from "@/app/(dashboard)/[orgId]/approvals/page";
 const ENABLED = process.env.REFUND_APPROVAL_VISUAL_FIXTURE === "1";
 const DIR = process.env.REFUND_APPROVAL_VISUAL_FIXTURE_DIR ?? "";
 const QUEUE = "retainedCreditRefunds:listRetainedCreditRefundApprovalQueue";
+/** SCRUM-968: the unpaid-balance inbox the page now also mounts for `approve:requests`; held empty here. */
+const CASH_BALANCE_QUEUE = "cashBalanceViews:listCashBalancePendingApprovals";
 
 const permissionsOf = (role: string): Set<string> =>
   new Set(DEFAULT_ROLE_TEMPLATES.find((template) => template.name === role)!.permissions);
@@ -123,6 +125,7 @@ describe.skipIf(!ENABLED)("refund approval queue visual fixtures (SCRUM-831)", (
     stubs.permissions = permissionsOf("MANAGER");
     expect(stubs.permissions.has("view:finance")).toBe(false);
     stubs.queryResults.set("approvals:listPendingApprovals", []);
+    stubs.queryResults.set(CASH_BALANCE_QUEUE, { results: [], status: "Exhausted", loadMore: () => undefined });
     stubs.queryResults.set(QUEUE, paged(ROWS, false));
     render(<ApprovalsPage />);
     expect(screen.getByTestId("refund-approval-paused")).toBeTruthy();
@@ -176,6 +179,7 @@ describe.skipIf(!ENABLED)("refund approval queue visual fixtures (SCRUM-831)", (
       "memberships:getMyMembership", "approvals:listPendingApprovals",
       "retainedCreditRefunds:listRetainedCreditRefundApprovalQueue",
       "cashDealCloseout:listPendingNoCostConfirmations",
+      CASH_BALANCE_QUEUE,
     ].includes(name))).toEqual([]);
     shot("cash-no-cost-approval-only");
 

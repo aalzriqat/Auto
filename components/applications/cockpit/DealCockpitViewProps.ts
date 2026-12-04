@@ -491,6 +491,8 @@ export type DealCockpitViewProps = Readonly<{
     registering: boolean;
     submitting: boolean;
     error: string | null;
+    /** False on a cash deal: the server refuses a finance-company cheque without a finance company (SCRUM-968). */
+    allowCheque: boolean;
     onOpenChange: (open: boolean) => void;
     onSubmit: (values: {
       method: ExpectedPaymentMethod;

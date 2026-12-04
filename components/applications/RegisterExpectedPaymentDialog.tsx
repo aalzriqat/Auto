@@ -54,6 +54,12 @@ type RegisterExpectedPaymentDialogProps = {
    * page's own action.
    */
   withTrigger?: boolean;
+  /**
+   * Whether the finance-company cheque is offered. A cheque here is the finance company's cheque, and the server
+   * refuses one on a deal without a finance company (registerExpectedPayment), so a cash deal passes false. Defaults
+   * to true: every financed caller keeps all four methods. Precedent: ResolveGapDialog's `allowFinanceCompany`.
+   */
+  allowCheque?: boolean;
   /** Shown above the form when a submit was refused, alongside the toast. */
   error?: string | null;
   t: (key: string) => string;
@@ -72,6 +78,7 @@ export function RegisterExpectedPaymentDialog({
   disabled,
   submitting,
   withTrigger = true,
+  allowCheque = true,
   error = null,
   t,
   onOpenChange,
@@ -146,7 +153,7 @@ export function RegisterExpectedPaymentDialog({
                     <SelectContent>
                       <SelectItem value="CASH">{t("PaymentMethodCash")}</SelectItem>
                       <SelectItem value="INTERNAL_INSTALLMENT">{t("PaymentMethodInternalInstallment")}</SelectItem>
-                      <SelectItem value="CHEQUE">{t("PaymentMethodCheque")}</SelectItem>
+                      {allowCheque && <SelectItem value="CHEQUE">{t("PaymentMethodCheque")}</SelectItem>}
                       <SelectItem value="BANK_TRANSFER">{t("PaymentMethodBankTransfer")}</SelectItem>
                     </SelectContent>
                   </Select>

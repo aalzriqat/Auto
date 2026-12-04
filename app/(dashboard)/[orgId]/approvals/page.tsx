@@ -18,6 +18,7 @@ import { PendingDepositRequestsQueue } from "@/components/deposits/DepositReques
 import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceErrorBoundary";
 import { RetainedCreditRefundApprovalQueue } from "@/components/accounting/RetainedCreditRefundApprovalQueue";
 import { CashNoCostApprovalQueue } from "@/components/applications/cockpit/CashNoCostApprovalQueue";
+import { CashBalancePendingApprovalsQueue } from "@/components/applications/cockpit/CashBalancePendingApprovalsQueue";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/convex/utils/permissions";
 import { RoleGuard } from "@/components/auth/RoleGuard";
@@ -112,6 +113,14 @@ function ApprovalsContent() {
           }
         >
           <RetainedCreditRefundApprovalQueue orgId={activeOrgId} />
+        </MoneySurfaceErrorBoundary>
+      )}
+
+      {/* SCRUM-968: unpaid-balance requests on cash deals, asked only of `approve:requests`. */}
+      {canApprove && (
+        <MoneySurfaceErrorBoundary key={`cash-balance:${activeOrgId}`}
+          fallback={<p role="alert" className="text-sm text-destructive">{t("CashBalanceQueueLoadFailed")}</p>}>
+          <CashBalancePendingApprovalsQueue orgId={activeOrgId} />
         </MoneySurfaceErrorBoundary>
       )}
 

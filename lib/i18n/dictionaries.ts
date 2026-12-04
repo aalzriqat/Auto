@@ -31,6 +31,7 @@ import { preSystemRecognitionEn, preSystemRecognitionAr } from "./domains/preSys
 import { postCutoverCorrectionErrorsEn, postCutoverCorrectionErrorsAr } from "./domains/postCutoverCorrectionErrors";
 import { scrum1083ErrorsEn, scrum1083ErrorsAr } from "./domains/scrum1083Errors";
 import { cashBalanceApprovalErrorsEn, cashBalanceApprovalErrorsAr } from "./domains/cashBalanceApprovalErrors";
+import { cashDealBalanceEn, cashDealBalanceAr } from "./domains/cashDealBalance";
 
 export type Locale = "en" | "ar";
 
@@ -68,6 +69,7 @@ const en = {
   ...postCutoverCorrectionErrorsEn,
   ...scrum1083ErrorsEn,
   ...cashBalanceApprovalErrorsEn,
+  ...cashDealBalanceEn,
 };
 
 /**
@@ -124,6 +126,7 @@ const ar: Record<keyof typeof en, string> = {
   ...postCutoverCorrectionErrorsAr,
   ...scrum1083ErrorsAr,
   ...cashBalanceApprovalErrorsAr,
+  ...cashDealBalanceAr,
 };
 
 export const dictionaries = {
