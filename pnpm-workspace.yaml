@@ -24,8 +24,15 @@ overrides:
   "metro@0.84.4": 0.84.6
   # SCRUM-859: GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr
   # (registry audit: critical/high), patched in 3.4.17. jsPDF's optional sanitizer stays on its
-  # supported major; this release was published 2026-10-12.
-  dompurify: 3.4.17
+  # supported major.
+  # GHSA-hrxw-jjj6-2g2j (HIGH, SAFE_FOR_TEMPLATES bypass via nested <form>).
+  # Vulnerable < 3.5.0, patched floor 3.5.0 (published 2026-11-22); 3.5.1
+  # (published 2026-12-02) is pinned. Resolved 3.4.17 via jspdf's optional
+  # dompurify ^3.3.1. 3.5.1 is older than the 24h minimumReleaseAge gate. Held inside 3.x
+  # (no breaking change to the jsPDF use). Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  dompurify: 3.5.1
   # GHSA-rfgv-xxqx-mfg5 (DoS) and GHSA-w293-vg96-wgc3 (TLS certificate validation
   # bypass), both HIGH, published 2026-09-29, patched in 7.29.1 (SCRUM-483).
   # Used by tooling, jsdom and AI provider clients. dealer-worker's separate
