@@ -80,6 +80,28 @@ describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved 
     expect((await s.t.run((ctx) => ctx.db.get(claim._id)))?.status).toBe("ACTIVE");
   });
 
+  // Cash-only scope (coordinator 2026-12-05): the receipt doors ship open, but only for a cash sale. No mock: shipped switch values.
+  test("a receipt against a financed sale's invoice is refused with the receipt doors shipped open", async () => {
+    const { s } = await approvedDeal("financed");
+    await handover(s);
+    const args = { orgId: s.orgId, applicationId: s.applicationId };
+    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args);
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion });
+    await s.owner.as.mutation(api.applications.finalizeDeal, { ...args, idempotencyKey: key() });
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    const record = () => s.accountant.as.mutation(api.collections.recordPayment, {
+      orgId: s.orgId, customerId: s.customerId, amount: BALANCE_MINOR / 1000, method: "CASH", paymentDate: Date.now(),
+      idempotencyKey: key(), invoiceSaleId: sale._id,
+    });
+    await record();
+    const claim = (await s.t.run((ctx) => ctx.db.query("invoiceReceiptApplications").collect()))[0];
+    await s.t.run((ctx) => ctx.db.patch(sale._id, { financingType: "FINANCED" }));
+    expect((await refusalDataOf(record()))?.code).toBe("SALE_INVOICE_RECEIPT_CASH_ONLY");
+    expect((await refusalDataOf(s.owner.as.mutation(api.collections.activateSaleInvoiceReceipt, {
+      orgId: s.orgId, applicationId: claim._id, amountMinor: claim.amountMinor, idempotencyKey: key(),
+    })))?.code).toBe("SALE_INVOICE_RECEIPT_CASH_ONLY");
+    expect((await s.t.run((ctx) => ctx.db.get(claim._id)))?.status).toBe("PENDING");
+  });
   test("permission refusals do not depend on the switch: a salesperson cannot decide their own approval", async () => {
     const s = await seedCashApplicationDeal("perm", MODULES);
     await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY }));
