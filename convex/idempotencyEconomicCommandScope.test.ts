@@ -59,6 +59,8 @@ const ECONOMIC_COMMANDS: Record<string, string[]> = {
     // were invisible to the old multiline source scan.
     "activateSaleInvoiceReceipt",
     "reserveSaleInvoiceReceipt",
+    // SCRUM-968 PR 2: voids one receipt and reverses its journals; the key and the fingerprint (sale, payment, reason) are required, a replay returns the first result.
+    "voidSaleInvoiceReceipt",
     // ADDED during RC integration (SCRUM-313). SCRUM-218-C created this command
     // AFTER SCRUM-57's artifact was authored, so the artifact's manifest could
     // not have listed it. It relieves a receivable against a retained receipt

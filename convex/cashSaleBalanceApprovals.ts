@@ -16,10 +16,12 @@ import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { writeAuditLog } from "./utils/auditLog";
-import { applicationCashTerms, approvalVerdict, endOfPromisedDayMs } from "./utils/cashBalanceApproval";
+import { applicationCashTerms, approvalVerdict } from "./utils/cashBalanceApproval";
+import { cashBalanceRequestVerdict } from "./utils/cashBalanceRequestEligibility";
 import { CASH_BALANCE_APPROVAL_MESSAGES, type CashBalanceApprovalMessageCode } from "./utils/cashBalanceApprovalMessages";
 import { AppErrorCode, throwAppError } from "./utils/errors";
 import { runWithIdempotency } from "./utils/idempotency";
+import { getOrgTimeZone } from "./utils/orgBusinessDay";
 import { isSystemOwnerRole, PERMISSIONS } from "./utils/permissions";
 import { assertCashBalanceApprovalAllowed } from "./utils/saleDebtContainment";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
@@ -78,13 +80,7 @@ export const requestBalanceApproval = mutation({
         const app = await requireApplication(ctx, args.orgId, args.applicationId);
         assertApplicationOpen(app);
         const terms = await applicationCashTerms(ctx, app);
-        if (terms.kind !== "CASH") return refuse("CASH_BALANCE_APPROVAL_OUT_OF_SCOPE");
-        if (terms.balanceMinor <= 0) return refuse("CASH_BALANCE_APPROVAL_NO_BALANCE");
         const now = Date.now();
-        const promisedDate = app.expectedPaymentDate;
-        if (promisedDate === undefined || !Number.isFinite(promisedDate) || promisedDate <= 0 || now > endOfPromisedDayMs(promisedDate)) {
-          return refuse("CASH_BALANCE_APPROVAL_INVALID_DATE");
-        }
 
         // One live approval per application: a new request supersedes the old one in the same mutation. The Convex OCC
         // page does not say that an index range read joins the read set, so a concurrent double request is NOT claimed
@@ -96,8 +92,11 @@ export const requestBalanceApproval = mutation({
             .withIndex("by_org_application_status", (q) => q.eq("orgId", args.orgId).eq("applicationId", app._id).eq("status", status))
             .take(50)));
         }
-        // After handover the approved row is what lets the deal finish; replacing it would strand a car already gone.
-        if (live.length > 0 && app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        const verdict = cashBalanceRequestVerdict({
+          app, terms, now, liveApprovalCount: live.length, timeZone: await getOrgTimeZone(ctx, args.orgId),
+        });
+        if (!verdict.ok) return refuse(verdict.code);
+        const promisedDate = verdict.promisedDate;
         for (const old of live) await ctx.db.patch(old._id, { status: "SUPERSEDED" });
 
         const approvalId = await ctx.db.insert("cashSaleBalanceApprovals", {
@@ -108,15 +107,15 @@ export const requestBalanceApproval = mutation({
           quoteId: app.quoteId,
           customerId: app.customerId,
           vehicleId: app.vehicleId,
-          currency: terms.currency,
-          invoiceMinor: terms.invoiceMinor,
-          quoteDepositMinor: terms.quoteDepositMinor,
-          openingDepositMinor: terms.openingDepositMinor,
-          appliedMinor: terms.appliedMinor,
-          balanceMinor: terms.balanceMinor,
-          depositTreatment: terms.treatment,
+          currency: verdict.terms.currency,
+          invoiceMinor: verdict.terms.invoiceMinor,
+          quoteDepositMinor: verdict.terms.quoteDepositMinor,
+          openingDepositMinor: verdict.terms.openingDepositMinor,
+          appliedMinor: verdict.terms.appliedMinor,
+          balanceMinor: verdict.terms.balanceMinor,
+          depositTreatment: verdict.terms.treatment,
           promisedDate,
-          termsFingerprint: terms.fingerprint,
+          termsFingerprint: verdict.terms.fingerprint,
           reason,
           status: "PENDING",
           requestedBy: user._id,
@@ -128,7 +127,7 @@ export const requestBalanceApproval = mutation({
           orgId: args.orgId,
           targetTable: "cashSaleBalanceApprovals",
           targetId: approvalId,
-          after: { applicationId: app._id, balanceMinor: terms.balanceMinor, promisedDate },
+          after: { applicationId: app._id, balanceMinor: verdict.terms.balanceMinor, promisedDate },
         });
         for (const old of live) {
           await writeAuditLog(ctx, user, {
@@ -182,17 +181,29 @@ export const decideBalanceApproval = mutation({
         const selfApprovedAsOwner = args.status === "APPROVED" && isOwn;
         if (selfApprovedAsOwner && !isSystemOwnerRole(role)) refuse("CASH_BALANCE_APPROVAL_SELF_APPROVAL_REFUSED");
 
+        let openingDepositIds: Id<"deposits">[] | undefined;
         if (args.status === "APPROVED") {
           assertApplicationOpen(app);
           const now = Date.now();
-          const verdict = approvalVerdict({ ...approval, status: "APPROVED" }, app, await applicationCashTerms(ctx, app), now);
+          const terms = await applicationCashTerms(ctx, app);
+          const verdict = approvalVerdict(
+            { ...approval, status: "APPROVED" },
+            app,
+            terms,
+            now,
+            await getOrgTimeZone(ctx, args.orgId)
+          );
           if (!verdict.valid) {
             return refuse(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_TERMS_CHANGED");
           }
+          // The approval OWNS the opening rows these terms counted (SCRUM-968 round 8): the verdict above proved the fingerprint, whose
+          // openingDepositMinor is the sum of exactly these rows. Recorded once, here, and never rewritten.
+          if (terms.kind === "CASH") openingDepositIds = terms.openingDepositIds;
         }
 
         await ctx.db.patch(approval._id, {
           status: args.status,
+          ...(openingDepositIds ? { openingDepositIds } : {}),
           decidedBy: user._id,
           decidedAt: Date.now(),
           decisionNotes: args.decisionNotes?.trim() || undefined,
@@ -244,7 +255,10 @@ export const cancelBalanceApproval = mutation({
         if (approval.status !== "PENDING" && approval.status !== "APPROVED") refuse("CASH_BALANCE_APPROVAL_NOT_CANCELLABLE");
         // Once the car has left, the approved row is what lets the deal finalize; cancelling it would strand the deal.
         const app = await requireApplication(ctx, args.orgId, approval.applicationId);
-        if (app.vehicleHandoverAt !== undefined) refuse("CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        // A PENDING row authorizes nothing and does not let the deal finalize, so its exit is reject, not finalize.
+        if (app.vehicleHandoverAt !== undefined) {
+          refuse(approval.status === "PENDING" ? "CASH_PENDING_LOCKED_AFTER_HANDOVER" : "CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER");
+        }
         await ctx.db.patch(approval._id, { status: "CANCELLED", cancelledBy: user._id, cancelledAt: Date.now(), cancelledReason: reason });
         await writeAuditLog(ctx, user, {
           action: "CANCEL_CASH_SALE_BALANCE",

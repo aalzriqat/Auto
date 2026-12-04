@@ -10,6 +10,7 @@ import {
   reservePendingInvoiceReceipt,
 } from "../accounting/invoiceReceiptReservation";
 import { getOrgCurrency } from "../accounting/workflowHooks";
+import { assertSaleInvoiceReceiptSaleIsCash } from "../utils/cashSalePilotGate";
 import { getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
 import { areSaleInvoiceReceiptDoorsDisabled, assertSaleInvoiceReceiptDoorsAllowed, isCustomerCreditPayoutDisabled } from "../utils/customerCreditPayoutContainment";
 import { runWithIdempotency } from "../utils/idempotency";
@@ -120,6 +121,7 @@ export async function registerSaleInvoiceChequeHandler(
   const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
   assertSaleInvoiceReceiptDoorsAllowed();
   const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.saleId);
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
   const invoice = sale.canonicalReceivableDocumentId
     ? await requireOwnedRow(ctx, args.orgId, "receivableDocuments", sale.canonicalReceivableDocumentId) : null;
   if (sale.status !== "COMPLETED" || !invoice || invoice.sourceType !== "sales" ||
@@ -158,6 +160,7 @@ export async function reserveSaleInvoiceReceiptHandler(
   const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
   assertSaleInvoiceReceiptDoorsAllowed();
   const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.saleId);
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
   // A stored command result must not make a cancelled sale look newly
   // reservable on replay. The writer repeats its full proof inside the
   // idempotency boundary for the first execution.
@@ -200,6 +203,7 @@ export async function activateSaleInvoiceReceiptHandler(
   if (application.status !== "PENDING" && application.status !== "ACTIVE") {
     throw new ConvexError("This invoice receipt application is no longer available.");
   }
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, await requireOwnedRow(ctx, args.orgId, "sales", application.saleId));
   if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
     throw new ConvexError("Choose a positive invoice application amount.");
   }

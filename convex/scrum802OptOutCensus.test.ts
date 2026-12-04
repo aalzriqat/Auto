@@ -73,6 +73,9 @@ const ALLOWED_OPT_OUTS: readonly string[] = [
   "convex/scrum641DeletedVehicleDoors.test.ts",
   "convex/scrum693VehicleNotReadyForSale.test.ts",
   "convex/scrum69FinanceDoor.test.ts",
+  "convex/scrum968PendingReceiptClose.test.ts",
+  "convex/scrum968ReceiptVoid.test.ts",
+  "convex/scrum968SaleInvoiceReceiptViews.test.ts",
   "convex/supplierPayableSettlement.test.ts",
   "convex/supplierPayablesReconciliation.scrum651.test.ts",
   "convex/supplierReceivables.test.ts",
@@ -98,7 +101,17 @@ const EXTRAS_SWITCH_ATTACKS: readonly string[] = ["convex/scrum802CashSaleExtras
 const BALANCE_SWITCH_SUITES: readonly string[] = [
   "convex/scrum968ApprovedBalance.test.ts",
   "convex/scrum968BalanceCommissionHold.test.ts",
+  "convex/scrum968CashApplicationCancel.test.ts",
+  "convex/scrum968CashBalanceViews.test.ts",
+  "convex/scrum968FlipBlockers.test.ts",
+  "convex/scrum968HeldCommissions.test.ts",
   "convex/scrum968CashHandoverGate.test.ts",
+  "convex/scrum968HandoverDoors.test.ts",
+  "convex/scrum968OpeningDepositShared.test.ts",
+  "convex/scrum968PaidCommissionVoid.test.ts",
+  "convex/scrum968PromisedDayZone.test.ts",
+  "convex/scrum968ReceiptVoidTwoSales.test.ts",
+  "convex/scrum968TermsLockBound.test.ts",
 ];
 const BALANCE_ADAPTER = /saleDebtSwitchModule\(\s*await importOriginal\(\)\s*,\s*\w+\s*\)/;
 function flipsOnlyTheBalanceSwitch(src: string): boolean {

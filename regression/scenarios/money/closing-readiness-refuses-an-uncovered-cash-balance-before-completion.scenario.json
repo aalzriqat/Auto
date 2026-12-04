@@ -17,7 +17,7 @@
   "expected": [
     {
       "observable": "step1.refusal",
-      "value": "CUSTOMER_BALANCE_NOT_COVERED"
+      "value": "CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER"
     },
     {
       "observable": "sale.count",
@@ -41,5 +41,5 @@
       "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
     }
   ],
-  "fingerprint": "da82aa54b0b8c01b62b4420cc8532d05fc7d0914949f6c838cab2252c1099e49"
+  "fingerprint": "5d8456a941bb907f696006156db32f729f6ac0d939674a19092e22db0e3dfc79"
 }

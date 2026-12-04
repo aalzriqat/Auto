@@ -10,6 +10,7 @@ import { authorizeOpeningDepositRefund, OPENING_DEPOSIT_REFUND_JOURNAL_KEY, OPEN
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
 import { hasPendingDispositionForDeposit } from "./utils/depositCancellationPending";
 import { assertDepositNotInLiveForward } from "./utils/financeCompanyForward";
+import { assertCashBalanceTermsNotLocked } from "./utils/cashBalanceTermsLock";
 import { DAY_MS, utcDay, isRepresentableTimestamp } from "./utils/ledgerCalendar";
 import { assertPostingAllowed } from "./utils/postingPeriod";
 import { assertOrgEconomicallyActive } from "./utils/orgLifecycle";
@@ -127,6 +128,9 @@ async function cancelOpeningDepositRefundReservation(ctx: MutationCtx, args: {
 }) {
   await assertOrgEconomicallyActive(ctx, args.orgId);
   const reservation = requireOpeningRefundReservation(args.deposit, args.reservationKey, args.actorId);
+  // SCRUM-968 A1: a reserved opening deposit is left out of a cash balance approval's terms; un-reserving it after handover would
+  // put it back in and strand the handed-over car. Reserve and payout already refuse through `assertDepositNotInLiveForward`.
+  await assertCashBalanceTermsNotLocked(ctx, args.orgId, { customerId: args.deposit.customerId });
   // Cancel only after the reserving approver attests that no payout took place.
   await ctx.db.patch(args.deposit._id, { openingRefundReservation: undefined });
   await auditLog(ctx, {

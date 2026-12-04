@@ -127,6 +127,8 @@ export const CLOSING_READINESS_REASON_PARAMS = {
   EXCESS_DIRECT_EXCEEDS_UNFUNDED: [],
   // CUSTOMER_BALANCE_COVERED (SCRUM-968): the cash deal has an unpaid balance and no valid, unconsumed approval covers it.
   CUSTOMER_BALANCE_NOT_COVERED: [],
+  // ... and the car has already left, so the payment can no longer be recorded as a deposit (SCRUM-968 PR 2, A5).
+  CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER: [],
   // A check refused for a reason the evaluator does not classify.
   CHECK_REFUSED: [],
   // No verdict could be formed (`getClosingReadiness.unavailableReason`).

@@ -27,6 +27,7 @@ import {
   feeResponsibilityValidator,
   financingFailureReasonValidator,
 } from "../../utils/financingEconomics";
+import { retainCashApplicationReceiptCredit } from "./cancelCashReceiptCredit";
 import {
   releaseRootsForApplicationQuote,
   resolveLinkedChequesForCancellation,
@@ -254,6 +255,7 @@ export async function executeCancelApplication(
       );
     }
 
+    await retainCashApplicationReceiptCredit(ctx, { app, actorId: auth.user._id, now });
     await cancelClosedApplicationTeardown(
       ctx,
       {

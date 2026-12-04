@@ -25,6 +25,9 @@ export const OPENING_VOID_REFERENCE_INDEX = {
   openingPreSystemRecognitions: "by_org",
   // SCRUM-1054: a pending correction blocks the void here; an approved one is blocked by its ledger activity, not by this scan; a dismissed one does not block.
   openingExpensePrepaidCorrections: "by_org",
+  // SCRUM-968: an approval records the opening deposit rows its terms counted (`openingDepositIds`). It blocks the void in EVERY status here: the live-approval lock
+  // (`assertCashBalanceTermsNotLocked`, cashBalanceTermsLock.ts) judges live approvals only, and a CANCELLED or CONSUMED one still names the deposit it counted.
+  cashSaleBalanceApprovals: "by_org",
 } as const satisfies Partial<Record<TableNames, string>>;
 
 function referencesTarget(value: unknown, targetIds: ReadonlySet<string>): boolean {

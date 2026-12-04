@@ -4,6 +4,7 @@ import { approvalVerdict, consumeApproval, findApprovedApproval } from "./cashBa
 import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
 import { cashCompletionTerms } from "./cashCompletionTerms";
 import { fromMinorUnits, toMinorUnits } from "./money";
+import { getOrgTimeZone } from "./orgBusinessDay";
 import { CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED } from "./saleDebtContainment";
 
 /** SCRUM-968: a cash application deal that closes with an unpaid balance under exactly one valid, unconsumed approval. */
@@ -61,7 +62,7 @@ export async function approvedBalanceForCompletion(
   if (approval.quoteId !== app.quoteId || approval.vehicleId !== app.vehicleId || approval.customerId !== app.customerId) {
     return refuseCashBalanceApproval("CASH_BALANCE_APPROVAL_INVALID");
   }
-  const verdict = approvalVerdict(approval, app, terms, Date.now());
+  const verdict = approvalVerdict(approval, app, terms, Date.now(), await getOrgTimeZone(ctx, args.orgId));
   if (!verdict.valid) {
     return refuseCashBalanceApproval(verdict.reason === "PROMISE_EXPIRED" ? "CASH_BALANCE_APPROVAL_INVALID_DATE" : "CASH_BALANCE_APPROVAL_INVALID");
   }

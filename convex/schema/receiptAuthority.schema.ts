@@ -210,7 +210,9 @@ export const receiptAuthorityTables = {
   })
     .index("by_org", ["orgId"])
     .index("by_org_movement_status", ["orgId", "receiptMovementId", "status"])
-    .index("by_org_sale_status", ["orgId", "saleId", "status"]),
+    .index("by_org_sale_status", ["orgId", "saleId", "status"])
+    // SCRUM-968 (SCRUM-1091): the period-close warning reads only the PENDING claims created by the period end.
+    .index("by_org_status_created", ["orgId", "status", "createdAt"]),
 
   /**
    * One append-only row per later application of retained credit.

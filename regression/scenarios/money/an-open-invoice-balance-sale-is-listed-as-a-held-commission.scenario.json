@@ -1,0 +1,43 @@
+{
+  "id": "an-open-invoice-balance-sale-is-listed-as-a-held-commission",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "commissionHolds.listHeldCommissions",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "held.reason",
+      "value": "INVOICE_UNSETTLED"
+    },
+    {
+      "observable": "held.invoiceOutstandingMinor",
+      "value": "OPEN_AMOUNT"
+    }
+  ],
+  "matrixRow": "SCRUM968-held-list",
+  "impl": {
+    "file": "convex/scrum968HeldCommissions.test.ts",
+    "testName": "a balance sale with the invoice still open is listed with its reason, the amount owed on the invoice and its commission"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-held-commission",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "70e9fa6cd2f9c92cde0a76bce0ecb5775d27b84443c2c69020d9ebd1292cf550"
+}

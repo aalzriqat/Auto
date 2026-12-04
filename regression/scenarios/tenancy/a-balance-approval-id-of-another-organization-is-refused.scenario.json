@@ -38,8 +38,12 @@
   },
   "rulings": [
     {
-      "id": "SCRUM-968#c26604",
-      "digest": "b17a3274aeabd68b40108d25b6c4abf8b75fb53297f6f36c59102a9d1a35cbe8"
+      "id": "SCRUM-968#c26665",
+      "digest": "a72afe1fdc1e546edd761638ab23863f4062e7f745a3943251c5c8230a6678cf"
+    },
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
     }
   ],
   "fingerprint": "4e088f1dd9f3d07373982c3c2f30117c2d516983f191c66d1ed29fc41e05ae6c"

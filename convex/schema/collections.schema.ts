@@ -133,6 +133,8 @@ export const collectionsTables = {
     createdAt: v.number(),
     voidedAt: v.optional(v.number()),
     voidedBy: v.optional(v.id("users")),
+    // SCRUM-968 PR 2: the system OWNER voided a receipt he recorded himself (audit action VOID_OWN_SALE_INVOICE_RECEIPT).
+    voidedAsOwnerSelf: v.optional(v.boolean()),
   })
     .index("by_org", ["orgId"])
     .index("by_org_paymentDate", ["orgId", "paymentDate"])

@@ -13,6 +13,7 @@ import { handoverStatusForFacts } from "../../utils/financingEconomics";
 import { chequesForApplication } from "../../utils/fcCheque";
 import { assertFinancedDepositsSurviveParentReversal } from "../../utils/depositApplications";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
+import { writeAuditLog } from "../../utils/auditLog";
 import { FINANCE_APP_RECEIVABLE_SOURCE } from "./financeReceivables";
 
 /**
@@ -312,6 +313,43 @@ export async function cancelClosedApplicationTeardown(
 }
 
 /**
+ * SCRUM-968 B2: a cancelled deal ends the cash-balance approvals it still holds, in the same transaction. A handed-over deal
+ * keeps its handover stamp, and `cancelBalanceApproval` refuses after handover, so without this the APPROVED row would outlive
+ * the deal and keep its deposits (and the customer's other deposits) frozen by the terms lock for good. A CONSUMED row belongs
+ * to a finalized sale and is not touched; a deal with no approval writes nothing.
+ */
+async function endLiveCashBalanceApprovals(
+  ctx: MutationCtx,
+  args: { app: Doc<"financeApplications">; actorId: Id<"users">; now: number; cancellationReason: string },
+): Promise<void> {
+  const { app } = args;
+  const actor = await ctx.db.get(args.actorId);
+  for (const status of ["PENDING", "APPROVED"] as const) {
+    // Drained in batches: ending a row removes it from this status, so a full batch is read again until a short one proves none are left.
+    let rows: Doc<"cashSaleBalanceApprovals">[];
+    do {
+      rows = await ctx.db
+        .query("cashSaleBalanceApprovals")
+        .withIndex("by_org_application_status", (q) => q.eq("orgId", app.orgId).eq("applicationId", app._id).eq("status", status))
+        .take(10);
+      for (const row of rows) {
+        const reason = `The application was cancelled: ${args.cancellationReason}`.slice(0, 500);
+        await ctx.db.patch(row._id, { status: "CANCELLED", cancelledBy: args.actorId, cancelledAt: args.now, cancelledReason: reason });
+        if (actor) {
+          await writeAuditLog(ctx, actor, {
+            action: "CANCEL_CASH_SALE_BALANCE",
+            orgId: app.orgId,
+            targetTable: "cashSaleBalanceApprovals",
+            targetId: row._id,
+            before: { status },
+            after: { status: "CANCELLED", reason },
+          });
+        }
+      }
+    } while (rows.length === 10);
+  }
+}
+/**
  * The application side of a cancellation: the CANCELLED patch, the release of
  * the quote's roots and the status-log row. Shared by `cancelApplication` and
  * `finishDealUnwind` (SCRUM-693).
@@ -359,6 +397,8 @@ export async function closeOutCancelledApplication(
       : {}),
     ...(args.failurePatch ?? {}),
   });
+
+  await endLiveCashBalanceApprovals(ctx, { app, actorId, now, cancellationReason });
 
   // SCRUM-195 M3. AFTER the application row itself is CANCELLED, so the
   // FINANCE basis is genuinely gone when the predicate runs. Before this
