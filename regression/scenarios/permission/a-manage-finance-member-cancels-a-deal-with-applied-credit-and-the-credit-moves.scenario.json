@@ -1,0 +1,53 @@
+{
+  "id": "a-manage-finance-member-cancels-a-deal-with-applied-credit-and-the-credit-moves",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "CUSTOM_CANCEL_AND_MANAGE_FINANCE",
+        "org": "A"
+      },
+      "action": "applications.cancelApplication",
+      "input": {
+        "applicationId": "CLOSED_APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "application.status",
+      "value": "CANCELLED"
+    },
+    {
+      "observable": "retainedCredit.remainingUnappliedMinor",
+      "value": 3000000
+    }
+  ],
+  "matrixRow": "SCRUM968-cancel-finance-grant",
+  "impl": {
+    "file": "convex/scrum968CashApplicationCancel.test.ts",
+    "testName": "a non-owner holding the cancel permissions plus manage:finance cancels a deal with applied receipts and the credit moves"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-held-commission",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26665",
+      "digest": "a72afe1fdc1e546edd761638ab23863f4062e7f745a3943251c5c8230a6678cf"
+    },
+    {
+      "id": "SCRUM-968#c26636",
+      "digest": "0018e9d72dfdbaa916bb22e536378a961e5b0354e8dd3cf514bd45c8ab89d58d"
+    },
+    {
+      "id": "SCRUM-760#c22465",
+      "digest": "689dad8b9d6c5ccb59e1cf37e13e0439e09ad0712b13facbfd4305bd325c2519"
+    }
+  ],
+  "fingerprint": "481f3acf02aacbb4a0b0a366204ec41f7fb4d82b1495954ced92465e9f18ad1b"
+}

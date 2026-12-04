@@ -37,6 +37,7 @@ import {
   reserveSaleInvoiceReceiptHandler,
   saleInvoiceReceiptStatusHandler,
 } from "./collections/invoiceReceipts";
+import { voidSaleInvoiceReceiptHandler } from "./collections/saleInvoiceReceiptVoid";
 import { createInstallmentPlanHandler, createReceivableHandler } from "./collections/receivableCreation";
 import { listReceiptBankOptionsHandler, recordPaymentHandler } from "./collections/paymentRecording";
 import { getReminderPayloadHandler, markReminderResultHandler, processDailyCollectionRemindersHandler, processReminderRangeHandler } from "./collections/reminders";
@@ -205,6 +206,19 @@ export const releaseSaleInvoiceReceipt = mutation({
   },
   returns: v.null(),
   handler: (ctx, args) => releaseSaleInvoiceReceiptHandler(ctx, args),
+});
+
+/** Void one payment recorded against a cash sale's invoice and undo everything it wrote (SCRUM-968). */
+export const voidSaleInvoiceReceipt = mutation({
+  args: {
+    orgId: v.id("organizations"),
+    saleId: v.id("sales"),
+    collectionPaymentId: v.id("collectionPayments"),
+    reason: v.string(),
+    idempotencyKey: v.string(),
+  },
+  returns: v.null(),
+  handler: (ctx, args) => voidSaleInvoiceReceiptHandler(ctx, args),
 });
 
 export const createReceivable = mutation({

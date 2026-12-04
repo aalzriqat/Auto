@@ -1,0 +1,76 @@
+{
+  "id": "an-opening-with-a-live-approval-cannot-be-voided-after-handover",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "openingBalanceMaintenance.requestOpeningVoid",
+      "input": {
+        "draftId": "DRAFT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-opening-void",
+  "impl": {
+    "file": "convex/scrum968HandoverDoors.test.ts",
+    "testName": "after handover the opening of a customer with a live approval cannot be voided (it would delete the deposits the terms were fingerprinted on); nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26637",
+      "digest": "87bd65bb315221dfd3a2506da6f0deb9dbbd67152a694045eab703f8f9abcc20"
+    },
+    {
+      "id": "SCRUM-968#c26645",
+      "digest": "0ba6d0e94dd7f77ee6ec3361c29bc0fc96b0bba97a7567a36dc195ff284143f3"
+    }
+  ],
+  "fingerprint": "57092caef4fe717cd4421ad274a9f2493c6b483850924b4e076d7d17259ab7f8"
+}

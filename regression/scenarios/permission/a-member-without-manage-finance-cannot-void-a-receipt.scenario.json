@@ -1,0 +1,45 @@
+{
+  "id": "a-member-without-manage-finance-cannot-void-a-receipt",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "claim.status",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-no-permission",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "a member without manage finance, and a member of another organisation, cannot void"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26636",
+      "digest": "0018e9d72dfdbaa916bb22e536378a961e5b0354e8dd3cf514bd45c8ab89d58d"
+    }
+  ],
+  "fingerprint": "ab9f6d48e1beb14204cffcdb210e1271f833f4d9ef6efe83a6d50e55f5b0db06"
+}

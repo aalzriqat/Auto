@@ -1,0 +1,53 @@
+{
+  "id": "applied-credit-is-moved-by-a-finance-user-only-when-a-deal-is-cancelled",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "applications.cancelApplication",
+      "input": {
+        "applicationId": "CLOSED_APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "application.status",
+      "value": "CLOSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-cancel-needs-finance",
+  "impl": {
+    "file": "convex/scrum968CashApplicationCancel.test.ts",
+    "testName": "applied credit is moved by a finance user only: a manager without manage:finance is refused and nothing changes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-cancel-credit",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26665",
+      "digest": "a72afe1fdc1e546edd761638ab23863f4062e7f745a3943251c5c8230a6678cf"
+    },
+    {
+      "id": "SCRUM-968#c26636",
+      "digest": "0018e9d72dfdbaa916bb22e536378a961e5b0354e8dd3cf514bd45c8ab89d58d"
+    },
+    {
+      "id": "SCRUM-760#c22465",
+      "digest": "689dad8b9d6c5ccb59e1cf37e13e0439e09ad0712b13facbfd4305bd325c2519"
+    }
+  ],
+  "fingerprint": "e1982eba19b60832b7b8ce6850630d91b59818cca4a83fd1eebbdc78957346ab"
+}

@@ -5,6 +5,8 @@ import { requireOwnedRow } from "./tenancy";
 import { inTurn } from "./transactionReadHeadroom";
 import { OPENING_MATERIALIZED_TABLES, openingMaterializedTargets, type OpeningMaterializedTarget } from "./openingResetCleanup";
 import { refuseOpeningChange } from "./openingMaintenanceErrors";
+import { assertOpeningAllocationsNotLocked } from "./cashBalanceTermsLock";
+import { assertOrgEconomicallyActive } from "./orgLifecycle";
 
 type Opening = Doc<"openingBalanceDrafts">;
 type Allocation = NonNullable<Opening["allocations"]>[number];
@@ -160,4 +162,10 @@ export async function removeOpeningVoidTargets(ctx: MutationCtx, targets: readon
     else if (target.table === "partnerEquity") await ctx.db.patch(target.id, { openingBalanceDraftId: undefined, openingBalanceMinor: undefined });
     else await ctx.db.delete(target.id);
   });
+}
+
+/** What a void checks before it reads anything else: the organization is active, and no handed-over cash deal's approved terms rest on the deposits it deletes. */
+export async function assertVoidStartable(ctx: QueryCtx, draft: Opening): Promise<void> {
+  await assertOrgEconomicallyActive(ctx, draft.orgId);
+  await assertOpeningAllocationsNotLocked(ctx, draft.orgId, draft.allocations);
 }

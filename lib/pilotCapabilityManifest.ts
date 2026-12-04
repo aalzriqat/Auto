@@ -251,12 +251,16 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
   {
     id: "SALE_INVOICE_RECEIPT_DOORS",
     switches: ["SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED"],
-    refusalKeys: ["ServerError_SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
+    refusalKeys: [
+      "ServerError_SALE_INVOICE_RECEIPT_DOORS_DISABLED",
+      "ServerError_SALE_INVOICE_RECEIPT_CASH_ONLY",
+    ],
     doors: [
       whole("collections.registerSaleInvoiceCheque", ...RECEIPT_GUARDS),
       whole("collections.reserveSaleInvoiceReceipt", ...RECEIPT_GUARDS),
       whole("collections.activateSaleInvoiceReceipt", ...RECEIPT_GUARDS),
       whole("collections.releaseSaleInvoiceReceipt", ...RECEIPT_GUARDS),
+      whole("collections.voidSaleInvoiceReceipt", ...RECEIPT_GUARDS),
       conditional("collections.recordPayment", ...RECEIPT_GUARDS),
     ],
     uiCallers: [

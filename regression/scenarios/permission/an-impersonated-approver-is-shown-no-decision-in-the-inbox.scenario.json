@@ -1,0 +1,39 @@
+{
+  "id": "an-impersonated-approver-is-shown-no-decision-in-the-inbox",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashBalanceViews.listCashBalancePendingApprovals",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.decisionMode",
+      "value": "SESSION_REFUSED"
+    }
+  ],
+  "matrixRow": "SCRUM968-inbox-impersonated",
+  "impl": {
+    "file": "convex/scrum968CashBalanceViews.test.ts",
+    "testName": "an impersonated approver is shown SESSION_REFUSED on every row, as the decision refuses that session"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26645",
+      "digest": "0ba6d0e94dd7f77ee6ec3361c29bc0fc96b0bba97a7567a36dc195ff284143f3"
+    }
+  ],
+  "fingerprint": "6d65dec2875364a9578da589e484cee292038c77a4ec459ef571375682ad7222"
+}

@@ -86,7 +86,14 @@ export const SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true as const;
 export const SALE_INVOICE_RECEIPT_DOOR_REFUSALS = {
   SALE_INVOICE_RECEIPT_DOORS_DISABLED:
     "Recording or applying customer credit against a sale invoice is not available during the pilot. Nothing has been changed.",
+  SALE_INVOICE_RECEIPT_CASH_ONLY:
+    "Only a cash sale's invoice can receive a payment recorded against it. A financed or leased deal is paid through its own financing steps. Nothing has been changed.",
 } as const satisfies Record<string, string>;
+
+/** SCRUM-968: the sale-invoice receipt doors serve cash sales only (the balance a handed-over cash deal still owes). */
+export function refuseNonCashSaleInvoiceReceipt(): never {
+  return throwAppError(AppErrorCode.SALE_INVOICE_RECEIPT_CASH_ONLY, SALE_INVOICE_RECEIPT_DOOR_REFUSALS.SALE_INVOICE_RECEIPT_CASH_ONLY);
+}
 
 /** True while the sale-invoice receipt doors are dark. `disabled` is for tests of the pure guard only. */
 export function areSaleInvoiceReceiptDoorsDisabled(

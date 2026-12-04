@@ -1,0 +1,84 @@
+{
+  "id": "a-reservation-bound-to-the-second-sales-own-car-stays-its-own",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "approvedBalance": "LIVE",
+        "openingDeposit": "UNBOUND_RESERVATION_1000"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER",
+        "quoteDepositJod": 19000,
+        "ownCarReservationJod": 1000,
+        "approval": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_A"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_B_SAME_CUSTOMER"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.handover",
+      "value": "ACCEPTED"
+    },
+    {
+      "observable": "ownCarReservation.status",
+      "value": "APPLIED_TO_B"
+    },
+    {
+      "observable": "approvalA.status",
+      "value": "CONSUMED"
+    }
+  ],
+  "matrixRow": "SCRUM968-opening-own-car-stays-own",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "a reservation bound to the other sale's own car stays its own: it is handed over without an approval, and finalizes after A closes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26660",
+      "digest": "7ebb0cb6779ffc634e6b194e75077106cfe105d93706ebaafc388d674a9d7716"
+    }
+  ],
+  "fingerprint": "a5e92583c5ba5ea2965d33a46b9af5beda9da74551c2731674693e05cc35428a"
+}

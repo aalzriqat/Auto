@@ -1,0 +1,49 @@
+{
+  "id": "a-receipt-that-settled-a-sale-with-a-paid-commission-cannot-be-voided",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "RECEIPT_VOID_COMMISSION_PAID"
+    },
+    {
+      "observable": "receipt.status",
+      "value": "POSTED"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-paid-commission",
+  "impl": {
+    "file": "convex/scrum968PaidCommissionVoid.test.ts",
+    "testName": "a paid sale commission blocks the void of the receipt that settled the invoice; nothing is written; the list says not voidable"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26637",
+      "digest": "87bd65bb315221dfd3a2506da6f0deb9dbbd67152a694045eab703f8f9abcc20"
+    },
+    {
+      "id": "SCRUM-968#c26645",
+      "digest": "0ba6d0e94dd7f77ee6ec3361c29bc0fc96b0bba97a7567a36dc195ff284143f3"
+    }
+  ],
+  "fingerprint": "916bf8945327cf094f67028807028bf77befd24debbd74ea392b12de383afe23"
+}

@@ -1,0 +1,47 @@
+{
+  "id": "unrelated-live-approvals-never-strand-an-approved-deals-finalize",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_A",
+        "approvedBalance": "LIVE_HANDED_OVER",
+        "unrelatedLiveApprovalsOfOtherCustomers": 201
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approvalA.status",
+      "value": "CONSUMED"
+    },
+    {
+      "observable": "openingDeposit.status",
+      "value": "APPLIED"
+    }
+  ],
+  "matrixRow": "SCRUM968-opening-no-org-wide-read",
+  "impl": {
+    "file": "convex/scrum968OpeningDepositShared.test.ts",
+    "testName": "unrelated live approvals elsewhere in the organisation never strand an approved deal's finalize"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26663",
+      "digest": "29ebcd9359364aab1ccd808b15c4ee086bdb9dd4ec276f2bbe06da674a7be141"
+    }
+  ],
+  "fingerprint": "80170f1858dce4d91f7be45bc9987ee6d44563e24abd8cf9bb13d9b78d8204f1"
+}

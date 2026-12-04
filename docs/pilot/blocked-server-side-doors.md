@@ -24,9 +24,9 @@ test that calls the public door and asserts a coded refusal with nothing written
 - **No policy is decided here.** A door classed UNCLASSIFIED is one that no ruling places. It stays as it is and
   needs an owner ruling, whatever it looks like.
 
-## Inventory: 457 public mutations
+## Inventory: 458 public mutations
 
-EXCLUDED_GUARDED 36 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
+EXCLUDED_GUARDED 37 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
 
 SCRUM-635 records the first-payment confirmation and void commands against the named handover test in the
 SCRUM-486 oracle. The test exercises posted dealership receipts, independent finance-company evidence and closing
@@ -447,3 +447,5 @@ The three new opening-maintenance commands are recorded as UNCLASSIFIED for pilo
 `requestCorrection`, `dismissCorrection` and `approveCorrection` are ENABLED_CERTIFIED against `convex/openingExpenseToPrepaid.certification.scrum1054.test.ts` and the oracle section "SCRUM-1054 opening expense to prepaid evidence". Ruling: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design `docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md`. `approveCorrection` is the only door that posts. They were UNCLASSIFIED with "owner ruling needed" while the ruling was not cited; the ruling already existed, so no class, threshold, block or release gate is relaxed. The inventory contains 451 public mutations; the measured delta is three doors moving from UNCLASSIFIED to ENABLED_CERTIFIED. Backend evidence only: no screen exists yet.
 
 SCRUM-1057 stage B adds `requestManualJournalReversal`, `approveManualJournalReversal` and `dismissManualJournalReversal` as EXCLUDED_GUARDED (the manual journal is pilot-off). The inventory contains 454 public mutations after merging SCRUM-1054; the measured delta over SCRUM-1054's 451 is these three doors.
+
+SCRUM-968 PR 2 adds `collections.voidSaleInvoiceReceipt` as EXCLUDED_GUARDED: it refuses with `SALE_INVOICE_RECEIPT_DOORS_DISABLED` while the invoice-receipt switch is on, before any read or write (`convex/scrum968ReceiptVoid.test.ts`). The inventory contains 458 public mutations; the measured delta over the 457 above is this one door. Backend evidence only: no screen exists yet.

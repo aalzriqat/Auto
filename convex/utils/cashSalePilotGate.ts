@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { outstandingFromReceivableDoc } from "../subledger";
 import { cashCompletionTerms, isCashCompletion, type CashCompletionTermsInput } from "./cashCompletionTerms";
 import { refuseCashBalanceApproval } from "./cashBalanceApprovalMessages";
+import { refuseNonCashSaleInvoiceReceipt } from "./customerCreditPayoutContainment";
 import { CASH_SALE_EXTRAS_PILOT_REFUSED, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, refuseSaleDebt } from "./saleDebtContainment";
 
 /**
@@ -148,9 +149,14 @@ export function assertCashSaleCarriesNoExtras(
 }
 
 /** True when `sale` is a cash completion by the same predicate the completion guard uses (the plan marker lives on its application). */
-async function saleIsCashCompletion(ctx: QueryCtx | MutationCtx, sale: Doc<"sales">): Promise<boolean> {
+export async function saleIsCashCompletion(ctx: QueryCtx | MutationCtx, sale: Doc<"sales">): Promise<boolean> {
   const app = sale.applicationId ? await ctx.db.get(sale.applicationId) : null;
   return isCashCompletion({ financingType: sale.financingType, financedSalePlan: app?.financedSalePlanVersion });
+}
+
+/** SCRUM-968: every sale-invoice receipt door serves a CASH sale only; the same predicate as the completion guard. */
+export async function assertSaleInvoiceReceiptSaleIsCash(ctx: QueryCtx | MutationCtx, sale: Doc<"sales">): Promise<void> {
+  if (!(await saleIsCashCompletion(ctx, sale))) refuseNonCashSaleInvoiceReceipt();
 }
 
 /**
