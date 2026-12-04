@@ -1,0 +1,94 @@
+{
+  "id": "balance-sheet-contra-row-reads-as-deduction-ar",
+  "fingerprint": "6c197948e1fe6bb06afb014c2c3877a4d1942f15a5c0e7f449820775c748072b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "audit",
+    "runId": "scrum1086-contra-row-screen",
+    "firstSeen": "2026-12-04"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "balanceSheetReport.render",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "direction": "rtl",
+        "currency": "JOD",
+        "equityRows": [
+          {
+            "code": "3100",
+            "netMinor": 3000000,
+            "isContra": false
+          },
+          {
+            "code": "3300",
+            "netMinor": 1000000,
+            "isContra": true
+          }
+        ],
+        "assetRows": [
+          {
+            "code": "1010",
+            "netMinor": 2500000,
+            "isContra": false
+          },
+          {
+            "code": "1510",
+            "netMinor": 500000,
+            "isContra": true
+          }
+        ],
+        "totalAssets": 2000000,
+        "totalEquity": 2000000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "contraRows.accountLabelPrefixKey",
+      "value": "BalanceSheetContraLess"
+    },
+    {
+      "observable": "contraRows.screenReaderDescriptionKey",
+      "value": "BalanceSheetContraDeducted"
+    },
+    {
+      "observable": "contraRows.amountText",
+      "value": "ownSideAmountUnchanged"
+    },
+    {
+      "observable": "ordinaryRow.marker",
+      "value": "none"
+    },
+    {
+      "observable": "page.direction",
+      "value": "rtl"
+    },
+    {
+      "observable": "page.englishMarkerText",
+      "value": "absent"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1086#c26671",
+      "digest": "0cbc40c63674188fb3f85755e3abe6039c8b7164de325117ab85e479fc83746f"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/reports/BalanceSheetReport.test.tsx",
+    "testName": "SCRUM-1086: AR balance sheet shows Partner Drawings and Accumulated Depreciation as deductions"
+  },
+  "sourceGlobs": [
+    "components/accounting/reports/BalanceSheetReport.tsx",
+    "components/accounting/reports/FinancialReportShared.tsx",
+    "lib/i18n/domains/reports.ts"
+  ]
+}

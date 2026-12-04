@@ -118,6 +118,10 @@ export const reportsEn = {
   NoExpensesFoundPeriod: "No expenses found in this period.",
   NoPerformanceData: "No performance data found in this period.",
   NoLeadMetrics: "No lead metrics found in this period.",
+
+  // SCRUM-1086: a balance sheet contra row (Partner Drawings, Accumulated Depreciation) is subtracted from its section
+  BalanceSheetContraLess: "Less:",
+  BalanceSheetContraDeducted: "deducted from the section total",
 };
 
 export const reportsAr = {
@@ -228,4 +232,8 @@ export const reportsAr = {
   NoExpensesFoundPeriod: "لم يتم العثور على مصروفات في هذه الفترة.",
   NoPerformanceData: "لم يتم العثور على بيانات أداء في هذه الفترة.",
   NoLeadMetrics: "لم يتم العثور على مقاييس عملاء محتملين في هذه الفترة.",
+
+  // SCRUM-1086: a balance sheet contra row is subtracted from its section
+  BalanceSheetContraLess: "يُطرح:",
+  BalanceSheetContraDeducted: "مطروح من مجموع القسم",
 };
