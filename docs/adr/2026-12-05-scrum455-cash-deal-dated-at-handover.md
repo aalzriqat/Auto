@@ -10,6 +10,7 @@ Role policy. No change: finalize keeps its existing permission and authority che
 
 Consequences.
 - The period check runs on the handover date. A cash deal handed over in a period that has since been closed can no longer be finalized: readiness reports it and finalize refuses before writing anything. Finalize such deals before the period is closed.
+- The movement-period check looks at the treatment the closer chooses (refund or forfeit), not at whether a deposit is actually held, and it accepts only an OPEN period, not a CLOSING one. Both are deliberate fail-closed choices: the refusal comes before any write and says what to do. Closing readiness cannot see the chosen treatment, so the screen can say ready while finalize refuses on this check.
 - Financed deals on the server-derived plan still date a deposit refund at finalize at the handover; aligning them is a separate decision.
 - A legal invoice date recorded on a cash application no longer moves its revenue. It stays on the row as a document fact.
 - Production has no open cash application today (census 2026-12-05: the two cash applications, deals 7 and 26, were cancelled), so no historical row changes meaning.
