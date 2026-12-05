@@ -108,8 +108,12 @@ describe("SCRUM-264: every collectionPayments writer records what paymentDate is
         .filter((path) => pattern.test(readFileSync(path, "utf8")))
         .map((path) => relative(CONVEX_DIR, path).replace(/\\/g, "/"))
         .sort();
-    expect(setters(/occurredAtIsInstant:/)).toEqual(["utils/saleCompletion.ts"]);
-    expect(setters(/cashMovementAt: cashSale/)).toEqual(["domains/deal/finalizeDeal.ts"]);
+    // The bare names, in every non-test file: any spelling (a literal, a spread, shorthand) of a third caller shows up here.
+    expect(setters(/\bcashMovementAt\b/)).toEqual(["domains/deal/finalizeDeal.ts", "utils/saleCompletion.ts"]);
+    expect(setters(/\boccurredAtIsInstant\b/)).toEqual(["utils/depositHelpers.ts", "utils/saleCompletion.ts"]);
+    // ...and the two allowed spellings: the finalize door supplies the finalize instant of a cash sale and nothing else, and the
+    // completion derives the flag from that value alone.
+    expect(readFileSync(join(CONVEX_DIR, "domains/deal/finalizeDeal.ts"), "utf8")).toMatch(/cashMovementAt: cashSale \? finalizedAt : undefined/);
     expect(readFileSync(join(CONVEX_DIR, "utils/saleCompletion.ts"), "utf8")).toMatch(/occurredAtIsInstant: args\.cashMovementAt !== undefined/);
   });
 

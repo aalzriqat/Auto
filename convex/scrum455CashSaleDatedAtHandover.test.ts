@@ -166,7 +166,7 @@ describe("SCRUM-455: a cash application is recognised on the vehicle handover", 
     await setHandover(s, handoverAt);
     const before = await written(s);
 
-    await expect(finalize(s)).rejects.toThrow(/no open accounting period/i);
+    await expect(finalize(s)).rejects.toThrow(/handed over on a date that has no open accounting period/);
 
     expect(await written(s)).toEqual(before);
   });
@@ -383,7 +383,7 @@ describe("SCRUM-455: a deposit released by the finalize is dated when it is deci
     const { s, finalizeWith } = await releaseDeal(`noperiod_${_label}`, { current: "CLOSED" });
     const before = await written(s);
 
-    await expect(finalizeWith(resolution)).rejects.toThrow(/no open accounting period/i);
+    await expect(finalizeWith(resolution)).rejects.toThrow(/refund or forfeiture is dated today, and today has no open accounting period/);
 
     expect(await written(s)).toEqual(before);
   });
