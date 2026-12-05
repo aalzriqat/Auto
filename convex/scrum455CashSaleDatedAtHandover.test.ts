@@ -87,6 +87,38 @@ describe("SCRUM-455: a cash application is recognised on the vehicle handover", 
     expect(posted.map((line) => line.accountingDate)).toEqual(posted.map(() => handoverAt));
   });
 
+  test("the commission accrual, its journal lines, the sale and every other event the finalize posts are dated at the handover, none at the clock", async () => {
+    const s = await readyDeal("commission");
+    await s.t.run(async (ctx) => {
+      const settings = (await ctx.db.query("orgSettings").collect())[0];
+      await ctx.db.patch(settings._id, { commissionMode: "AUTO_MEMBER" });
+      await ctx.db.patch(s.salesperson.membershipId, { commissionRate: 5 });
+    });
+    const handoverAt = Date.now() - 30 * DAY;
+    await splitIntoEarlierAndLaterPeriod(s, handoverAt);
+    await setHandover(s, handoverAt);
+    const idsBefore = await s.t.run(async (ctx) => ({
+      lines: (await ctx.db.query("journalLines").collect()).map((row) => row._id as string),
+      events: (await ctx.db.query("accountingEvents").collect()).map((row) => row._id as string),
+    }));
+    const hadLine = new Set(idsBefore.lines);
+    const hadEvent = new Set(idsBefore.events);
+
+    await finalize(s);
+
+    const after = await s.t.run(async (ctx) => ({
+      sale: (await ctx.db.query("sales").collect())[0],
+      lines: (await ctx.db.query("journalLines").collect()).filter((row) => !hadLine.has(row._id)),
+      events: (await ctx.db.query("accountingEvents").collect()).filter((row) => !hadEvent.has(row._id)),
+    }));
+    expect(after.sale.commissionAmount).toBeGreaterThan(0);
+    expect(after.sale.saleDate).toBe(handoverAt);
+    const commission = after.events.filter((event) => event.eventType === "COMMISSION_ACCRUED");
+    expect(commission).toHaveLength(1);
+    expect(after.events.map((event) => event.accountingDate)).toEqual(after.events.map(() => handoverAt));
+    expect(after.lines.map((line) => line.accountingDate)).toEqual(after.lines.map(() => handoverAt));
+  });
+
   test("a legal invoice date on the application does not move a cash sale off the handover", async () => {
     const s = await readyDeal("invoice");
     const handoverAt = Date.now() - 30 * DAY;
@@ -117,7 +149,8 @@ describe("SCRUM-455: a cash application is recognised on the vehicle handover", 
     await setHandover(s, handoverOf());
     const before = await written(s);
 
-    await expect(finalize(s)).rejects.toThrow(/handover/i);
+    // Closing readiness refuses an instant that lies in no open period ("handed over"); the recognition date refuses the rest ("handover time").
+    await expect(finalize(s)).rejects.toThrow(/handover|handed over/i);
 
     expect(await written(s)).toEqual(before);
   });
@@ -132,5 +165,37 @@ describe("SCRUM-455: a cash application is recognised on the vehicle handover", 
     await expect(finalize(s)).rejects.toThrow(/no open accounting period/i);
 
     expect(await written(s)).toEqual(before);
+  });
+
+  describe("closing readiness says what finalize will do", () => {
+    const recognitionCheck = async (s: SeededCashApplicationDeal) => {
+      const readiness = await s.owner.as.query(api.applications.getClosingReadiness, { orgId: s.orgId, applicationId: s.applicationId });
+      return { state: readiness.state, check: readiness.checks.find((check) => check.key === "RECOGNITION_PERIOD_OPEN") };
+    };
+
+    test("a handover in a period that is not open is BLOCKED with the recognition reason, and the deal is not READY", async () => {
+      const s = await readyDeal("ready_closed");
+      const handoverAt = Date.now() - 30 * DAY;
+      await splitIntoEarlierAndLaterPeriod(s, handoverAt, "CLOSED");
+      await setHandover(s, handoverAt);
+
+      const { state, check } = await recognitionCheck(s);
+
+      expect(check).toMatchObject({ status: "BLOCKED", reasonCode: "RECOGNITION_PERIOD_NOT_OPEN" });
+      expect(state).not.toBe("READY");
+    });
+
+    test("a handover in an open earlier period is READY, and finalize then succeeds", async () => {
+      const s = await readyDeal("ready_open");
+      const handoverAt = Date.now() - 30 * DAY;
+      await splitIntoEarlierAndLaterPeriod(s, handoverAt);
+      await setHandover(s, handoverAt);
+
+      const { state, check } = await recognitionCheck(s);
+
+      expect(check).toMatchObject({ status: "READY" });
+      expect(state).toBe("READY");
+      await finalize(s);
+    });
   });
 });

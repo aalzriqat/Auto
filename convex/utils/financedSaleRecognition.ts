@@ -755,7 +755,11 @@ export async function evaluateClosingReadiness(
   // rather than discovered after the sale exists with its posting queued into a
   // period nobody can post to. A deal whose org has no chart posts nothing
   // anywhere, so there is no period to judge (NOT_APPLICABLE). APPENDED LAST.
-  if (!planCovered || !isServerDerivedPlanVersion(planVersion)) {
+  // SCRUM-455: a cash application is recognised on its handover too (`cashSaleRecognitionDate`),
+  // so it is judged by the same rows below and the screen never says ready for a finalize that refuses.
+  // SCRUM-455: a cash application is recognised on its handover too (`cashSaleRecognitionDate`),
+  // so it is judged by the same rows below and the screen never says ready for a finalize that refuses.
+  if (planCovered ? !isServerDerivedPlanVersion(planVersion) : !cashClosing) {
     add("RECOGNITION_PERIOD_OPEN", "NOT_APPLICABLE", null);
   } else if (app.vehicleHandoverAt === undefined) {
     add(
