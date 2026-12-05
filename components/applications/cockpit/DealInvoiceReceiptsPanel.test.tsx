@@ -94,7 +94,7 @@ const verifiedApplication = { applicationId: "a1", receiptMovementId: "m1", amou
   createdAt: 1, readiness: "ORIGINS_VERIFIED" };
 
 const credit = {
-  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true,
+  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true, invoiceReceiptEligible: true,
   createdAt: 1, sourceChequeLabel: "Arab Bank #1", originatingSaleStatus: "CANCELLED",
 };
 const heldCheque = { chequeId: "q1", bank: "Arab Bank", chequeNumber: "1", chequeDate: 1, amount: 30, status: "HELD" };
@@ -226,6 +226,17 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
       "DealReceiptTryActivateButton", "RetainedCreditRequestRefund"]) {
       expect(button(key).disabled, key).toBe(false);
       expect(button(key).hasAttribute("aria-describedby"), key).toBe(false);
+    }
+  });
+
+  test("a credit the server marks ineligible (cheque-sourced, or an absent flag from an older backend) is never offered for the invoice", () => {
+    for (const eligibility of [{ invoiceReceiptEligible: false }, { invoiceReceiptEligible: undefined }]) {
+      stubs.status = baseStatus({ ...DOORS_OPEN });
+      stubs.credits = [{ ...credit, ...eligibility }];
+      renderPanel();
+      expect(screen.queryByRole("button", { name: t("DealReceiptChooseCredit") })).toBeNull();
+      expect(button("RetainedCreditRequestRefund")).toBeTruthy();
+      cleanup();
     }
   });
 

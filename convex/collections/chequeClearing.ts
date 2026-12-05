@@ -7,7 +7,7 @@ import { directCollectionReceipt } from "../accounting/receiptOccurrence";
 import { getOrgCurrency, postReceiptOccurrence } from "../accounting/workflowHooks";
 import { assertValidAccountingDate } from "../utils/accountingDate";
 import { requireActiveBankInCurrency } from "../utils/bankAccountGuards";
-import { areSaleInvoiceReceiptDoorsDisabled } from "../utils/customerCreditPayoutContainment";
+import { areSaleInvoiceReceiptDoorsDisabled, isSaleInvoiceChequeDisabled } from "../utils/customerCreditPayoutContainment";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { isFcLineage } from "../utils/fcCheque";
 import { runWithIdempotency } from "../utils/idempotency";
@@ -221,7 +221,7 @@ export async function clearChequeHandler(
       // face stays unreserved credit (SCRUM-724 Sol 6 Q1/Q2). SCRUM-968 PR 4: and only for a CASH sale, the only sale
       // whose invoice the receipt doors serve; a financed sale's cheque stays unreserved credit.
       const invoiceSale = cheque.invoiceSaleId ? await ctx.db.get(cheque.invoiceSaleId) : null;
-      if (cheque.invoiceSaleId && invoiceIntent === "LIVE" && !areSaleInvoiceReceiptDoorsDisabled() &&
+      if (cheque.invoiceSaleId && invoiceIntent === "LIVE" && !areSaleInvoiceReceiptDoorsDisabled() && !isSaleInvoiceChequeDisabled() &&
         invoiceSale?.orgId === args.orgId && (await saleIsCashCompletion(ctx, invoiceSale))) {
         await reservePendingInvoiceReceipt(ctx, {
           orgId: args.orgId, saleId: cheque.invoiceSaleId,

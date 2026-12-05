@@ -13,6 +13,8 @@ import {
 import { rehydrateReceiptOccurrence } from "../accounting/receiptOccurrence";
 import { findPostedReceiptOccurrence, getOrgCurrency, hookReceiptCreditApplied } from "../accounting/workflowHooks";
 import { assertValidAccountingDate } from "../utils/accountingDate";
+import { isChequeSourcedReceiptCredit } from "../utils/chequeSourcedReceiptCredit";
+import { isSaleInvoiceChequeDisabled } from "../utils/customerCreditPayoutContainment";
 import { allocatePaymentToReceivable, getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { runWithIdempotency } from "../utils/idempotency";
@@ -88,6 +90,9 @@ export async function listRetainedCreditsHandler(
             ctx,
             rehydrateReceiptOccurrence({ orgId: args.orgId, snapshot: movement.occurrence })
           )) !== null,
+        // SCRUM-968 PR 4 round 2: false when a sale-invoice claim on this credit would be refused (cheque-sourced or unprovable source).
+        invoiceReceiptEligible: !isSaleInvoiceChequeDisabled() ||
+          !(await isChequeSourcedReceiptCredit(ctx, args.orgId, position.receiptMovementId)),
         collectionPaymentId: movement?.collectionPaymentId,
         createdAt: movement?.createdAt,
       };

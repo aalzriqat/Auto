@@ -38,16 +38,25 @@ const registerCheque = (seeded: Seeded, chequeNumber: string, amountMinor = 15_0
   });
 
 /** A pre-existing (legacy) customer cheque carrying the sale-invoice intent, as a row written before the cheque door shut. */
-const seedLegacyInvoiceCheque = (seeded: Seeded, status: "HELD" | "DEPOSITED", chequeNumber: string) =>
+const seedLegacyInvoiceCheque = (seeded: Seeded, status: "HELD" | "DEPOSITED", chequeNumber: string, amount = 1_000, linkInvoice = true) =>
   seeded.s.t.run(async (ctx) => {
     const sale = (await ctx.db.get(seeded.saleId))!;
     const now = Date.now();
     return ctx.db.insert("postDatedCheques", {
-      orgId: seeded.s.orgId, customerId: sale.customerId, invoiceSaleId: seeded.saleId, bank: "Test Bank", chequeNumber,
-      chequeDate: now, amount: 1_000, status, ...(status === "DEPOSITED" ? { depositedDate: now } : {}),
+      orgId: seeded.s.orgId, customerId: sale.customerId, ...(linkInvoice ? { invoiceSaleId: seeded.saleId } : {}), bank: "Test Bank", chequeNumber,
+      chequeDate: now, amount, status, ...(status === "DEPOSITED" ? { depositedDate: now } : {}),
       createdBy: seeded.s.owner.userId, createdAt: now, updatedAt: now,
     });
   });
+const reserve = (seeded: Seeded, receiptMovementId: Id<"receiptMovements">, amountMinor = 15_000_000) =>
+  seeded.s.owner.as.mutation(api.collections.reserveSaleInvoiceReceipt, {
+    orgId: seeded.s.orgId, saleId: seeded.saleId, receiptMovementId, amountMinor, idempotencyKey: fixtureKey(),
+  });
+/** The receipt movement that clearing a cheque sealed (payment by chequeId, then its movement). */
+const movementOfCheque = (seeded: Seeded, chequeId: Id<"postDatedCheques"> | string) => seeded.s.t.run(async (ctx) => {
+  const payment = (await ctx.db.query("collectionPayments").collect()).find((row) => row.chequeId === chequeId)!;
+  return (await ctx.db.query("receiptMovements").collect()).find((row) => row.collectionPaymentId === payment._id)!._id;
+});
 const addBank = (seeded: Seeded) => seeded.s.t.run((ctx) => ctx.db.insert("bankAccounts", {
   orgId: seeded.s.orgId, name: "Test Bank", currency: "JOD", openingBalanceMinor: 0, openingBalanceDate: Date.now(), isActive: true,
   isReconciliationTarget: true, createdBy: seeded.s.owner.userId, createdAt: Date.now(), updatedAt: Date.now(),
@@ -123,15 +132,96 @@ describe("SCRUM-968 PR 4: sale-invoice cheque registration stays shut with the r
     expect(await flags()).toEqual({ doors: false, release: false, cheque: false });
   });
 
-  test("clearing a pre-existing invoice cheque on a cash sale still reserves its claim", async () => {
+  test("clearing a pre-existing invoice cheque on a cash sale books the credit but reserves no claim (the sequence cannot reach ACTIVE)", async () => {
     const seeded = await seedBalanceSale("chq-clear-cash", MODULES);
-    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "C-005");
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "C-005", 15_000);
     const bankAccountId = await addBank(seeded);
     await seeded.s.owner.as.mutation(api.collections.clearCheque, {
       orgId: seeded.s.orgId, chequeId: chequeId as Id<"postDatedCheques">, bankAccountId, idempotencyKey: fixtureKey(),
     });
-    const claims = await seeded.s.t.run((ctx) => ctx.db.query("invoiceReceiptApplications").collect());
-    expect(claims).toHaveLength(1);
-    expect(claims[0].status).toBe("PENDING");
+    expect(await seeded.s.t.run((ctx) => ctx.db.query("invoiceReceiptApplications").collect())).toHaveLength(0);
+    await activateReceipts(seeded.s);
+    expect(await outstandingOf(seeded)).toBe(15_000_000);
+    const movementId = await movementOfCheque(seeded, chequeId);
+    expect((await refusalDataOf(reserve(seeded, movementId)))?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+  });
+});
+
+describe("SCRUM-968 PR 4 round 2: credit that came from a cheque cannot settle a sale invoice (no bank-return exit)", () => {
+  test("a generic customer cheque cleared after the sale cannot be reserved: refused, nothing written, invoice still owes 15,000", async () => {
+    const seeded = await seedBalanceSale("chq-generic", MODULES);
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "G-001", 15_000, false);
+    await seeded.s.owner.as.mutation(api.collections.clearCheque, {
+      orgId: seeded.s.orgId, chequeId: chequeId as Id<"postDatedCheques">, bankAccountId: await addBank(seeded), idempotencyKey: fixtureKey(),
+    });
+    const movementId = await movementOfCheque(seeded, chequeId);
+    const before = await countsOf(seeded);
+    const refusal = await refusalDataOf(reserve(seeded, movementId));
+    expect(refusal?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+    expect(refusal?.message).toContain("Nothing has been changed");
+    expect(await countsOf(seeded)).toEqual(before);
+    expect(await seeded.s.t.run((ctx) => ctx.db.query("invoiceReceiptApplications").collect())).toHaveLength(0);
+    expect(await outstandingOf(seeded)).toBe(15_000_000);
+  });
+
+  test("a PENDING claim already sitting on cheque credit cannot be activated; it can still be released", async () => {
+    const seeded = await seedBalanceSale("chq-activate", MODULES);
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "G-002", 15_000);
+    await seeded.s.owner.as.mutation(api.collections.clearCheque, {
+      orgId: seeded.s.orgId, chequeId: chequeId as Id<"postDatedCheques">, bankAccountId: await addBank(seeded), idempotencyKey: fixtureKey(),
+    });
+    const movementId = await movementOfCheque(seeded, chequeId);
+    const claimId = await seeded.s.t.run(async (ctx) => {
+      const sale = (await ctx.db.get(seeded.saleId))!;
+      return ctx.db.insert("invoiceReceiptApplications", {
+        orgId: seeded.s.orgId, receiptMovementId: movementId, saleId: sale._id, receivableDocumentId: sale.canonicalReceivableDocumentId!,
+        customerId: sale.customerId, currency: "JOD", amountMinor: 15_000_000, status: "PENDING", createdBy: seeded.s.owner.userId, createdAt: Date.now(),
+      });
+    });
+    const statusRow = async () => (await seeded.s.owner.as.query(api.collections.saleInvoiceReceiptStatus, {
+      orgId: seeded.s.orgId, saleId: seeded.saleId, paginationOpts: { cursor: null, numItems: 20 },
+    })).page[0];
+    expect(await statusRow()).toMatchObject({ readiness: "REVIEW_REQUIRED", reason: "CHEQUE_SOURCED" });
+    const before = await countsOf(seeded);
+    const refusal = await refusalDataOf(seeded.s.owner.as.mutation(api.collections.activateSaleInvoiceReceipt, {
+      orgId: seeded.s.orgId, applicationId: claimId, amountMinor: 15_000_000, idempotencyKey: fixtureKey(),
+    }));
+    expect(refusal?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+    expect(await countsOf(seeded)).toEqual(before);
+    expect((await seeded.s.t.run((ctx) => ctx.db.get(claimId)))?.status).toBe("PENDING");
+    expect(await outstandingOf(seeded)).toBe(15_000_000);
+    await seeded.s.owner.as.mutation(api.collections.releaseSaleInvoiceReceipt, { orgId: seeded.s.orgId, saleId: seeded.saleId, applicationId: claimId });
+    expect((await seeded.s.t.run((ctx) => ctx.db.get(claimId)))?.status).toBe("CANCELLED");
+  });
+
+  test("the credit listing offers a cash credit for the invoice but never a cheque credit", async () => {
+    const seeded = await seedBalanceSale("chq-listing", MODULES);
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "G-003", 100, false);
+    await seeded.s.owner.as.mutation(api.collections.clearCheque, {
+      orgId: seeded.s.orgId, chequeId: chequeId as Id<"postDatedCheques">, bankAccountId: await addBank(seeded), idempotencyKey: fixtureKey(),
+    });
+    const chequeMovement = await movementOfCheque(seeded, chequeId);
+    await recordReceipt(seeded.s, seeded.saleId, 500);
+    const listed = (await seeded.s.owner.as.query(api.collections.listRetainedCredits, {
+      orgId: seeded.s.orgId, paginationOpts: { cursor: null, numItems: 20 },
+    })).page;
+    expect(listed.find((row) => row.receiptMovementId === chequeMovement)?.invoiceReceiptEligible).toBe(false);
+    const cashRows = listed.filter((row) => row.receiptMovementId !== chequeMovement);
+    expect(cashRows.length).toBeGreaterThan(0);
+    expect(cashRows.every((row) => row.invoiceReceiptEligible === true)).toBe(true);
+  });
+
+  test("a cash receipt and a bank-transfer receipt still activate and settle the invoice to 0", async () => {
+    const cash = await seedBalanceSale("chq-cash-ok", MODULES);
+    await recordReceipt(cash.s, cash.saleId);
+    await activateReceipts(cash.s);
+    expect(await outstandingOf(cash)).toBe(0);
+    const transfer = await seedBalanceSale("chq-transfer-ok", MODULES);
+    await transfer.s.accountant.as.mutation(api.collections.recordPayment, {
+      orgId: transfer.s.orgId, customerId: transfer.s.customerId, amount: 15_000, method: "BANK_TRANSFER", paymentDate: Date.now(),
+      idempotencyKey: fixtureKey(), invoiceSaleId: transfer.saleId, bankAccountId: await addBank(transfer),
+    });
+    await activateReceipts(transfer.s);
+    expect(await outstandingOf(transfer)).toBe(0);
   });
 });

@@ -373,7 +373,7 @@ export function DealInvoiceReceiptsPanel({ orgId, saleId }: Readonly<{
                 <span className="text-xs text-muted-foreground" title={t("RetainedCreditApplyElsewhereHint")}>
                   {t("RetainedCreditApplyElsewhere")}: {t("RetainedCreditApplyElsewhereHint")}</span>}
               {canManage && position.receiptPosted && position.currency === currency &&
-                position.availableUnappliedMinor > 0 && invoiceOpen &&
+                position.availableUnappliedMinor > 0 && invoiceOpen && position.invoiceReceiptEligible === true &&
                 <Button size="sm" variant="outline" disabled={busy || !!reserveAttempt || !doorsAvailable}
                   aria-describedby={doorsReason}
                   onClick={() => { setSelectedMovement(position.receiptMovementId); setReserveAmount(""); }}>

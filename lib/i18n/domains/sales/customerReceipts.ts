@@ -149,6 +149,10 @@ export const customerReceiptMessages = defineBilingualMessages({
     "Available credit or invoice balance changed — review required",
     "تغيّر الرصيد المتاح أو المتبقي على الفاتورة — يلزم التحقق",
   ],
+  DealReceiptReason_CHEQUE_SOURCED: [
+    "Credit from a cheque cannot be applied to a sale invoice during the pilot",
+    "لا يمكن تطبيق رصيد ناتج عن شيك على فاتورة بيع خلال المرحلة التجريبية",
+  ],
   DealReceiptReason_PROOF_UNAVAILABLE: [
     "Posting proof unavailable — review required",
     "دليل الترحيل غير متاح — يلزم التحقق",

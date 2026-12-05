@@ -11,6 +11,7 @@ import {
 } from "../accounting/invoiceReceiptReservation";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { assertSaleInvoiceReceiptSaleIsCash, saleIsCashCompletion } from "../utils/cashSalePilotGate";
+import { isChequeSourcedReceiptCredit, refuseChequeSourcedReceiptCredit } from "../utils/chequeSourcedReceiptCredit";
 import { getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
 import {
   areSaleInvoiceReceiptDoorsDisabled,
@@ -50,8 +51,13 @@ export async function saleInvoiceReceiptStatusHandler(
     let readiness: "ORIGINS_VERIFIED" | "REVIEW_REQUIRED" = "REVIEW_REQUIRED";
     let reason: string | undefined;
     try {
-      await verifyPendingInvoiceReceiptActivation(ctx, args.orgId, row._id);
-      readiness = "ORIGINS_VERIFIED";
+      // SCRUM-968 PR 4 round 2: the server refuses activation of cheque-sourced credit, so the preview never calls it ready.
+      if (isSaleInvoiceChequeDisabled() && (await isChequeSourcedReceiptCredit(ctx, args.orgId, row.receiptMovementId))) {
+        reason = "CHEQUE_SOURCED";
+      } else {
+        await verifyPendingInvoiceReceiptActivation(ctx, args.orgId, row._id);
+        readiness = "ORIGINS_VERIFIED";
+      }
     } catch (error) {
       // This preview is advisory. The writer checks the same proof again;
       // never show a technical lineage error or mark missing evidence ready.
@@ -179,6 +185,7 @@ export async function reserveSaleInvoiceReceiptHandler(
     throw new ConvexError("This sale cannot accept a customer invoice receipt.");
   }
   await requireOwnedRow(ctx, args.orgId, "receiptMovements", args.receiptMovementId);
+  await refuseChequeSourcedReceiptCredit(ctx, args.orgId, args.receiptMovementId);
   if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
     throw new ConvexError("Choose a positive customer credit amount.");
   }
@@ -215,6 +222,7 @@ export async function activateSaleInvoiceReceiptHandler(
     throw new ConvexError("This invoice receipt application is no longer available.");
   }
   await assertSaleInvoiceReceiptSaleIsCash(ctx, await requireOwnedRow(ctx, args.orgId, "sales", application.saleId));
+  await refuseChequeSourcedReceiptCredit(ctx, args.orgId, application.receiptMovementId);
   if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
     throw new ConvexError("Choose a positive invoice application amount.");
   }

@@ -7,8 +7,8 @@ const messages = defineBilingualMessages({
     "يمكن تسجيل دفعة على فاتورة البيع النقدي فقط. الصفقة الممولة أو المؤجرة تُسدَّد عبر خطوات التمويل الخاصة بها. لم يتم تغيير أي شيء.",
   ],
   ServerError_SALE_INVOICE_CHEQUE_DISABLED: [
-    "Registering a cheque against a sale invoice is not available during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer instead. Nothing has been changed.",
-    "تسجيل شيك على فاتورة البيع غير متاح خلال المرحلة التجريبية، لأن الشيك بعد تسويته لا يمكن إرجاعه بعد. سجّل الدفعة نقدًا أو بحوالة بنكية بدلًا من ذلك. لم يتم تغيير أي شيء.",
+    "A cheque cannot be used against a sale invoice during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer instead. Nothing has been changed.",
+    "لا يمكن استخدام شيك على فاتورة البيع خلال المرحلة التجريبية، لأن الشيك بعد تسويته لا يمكن إرجاعه بعد. سجّل الدفعة نقدًا أو بحوالة بنكية بدلًا من ذلك. لم يتم تغيير أي شيء.",
   ],
   ServerError_RECEIPT_VOID_NOT_ELIGIBLE: [
     "This receipt cannot be voided from here. Only a payment recorded against a cash sale's invoice, and not yet part of a bank-cleared cheque, a customer payout or a reconciled cashier day, can be voided. Nothing has been changed.",

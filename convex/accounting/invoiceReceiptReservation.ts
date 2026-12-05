@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getReceivableOutstandingMinor } from "../subledger";
 import { loadRetainedPosition, MAX_REVOCABLE_APPLICATIONS } from "./receiptMovement";
+import { refuseChequeSourcedReceiptCredit } from "../utils/chequeSourcedReceiptCredit";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { RETAINED_CREDIT_MESSAGES } from "../utils/retainedCreditMessages";
 
@@ -210,6 +211,8 @@ export async function reservePendingInvoiceReceipt(
   ) {
     throw new ConvexError("Receipt and sale invoice do not describe the same customer credit.");
   }
+  // SCRUM-968 PR 4 round 2: credit that came from a cheque has no bank-return exit, so it never backs a sale-invoice claim.
+  await refuseChequeSourcedReceiptCredit(ctx, args.orgId, movement._id);
   const position = await loadRetainedPosition(ctx, args.orgId, movement._id);
   if (
     position.customerId !== movement.customerId ||

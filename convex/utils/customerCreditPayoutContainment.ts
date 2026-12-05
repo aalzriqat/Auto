@@ -97,7 +97,7 @@ export const SALE_INVOICE_CHEQUE_PILOT_DISABLED = true as const;
 
 export const SALE_INVOICE_CHEQUE_REFUSALS = {
   SALE_INVOICE_CHEQUE_DISABLED:
-    "Registering a cheque against a sale invoice is not available during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer instead. Nothing has been changed.",
+    "A cheque cannot be used against a sale invoice during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer instead. Nothing has been changed.",
 } as const satisfies Record<string, string>;
 
 /** True while sale-invoice cheque registration is shut. `disabled` is for tests of the pure guard only. */
