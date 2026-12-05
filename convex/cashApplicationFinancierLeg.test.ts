@@ -1107,7 +1107,9 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       expect((await cockpitOf(s, applicationId)).settlement.state).not.toBe("COMPLETE");
     });
 
-    test.each(["CASH", "NONE"] as const)("confirmed zero-cost %s reports actual stock profit after settlement", async (mode) => {
+    // SCRUM-455 F-1 (ruling change, docs/adr/2026-12-05-scrum455-cash-deal-report-figures.md): a finalized cash deal is reported on the
+    // cash basis a standalone cash sale reports (management net over the ledger margin), not as a bank-spread management estimate.
+    test.each(["CASH", "NONE"] as const)("confirmed zero-cost %s reports its cash-basis profit after settlement", async (mode) => {
       const { s, applicationId, app } = await finalizedCash(`zero_cost_figures_${mode}`, { mode, commissionMode: "AUTO_MEMBER" });
       const { receivableId } = await canonicalReceivable(s, applicationId);
       await payInvoice(s, receivableId, await outstandingOf(s, receivableId));
@@ -1115,9 +1117,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       expect(settlement.state).toBe("COMPLETE");
       const overview = await s.asOwner.query(api.dealOverview.financedDealOverview, { orgId: s.orgId, applicationId });
       const profit = overview?.financialSummary?.profit;
-      expect(profit).toMatchObject({
-        available: true, basis: "MANAGEMENT_ESTIMATE", classification: "ACTUAL_UNPOSTABLE",
-      });
+      expect(profit).toMatchObject({ available: true, basis: "MANAGEMENT_NET", postable: false });
       const saleId = app.finalizedSaleId;
       if (!profit?.available || !saleId) throw new Error("Missing settled stock profit");
       const sale = await s.t.run(ctx => ctx.db.get(saleId));

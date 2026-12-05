@@ -13,6 +13,17 @@ type ManagementCostInputs = {
     reason?: Exclude<DealerPreparationExpenses, { available: true }>["reason"] | "VehicleCostBasisUnreadable";
   };
   commissions: ProfitCommissions;
+  /**
+   * SCRUM-455 F-1: a CASH deal's dealer-borne cost lines (handover costs recorded on the deal), already judged readable by
+   * the caller. Absent on every financed route, which carries these costs inside its own profit derivation; passing it
+   * there would count them twice.
+   */
+  dealCosts?: CashDealCosts;
+};
+
+export type CashDealCosts = { available: true; totalMinor: number } | {
+  available: false;
+  reason: "ExpensesMixedDenomination" | "ExpensesUnreadable" | "ExpensesAwaitingActual";
 };
 
 /** Both report figures come from the deal page's signed operands. */
@@ -46,7 +57,7 @@ export function withDealManagementCosts(args: ManagementCostInputs): DealProfit 
 type ManagementNetProfit = Exclude<DealProfit, { basis: "ACCOUNTING_RESULT" }>;
 
 function beforeCommissionCosts(args: ManagementCostInputs): ManagementNetProfit {
-  const { profit, showroomExpenses } = args;
+  const { profit, showroomExpenses, dealCosts } = args;
   if (!profit.available) return profit;
   if (!showroomExpenses.available) return {
     available: false,
@@ -61,8 +72,12 @@ function beforeCommissionCosts(args: ManagementCostInputs): ManagementNetProfit 
     amountMinor: Math.abs(profit.amountMinor),
   };
   const baseLines = profit.lines.length > 0 ? profit.lines : [accountingMarginLine];
+  if (dealCosts && !dealCosts.available) return { available: false, reason: dealCosts.reason };
+  if (dealCosts && !isMinorAmount(dealCosts.totalMinor)) return { available: false, reason: "CorruptInput" };
   const deductions = [
     { key: "PREPARATION_EXPENSES" as const, sign: -1 as const, amountMinor: showroomExpenses.totalMinor },
+    ...(dealCosts?.available && dealCosts.totalMinor > 0
+      ? [{ key: "ACTUAL_EXPENSES" as const, sign: -1 as const, amountMinor: dealCosts.totalMinor }] : []),
   ];
   const lines = [...baseLines, ...deductions];
   const amountMinor = lines.reduce((total, line) => total + line.sign * line.amountMinor, 0);

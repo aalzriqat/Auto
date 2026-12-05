@@ -1,0 +1,86 @@
+{
+  "id": "a-completed-cash-deal-reports-its-standalone-twins-figures-with-commission",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "commissionMode": "AUTO_MEMBER",
+        "commissionRatePct": 5,
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.salePrice",
+      "value": 20000
+    },
+    {
+      "observable": "report.row.vehicleCost",
+      "value": 17000
+    },
+    {
+      "observable": "report.row.netProfit",
+      "value": 3000
+    },
+    {
+      "observable": "report.row.equalsStandaloneTwin",
+      "value": true
+    },
+    {
+      "observable": "page.profit.equalsReportAfterCommissions",
+      "value": true
+    },
+    {
+      "observable": "journal.profit.equalsPage",
+      "value": true
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "costless: report row, deal page and journal agree with the standalone sale of the same car"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "918f309cac10b43c0bb00e8f6a34ff880a6c8b9b032a699756ae0c09ef42a1b1"
+}

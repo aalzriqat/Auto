@@ -109,6 +109,10 @@ const dealProfitExpenses = defineBilingualMessages({
     "A recorded cost amount on this deal could not be read, so the figure is withheld rather than computed over a corrupt total.",
     "تعذّرت قراءة أحد مبالغ المصاريف المسجَّلة على هذه الصفقة، فحُجب الرقم بدل احتسابه على مجموع تالف.",
   ],
+  ProfitExpensesAwaitingActual: [
+    "A cost the dealership bore on this deal has no recorded actual amount yet, so the figure is withheld rather than computed over an incomplete total.",
+    "أحد المصاريف التي تحمّلها المعرض على هذه الصفقة لم يُسجَّل مبلغه الفعلي بعد، فحُجب الرقم بدل احتسابه على مجموع غير مكتمل.",
+  ],
   ProfitExecutionFeeUnclassified: [
     "It is not clear which recorded cost is the finance company's execution fee, or the deal's frozen fee total disagrees with it, so the estimate is withheld until an accountant reconciles the deal's costs.",
     "لا يتضح أيّ المصاريف المسجَّلة هو رسوم تنفيذ شركة التمويل، أو أن مجموع الرسوم المجمَّد للصفقة يخالفها، فحُجب التقدير إلى أن يطابق المحاسب مصاريف الصفقة.",

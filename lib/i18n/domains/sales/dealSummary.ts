@@ -6,6 +6,7 @@ export const dealSummaryMessages = defineBilingualMessages({
   OverviewBasisLegalInvoice: ["per the legal invoice", "بحسب الفاتورة القانونية"],
   OverviewBasisTargetSelling: ["dealership's internal target — no quotation submitted yet", "المبلغ المستهدف داخليًا — لم يُقدَّم عرض سعر بعد"],
   OverviewBasisSubmittedQuotation: ["quotation submitted to the financier", "عرض السعر المقدَّم لشركة التمويل"],
+  OverviewBasisSalePrice: ["the price the sale was completed at", "السعر الذي أُتمّ به البيع"],
   OverviewApprovedPurchase: ["Approved purchase amount", "قيمة الشراء المعتمدة"],
   OverviewCustomerPaid: ["Customer paid to the dealership", "ما دفعه العميل للمعرض"],
   OverviewCustomerPaidNote: ["held deposits — receipt-backed", "العربون المحتجز — مدعوم بإيصال"],

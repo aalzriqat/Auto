@@ -14,13 +14,6 @@ type Formatter = (minor: number, currency: string) => string;
 type T = (key: string) => string;
 
 /**
- * One overview fact as a ROW: the label at the start with its one quiet note
- * beneath, the served figure at the end, LTR-isolated and tabular. A row
- * rather than a tile because the money column is a third of the screen and a
- * two-column tile grid wrapped every Arabic label under its own figure. A
- * `null` figure is a dash with the reason under the label — never a zero.
- */
-/**
  * Money semantics as a SECOND channel (SCRUM-372): the label already says what
  * the figure is; the tone only lets the eye group receipts, outlays, dealer
  * commitments and the result. Teal is for money actually received, never for a
@@ -35,6 +28,12 @@ const TONE_CLASS: Record<FactTone, string> = {
   loss: "text-profit-negative",
 };
 
+/**
+ * One overview fact as a ROW: the label and its one quiet note at the start,
+ * the served figure at the end, LTR-isolated and tabular. A row, not a tile: a
+ * two-column grid wrapped every Arabic label under its own figure. A `null`
+ * figure is a dash with the reason under the label — never a zero.
+ */
 function Fact({
   label,
   value,
@@ -78,6 +77,7 @@ const BASIS_KEY: Record<NonNullable<FinancialSummaryData["customerSalePrice"]>["
   LEGAL_INVOICE: "OverviewBasisLegalInvoice",
   TARGET_SELLING_AMOUNT: "OverviewBasisTargetSelling",
   SUBMITTED_QUOTATION: "OverviewBasisSubmittedQuotation",
+  SALE_PRICE: "OverviewBasisSalePrice",
 };
 
 /**
