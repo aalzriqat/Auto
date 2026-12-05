@@ -1,0 +1,79 @@
+{
+  "id": "a-consigned-car-sold-through-a-cash-deal-shows-its-standalone-figures",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "vehicleSource": "SOURCED",
+        "paidInFull": true,
+        "commissionMode": "AUTO_MEMBER",
+        "commissionRatePct": 5
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.equalsStandaloneTwin",
+      "value": true
+    },
+    {
+      "observable": "page.profit.equalsReportAfterCommissions",
+      "value": true
+    },
+    {
+      "observable": "page.before.equalsReportBeforeCommissions",
+      "value": true
+    },
+    {
+      "observable": "supplierPayable.rowCount.positive",
+      "value": true
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a consigned car completed through a cash deal reports and shows the figures the same consigned car shows completed standalone"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "e6a1a12b3bb1c46db7810fe95f1c314a4f632a34862297ebdb665ed4e0c3f567"
+}
