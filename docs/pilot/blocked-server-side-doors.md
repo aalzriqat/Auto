@@ -120,7 +120,11 @@ Cheque registration stays shut with the receipt doors open (SCRUM-968 PR 4 revie
 (`returnCheque` refuses `CHEQUE_NOT_RETURNABLE`, `returnClearedCheque` refuses `CLEARED_CHEQUE_RETURN_PILOT_DISABLED`) and a
 cheque receipt is not voidable, so a bounced cheque would leave a cash invoice settled with no way back. Code
 `SALE_INVOICE_CHEQUE_DISABLED`, guard `assertSaleInvoiceChequeAllowed()`, switch `SALE_INVOICE_CHEQUE_PILOT_DISABLED`.
-Clearing a pre-existing invoice cheque reserves its claim on the invoice only for a cash sale.
+Clearing a pre-existing invoice cheque reserves its claim on the invoice only for a cash sale, and only while the cheque switch is not shipped on: with
+`SALE_INVOICE_CHEQUE_PILOT_DISABLED` true (the shipped value) the reservation is suppressed for cheque credit, and a direct
+reserve or activate of cheque-sourced credit refuses `SALE_INVOICE_CHEQUE_DISABLED` (`utils/chequeSourcedReceiptCredit.ts`,
+fail-closed: a missing movement, payment or position, a payment carrying a `chequeId` or cheque lineage, or a method other than
+CASH, BANK_TRANSFER, CARD or PAYMENT_LINK counts as cheque-sourced).
 
 | Door | Class and guard | Test |
 | --- | --- | --- |

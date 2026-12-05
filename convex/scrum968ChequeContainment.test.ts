@@ -14,6 +14,7 @@ import { refusalDataOf } from "../test-utils/financedDealFixture";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { getReceivableOutstandingMinor } from "./subledger";
+import { refuseChequeSourcedReceiptCredit } from "./utils/chequeSourcedReceiptCredit";
 import { SALE_INVOICE_CHEQUE_PILOT_DISABLED } from "./utils/customerCreditPayoutContainment";
 
 vi.mock("./rateLimit", () => ({
@@ -223,5 +224,60 @@ describe("SCRUM-968 PR 4 round 2: credit that came from a cheque cannot settle a
     });
     await activateReceipts(transfer.s);
     expect(await outstandingOf(transfer)).toBe(0);
+  });
+});
+
+describe("SCRUM-968 PR 4 round 3: the cheque-source check fails closed (source read from the records, never assumed)", () => {
+  /** A genuine cash receipt movement; each test tampers ONE fact of its records and expects the refusal. */
+  async function cashMovement(tag: string) {
+    const seeded = await seedBalanceSale(tag, MODULES);
+    const paymentId = await recordReceipt(seeded.s, seeded.saleId);
+    const movement = await seeded.s.t.run((ctx) => ctx.db.query("receiptMovements").collect()
+      .then((rows) => rows.find((row) => row.collectionPaymentId === paymentId)!));
+    return { seeded, paymentId, movementId: movement._id };
+  }
+  const refuse = (seeded: Seeded, movementId: Id<"receiptMovements">) =>
+    seeded.s.t.run((ctx) => refuseChequeSourcedReceiptCredit(ctx, seeded.s.orgId, movementId));
+  const patchPayment = (seeded: Seeded, paymentId: Id<"collectionPayments">, patch: Record<string, unknown>) =>
+    seeded.s.t.run((ctx) => ctx.db.patch(paymentId, patch));
+
+  test("control: an untouched cash receipt is not cheque-sourced and is accepted", async () => {
+    const { seeded, movementId } = await cashMovement("chq-fc-control");
+    expect(await refusalDataOf(refuse(seeded, movementId))).toBeNull();
+  });
+
+  test("a movement with no retained position is refused (cannot prove it is not a cheque)", async () => {
+    const { seeded, movementId } = await cashMovement("chq-fc-position");
+    await seeded.s.t.run(async (ctx) => {
+      const position = await ctx.db.query("receiptRetainedPositions")
+        .withIndex("by_org_movement", (q) => q.eq("orgId", seeded.s.orgId).eq("receiptMovementId", movementId)).first();
+      await ctx.db.delete(position!._id);
+    });
+    expect((await refusalDataOf(refuse(seeded, movementId)))?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+  });
+
+  test("a CASH payment that carries a chequeId is refused", async () => {
+    const { seeded, paymentId, movementId } = await cashMovement("chq-fc-chequeid");
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "FC-001", 15_000, false);
+    await patchPayment(seeded, paymentId, { chequeId });
+    expect((await seeded.s.t.run((ctx) => ctx.db.get(paymentId)))?.method).toBe("CASH");
+    expect((await refusalDataOf(refuse(seeded, movementId)))?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+  });
+
+  test("a position with cheque lineage is refused even when the payment looks like cash", async () => {
+    const { seeded, movementId } = await cashMovement("chq-fc-lineage");
+    const chequeId = await seedLegacyInvoiceCheque(seeded, "DEPOSITED", "FC-002", 15_000, false);
+    await seeded.s.t.run(async (ctx) => {
+      const position = await ctx.db.query("receiptRetainedPositions")
+        .withIndex("by_org_movement", (q) => q.eq("orgId", seeded.s.orgId).eq("receiptMovementId", movementId)).first();
+      await ctx.db.patch(position!._id, { sourceChequeId: chequeId });
+    });
+    expect((await refusalDataOf(refuse(seeded, movementId)))?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
+  });
+
+  test.each(["OTHER", "DEPOSIT_APPLIED", "REFUND", "CHEQUE"])("an unknown or non-bank method (%s) is refused", async (method) => {
+    const { seeded, paymentId, movementId } = await cashMovement(`chq-fc-${method.toLowerCase()}`);
+    await patchPayment(seeded, paymentId, { method });
+    expect((await refusalDataOf(refuse(seeded, movementId)))?.code).toBe("SALE_INVOICE_CHEQUE_DISABLED");
   });
 });
