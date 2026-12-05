@@ -14,6 +14,7 @@
 import {
   C, G, H, finalizeAsOwner, insertReceiptBank, readyDeal, refusalMessageOf, seedFinancedDealership,
 } from "../test-utils/financedDealFixture";
+import { ALL_PERMS, CASHIER_PERMS, SALES_PERMS, TEMPLATE_MANAGER_PERMS } from "../test-utils/dealUnwindPermissions";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -22,7 +23,6 @@ import { syncVehicleHoldStatus } from "./utils/depositHelpers";
 import { deriveForwardState } from "./utils/financeCompanyForward";
 import { DEAL_UNWIND_MESSAGES } from "./utils/dealUnwindMessages";
 import { SYSTEM_KEYS } from "./utils/defaultChart";
-import { DEFAULT_ROLE_TEMPLATES } from "./utils/permissions";
 import { mayReadFinanceEconomics } from "./utils/financeApplicationProjection";
 import { reservePendingInvoiceReceipt } from "./accounting/invoiceReceiptReservation";
 import { activatePendingInvoiceReceipt, planSaleInvoiceReceiptReversal } from "./accounting/invoiceReceiptActivation";
@@ -43,10 +43,12 @@ vi.mock("./rateLimit", () => ({
 }));
 
 /**
- * Test-only handle on the pilot switch. Production reads the `true as const`
- * constant; nothing a client sends can reach this. Default = the shipped value.
+ * Test-only handle on the pilot switches. Production reads the `true as const`
+ * constants; nothing a client sends can reach this. Default = the shipped value.
+ * `chequeDisabled` is SALE_INVOICE_CHEQUE_PILOT_DISABLED: only the fixture that models legacy
+ * cheque-sourced claims (which predate the switch) opens it, around its own seeding calls.
  */
-const payoutSwitch = vi.hoisted(() => ({ disabled: true }));
+const payoutSwitch = vi.hoisted(() => ({ disabled: true, chequeDisabled: true }));
 vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) => {
   const original = await importOriginal<typeof import("./utils/customerCreditPayoutContainment")>();
   return {
@@ -54,41 +56,13 @@ vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) => {
     get CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED() { return payoutSwitch.disabled; },
     assertCustomerCreditPayoutAllowed: (disabled: boolean = payoutSwitch.disabled) =>
       original.assertCustomerCreditPayoutAllowed(disabled),
-    isSaleInvoiceChequeDisabled: (disabled?: boolean) => disabled ?? chequeSwitch.disabled,
+    isSaleInvoiceChequeDisabled: (disabled?: boolean) => disabled ?? payoutSwitch.chequeDisabled,
   };
 });
 
-/**
- * Test-only handle on the sale-invoice cheque switch (SALE_INVOICE_CHEQUE_PILOT_DISABLED). Default = the shipped value
- * (shut). Only a fixture that models legacy cheque-sourced claims, which predate the switch, opens it, and only around
- * its internal seeding calls. The public doors under test always run with it shut.
- */
-const chequeSwitch = vi.hoisted(() => ({ disabled: true }));
 
 const MODULES = import.meta.glob("./**/*.ts");
 
-const ALL_PERMS = [
-  "create:sales", "view:sales", "edit:sales",
-  "view:vehicles", "create:vehicles", "edit:vehicles",
-  "view:customers", "create:customers",
-  "approve:requests",
-  "view:finance_applications", "create:finance_application",
-  "review:finance_application", "approve:finance_application",
-  "manage:supplier_settlement", "cancel:closed_deal", "confirm:finance_disbursement",
-  "verify:finance_documents", "register:vehicle_handover",
-  "register:expected_payment",
-  "manage:finance", "view:finance",
-  "view:commissions", "manage:commissions",
-  "view:reports", "manage:settings",
-];
-/** SALES: no cancel, no disbursement, no finance view. */
-const SALES_PERMS = ALL_PERMS.filter(
-  (p) => !["manage:supplier_settlement", "cancel:closed_deal", "confirm:finance_disbursement", "view:finance", "manage:finance"].includes(p)
-);
-/** Can refund (disbursement + finance view) but not cancel a closed deal. */
-const CASHIER_PERMS = ALL_PERMS.filter((p) => p !== "cancel:closed_deal");
-/** The seeded MANAGER role template exactly as shipped: no VIEW_FINANCE (SCRUM-713). */
-const TEMPLATE_MANAGER_PERMS = DEFAULT_ROLE_TEMPLATES.find((r) => r.name === "MANAGER")!.permissions as string[];
 const FORWARD = H + C;
 const MANUAL_CORRECTION = /manual accounting correction/;
 
@@ -139,10 +113,7 @@ async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRAN
   const sale = await s.t.run((ctx) => ctx.db.get(app!.finalizedSaleId!));
   const invoiceId = sale!.canonicalReceivableDocumentId!;
   await s.t.run((ctx) => ctx.db.patch(invoiceId, { originalAmountMinor: 4000, status: "OPEN" }));
-  // SCRUM-968 PR 4: by default the credit is a bank-transfer receipt, not a cheque. While the cheque switch is shut the
-  // shared reservation helper refuses cheque-sourced credit (SALE_INVOICE_CHEQUE_DISABLED), so ordinary setups must not
-  // use one. Only the test whose subject IS the source cheque (`source: "CHEQUE"`) models legacy state that predates the
-  // switch: it opens the test-only cheque-switch handle around the two internal seeding calls and closes it again.
+  // SCRUM-968: the cheque switch is shut, so credit is a bank receipt unless the subject IS the legacy source cheque.
   const bankAccountId = await insertReceiptBank(s);
   let chequeId: Id<"postDatedCheques"> | undefined;
   let collectionId: Id<"collectionPayments">;
@@ -163,7 +134,7 @@ async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRAN
   const movement = await s.t.run((ctx) => ctx.db.query("receiptMovements")
     .withIndex("by_org_payment", (q) => q.eq("orgId", s.orgId).eq("collectionPaymentId", collectionId))
     .unique());
-  chequeSwitch.disabled = source !== "CHEQUE";
+  payoutSwitch.chequeDisabled = source !== "CHEQUE";
   let applicationReceiptId: Id<"invoiceReceiptApplications">;
   let activated: Awaited<ReturnType<typeof activatePendingInvoiceReceipt>>;
   try {
@@ -176,7 +147,7 @@ async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRAN
       amountMinor: 3000, actorId: s.owner.userId,
     }));
   } finally {
-    chequeSwitch.disabled = true;
+    payoutSwitch.chequeDisabled = true;
   }
   // `chequeId` is defined only for source "CHEQUE", the one caller that reads it.
   return { s, applicationId, invoiceId, chequeId: chequeId as Id<"postDatedCheques">, movement: movement!, applicationReceiptId, activated };

@@ -174,7 +174,8 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // SCRUM-968 round 8 re-measured the analyser: the branch pin was stale (no errors.ts text change; the round-7 refusal code was removed again). Superseded 5f8332dd...: re-measured from the analyser at this commit.
       // SCRUM-1083 adds NOVEMBER_CLOSE_NOT_REVERSIBLE refusal code to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
       // SCRUM-1083 review round adds NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE (refusal code only; no authorization helper or decision changes). Superseded bb4eb835...: re-measured from the analyser at this commit.
-      "1a68306d813c3b844808ca9f3308e4b0bc9757c3e5dfa223588c84fa891430a9"
+      // SCRUM-968 PR 4 adds SALE_INVOICE_CHEQUE_DISABLED to AppErrorCode (refusal code only; no authorization helper or decision changes). Superseded 1a68306d...: re-measured from the analyser at this commit.
+      "17d7bfa00a9c5ff83f1b7bd92f29819899d56477e7c62925a2e784be3aa8def4"
     ]
   },
   {
