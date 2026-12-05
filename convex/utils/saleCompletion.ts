@@ -109,8 +109,9 @@ type SaleCompletionArgs = {
   salePrice: number;
   saleDate: number;
   /**
-   * SCRUM-455: the instant cash actually moves, when it differs from `saleDate`. A cash deal is recognised on its
-   * handover (`saleDate`), but a deposit refunded or forfeited by the finalize leaves when the finalize is made.
+   * SCRUM-455: the instant a deposit released by the finalize is dated at, when it differs from `saleDate`. A cash deal is
+   * recognised on its handover (`saleDate`), but a deposit refunded (cash out) or forfeited (liability to income) is decided,
+   * and so dated, when the finalize is made.
    * Absent: the movement is dated at `saleDate`, as every other door does.
    */
   cashMovementAt?: number;

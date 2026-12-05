@@ -82,8 +82,8 @@ const EXPECTED: Array<{ file: string; marker: RegExp; kind: RegExp; label: strin
   {
     file: "utils/depositHelpers.ts",
     marker: /Deposit refund \$\{args\.depositId\}/,
-    kind: /paymentDateKind: args\.occurredAt === undefined \? "instant" : "saleDate"/,
-    label: "releaseHeldDeposit (a sale date when sale completion passes one)",
+    kind: /paymentDateKind: args\.occurredAt === undefined \|\| args\.occurredAtIsInstant \? "instant" : "saleDate"/,
+    label: "releaseHeldDeposit (an instant when none is passed or the caller says it is one; a sale date when sale completion passes one)",
   },
 ];
 
@@ -98,6 +98,19 @@ describe("SCRUM-264: every collectionPayments writer records what paymentDate is
     const matching = sites.filter((s) => s.file === file && marker.test(s.literal));
     expect(matching, `exactly one ${file} writer matches ${marker}`).toHaveLength(1);
     expect(matching[0]!.literal).toMatch(kind);
+  });
+
+  // SCRUM-455: `occurredAtIsInstant` turns a passed `occurredAt` into an instant. Only the sale completion's deposit release may set it,
+  // and only from `cashMovementAt`, which only the finalize door (`finalizeDeal.ts`) supplies; any other writer must say so here.
+  test("only the finalize path marks a released deposit's date as an instant", () => {
+    const setters = (pattern: RegExp) =>
+      sourceFiles(CONVEX_DIR)
+        .filter((path) => pattern.test(readFileSync(path, "utf8")))
+        .map((path) => relative(CONVEX_DIR, path).replace(/\\/g, "/"))
+        .sort();
+    expect(setters(/occurredAtIsInstant:/)).toEqual(["utils/saleCompletion.ts"]);
+    expect(setters(/cashMovementAt: cashSale/)).toEqual(["domains/deal/finalizeDeal.ts"]);
+    expect(readFileSync(join(CONVEX_DIR, "utils/saleCompletion.ts"), "utf8")).toMatch(/occurredAtIsInstant: args\.cashMovementAt !== undefined/);
   });
 
   test("no writer takes the kind from a heuristic or leaves it out", () => {

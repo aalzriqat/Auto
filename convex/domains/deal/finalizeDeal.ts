@@ -30,7 +30,7 @@ import {
 import { redactClosingReason } from "../../../lib/closingReadinessReasonCodes";
 import { isConsignedAgentSale } from "../../utils/vehicleOwnership";
 import { isCashCompletion } from "../../utils/cashCompletionTerms";
-import { cashSaleRecognitionDate } from "../../utils/cashSaleRecognition";
+import { assertCashMovementPeriodOpen, cashSaleRecognitionDate } from "../../utils/cashSaleRecognition";
 import { liveChequesForApplication } from "../../utils/fcCheque";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
 import { assertDealerEconomicsReady } from "./settlementRouting";
@@ -361,6 +361,15 @@ export async function executeFinalizeDeal(
         financedSalePlan?.version ?? 2,
       );
 
+  // A deposit this finalize refunds or forfeits is dated now, so now must be in an open period: judged before the first write.
+  if (
+    cashSale &&
+    (args.depositResolution?.treatment === "REFUND_TO_CUSTOMER" ||
+      args.depositResolution?.treatment === "FORFEITED")
+  ) {
+    await assertCashMovementPeriodOpen(ctx, args.orgId, finalizedAt);
+  }
+
   const saleId = await completeSale(
     ctx,
     {
@@ -375,7 +384,7 @@ export async function executeFinalizeDeal(
       // evidenced handover date; any other deal the plan does not cover
       // keeps its invoice-date rule.
       saleDate,
-      // A refund or forfeiture of a held deposit moves cash now, not at the handover.
+      // A refund or forfeiture of a held deposit is decided now, not at the handover.
       cashMovementAt: cashSale ? finalizedAt : undefined,
       status: "COMPLETED",
       downPayment: quote.downPayment,

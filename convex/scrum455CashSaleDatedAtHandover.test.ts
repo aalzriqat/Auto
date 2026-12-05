@@ -1,8 +1,9 @@
 /**
  * SCRUM-455: a cash deal's sale is dated at the vehicle HANDOVER, not at the moment it is finalized or at its invoice date.
  *
- * Invariant (docs/adr/2026-12-05-scrum455-cash-deal-dated-at-handover.md): a completed cash application's sale date, and every
- * journal line its finalize posts, fall on `vehicleHandoverAt`. A missing or unreal handover (not a safe integer, or after the
+ * Invariant (docs/adr/2026-12-05-scrum455-cash-deal-dated-at-handover.md): a completed cash application's sale date and the
+ * sale's own journal lines (revenue, cost, receivable, deposit application, commission) fall on `vehicleHandoverAt`. A deposit
+ * the finalize refunds or forfeits is dated at the finalize instant, which must lie in an open period. A missing or unreal handover (not a safe integer, or after the
  * finalize instant) refuses with nothing written; so does a handover inside a period that is not open.
  *
  * No pilot switch is mocked: every switch has its shipped value. Evidence boundary: convex-test (serialized; proves rules, not OCC).
@@ -277,59 +278,113 @@ describe("SCRUM-455: which applications are recognised on the handover", () => {
   });
 });
 
-describe("SCRUM-455: cash that leaves at finalize is dated when it leaves, not at the handover", () => {
-  test("a held deposit refunded by the finalize: its journal lines are dated at the finalize instant; the sale's stay at the handover", async () => {
-    const s = await seedCashApplicationDeal("refund", MODULES);
-    // An opening reservation deposit of the customer pays the whole invoice, so the refunded quote deposit leaves no unpaid balance.
+
+/**
+ * A cash deal that finalizes a day-old handover and states what happens to the held quote deposit. Opening reservation deposits
+ * (15,000 + 5,000) pay the invoice once the quote deposit is no longer applied to it, so no balance approval is needed; the
+ * quote deposit, created by the salesperson, can then be refunded or forfeited by the owner. Returns the handover instant too.
+ */
+async function releaseDeal(tag: string, periods: { current: "OPEN" | "CLOSED" } = { current: "OPEN" }) {
+  const s = await seedCashApplicationDeal(tag, MODULES);
+  await s.t.run(async (ctx) => {
+    for (const amount of [15_000, 5_000]) {
+      await ctx.db.insert("deposits", {
+        orgId: s.orgId, customerId: s.customerId, amount, amountMinor: amount * 1000, currency: "JOD", status: "HELD",
+        holdActive: false, usesVehicleHoldRows: false, origin: "OPENING", openingDepositKind: "RESERVATION",
+        createdBy: s.owner.userId, createdAt: Date.now(),
+      });
+    }
+    await ctx.db.patch(s.depositId!, { createdBy: s.salesperson.userId });
+    await ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" });
+  });
+  // The handover is stamped directly: the handover door judges the unpaid balance under the default treatment, not the one stated at finalize.
+  await setHandover(s, Date.now());
+  const ids = { orgId: s.orgId, applicationId: s.applicationId };
+  const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, ids);
+  await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...ids, expectedVersion });
+  const handoverAt = Date.now() - 30 * DAY;
+  await splitIntoEarlierAndLaterPeriod(s, handoverAt);
+  await setHandover(s, handoverAt);
+  if (periods.current === "CLOSED") {
     await s.t.run(async (ctx) => {
-      // 15,000 + 5,000: under the default treatment the quote deposit pays 5,000 and the 15,000 row the rest; once that deposit is refunded both rows are taken.
-      for (const amount of [15_000, 5_000]) {
-        await ctx.db.insert("deposits", {
-          orgId: s.orgId, customerId: s.customerId, amount, amountMinor: amount * 1000, currency: "JOD", status: "HELD",
-          holdActive: false, usesVehicleHoldRows: false, origin: "OPENING", openingDepositKind: "RESERVATION",
-          createdBy: s.owner.userId, createdAt: Date.now(),
-        });
-      }
-      await ctx.db.patch(s.depositId!, { createdBy: s.salesperson.userId });
-      await ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" });
+      for (const period of await ctx.db.query("accountingPeriods").collect()) if (period.startDate > handoverAt) await ctx.db.patch(period._id, { status: "CLOSED" });
     });
-    // The handover is stamped directly: the handover door judges the unpaid balance under the default treatment, not the refund stated at finalize.
-    await setHandover(s, Date.now());
-    const ids = { orgId: s.orgId, applicationId: s.applicationId };
-    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, ids);
-    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...ids, expectedVersion });
-    const handoverAt = Date.now() - 30 * DAY;
-    await splitIntoEarlierAndLaterPeriod(s, handoverAt);
-    await setHandover(s, handoverAt);
-    const had = new Set((await s.t.run((ctx) => ctx.db.query("journalEntries").collect())).map((entry) => entry._id as string));
+  }
+  const finalizeWith = (depositResolution: { treatment: "REFUND_TO_CUSTOMER"; refundMethod: "CASH" } | { treatment: "FORFEITED" }) =>
+    s.owner.as.mutation(api.applications.finalizeDeal, { ...ids, idempotencyKey: key(), depositResolution });
+  return { s, handoverAt, finalizeWith };
+}
+
+/** Every journal entry written after `had`, with its event type and the dates of the entry and of each line. */
+const postedSince = (s: SeededCashApplicationDeal, had: Set<string>) => s.t.run(async (ctx) => {
+  const entries = (await ctx.db.query("journalEntries").collect()).filter((entry) => !had.has(entry._id));
+  return Promise.all(entries.map(async (entry) => ({
+    eventType: entry.accountingEventId ? (await ctx.db.get(entry.accountingEventId))?.eventType : undefined,
+    dates: [entry.accountingDate, ...(await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).collect()).map((line) => line.accountingDate)],
+  })));
+});
+const entryIds = async (s: SeededCashApplicationDeal) =>
+  new Set((await s.t.run((ctx) => ctx.db.query("journalEntries").collect())).map((entry) => entry._id as string));
+
+describe("SCRUM-455: a deposit released by the finalize is dated when it is decided, not at the handover", () => {
+  test("a refunded deposit: its journal lines and payment row carry the finalize instant; the sale's lines stay at the handover", async () => {
+    const { s, handoverAt, finalizeWith } = await releaseDeal("refund");
+    const had = await entryIds(s);
     const startedAt = Date.now();
 
-    await s.owner.as.mutation(api.applications.finalizeDeal, {
-      ...ids, idempotencyKey: key(), depositResolution: { treatment: "REFUND_TO_CUSTOMER", refundMethod: "CASH" },
-    });
+    await finalizeWith({ treatment: "REFUND_TO_CUSTOMER", refundMethod: "CASH" });
 
     const finishedAt = Date.now();
-    const posted = await s.t.run(async (ctx) => {
-      const entries = (await ctx.db.query("journalEntries").collect()).filter((entry) => !had.has(entry._id));
-      return Promise.all(entries.map(async (entry) => ({
-        eventType: entry.accountingEventId ? (await ctx.db.get(entry.accountingEventId))?.eventType : undefined,
-        entryDate: entry.accountingDate,
-        lineDates: (await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).collect()).map((line) => line.accountingDate),
-      })));
-    });
+    const posted = await postedSince(s, had);
     const refund = posted.filter((entry) => entry.eventType === "DEPOSIT_REFUNDED");
     expect(refund).toHaveLength(1);
-    for (const date of [refund[0].entryDate, ...refund[0].lineDates]) {
+    for (const date of refund[0].dates) {
       expect(date).toBeGreaterThanOrEqual(startedAt);
       expect(date).toBeLessThanOrEqual(finishedAt);
     }
-    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
-    expect(sale.saleDate).toBe(handoverAt);
+    expect((await s.t.run((ctx) => ctx.db.query("sales").collect()))[0].saleDate).toBe(handoverAt);
     const saleEntries = posted.filter((entry) => entry.eventType === "SALE_COMPLETED");
     expect(saleEntries.length).toBeGreaterThan(0);
-    for (const entry of saleEntries) expect([entry.entryDate, ...entry.lineDates]).toEqual([entry.entryDate, ...entry.lineDates].map(() => handoverAt));
+    for (const entry of saleEntries) expect(entry.dates).toEqual(entry.dates.map(() => handoverAt));
     const payment = (await s.t.run((ctx) => ctx.db.query("collectionPayments").collect())).find((row) => row.method === "REFUND");
     expect(payment).toMatchObject({ paymentDateKind: "instant" });
     expect(payment!.paymentDate).toBeGreaterThanOrEqual(startedAt);
+  });
+
+  test("a forfeited deposit: the liability release and the forfeiture income carry the finalize instant, no cash payment row is written, the sale stays at the handover", async () => {
+    const { s, handoverAt, finalizeWith } = await releaseDeal("forfeit");
+    const had = await entryIds(s);
+    const paymentsBefore = (await s.t.run((ctx) => ctx.db.query("collectionPayments").collect())).length;
+    const startedAt = Date.now();
+
+    await finalizeWith({ treatment: "FORFEITED" });
+
+    const finishedAt = Date.now();
+    const posted = await postedSince(s, had);
+    const forfeit = posted.filter((entry) => entry.eventType === "DEPOSIT_FORFEITED");
+    expect(forfeit).toHaveLength(1);
+    // One entry holds both legs (debit the deposits liability, credit forfeiture income): every date on it is the finalize instant.
+    expect(forfeit[0].dates.length).toBeGreaterThanOrEqual(3);
+    for (const date of forfeit[0].dates) {
+      expect(date).toBeGreaterThanOrEqual(startedAt);
+      expect(date).toBeLessThanOrEqual(finishedAt);
+    }
+    expect((await s.t.run((ctx) => ctx.db.query("collectionPayments").collect())).length).toBe(paymentsBefore);
+    expect((await s.t.run((ctx) => ctx.db.query("sales").collect()))[0].saleDate).toBe(handoverAt);
+    const saleEntries = posted.filter((entry) => entry.eventType === "SALE_COMPLETED");
+    expect(saleEntries.length).toBeGreaterThan(0);
+    for (const entry of saleEntries) expect(entry.dates).toEqual(entry.dates.map(() => handoverAt));
+  });
+
+  test.each([
+    ["refund", { treatment: "REFUND_TO_CUSTOMER", refundMethod: "CASH" }],
+    ["forfeiture", { treatment: "FORFEITED" }],
+  ] as const)("a %s due while the finalize instant lies in no open period is refused before the first write", async (_label, resolution) => {
+    const { s, finalizeWith } = await releaseDeal(`noperiod_${_label}`, { current: "CLOSED" });
+    const before = await written(s);
+
+    await expect(finalizeWith(resolution)).rejects.toThrow(/no open accounting period/i);
+
+    expect(await written(s)).toEqual(before);
   });
 });

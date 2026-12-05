@@ -15,7 +15,8 @@ export function isRealHandoverInstant(handoverAt: number, now: number): boolean 
 
 /**
  * SCRUM-455: THE instant a sale that is recognised on the vehicle handover is dated at, and so the period its revenue, its
- * cost of sale and everything else its finalize posts land in. One rule for the financed server-derived plan
+ * cost of sale and the other sale postings of its finalize (receivable, deposit application, commission) land in. A deposit
+ * the finalize refunds or forfeits is a decision taken at finalize and is dated then (`assertCashMovementPeriodOpen`). One rule for the financed server-derived plan
  * (`financedSaleRecognitionDate`) and for a cash application (`cashSaleRecognitionDate`).
  *
  * No recorded handover cannot be dated, so it is refused rather than dated at the wall clock. A recorded one must be a real
@@ -52,4 +53,17 @@ export async function cashSaleRecognitionDate(
     );
   }
   return handoverAt;
+}
+
+/**
+ * SCRUM-455: a deposit refunded or forfeited by a cash finalize is dated at the finalize instant, the moment it is decided. Refused
+ * here, before the caller's first write, when that instant lies in no open accounting period: the release would otherwise be
+ * written and only queued for the ledger. An org with no chart posts nothing, so there is no period to judge.
+ */
+export async function assertCashMovementPeriodOpen(ctx: MutationCtx, orgId: Id<"organizations">, movementAt: number): Promise<void> {
+  if ((await isChartInitialized(ctx, orgId)) && (await getOpenPeriodForDate(ctx, orgId, movementAt)) === null) {
+    throw new ConvexError(
+      "The deposit's refund or forfeiture is dated today, and today has no open accounting period, so it cannot be recorded. Open or reopen the current period before finalizing."
+    );
+  }
 }
