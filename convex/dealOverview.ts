@@ -209,17 +209,21 @@ export const financedDealOverview = query({
       // The configured-fee checklist, as the handover-cost panel derives it —
       // the same function, the same snapshot, the same live lines.
       const fees = await loadActiveFees(ctx, app._id);
-      // SCRUM-455 F-1: a finalized CASH deal reads the same profit its standalone twin reports (see `isCashDealSale`).
-      const finalizedSale = mayReadCost && app.finalizedSaleId ? await ctx.db.get(app.finalizedSaleId) : null;
-      const cashSale = finalizedSale && finalizedSale.orgId === args.orgId && applicationProvesFinancing(app, finalizedSale) &&
+      // SCRUM-455 F-1: a finalized CASH deal reads the same figures its standalone twin reports (see `isCashDealSale`).
+      // Its sale price is not a cost, so every viewer of the money gets it; the cost economics and profit need cost access.
+      const finalizedSale = app.finalizedSaleId ? await ctx.db.get(app.finalizedSaleId) : null;
+      const cashDeal = finalizedSale && finalizedSale.orgId === args.orgId && applicationProvesFinancing(app, finalizedSale) &&
         isCashDealSale(finalizedSale, app)
-        ? { sale: finalizedSale, vehicle, economics: cashDealSaleEconomics({
-          sale: finalizedSale, vehicle, orgCurrency,
+        ? finalizedSale
+        : null;
+      const cashSale = mayReadCost && cashDeal
+        ? { sale: cashDeal, vehicle, economics: cashDealSaleEconomics({
+          sale: cashDeal, vehicle, orgCurrency,
           capitalizedCost: vehicle ? await computeVehicleCapitalizedCost(ctx, vehicle) : 0,
         }) }
         : undefined;
       const figures = deriveFinancedOverviewFigures({
-        cashSale,
+        cashSale, completedSalePrice: cashDeal?.salePrice,
         app, money: cockpit.money, consigned: consignedByCockpit,
         moneySettled: cockpit.stages.find((stage) => stage.key === "SETTLEMENT")?.state === "COMPLETE",
         fees, commissions, preparation, fullCostBasis: costBasisFor(null), mayReadCost,

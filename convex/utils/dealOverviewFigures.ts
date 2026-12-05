@@ -229,8 +229,10 @@ export function deriveFinancedOverviewFigures(args: {
    * reports, over the sale's own economics; absent, the profit is route-specific financed economics, unchanged.
    */
   cashSale?: { sale: Doc<"sales">; economics: ReturnType<typeof saleEconomics>; vehicle: Doc<"vehicles"> | null };
+  /** A completed CASH sale's price: a sale price is not a cost, so it is served without cost access. */
+  completedSalePrice?: number;
 }): { summary: DealFinancialSummary; profitBeforeCommissions: DealFinancialSummary["profit"] } {
-  const { app, money, consigned, moneySettled, fees, commissions, preparation, fullCostBasis, mayReadCost, cashSale } = args;
+  const { app, money, consigned, moneySettled, fees, commissions, preparation, fullCostBasis, mayReadCost, cashSale, completedSalePrice } = args;
   // The readable-total contract over EVERY live line: a NaN, fractional,
   // negative or unsafe amount, or lines that overflow, make the cockpit's
   // unchecked total a non-figure. It is then served nowhere — not as the
@@ -349,7 +351,7 @@ export function deriveFinancedOverviewFigures(args: {
     feeEvidence,
   });
   return {
-    summary: cashSale ? withCompletedSalePrice(summary, cashSale.sale.salePrice, money.currency) : summary,
+    summary: completedSalePrice !== undefined ? withCompletedSalePrice(summary, completedSalePrice, money.currency) : summary,
     profitBeforeCommissions: management.profitBeforeCommissions,
   };
 }

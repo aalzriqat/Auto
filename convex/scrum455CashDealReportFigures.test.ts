@@ -48,12 +48,15 @@ async function replaceWithCreateFromQuoteApplication(s: SeededCashApplicationDea
   s.applicationId = applicationId;
 }
 
-type DealOptions = { commission?: "PENDING"; cost?: "PAID"; real?: true; legalInvoiceMinor?: number };
+type Consign = (s: { t: SeededCashApplicationDeal["t"]; orgId: Id<"organizations">; vehicleId: Id<"vehicles"> }, userId: Id<"users">) => Promise<void>;
+type DealOptions = { commission?: "PENDING"; cost?: "PAID"; real?: true; legalInvoiceMinor?: number; consigned?: Consign };
 
 async function readyCashDeal(tag: string, opts: DealOptions = {}) {
-  const s = await seedCashApplicationDeal(tag, MODULES);
+  // A consigned car has no unpaid-balance approval (stock vehicles only), so it is paid in full before the handover.
+  const s = await seedCashApplicationDeal(tag, MODULES, opts.consigned ? { depositJod: 20_000 } : {});
   if (opts.real) await replaceWithCreateFromQuoteApplication(s);
   await productionShaped(s);
+  await opts.consigned?.(s, s.owner.userId);
   if (opts.commission !== "PENDING") {
     await s.t.run(async (ctx) => {
       const settings = (await ctx.db.query("orgSettings").collect())[0];
@@ -62,12 +65,14 @@ async function readyCashDeal(tag: string, opts: DealOptions = {}) {
     });
   }
   await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
-  const approvalId = await s.salesperson.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, {
-    orgId: s.orgId, applicationId: s.applicationId, reason: "Customer pays the balance on delivery", idempotencyKey: key(),
-  });
-  await s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, {
-    orgId: s.orgId, approvalId, status: "APPROVED", idempotencyKey: key(),
-  });
+  if (!opts.consigned) {
+    const approvalId = await s.salesperson.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, {
+      orgId: s.orgId, applicationId: s.applicationId, reason: "Customer pays the balance on delivery", idempotencyKey: key(),
+    });
+    await s.approver.as.mutation(api.cashSaleBalanceApprovals.decideBalanceApproval, {
+      orgId: s.orgId, approvalId, status: "APPROVED", idempotencyKey: key(),
+    });
+  }
   const economicsStamp = await s.owner.as.query(api.applications.handoverStamp, { orgId: s.orgId, applicationId: s.applicationId });
   await s.salesperson.as.mutation(api.applications.registerVehicleHandover, {
     orgId: s.orgId, applicationId: s.applicationId, economicsStamp: economicsStamp ?? undefined,
@@ -112,8 +117,9 @@ async function finalizedCashDeal(tag: string, opts: DealOptions = {}) {
 }
 
 /** The same car, same price, same cost, completed through the standalone cash completion (no application). */
-async function standaloneCashSale(tag: string, opts: { commission?: "PENDING" } = {}) {
+async function standaloneCashSale(tag: string, opts: { commission?: "PENDING"; consigned?: Consign } = {}) {
   const s = await seedCashDealer(tag, MODULES);
+  await opts.consigned?.(s, s.userId);
   await s.t.run(async (ctx) => {
     if (opts.commission !== "PENDING") {
       await ctx.db.patch((await ctx.db.query("orgSettings").collect())[0]._id, { commissionMode: "AUTO_MEMBER" });
@@ -284,6 +290,58 @@ describe("SCRUM-455 F-1: a completed cash deal reports the figures its standalon
     expect(sale.salePrice).toBe(20_000);
     expect(row.salePrice).toBe(20_000);
     expect(page.price).toEqual({ amountMinor: 20_000 * SCALE, basis: "SALE_PRICE" });
+  });
+
+  test("a finance viewer without cost access sees the sale price on the deal page and the list row, and still no profit or cost", async () => {
+    const { s } = await finalizedCashDeal("price_noncost", { real: true, legalInvoiceMinor: 20_500_000 });
+    const viewer = await s.t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { clerkId: "noncost_finance", email: "noncost.finance@example.com", name: "Finance viewer" });
+      const roleId = await ctx.db.insert("roles", { orgId: s.orgId, name: "Finance viewer", permissions: ["view:sales", "view:finance", "view:finance_applications"] });
+      await ctx.db.insert("memberships", { orgId: s.orgId, userId, roleId });
+      return userId;
+    });
+    expect(viewer).toBeTruthy();
+    const as = s.t.withIdentity({ subject: "noncost_finance", clerkId: "noncost_finance" });
+
+    const overview = await as.query(api.dealOverview.financedDealOverview, { orgId: s.orgId, applicationId: s.applicationId });
+    const row = await as.query(api.dealListRow.figures, { orgId: s.orgId, deal: { kind: "APPLICATION", applicationId: s.applicationId } });
+
+    expect(overview?.financialSummary?.customerSalePrice).toEqual({ amountMinor: 20_000 * SCALE, basis: "SALE_PRICE" });
+    expect(overview?.financialSummary?.profit).toEqual({ available: false, reason: "CostAccessRequired" });
+    expect(overview?.financialSummary?.profitBeforeCommissions).toBeUndefined();
+    expect(overview?.vehicleCostBasis).toBeNull();
+    expect(overview?.dealerPreparation).toBeNull();
+    expect(row).toMatchObject({ sellingPriceMinor: 20_000 * SCALE, sellingPriceReason: null, netProfitMinor: null, netProfitReason: "CostAccessRequired" });
+  });
+
+  test("a consigned car completed through a cash deal reports and shows the figures the same consigned car shows completed standalone", async () => {
+    const consign: Consign = async (s, userId) => {
+      await s.t.run(async (ctx) => {
+        const supplierId = await ctx.db.insert("suppliers", {
+          orgId: s.orgId, displayName: "Amman Importer Co", displayNameKey: "amman importer co", status: "ACTIVE", version: 1, origin: "MANUAL",
+          createdBy: userId, createdAt: Date.now(), updatedBy: userId, updatedAt: Date.now(),
+        });
+        await ctx.db.patch(s.vehicleId, {
+          sourceType: "SOURCED", sourcedSupplierId: supplierId, sourcedFromName: "Amman Importer Co", sourceCost: 17_000, purchasePrice: undefined,
+        });
+      });
+    };
+    const alone = await standaloneCashSale("cons_alone", { consigned: consign });
+    const aloneRow = await reportRow(alone.s.t, alone.s.asUser, alone.s.orgId, alone.saleId);
+    const { s, saleId } = await finalizedCashDeal("cons_deal", { consigned: consign });
+
+    const row = await reportRow(s.t, s.owner.as, s.orgId, saleId);
+    const page = await dealPage(s);
+
+    expect(aloneRow.profitUnavailableReason).toBeNull();
+    // Not vacuous: both cars really are consigned, and each sale opened the supplier's claim.
+    for (const side of [alone.s, s]) {
+      expect(await side.t.run((ctx) => ctx.db.query("vehicles").collect())).toEqual([expect.objectContaining({ sourceType: "SOURCED" })]);
+      expect((await side.t.run((ctx) => ctx.db.query("vehicleSupplierPayables").collect())).length).toBeGreaterThan(0);
+    }
+    expect(row).toEqual(aloneRow);
+    expect(page.profit).toMatchObject({ available: true, amountMinor: minorOf(row.netProfitAfterCommissions) });
+    expect(page.before).toMatchObject({ available: true, amountMinor: minorOf(row.netProfit) });
   });
 
   async function expectNotRerouted(financingType: "FINANCED" | "LEASE") {
