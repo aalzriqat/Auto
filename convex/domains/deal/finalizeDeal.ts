@@ -29,6 +29,8 @@ import {
 } from "../../utils/depositOtherContainment";
 import { redactClosingReason } from "../../../lib/closingReadinessReasonCodes";
 import { isConsignedAgentSale } from "../../utils/vehicleOwnership";
+import { isCashCompletion } from "../../utils/cashCompletionTerms";
+import { cashSaleRecognitionDate } from "../../utils/cashSaleRecognition";
 import { liveChequesForApplication } from "../../utils/fcCheque";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
 import { assertDealerEconomicsReady } from "./settlementRouting";
@@ -343,6 +345,21 @@ export async function executeFinalizeDeal(
   const saleFinancingType =
     quoteMode === undefined && app.companyId ? "FINANCED" : financingType;
 
+  // SCRUM-455: a cash application is recognised on its vehicle handover, judged
+  // (with the period that handover falls in) before the first write. Cash is
+  // decided by the predicate `completeSale` itself uses for the same question.
+  const finalizedAt = Date.now();
+  const saleDate = isCashCompletion({
+    financingType: saleFinancingType,
+    financedSalePlan,
+  })
+    ? await cashSaleRecognitionDate(ctx, app, finalizedAt)
+    : financedSaleRecognitionDate(
+        app,
+        finalizedAt,
+        financedSalePlan?.version ?? 2,
+      );
+
   const saleId = await completeSale(
     ctx,
     {
@@ -353,13 +370,10 @@ export async function executeFinalizeDeal(
       salePrice: quote.vehiclePrice,
       // The ONE recognition date, shared with the period the plan's journal
       // is dated into; see `financedSaleRecognitionDate`. A v3 plan (every
-      // new financed deal) is recognised on the evidenced handover date; a
-      // deal the plan does not cover keeps its invoice-date rule.
-      saleDate: financedSaleRecognitionDate(
-        app,
-        Date.now(),
-        financedSalePlan?.version ?? 2,
-      ),
+      // new financed deal) and a cash application are recognised on the
+      // evidenced handover date; any other deal the plan does not cover
+      // keeps its invoice-date rule.
+      saleDate,
       status: "COMPLETED",
       downPayment: quote.downPayment,
       financingType: saleFinancingType,

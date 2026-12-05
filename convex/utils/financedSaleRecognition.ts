@@ -18,6 +18,7 @@ import {
 import { getOpenPeriodForDate } from "../accountingPeriods";
 import { isChartInitialized } from "../chartOfAccounts";
 import { executionFeePosition, executionFeeRefusal } from "./executionFeePosition";
+import { handoverRecognitionDate } from "./cashSaleRecognition";
 import {
   configuredFeesRefusal,
   custodyReadabilityRefusal,
@@ -1188,18 +1189,7 @@ export function financedSaleRecognitionDate(
   // evidenced server fact - never on an invoice date a person typed. A deal with
   // no recorded handover cannot be dated, so it is refused rather than dated at
   // the wall clock (`finalizeDeal` requires the handover before it gets here).
-  if (isServerDerivedPlanVersion(planVersion)) {
-    const handoverAt = app.vehicleHandoverAt;
-    if (handoverAt === undefined) {
-      throw new ConvexError("The sale is recognised on the vehicle handover date, and the handover is not registered yet. Register it before finalizing.");
-    }
-    if (!Number.isSafeInteger(handoverAt) || handoverAt < 0 || handoverAt > finalizedAt) {
-      throw new ConvexError(
-        `This deal's recorded handover time (${handoverAt}) is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.`
-      );
-    }
-    return handoverAt;
-  }
+  if (isServerDerivedPlanVersion(planVersion)) return handoverRecognitionDate(app.vehicleHandoverAt, finalizedAt);
   const invoiceDate = app.legalInvoiceDate;
   if (invoiceDate === undefined) return finalizedAt;
   // A PRESENT date that is not usable is refused, never quietly replaced
