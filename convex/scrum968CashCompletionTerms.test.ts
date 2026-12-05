@@ -35,8 +35,8 @@ async function dealWithDeposit(tag: string, depositJod: number) {
 }
 
 describe("SCRUM-968 cash completion terms", () => {
-  test("the balance switch ships on (disabled), so the default equals today's behaviour", () => {
-    expect(CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED).toBe(true);
+  test("the balance switch ships off (the approved-balance feature is enabled; owner pre-approval 2026-12-02, SCRUM-968)", () => {
+    expect(CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED).toBe(false);
   });
 
   test("a 5,000 deposit on a 20,000 cash invoice leaves a 15,000 balance, with a stable fingerprint", async () => {

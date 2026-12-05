@@ -81,7 +81,36 @@ export function assertCustomerCreditPayoutMethodSupported(method: string): void 
  * and the reservation bound must stay equal to the reversal bound
  * (`MAX_PENDING_APPLICATIONS` = the 100-row return plan).
  */
-export const SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true as const;
+// SCRUM-968 PR 4 (owner pre-approval 2026-12-02): ships `false`, the receipt doors are open (they serve cash sales only).
+// To roll back set it back to `true`.
+export const SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = false as const;
+
+/**
+ * SCRUM-968 PR 4 review fix: registering a CHEQUE against a sale invoice stays shut while the cash receipt doors are open.
+ * A cash receipt can be voided (SCRUM-968 PR 2) but a cheque cannot: once cleared it is not returnable
+ * (`returnCheque` refuses CHEQUE_NOT_RETURNABLE, `returnClearedCheque` refuses CLEARED_CHEQUE_RETURN_PILOT_DISABLED) and a cheque
+ * receipt is not voidable, so a bounced cheque would leave the invoice settled with no way back. Gated:
+ * `collections.registerSaleInvoiceCheque` and `collections.replaceCheque` when the cheque carries the sale-invoice link.
+ * Turn it off only together with the cleared-cheque return (`CLEARED_CHEQUE_RETURN_PILOT_DISABLED`), by a reviewed code change.
+ */
+export const SALE_INVOICE_CHEQUE_PILOT_DISABLED = true as const;
+
+export const SALE_INVOICE_CHEQUE_REFUSALS = {
+  SALE_INVOICE_CHEQUE_DISABLED:
+    "A cheque cannot be used against a sale invoice during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer instead. Nothing has been changed.",
+} as const satisfies Record<string, string>;
+
+/** True while sale-invoice cheque registration is shut. `disabled` is for tests of the pure guard only. */
+export function isSaleInvoiceChequeDisabled(disabled: boolean = SALE_INVOICE_CHEQUE_PILOT_DISABLED): boolean {
+  return disabled;
+}
+
+/** Refuses a new sale-invoice cheque (register or replace) while the switch is on. Call BEFORE any write. */
+export function assertSaleInvoiceChequeAllowed(disabled: boolean = SALE_INVOICE_CHEQUE_PILOT_DISABLED): void {
+  if (disabled) {
+    throwAppError(AppErrorCode.SALE_INVOICE_CHEQUE_DISABLED, SALE_INVOICE_CHEQUE_REFUSALS.SALE_INVOICE_CHEQUE_DISABLED);
+  }
+}
 
 export const SALE_INVOICE_RECEIPT_DOOR_REFUSALS = {
   SALE_INVOICE_RECEIPT_DOORS_DISABLED:

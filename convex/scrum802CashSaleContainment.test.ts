@@ -396,7 +396,10 @@ describe("SCRUM-802: a receipt or cheque that names a sale invoice is linked, ne
     ).resolves.toBeNull();
   });
 
-  test("recordPayment with invoiceSaleId is refused by the invoice-receipt door switch, not by the unlinked rule", async () => {
+  // SCRUM-968 PR 4 (owner pre-approval 2026-12-02): the receipt doors ship open, so this no longer meets the door switch. It still must
+  // not meet the unlinked rule: the fixture sale has no canonical invoice, so the door answers with its own "no eligible invoice"
+  // refusal. The switch-ON refusal is pinned through the injected seam in pilotBlockedDoors.scrum795.test.ts.
+  test("recordPayment with invoiceSaleId is refused by neither the unlinked rule nor the (now open) invoice-receipt door switch", async () => {
     const s = await seedDealer("rpinv");
     const saleId = await seedOpenCashInvoice(s);
     const refusal = await refusalDataOf(
@@ -405,7 +408,9 @@ describe("SCRUM-802: a receipt or cheque that names a sale invoice is linked, ne
         idempotencyKey: crypto.randomUUID(),
       })
     );
-    expect(refusal?.code).toBe("SALE_INVOICE_RECEIPT_DOORS_DISABLED");
+    expect(refusal?.code).not.toBe("UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED");
+    expect(refusal?.code).not.toBe("SALE_INVOICE_RECEIPT_DOORS_DISABLED");
+    expect(refusal?.message).toMatch(/no eligible customer invoice for this receipt/);
   });
 
   test("registerSaleInvoiceCheque reaches registerChequeCore without the unlinked refusal", async () => {

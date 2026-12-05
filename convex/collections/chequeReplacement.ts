@@ -2,6 +2,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
 import { assertNoOpenSaleInvoiceForUnlinkedReceipt } from "../utils/cashSalePilotGate";
+import { assertSaleInvoiceChequeAllowed } from "../utils/customerCreditPayoutContainment";
 import { assertNoActiveDealUnwind } from "../utils/dealUnwindGuard";
 import { AppErrorCode, throwAppError } from "../utils/errors";
 import { dealChequeCurrency, FC_CHEQUE_DEAL_NEXT_STEP, isFcLineage, parseFaceAmountMinor } from "../utils/fcCheque";
@@ -49,6 +50,8 @@ export async function replaceChequeHandler(
   // is not replaced: the instrument goes back to the customer.
   let replacementInvoiceSaleId: Id<"sales"> | undefined;
   if (oldCheque.invoiceSaleId) {
+    // SCRUM-968 PR 4: replacing mints a NEW sale-invoice cheque, so it takes the registration door's switch (before any write).
+    assertSaleInvoiceChequeAllowed();
     const linkedSale = await requireOwnedRow(ctx, args.orgId, "sales", oldCheque.invoiceSaleId);
     if (linkedSale.customerId !== oldCheque.customerId) {
       throw new ConvexError("This sale's customer cheque can no longer be advanced.");

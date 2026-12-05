@@ -89,12 +89,12 @@ const baseStatus = (over: Record<string, unknown>) => ({
   invoice: { currency: "JOD", originalAmountMinor: 100000, outstandingMinor: 100000, availableToReserveMinor: 100000 },
   ...over,
 });
-const DOORS_OPEN = { saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true };
+const DOORS_OPEN = { saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true, saleInvoiceChequeAvailable: true };
 const verifiedApplication = { applicationId: "a1", receiptMovementId: "m1", amountMinor: 1000, currency: "JOD",
   createdAt: 1, readiness: "ORIGINS_VERIFIED" };
 
 const credit = {
-  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true,
+  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true, invoiceReceiptEligible: true,
   createdAt: 1, sourceChequeLabel: "Arab Bank #1", originatingSaleStatus: "CANCELLED",
 };
 const heldCheque = { chequeId: "q1", bank: "Arab Bank", chequeNumber: "1", chequeDate: 1, amount: 30, status: "HELD" };
@@ -169,12 +169,13 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
     renderPanel();
     const doors = screen.getByTestId("deal-invoice-doors-unavailable");
     const payout = screen.getByTestId("deal-credit-payout-unavailable");
+    const chequeNote = screen.getByTestId("deal-invoice-cheque-unavailable");
     expect(doors.textContent).toBe(EN.SaleInvoiceDoorsUnavailable);
     expect(payout.textContent).toBe(EN.RetainedCreditPayoutUnavailable);
     for (const key of ["DealReceiptRecordButton", "DealReceiptRegisterCheque", "DealReceiptChooseCredit",
       "DealReceiptTryActivateButton", "DealReceiptReleaseReservation"]) {
       expect(button(key).disabled, key).toBe(true);
-      expect(button(key).getAttribute("aria-describedby"), key).toBe(doors.id);
+      expect(button(key).getAttribute("aria-describedby"), key).toBe(key === "DealReceiptRegisterCheque" ? chequeNote.id : doors.id);
       fireEvent.click(button(key));
     }
     expect(button("RetainedCreditRequestRefund").disabled).toBe(true);
@@ -197,6 +198,24 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
     expect(button("DealReceiptRecordButton").disabled).toBe(true);
   });
 
+  // SCRUM-968 PR 4: the cash doors are open but the cheque door is shut (a cleared cheque cannot be returned yet).
+  test.each([
+    ["flag false", { saleInvoiceChequeAvailable: false }],
+    ["flag absent (older backend)", {}],
+  ])("receipt doors open, cheque %s: only the cheque action is disabled, tied to its own reason; a click calls nothing", (_label, chequeFlag) => {
+    stubs.status = baseStatus({ saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true, ...chequeFlag });
+    renderPanel();
+    const note = screen.getByTestId("deal-invoice-cheque-unavailable");
+    expect(note.textContent).toBe(EN.SaleInvoiceChequeUnavailable);
+    expect(screen.queryByTestId("deal-invoice-doors-unavailable")).toBeNull();
+    expect(button("DealReceiptRegisterCheque").disabled).toBe(true);
+    expect(button("DealReceiptRegisterCheque").getAttribute("aria-describedby")).toBe(note.id);
+    expect(button("DealReceiptRecordButton").disabled).toBe(false);
+    fireEvent.click(button("DealReceiptRegisterCheque"));
+    expect(mutation("collections:registerSaleInvoiceCheque")?.mock.calls.length ?? 0).toBe(0);
+    expect(AR.SaleInvoiceChequeUnavailable).not.toBe(EN.SaleInvoiceChequeUnavailable);
+  });
+
   test("flags true: the actions are enabled (the panel is switch-driven, not hard-coded off)", () => {
     stubs.status = baseStatus({ ...DOORS_OPEN, page: [verifiedApplication] });
     stubs.credits = [credit];
@@ -207,6 +226,17 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
       "DealReceiptTryActivateButton", "RetainedCreditRequestRefund"]) {
       expect(button(key).disabled, key).toBe(false);
       expect(button(key).hasAttribute("aria-describedby"), key).toBe(false);
+    }
+  });
+
+  test("a credit the server marks ineligible (cheque-sourced, or an absent flag from an older backend) is never offered for the invoice", () => {
+    for (const eligibility of [{ invoiceReceiptEligible: false }, { invoiceReceiptEligible: undefined }]) {
+      stubs.status = baseStatus({ ...DOORS_OPEN });
+      stubs.credits = [{ ...credit, ...eligibility }];
+      renderPanel();
+      expect(screen.queryByRole("button", { name: t("DealReceiptChooseCredit") })).toBeNull();
+      expect(button("RetainedCreditRequestRefund")).toBeTruthy();
+      cleanup();
     }
   });
 
@@ -398,6 +428,7 @@ const CODES_BY_HANDLER: Array<[string, string]> = [
   ["onReserve", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
   ["onActivate", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
   ["onRegisterCheque", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
+  ["onRegisterCheque", "SALE_INVOICE_CHEQUE_DISABLED"],
   ["onAdvanceCheque", "CHEQUE_INVOICE_UNCOVERED_HELD"],
   ["onAdvanceCheque", "CHEQUE_SALE_CANCELLED_RETURN_TO_CUSTOMER"],
 ];

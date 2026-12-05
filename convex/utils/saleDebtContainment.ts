@@ -53,9 +53,10 @@ export const CASH_SALE_EXTRAS_PILOT_REFUSED = true as const;
  * and lets a cash application register its expected payment before handover. The handover refusal for an unapproved
  * balance is NOT behind this switch: it is containment and ships live. Flip it only together with the receipt doors
  * (a customer must be able to pay the balance) and after the certification round; a code change reviewed on its own,
- * never an env var. To roll back set it back to `true`: sales already completed with a balance keep their receivable.
+ * never an env var. SCRUM-968 PR 4 (owner pre-approval 2026-12-02) set it to `false`: the feature ships ON.
+ * To roll back set it back to `true`: sales already completed with a balance keep their receivable.
  */
-export const CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED = true as const;
+export const CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED = false as const;
 
 /** Reads the switch above; `disabled` is for tests of the pure rule only (see test-utils/pilotSwitchMock.ts). */
 export function isCashBalanceApprovalDisabled(disabled: boolean = CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED): boolean {

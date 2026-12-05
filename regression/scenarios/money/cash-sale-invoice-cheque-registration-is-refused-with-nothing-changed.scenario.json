@@ -1,0 +1,22 @@
+{
+  "id": "cash-sale-invoice-cheque-registration-is-refused-with-nothing-changed",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    { "actor": { "role": "OWNER", "org": "A" }, "action": "collections.registerSaleInvoiceCheque", "input": { "boundTo": "SALE_INVOICE", "instrument": "CHEQUE", "saleKind": "CASH_WITH_APPROVED_BALANCE" } }
+  ],
+  "expected": [
+    { "observable": "step1.refusalCode", "value": "SALE_INVOICE_CHEQUE_DISABLED" },
+    { "observable": "step1.writes.rowCount", "value": 0 },
+    { "observable": "invoice.outstandingMinor", "value": "UNCHANGED" }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum968ChequeContainment.test.ts",
+    "testName": "registering a cheque against a cash sale's invoice is refused and nothing is written"
+  },
+  "status": "active",
+  "source": { "hunter": "scripted", "runId": "scrum968-pr4-cheque-review-fix", "firstSeen": "2026-12-05" },
+  "rulings": [ { "id": "SCRUM-968#c26610", "digest": "1c6f0c3e03886dc08104754b4a25d10320491db89121368f7c365c0bd27d0c96" } ],
+  "fingerprint": "74c5c8fd3c4deca8cf2f56b417d1a5d88580323d57cf520f9f890cedea522914"
+}

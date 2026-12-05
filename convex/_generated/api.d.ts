@@ -369,6 +369,7 @@ import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
 import type * as utils_chartTypes from "../utils/chartTypes.js";
+import type * as utils_chequeSourcedReceiptCredit from "../utils/chequeSourcedReceiptCredit.js";
 import type * as utils_closeDifferenceChart from "../utils/closeDifferenceChart.js";
 import type * as utils_closeWarnings from "../utils/closeWarnings.js";
 import type * as utils_commission from "../utils/commission.js";
@@ -1084,6 +1085,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;
   "utils/chartTypes": typeof utils_chartTypes;
+  "utils/chequeSourcedReceiptCredit": typeof utils_chequeSourcedReceiptCredit;
   "utils/closeDifferenceChart": typeof utils_closeDifferenceChart;
   "utils/closeWarnings": typeof utils_closeWarnings;
   "utils/commission": typeof utils_commission;
