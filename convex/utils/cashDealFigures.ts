@@ -6,6 +6,7 @@ import { fromMinorUnits, toMinorSameCurrencyOrUndefined } from "./money";
 import { saleEconomics, recordedConsignedMargin, recordedFinancedNetRevenue, recordedSupplierEntitlement,
   recordedSupplierGrossReceipt, recordedFinancedConsideration } from "./vehicleOwnership";
 import type { DealerPreparationExpenses, VehicleCostBasis } from "./vehicleCostBasis";
+import type { DealFinancialSummary } from "./dealFinancialSummary";
 import { deriveDealManagementCosts, type CashDealCosts, type ProfitCommissions } from "./dealManagementNet";
 
 /** The cash cockpit's accounting basis; management costs are composed by withDealManagementCosts. */
@@ -121,4 +122,17 @@ export function cashDealSaleEconomics(args: {
     recordedSupplierEntitlement: recordedSupplierEntitlement(sale), recordedSupplierGrossReceipt: recordedSupplierGrossReceipt(sale),
     recordedConsideration: recordedFinancedConsideration(sale), hasFinancingApplication: true, externallyFinanced: false,
   });
+}
+
+/**
+ * SCRUM-455: a completed cash deal has ONE sale price, the sale's own. The application's pre-sale figures (a legal invoice,
+ * a quotation, the target) can differ from it, so they must not name the price the deal page shows beside the report's.
+ */
+export function withCompletedSalePrice(summary: DealFinancialSummary, salePrice: number, currency: string): DealFinancialSummary {
+  const amountMinor = toMinorSameCurrencyOrUndefined(salePrice, currency, currency);
+  const unreadable = summary.unreadable.filter((entry) => entry.field !== "customerSalePrice");
+  if (amountMinor === undefined || !isMinorAmount(amountMinor)) {
+    return { ...summary, customerSalePrice: null, unreadable: [...unreadable, { field: "customerSalePrice", reason: "UNSAFE_AMOUNT" }] };
+  }
+  return { ...summary, customerSalePrice: { amountMinor, basis: "SALE_PRICE" }, unreadable };
 }

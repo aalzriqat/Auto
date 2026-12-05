@@ -9,7 +9,7 @@ import { deriveDealManagementCosts, type ProfitCommissions } from "./dealManagem
 import { executionFeeHeadline, executionFeePosition, executionFeeUnrecorded, type ExecutionFeeHeadline } from "./executionFeePosition";
 import { confirmedCashNoCostReadback } from "./dealCostReadiness";
 import { isDealerBorneFee, summarizeFees, unreadableFeeAmounts } from "./feeSummary";
-import { cashAccountingProfit, cashDealDealerBorneCosts, cashShowroomExpenses } from "./cashDealFigures";
+import { cashAccountingProfit, cashDealDealerBorneCosts, cashShowroomExpenses, withCompletedSalePrice } from "./cashDealFigures";
 import type { saleEconomics } from "./vehicleOwnership";
 
 export type OverviewMoney = Pick<DealFinancialSummaryInputs, "currency" | "routeKnown" | "settlesDirectToSupplier" | "parties"> & {
@@ -348,5 +348,8 @@ export function deriveFinancedOverviewFigures(args: {
     expectedDealerBorne,
     feeEvidence,
   });
-  return { summary, profitBeforeCommissions: management.profitBeforeCommissions };
+  return {
+    summary: cashSale ? withCompletedSalePrice(summary, cashSale.sale.salePrice, money.currency) : summary,
+    profitBeforeCommissions: management.profitBeforeCommissions,
+  };
 }

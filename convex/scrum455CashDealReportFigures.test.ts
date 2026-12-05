@@ -36,8 +36,23 @@ const productionShaped = (s: SeededCashApplicationDeal) =>
     approvedDealerPurchaseAmountMinor: undefined, financeCompanyFundedPortionMinor: undefined, dealerContributionMinor: undefined,
   }));
 
-async function readyCashDeal(tag: string, opts: { commission?: "PENDING"; cost?: "PAID" } = {}) {
+/**
+ * The application the product really creates: `applications.createFromQuote` writes its price fields from the quote, where the
+ * shared fixture hand-seeds a 12,000 target for a 20,000 car. The fixture's own row is replaced by the real one.
+ */
+async function replaceWithCreateFromQuoteApplication(s: SeededCashApplicationDeal) {
+  await s.t.run((ctx) => ctx.db.delete(s.applicationId));
+  await s.t.run((ctx) => ctx.db.patch(s.quoteId, { mode: "CASH" })); // a cash quote: the application records it at submission
+  const applicationId = await s.owner.as.mutation(api.applications.createFromQuote, { orgId: s.orgId, quoteId: s.quoteId });
+  await s.t.run((ctx) => ctx.db.patch(applicationId, { status: "APPROVED", salespersonId: s.salesperson.userId }));
+  s.applicationId = applicationId;
+}
+
+type DealOptions = { commission?: "PENDING"; cost?: "PAID"; real?: true; legalInvoiceMinor?: number };
+
+async function readyCashDeal(tag: string, opts: DealOptions = {}) {
   const s = await seedCashApplicationDeal(tag, MODULES);
+  if (opts.real) await replaceWithCreateFromQuoteApplication(s);
   await productionShaped(s);
   if (opts.commission !== "PENDING") {
     await s.t.run(async (ctx) => {
@@ -58,6 +73,11 @@ async function readyCashDeal(tag: string, opts: { commission?: "PENDING"; cost?:
     orgId: s.orgId, applicationId: s.applicationId, economicsStamp: economicsStamp ?? undefined,
   });
   const args = { orgId: s.orgId, applicationId: s.applicationId };
+  if (opts.legalInvoiceMinor !== undefined) {
+    await s.owner.as.mutation(api.financeDealCosts.recordLegalInvoice, {
+      ...args, legalInvoiceAmountMinor: opts.legalInvoiceMinor, legalInvoiceNumber: "INV-455-1", legalInvoiceDate: Date.now() - DAY, issuedTo: "CUSTOMER",
+    });
+  }
   if (opts.cost === "PAID") {
     const amountMinor = 14_500;
     const feeId = await s.owner.as.mutation(api.financeDealCosts.recordDealFee, {
@@ -84,7 +104,7 @@ async function readyCashDeal(tag: string, opts: { commission?: "PENDING"; cost?:
   return s;
 }
 
-async function finalizedCashDeal(tag: string, opts: { commission?: "PENDING"; cost?: "PAID" } = {}) {
+async function finalizedCashDeal(tag: string, opts: DealOptions = {}) {
   const s = await readyCashDeal(tag, opts);
   await s.owner.as.mutation(api.applications.finalizeDeal, { orgId: s.orgId, applicationId: s.applicationId, idempotencyKey: key() });
   const app = (await s.t.run((ctx) => ctx.db.get(s.applicationId)))!;
@@ -142,7 +162,10 @@ async function journalProfitMinor(t: SeededCashApplicationDeal["t"], orgId: Id<"
 
 const dealPage = async (s: SeededCashApplicationDeal) => {
   const overview = await s.owner.as.query(api.dealOverview.financedDealOverview, { orgId: s.orgId, applicationId: s.applicationId });
-  return { profit: overview?.financialSummary?.profit, before: overview?.financialSummary?.profitBeforeCommissions };
+  return {
+    profit: overview?.financialSummary?.profit, before: overview?.financialSummary?.profitBeforeCommissions,
+    price: overview?.financialSummary?.customerSalePrice,
+  };
 };
 const minorOf = (major: number | null) => Math.round((major ?? Number.NaN) * SCALE);
 
@@ -239,15 +262,43 @@ describe("SCRUM-455 F-1: a completed cash deal reports the figures its standalon
     expect(page.profit).toEqual({ available: false, reason: "DealCancelled" });
   });
 
-  test.each(["FINANCED", "LEASE"] as const)("a %s sale of the same application is not rerouted: its figures stay on the financed path", async (financingType) => {
+  test("a cash deal created from its quote shows on the deal page the one sale price the sale and the report carry", async () => {
+    const { s, saleId } = await finalizedCashDeal("price_real", { real: true });
+
+    const sale = (await s.t.run((ctx) => ctx.db.get(saleId)))!;
+    const row = await reportRow(s.t, s.owner.as, s.orgId, saleId);
+    const page = await dealPage(s);
+
+    expect(sale.salePrice).toBe(20_000);
+    expect(row.salePrice).toBe(20_000);
+    expect(page.price).toMatchObject({ amountMinor: 20_000 * SCALE });
+  });
+
+  test("a legal invoice for another amount does not give a completed cash deal a second sale price on the deal page", async () => {
+    const { s, saleId } = await finalizedCashDeal("price_invoice", { real: true, legalInvoiceMinor: 20_500_000 });
+
+    const sale = (await s.t.run((ctx) => ctx.db.get(saleId)))!;
+    const row = await reportRow(s.t, s.owner.as, s.orgId, saleId);
+    const page = await dealPage(s);
+
+    expect(sale.salePrice).toBe(20_000);
+    expect(row.salePrice).toBe(20_000);
+    expect(page.price).toEqual({ amountMinor: 20_000 * SCALE, basis: "SALE_PRICE" });
+  });
+
+  async function expectNotRerouted(financingType: "FINANCED" | "LEASE") {
     const { s, saleId } = await finalizedCashDeal(`par_fin_${financingType}`);
     await s.t.run((ctx) => ctx.db.patch(saleId, { financingType }));
 
-    const row = await reportRow(s.t, s.owner.as, s.orgId, saleId).catch((error: Error) => error);
+    const row = await reportRow(s.t, s.owner.as, s.orgId, saleId);
     const page = await dealPage(s);
 
     // The financed derivation still wants the bank's approved purchase amount, which this application never had.
     expect(row).toMatchObject({ netProfit: null, profitUnavailableReason: "NoApprovedPurchaseAmount" });
     expect(page.profit).toMatchObject({ available: false, reason: "NoApprovedPurchaseAmount" });
-  });
+  }
+
+  test("a FINANCED sale of the same application is not rerouted: its figures stay on the financed path", () => expectNotRerouted("FINANCED"));
+
+  test("a LEASE sale of the same application is not rerouted: its figures stay on the financed path", () => expectNotRerouted("LEASE"));
 });

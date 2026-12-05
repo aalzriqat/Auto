@@ -146,15 +146,15 @@ export type DealFinancialSummaryInputs = Readonly<{
 }>;
 
 /**
- * Which document the customer's price is read from, strongest first: the
- * legal invoice (the only figure revenue is ever posted from), then the
- * quotation actually SUBMITTED to the financier (a customer-facing document
- * the sales floor prefills from), then the dealership's internal target.
+ * Which document the customer's price is read from, strongest first: the legal
+ * invoice, the quotation SUBMITTED to the financier, then the internal target.
+ * SALE_PRICE is a completed cash sale's own price, replacing all three.
  */
 export type CustomerSalePriceBasis =
   | "LEGAL_INVOICE"
   | "SUBMITTED_QUOTATION"
-  | "TARGET_SELLING_AMOUNT";
+  | "TARGET_SELLING_AMOUNT"
+  | "SALE_PRICE";
 
 export type FinancierOutstanding =
   /** A canonical receivable exists; the balance is its outstanding, from the subledger. */
