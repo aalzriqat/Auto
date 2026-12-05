@@ -54,8 +54,16 @@ vi.mock("./utils/customerCreditPayoutContainment", async (importOriginal) => {
     get CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED() { return payoutSwitch.disabled; },
     assertCustomerCreditPayoutAllowed: (disabled: boolean = payoutSwitch.disabled) =>
       original.assertCustomerCreditPayoutAllowed(disabled),
+    isSaleInvoiceChequeDisabled: (disabled?: boolean) => disabled ?? chequeSwitch.disabled,
   };
 });
+
+/**
+ * Test-only handle on the sale-invoice cheque switch (SALE_INVOICE_CHEQUE_PILOT_DISABLED). Default = the shipped value
+ * (shut). Only a fixture that models legacy cheque-sourced claims, which predate the switch, opens it, and only around
+ * its internal seeding calls. The public doors under test always run with it shut.
+ */
+const chequeSwitch = vi.hoisted(() => ({ disabled: true }));
 
 const MODULES = import.meta.glob("./**/*.ts");
 
@@ -125,31 +133,51 @@ async function paidDeal(
  * The fixture's stock deal has zero customer share, so only this isolated test
  * reopens its customer invoice to model an otherwise collectible customer gap.
  */
-async function paidDealWithActiveCustomerReceipt(tag: string) {
+async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRANSFER" | "CHEQUE" = "BANK_TRANSFER") {
   const { s, applicationId } = await paidDeal(tag);
   const app = await s.t.run((ctx) => ctx.db.get(applicationId));
   const sale = await s.t.run((ctx) => ctx.db.get(app!.finalizedSaleId!));
   const invoiceId = sale!.canonicalReceivableDocumentId!;
   await s.t.run((ctx) => ctx.db.patch(invoiceId, { originalAmountMinor: 4000, status: "OPEN" }));
-  const chequeId = await s.owner.as.mutation(api.collections.registerCheque, {
-    orgId: s.orgId, customerId: s.customerId, bank: "Customer bank",
-    chequeNumber: `S723-${tag}`, chequeDate: Date.now(), amount: 10,
-  });
+  // SCRUM-968 PR 4: by default the credit is a bank-transfer receipt, not a cheque. While the cheque switch is shut the
+  // shared reservation helper refuses cheque-sourced credit (SALE_INVOICE_CHEQUE_DISABLED), so ordinary setups must not
+  // use one. Only the test whose subject IS the source cheque (`source: "CHEQUE"`) models legacy state that predates the
+  // switch: it opens the test-only cheque-switch handle around the two internal seeding calls and closes it again.
   const bankAccountId = await insertReceiptBank(s);
-  const collectionId = await s.owner.as.mutation(api.collections.clearCheque, {
-    orgId: s.orgId, chequeId, bankAccountId, idempotencyKey: crypto.randomUUID(),
-  });
+  let chequeId: Id<"cheques"> | undefined;
+  let collectionId: Id<"collectionPayments">;
+  if (source === "CHEQUE") {
+    chequeId = await s.owner.as.mutation(api.collections.registerCheque, {
+      orgId: s.orgId, customerId: s.customerId, bank: "Customer bank",
+      chequeNumber: `S723-${tag}`, chequeDate: Date.now(), amount: 10,
+    });
+    collectionId = await s.owner.as.mutation(api.collections.clearCheque, {
+      orgId: s.orgId, chequeId, bankAccountId, idempotencyKey: crypto.randomUUID(),
+    });
+  } else {
+    collectionId = await s.owner.as.mutation(api.collections.recordPayment, {
+      orgId: s.orgId, customerId: s.customerId, amount: 10, method: "BANK_TRANSFER", bankAccountId,
+      paymentDate: Date.now(), reference: `S723-${tag}`, idempotencyKey: crypto.randomUUID(),
+    });
+  }
   const movement = await s.t.run((ctx) => ctx.db.query("receiptMovements")
     .withIndex("by_org_payment", (q) => q.eq("orgId", s.orgId).eq("collectionPaymentId", collectionId))
     .unique());
-  const applicationReceiptId = await s.t.run((ctx) => reservePendingInvoiceReceipt(ctx, {
-    orgId: s.orgId, receiptMovementId: movement!._id, saleId: sale!._id,
-    amountMinor: 4000, actorId: s.owner.userId,
-  }));
-  const activated = await s.t.run((ctx) => activatePendingInvoiceReceipt(ctx, {
-    orgId: s.orgId, applicationId: applicationReceiptId,
-    amountMinor: 3000, actorId: s.owner.userId,
-  }));
+  chequeSwitch.disabled = source !== "CHEQUE";
+  let applicationReceiptId: Id<"invoiceReceiptApplications">;
+  let activated: Awaited<ReturnType<typeof activatePendingInvoiceReceipt>>;
+  try {
+    applicationReceiptId = await s.t.run((ctx) => reservePendingInvoiceReceipt(ctx, {
+      orgId: s.orgId, receiptMovementId: movement!._id, saleId: sale!._id,
+      amountMinor: 4000, actorId: s.owner.userId,
+    }));
+    activated = await s.t.run((ctx) => activatePendingInvoiceReceipt(ctx, {
+      orgId: s.orgId, applicationId: applicationReceiptId,
+      amountMinor: 3000, actorId: s.owner.userId,
+    }));
+  } finally {
+    chequeSwitch.disabled = true;
+  }
   return { s, applicationId, invoiceId, chequeId, movement: movement!, applicationReceiptId, activated };
 }
 
@@ -194,7 +222,7 @@ describe("SCRUM-723 customer receipt disposition during paid-deal unwind (pilot 
 
   test("a later return of the source cheque refuses while its customer payout remains", async () => {
     const { s, applicationId, chequeId, movement } =
-      await paidDealWithActiveCustomerReceipt("s723bounce");
+      await paidDealWithActiveCustomerReceipt("s723bounce", "CHEQUE");
     const unwindId = await start(s, applicationId);
     await forwardReturn(s, unwindId);
     const customerRefundBankAccountId = await insertReceiptBank(s);

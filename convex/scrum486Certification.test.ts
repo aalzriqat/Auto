@@ -3150,7 +3150,7 @@ describe("SCRUM-760 deal unwind and vehicle cost correction cells (harness only)
   }, 30_000);
 
   /**
-   * Positive ACTIVE customer credit on the sale invoice: a customer cheque of 10 JOD clears, of which 4 is reserved
+   * Positive ACTIVE customer credit on the sale invoice: a customer bank transfer of 10 JOD is received, of which 4 is reserved
    * against the reopened invoice and 3 activated. Since SCRUM-968 PR 4 the receipt doors are open for cash sales, but the
    * cheque door (SALE_INVOICE_CHEQUE_PILOT_DISABLED) is shut, so this setup state still comes only from the internal
    * helpers and models legacy data. The unwind under test is still driven through its public doors.
@@ -3160,12 +3160,12 @@ describe("SCRUM-760 deal unwind and vehicle cost correction cells (harness only)
     const sale = await s.t.run((ctx) => ctx.db.get(d.saleId));
     const invoiceId = sale!.canonicalReceivableDocumentId!;
     await s.t.run((ctx) => ctx.db.patch(invoiceId, { originalAmountMinor: 4_000, status: "OPEN" }));
-    const chequeId = await s.owner.as.mutation(api.collections.registerCheque, {
-      orgId: s.orgId, customerId: s.customerId, bank: "Customer bank", chequeNumber: "S760-CREDIT",
-      chequeDate: Date.now(), amount: 10,
-    });
-    const collectionId = await s.owner.as.mutation(api.collections.clearCheque, {
-      orgId: s.orgId, chequeId, bankAccountId: d.bankId, idempotencyKey: "s760-credit-clear",
+    // SCRUM-968 PR 4: the 10 JOD credit is a bank-transfer receipt, not a cheque. The shared reservation helper refuses
+    // cheque-sourced credit while the cheque switch is shut, so this setup (which must reach the payout refusal) cannot
+    // use one; a bank receipt posts the same DR 1110 / CR 2110 and the same retained position.
+    const collectionId = await s.owner.as.mutation(api.collections.recordPayment, {
+      orgId: s.orgId, customerId: s.customerId, amount: 10, method: "BANK_TRANSFER", bankAccountId: d.bankId,
+      paymentDate: Date.now(), reference: "S760-CREDIT", idempotencyKey: "s760-credit-clear",
     });
     const movement = await s.t.run((ctx) => ctx.db.query("receiptMovements")
       .withIndex("by_org_payment", (q) => q.eq("orgId", s.orgId).eq("collectionPaymentId", collectionId)).unique());
@@ -3230,7 +3230,7 @@ describe("SCRUM-760 deal unwind and vehicle cost correction cells (harness only)
     expect(await s.t.run(async (ctx) => (await ctx.db.query("accountingEvents")
       .withIndex("by_org", (q) => q.eq("orgId", s.orgId)).collect())
       .filter((event) => event.eventType === "RETAINED_CREDIT_REFUNDED").length)).toBe(0);
-    // Customer money is conserved: the 10 JOD cheque (bank 10,000) stays with the dealership as 2110 customer credit,
+    // Customer money is conserved: the 10 JOD bank transfer (bank 10,000) stays with the dealership as 2110 customer credit,
     // none of it paid out, and the deal's own postings are all reversed.
     expect(netByAccount(await journalRows(s))).toEqual({
       "1100|JOD": -9_800_000, "1110|JOD": 10_000, "1400|JOD": 10_000_000, "2100|JOD": -200_000, "2110|JOD": -10_000,
