@@ -1,0 +1,114 @@
+{
+  "id": "a-dealer-borne-handover-cost-of-a-cash-deal-is-counted-exactly-once",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.recordDealFee",
+      "input": {
+        "feeType": "LICENSING",
+        "paidBy": "DEALER",
+        "actualAmountMinor": 14500
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.recordDirectFeePayment",
+      "input": {
+        "method": "CASH",
+        "amountMinor": 14500
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.reconcileDealFee",
+      "input": {
+        "expectedActualAmountMinor": 14500
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "commissionMode": "AUTO_MEMBER",
+        "commissionRatePct": 5
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.netProfit",
+      "value": 2985.5
+    },
+    {
+      "observable": "page.before.amountMinor",
+      "value": 2985500
+    },
+    {
+      "observable": "page.profit.equalsReportAfterCommissions",
+      "value": true
+    },
+    {
+      "observable": "journal.profit.equalsPage",
+      "value": true
+    },
+    {
+      "observable": "expenses.rowCount",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "one dealer-borne handover cost is counted exactly once, in the report, on the deal page and in the journal"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "14ba9b4b20ec6e119dfc214b0f603e506826d8e476f1e9f25f1726ba92bfd242"
+}

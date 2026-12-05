@@ -1,0 +1,81 @@
+{
+  "id": "a-cash-deal-with-commission-pending-shows-profit-before-commissions-only",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "commission": "PENDING",
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.netProfit",
+      "value": 3000
+    },
+    {
+      "observable": "report.row.netProfitAfterCommissions",
+      "value": null
+    },
+    {
+      "observable": "report.row.equalsStandaloneTwin",
+      "value": true
+    },
+    {
+      "observable": "page.before.amountMinor",
+      "value": 3000000
+    },
+    {
+      "observable": "page.profit.reason",
+      "value": "CommissionsPending"
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a commission still pending shows the same on the cash deal as on the standalone sale: profit before commissions, none after"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "e346ab24e0a8bd0d616d1616702853f98684d07ada24f3c02417670beb0a2766"
+}
