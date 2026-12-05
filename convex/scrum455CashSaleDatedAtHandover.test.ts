@@ -9,7 +9,9 @@
  */
 import { describe, expect, test, vi } from "vitest";
 import { seedCashApplicationDeal, type SeededCashApplicationDeal } from "../test-utils/cashApplicationDealFixture";
+import { CASES, finalizedManualDeal, readApp, registerConvexModules } from "../test-utils/manualFinanceHarness";
 import { api } from "./_generated/api";
+import { cashSaleRecognitionDate } from "./utils/cashSaleRecognition";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }), check: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }) },
@@ -22,7 +24,7 @@ let counter = 0;
 const key = () => `k455-${++counter}`;
 
 /** A cash application with an approved unpaid balance, handed over and with its closeout confirmed: ready to finalize. */
-const readyDeal = async (tag: string) => {
+const readyDeal = async (tag: string, afterHandover?: (s: SeededCashApplicationDeal) => Promise<void>) => {
   const s = await seedCashApplicationDeal(tag, MODULES);
   await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" }));
   const approvalId = await s.salesperson.as.mutation(api.cashSaleBalanceApprovals.requestBalanceApproval, {
@@ -35,6 +37,7 @@ const readyDeal = async (tag: string) => {
   await s.salesperson.as.mutation(api.applications.registerVehicleHandover, {
     orgId: s.orgId, applicationId: s.applicationId, economicsStamp: economicsStamp ?? undefined,
   });
+  await afterHandover?.(s);
   const args = { orgId: s.orgId, applicationId: s.applicationId };
   const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args);
   await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion });
@@ -197,5 +200,136 @@ describe("SCRUM-455: a cash application is recognised on the vehicle handover", 
       expect(state).toBe("READY");
       await finalize(s);
     });
+  });
+});
+
+describe("SCRUM-455: closing readiness refuses a cash handover that finalize would refuse as not real", () => {
+  const recognition = async (s: SeededCashApplicationDeal) => {
+    const readiness = await s.owner.as.query(api.applications.getClosingReadiness, { orgId: s.orgId, applicationId: s.applicationId });
+    return { state: readiness.state, check: readiness.checks.find((check) => check.key === "RECOGNITION_PERIOD_OPEN") };
+  };
+
+  test("a future handover inside an open period is BLOCKED, and finalize refuses it", async () => {
+    const s = await readyDeal("inv_future");
+    await setHandover(s, Date.now() + 2 * DAY);
+    const { state, check } = await recognition(s);
+    expect(check).toMatchObject({ status: "BLOCKED", reasonCode: "RECOGNITION_HANDOVER_INVALID" });
+    expect(state).not.toBe("READY");
+    await expect(finalize(s)).rejects.toThrow(/not a real past instant/);
+  });
+
+  test("a fractional handover is BLOCKED with the invalid-handover reason, not a missing period", async () => {
+    const s = await readyDeal("inv_fraction");
+    await setHandover(s, 1.5);
+    const { state, check } = await recognition(s);
+    expect(check).toMatchObject({ status: "BLOCKED", reasonCode: "RECOGNITION_HANDOVER_INVALID" });
+    expect(state).not.toBe("READY");
+  });
+
+  test("a future handover in an org with no chart is BLOCKED, not NOT_APPLICABLE", async () => {
+    const s = await readyDeal("inv_nochart");
+    await setHandover(s, Date.now() + 2 * DAY);
+    await s.t.run(async (ctx) => {
+      for (const account of await ctx.db.query("chartOfAccounts").collect()) await ctx.db.delete(account._id);
+    });
+    const { state, check } = await recognition(s);
+    expect(check).toMatchObject({ status: "BLOCKED", reasonCode: "RECOGNITION_HANDOVER_INVALID" });
+    expect(state).not.toBe("READY");
+  });
+
+  test("the recognition date refuses on its own what readiness would have blocked (a race between the two reads)", async () => {
+    const s = await readyDeal("inv_direct");
+    const now = Date.now();
+    await s.t.run(async (ctx) => {
+      const app = (await ctx.db.get(s.applicationId))!;
+      await expect(cashSaleRecognitionDate(ctx, { ...app, vehicleHandoverAt: now + DAY }, now)).rejects.toThrow(/not a real past instant/);
+      await expect(cashSaleRecognitionDate(ctx, { ...app, vehicleHandoverAt: 1.5 }, now)).rejects.toThrow(/not a real past instant/);
+      await expect(cashSaleRecognitionDate(ctx, { ...app, vehicleHandoverAt: undefined }, now)).rejects.toThrow(/not registered/);
+      expect(await cashSaleRecognitionDate(ctx, { ...app, vehicleHandoverAt: now - DAY }, now)).toBe(now - DAY);
+    });
+  });
+});
+
+describe("SCRUM-455: which applications are recognised on the handover", () => {
+  test("an application with no mode and no finance company is cash: dated at the handover", async () => {
+    // The mode is dropped before the closeout is declared, so the declaration is made for the deal as it will finalize.
+    const s = await readyDeal("nomode", (deal) => deal.t.run(async (ctx) => {
+      const app = (await ctx.db.get(deal.applicationId))!;
+      await ctx.db.patch(deal.applicationId, { quoteModeAtSubmission: undefined });
+      await ctx.db.patch(app.quoteId, { mode: undefined });
+    }));
+    const handoverAt = Date.now() - 30 * DAY;
+    await splitIntoEarlierAndLaterPeriod(s, handoverAt);
+    await setHandover(s, handoverAt);
+
+    await finalize(s);
+
+    expect((await s.t.run((ctx) => ctx.db.query("sales").collect()))[0]).toMatchObject({ financingType: "CASH", saleDate: handoverAt });
+  });
+
+  test("a manual finance company deal keeps its own rule: the financed plan, dated at the handover it recorded", async () => {
+    registerConvexModules(MODULES);
+    const { s, applicationId } = await finalizedManualDeal("m455", CASES[1]);
+    const app = await readApp(s, applicationId);
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    expect(sale.financingType).toBe("FINANCED");
+    expect(sale.saleDate).toBe(app?.vehicleHandoverAt);
+  });
+});
+
+describe("SCRUM-455: cash that leaves at finalize is dated when it leaves, not at the handover", () => {
+  test("a held deposit refunded by the finalize: its journal lines are dated at the finalize instant; the sale's stay at the handover", async () => {
+    const s = await seedCashApplicationDeal("refund", MODULES);
+    // An opening reservation deposit of the customer pays the whole invoice, so the refunded quote deposit leaves no unpaid balance.
+    await s.t.run(async (ctx) => {
+      // 15,000 + 5,000: under the default treatment the quote deposit pays 5,000 and the 15,000 row the rest; once that deposit is refunded both rows are taken.
+      for (const amount of [15_000, 5_000]) {
+        await ctx.db.insert("deposits", {
+          orgId: s.orgId, customerId: s.customerId, amount, amountMinor: amount * 1000, currency: "JOD", status: "HELD",
+          holdActive: false, usesVehicleHoldRows: false, origin: "OPENING", openingDepositKind: "RESERVATION",
+          createdBy: s.owner.userId, createdAt: Date.now(),
+        });
+      }
+      await ctx.db.patch(s.depositId!, { createdBy: s.salesperson.userId });
+      await ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY, expectedPaymentMethod: "CASH" });
+    });
+    // The handover is stamped directly: the handover door judges the unpaid balance under the default treatment, not the refund stated at finalize.
+    await setHandover(s, Date.now());
+    const ids = { orgId: s.orgId, applicationId: s.applicationId };
+    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, ids);
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...ids, expectedVersion });
+    const handoverAt = Date.now() - 30 * DAY;
+    await splitIntoEarlierAndLaterPeriod(s, handoverAt);
+    await setHandover(s, handoverAt);
+    const had = new Set((await s.t.run((ctx) => ctx.db.query("journalEntries").collect())).map((entry) => entry._id as string));
+    const startedAt = Date.now();
+
+    await s.owner.as.mutation(api.applications.finalizeDeal, {
+      ...ids, idempotencyKey: key(), depositResolution: { treatment: "REFUND_TO_CUSTOMER", refundMethod: "CASH" },
+    });
+
+    const finishedAt = Date.now();
+    const posted = await s.t.run(async (ctx) => {
+      const entries = (await ctx.db.query("journalEntries").collect()).filter((entry) => !had.has(entry._id));
+      return Promise.all(entries.map(async (entry) => ({
+        eventType: entry.accountingEventId ? (await ctx.db.get(entry.accountingEventId))?.eventType : undefined,
+        entryDate: entry.accountingDate,
+        lineDates: (await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).collect()).map((line) => line.accountingDate),
+      })));
+    });
+    const refund = posted.filter((entry) => entry.eventType === "DEPOSIT_REFUNDED");
+    expect(refund).toHaveLength(1);
+    for (const date of [refund[0].entryDate, ...refund[0].lineDates]) {
+      expect(date).toBeGreaterThanOrEqual(startedAt);
+      expect(date).toBeLessThanOrEqual(finishedAt);
+    }
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    expect(sale.saleDate).toBe(handoverAt);
+    const saleEntries = posted.filter((entry) => entry.eventType === "SALE_COMPLETED");
+    expect(saleEntries.length).toBeGreaterThan(0);
+    for (const entry of saleEntries) expect([entry.entryDate, ...entry.lineDates]).toEqual([entry.entryDate, ...entry.lineDates].map(() => handoverAt));
+    const payment = (await s.t.run((ctx) => ctx.db.query("collectionPayments").collect())).find((row) => row.method === "REFUND");
+    expect(payment).toMatchObject({ paymentDateKind: "instant" });
+    expect(payment!.paymentDate).toBeGreaterThanOrEqual(startedAt);
   });
 });

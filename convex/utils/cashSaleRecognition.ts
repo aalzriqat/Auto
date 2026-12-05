@@ -4,6 +4,15 @@ import type { MutationCtx } from "../_generated/server";
 import { getOpenPeriodForDate } from "../accountingPeriods";
 import { isChartInitialized } from "../chartOfAccounts";
 
+/** Closing readiness' statement of an unusable cash handover; equals the EN text of reason code RECOGNITION_HANDOVER_INVALID. */
+export const RECOGNITION_HANDOVER_INVALID_MESSAGE =
+  "The recorded vehicle handover time is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.";
+
+/** A recorded handover is a real past instant: a safe non-negative integer no later than `now`, with no tolerance window. */
+export function isRealHandoverInstant(handoverAt: number, now: number): boolean {
+  return Number.isSafeInteger(handoverAt) && handoverAt >= 0 && handoverAt <= now;
+}
+
 /**
  * SCRUM-455: THE instant a sale that is recognised on the vehicle handover is dated at, and so the period its revenue, its
  * cost of sale and everything else its finalize posts land in. One rule for the financed server-derived plan
@@ -16,7 +25,7 @@ export function handoverRecognitionDate(handoverAt: number | undefined, finalize
   if (handoverAt === undefined) {
     throw new ConvexError("The sale is recognised on the vehicle handover date, and the handover is not registered yet. Register it before finalizing.");
   }
-  if (!Number.isSafeInteger(handoverAt) || handoverAt < 0 || handoverAt > finalizedAt) {
+  if (!isRealHandoverInstant(handoverAt, finalizedAt)) {
     throw new ConvexError(
       `This deal's recorded handover time (${handoverAt}) is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.`
     );

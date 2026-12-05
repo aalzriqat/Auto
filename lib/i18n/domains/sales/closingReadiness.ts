@@ -343,6 +343,10 @@ export const closingReadinessMessages = defineBilingualMessages({
     "The vehicle was handed over on a date that has no open accounting period. Open or reopen that period before closing.",
     "سُلّمت السيارة في تاريخ ليست له فترة محاسبية مفتوحة. افتح تلك الفترة أو أعد فتحها قبل الإغلاق.",
   ],
+  ClosingReason_RECOGNITION_HANDOVER_INVALID: [
+    "The recorded vehicle handover time is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.",
+    "وقت تسليم السيارة المسجَّل ليس لحظة حقيقية في الماضي، لذلك لا يمكن تحديد تاريخ الاعتراف بالبيع. اطلب مراجعة التسليم قبل الإغلاق.",
+  ],
   ClosingReason_WITHHELD_RECOGNITION_PERIOD_OPEN: [
     "The accounting period for the handover date is not open.",
     "الفترة المحاسبية لتاريخ التسليم غير مفتوحة.",

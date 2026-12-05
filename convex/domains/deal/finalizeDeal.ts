@@ -349,10 +349,11 @@ export async function executeFinalizeDeal(
   // (with the period that handover falls in) before the first write. Cash is
   // decided by the predicate `completeSale` itself uses for the same question.
   const finalizedAt = Date.now();
-  const saleDate = isCashCompletion({
+  const cashSale = isCashCompletion({
     financingType: saleFinancingType,
     financedSalePlan,
-  })
+  });
+  const saleDate = cashSale
     ? await cashSaleRecognitionDate(ctx, app, finalizedAt)
     : financedSaleRecognitionDate(
         app,
@@ -374,6 +375,8 @@ export async function executeFinalizeDeal(
       // evidenced handover date; any other deal the plan does not cover
       // keeps its invoice-date rule.
       saleDate,
+      // A refund or forfeiture of a held deposit moves cash now, not at the handover.
+      cashMovementAt: cashSale ? finalizedAt : undefined,
       status: "COMPLETED",
       downPayment: quote.downPayment,
       financingType: saleFinancingType,

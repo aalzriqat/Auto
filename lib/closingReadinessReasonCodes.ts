@@ -113,6 +113,8 @@ export const CLOSING_READINESS_REASON_PARAMS = {
   // RECOGNITION_PERIOD_OPEN (SCRUM-411): the sale is recognised on the handover date.
   RECOGNITION_HANDOVER_PENDING: [],
   RECOGNITION_PERIOD_NOT_OPEN: [],
+  // SCRUM-455: a cash deal's recorded handover is not a real past instant (fractional, negative or in the future).
+  RECOGNITION_HANDOVER_INVALID: [],
   // FINANCING_RECONCILED (SCRUM-420): the deal's financing figures are flagged for a reconciliation review.
   FINANCING_RECONCILIATION_FLAGGED: [],
   // CUSTOMER_FINANCE_COMPANY_PAYMENT_CONFIRMED (SCRUM-766 PR-B): part of what the customer agreed to pay the finance company has no confirmed payment behind it.
