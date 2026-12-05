@@ -100,7 +100,7 @@ describe("SCRUM-264: every collectionPayments writer records what paymentDate is
     expect(matching[0]!.literal).toMatch(kind);
   });
 
-  // SCRUM-455: `occurredAtIsInstant` turns a passed `occurredAt` into an instant. Only the sale completion's deposit release may set it,
+  // SCRUM-455: `occurredAtIsInstant` turns a passed `occurredAt` into an instant. Only the sale's deposit release (`saleDepositRelease.ts`) may set it,
   // and only from `cashMovementAt`, which only the finalize door (`finalizeDeal.ts`) supplies; any other writer must say so here.
   test("only the finalize path marks a released deposit's date as an instant", () => {
     const setters = (pattern: RegExp) =>
@@ -109,12 +109,12 @@ describe("SCRUM-264: every collectionPayments writer records what paymentDate is
         .map((path) => relative(CONVEX_DIR, path).replace(/\\/g, "/"))
         .sort();
     // The bare names, in every non-test file: any spelling (a literal, a spread, shorthand) of a third caller shows up here.
-    expect(setters(/\bcashMovementAt\b/)).toEqual(["domains/deal/finalizeDeal.ts", "utils/saleCompletion.ts"]);
-    expect(setters(/\boccurredAtIsInstant\b/)).toEqual(["utils/depositHelpers.ts", "utils/saleCompletion.ts"]);
+    expect(setters(/\bcashMovementAt\b/)).toEqual(["domains/deal/finalizeDeal.ts", "utils/saleCompletion.ts", "utils/saleDepositRelease.ts"]);
+    expect(setters(/\boccurredAtIsInstant\b/)).toEqual(["utils/depositHelpers.ts", "utils/saleDepositRelease.ts"]);
     // ...and the two allowed spellings: the finalize door supplies the finalize instant of a cash sale and nothing else, and the
-    // completion derives the flag from that value alone.
+    // sale's deposit release derives the flag from that value alone.
     expect(readFileSync(join(CONVEX_DIR, "domains/deal/finalizeDeal.ts"), "utf8")).toMatch(/cashMovementAt: cashSale \? finalizedAt : undefined/);
-    expect(readFileSync(join(CONVEX_DIR, "utils/saleCompletion.ts"), "utf8")).toMatch(/occurredAtIsInstant: args\.cashMovementAt !== undefined/);
+    expect(readFileSync(join(CONVEX_DIR, "utils/saleDepositRelease.ts"), "utf8")).toMatch(/occurredAtIsInstant: args\.cashMovementAt !== undefined/);
   });
 
   test("no writer takes the kind from a heuristic or leaves it out", () => {

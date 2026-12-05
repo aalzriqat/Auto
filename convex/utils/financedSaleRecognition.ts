@@ -18,7 +18,7 @@ import {
 import { getOpenPeriodForDate } from "../accountingPeriods";
 import { isChartInitialized } from "../chartOfAccounts";
 import { executionFeePosition, executionFeeRefusal } from "./executionFeePosition";
-import { handoverRecognitionDate, isRealHandoverInstant, RECOGNITION_HANDOVER_INVALID_MESSAGE } from "./cashSaleRecognition";
+import { cashRecognitionReadiness, handoverRecognitionDate } from "./cashSaleRecognition";
 import {
   configuredFeesRefusal,
   custodyReadabilityRefusal,
@@ -755,19 +755,17 @@ export async function evaluateClosingReadiness(
   // rather than discovered after the sale exists with its posting queued into a
   // period nobody can post to. A deal whose org has no chart posts nothing
   // anywhere, so there is no period to judge (NOT_APPLICABLE). APPENDED LAST.
-  // SCRUM-455: a cash application is recognised on its handover too (`cashSaleRecognitionDate`),
-  // so it is judged by the same rows below and the screen never says ready for a finalize that refuses.
+  // SCRUM-455: a cash application is recognised on its handover too, judged by the same rule finalize applies.
   if (planCovered ? !isServerDerivedPlanVersion(planVersion) : !cashClosing) {
     add("RECOGNITION_PERIOD_OPEN", "NOT_APPLICABLE", null);
+  } else if (!planCovered) {
+    add("RECOGNITION_PERIOD_OPEN", ...(await cashRecognitionReadiness(ctx, app)));
   } else if (app.vehicleHandoverAt === undefined) {
     add(
       "RECOGNITION_PERIOD_OPEN",
       "BLOCKED",
       reasonOf("RECOGNITION_HANDOVER_PENDING", "The sale is recognised on the vehicle handover date, and the handover is not registered yet. Register it before finalizing.")
     );
-  } else if (!planCovered && !isRealHandoverInstant(app.vehicleHandoverAt, Date.now())) {
-    // Cash only: finalize refuses a handover that is not a real past instant before it looks at any chart or period.
-    add("RECOGNITION_PERIOD_OPEN", "BLOCKED", reasonOf("RECOGNITION_HANDOVER_INVALID", RECOGNITION_HANDOVER_INVALID_MESSAGE));
   } else if (!(await isChartInitialized(ctx, app.orgId))) {
     add("RECOGNITION_PERIOD_OPEN", "NOT_APPLICABLE", null);
   } else if ((await getOpenPeriodForDate(ctx, app.orgId, app.vehicleHandoverAt)) === null) {

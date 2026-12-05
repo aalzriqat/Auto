@@ -13,6 +13,7 @@ import { fromMinorUnits } from "./money";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { assertQuoteDepositConservation } from "./depositAllocation";
 import { assertDepositNotInLiveForward } from "./financeCompanyForward";
+import { depositRefundDescription } from "./depositRefundDescription";
 import {
   clearPendingDisposition,
   hasPendingDisposition,
@@ -1201,25 +1202,13 @@ export async function releaseHeldDeposit(
       deposit.vehicleId === undefined ? Promise.resolve(null) : ctx.db.get(deposit.vehicleId),
       ctx.db.get(deposit.customerId),
     ]);
-    const vehicleLabel = vehicle
-      ? `${vehicle.year} ${vehicle.make} ${vehicle.model}`.trim()
-      : "Vehicle";
-    const customerLabel = customer
-      ? `${customer.firstName ?? ""} ${customer.lastName ?? ""}`.trim() || "Customer"
-      : "Customer";
-    const sourceLabel = deposit.quoteId
-      ? `quote ${deposit.quoteId}`
-      : deposit.reservationId
-        ? `reservation ${deposit.reservationId}`
-        : "vehicle hold";
-
     await ctx.db.insert("transactions", {
       orgId: args.orgId,
       type: "OUT",
       amount: amountMajor,
       date: now,
       category: "DEPOSIT",
-      description: `Deposit refund for ${sourceLabel} - ${vehicleLabel} - ${customerLabel}`,
+      description: depositRefundDescription(deposit, vehicle, customer),
       vehicleId: deposit.vehicleId,
       depositId: args.depositId,
       idempotencyKey: args.idempotencyKey,
