@@ -121,6 +121,55 @@ describe("SCRUM-968 PR 4: the shipped build runs the cash deal with an approved 
     })))?.code).toBe("SALE_INVOICE_RECEIPT_CASH_ONLY");
     expect((await s.t.run((ctx) => ctx.db.get(claim._id)))?.status).toBe("PENDING");
   });
+  // The doors below are called here with every switch at its shipped value (no mock): this is the test that calls
+  // reserve, release and void on the shipped build. Cash credit may reserve and activate; the receipt of a pending claim may be voided.
+  test("shipped switches: a cash receipt is released, its credit re-reserved and activated, and the invoice settles to 0", async () => {
+    const { s } = await approvedDeal("reserve");
+    await handover(s);
+    const args = { orgId: s.orgId, applicationId: s.applicationId };
+    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args);
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion });
+    await s.owner.as.mutation(api.applications.finalizeDeal, { ...args, idempotencyKey: key() });
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    await s.accountant.as.mutation(api.collections.recordPayment, {
+      orgId: s.orgId, customerId: s.customerId, amount: BALANCE_MINOR / 1000, method: "CASH", paymentDate: Date.now(),
+      idempotencyKey: key(), invoiceSaleId: sale._id,
+    });
+    const first = (await s.t.run((ctx) => ctx.db.query("invoiceReceiptApplications").collect()))[0];
+    await s.owner.as.mutation(api.collections.releaseSaleInvoiceReceipt, { orgId: s.orgId, saleId: sale._id, applicationId: first._id });
+    expect((await s.t.run((ctx) => ctx.db.get(first._id)))?.status).toBe("CANCELLED");
+    const reservedId = await s.owner.as.mutation(api.collections.reserveSaleInvoiceReceipt, {
+      orgId: s.orgId, saleId: sale._id, receiptMovementId: first.receiptMovementId, amountMinor: BALANCE_MINOR, idempotencyKey: key(),
+    });
+    await s.owner.as.mutation(api.collections.activateSaleInvoiceReceipt, {
+      orgId: s.orgId, applicationId: reservedId, amountMinor: BALANCE_MINOR, idempotencyKey: key(),
+    });
+    const ledger = await ledgerOf(s, sale._id);
+    expect(ledger.outstandingMinor).toBe(0);
+    expect(ledger.debitMinor).toBe(ledger.creditMinor);
+  });
+
+  test("shipped switches: a pending cash receipt is voided by the owner and the invoice owes the balance again", async () => {
+    const { s } = await approvedDeal("void");
+    await handover(s);
+    const args = { orgId: s.orgId, applicationId: s.applicationId };
+    const expectedVersion = await s.salesperson.as.mutation(api.cashDealCloseout.declareNoCosts, args);
+    await s.approver.as.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion });
+    await s.owner.as.mutation(api.applications.finalizeDeal, { ...args, idempotencyKey: key() });
+    const sale = (await s.t.run((ctx) => ctx.db.query("sales").collect()))[0];
+    const paymentId = await s.accountant.as.mutation(api.collections.recordPayment, {
+      orgId: s.orgId, customerId: s.customerId, amount: BALANCE_MINOR / 1000, method: "CASH", paymentDate: Date.now(),
+      idempotencyKey: key(), invoiceSaleId: sale._id,
+    });
+    await s.owner.as.mutation(api.collections.voidSaleInvoiceReceipt, {
+      orgId: s.orgId, saleId: sale._id, collectionPaymentId: paymentId, reason: "Entered against the wrong deal", idempotencyKey: key(),
+    });
+    expect((await s.t.run((ctx) => ctx.db.get(paymentId)))?.status).toBe("VOIDED");
+    const ledger = await ledgerOf(s, sale._id);
+    expect(ledger.outstandingMinor).toBe(BALANCE_MINOR);
+    expect(ledger.debitMinor).toBe(ledger.creditMinor);
+  });
+
   test("permission refusals do not depend on the switch: a salesperson cannot decide their own approval", async () => {
     const s = await seedCashApplicationDeal("perm", MODULES);
     await s.t.run((ctx) => ctx.db.patch(s.applicationId, { expectedPaymentDate: Date.now() + 14 * DAY }));

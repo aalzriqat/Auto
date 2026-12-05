@@ -1003,7 +1003,7 @@
   "class": "ENABLED_UNCERTIFIED",
   "reopened": {
    "ruling": "SCRUM-968#c26610",
-   "test": "convex/scrum968ReceiptVoid.test.ts",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
    "certified": false
   },
   "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
@@ -1013,7 +1013,7 @@
   "class": "ENABLED_UNCERTIFIED",
   "reopened": {
    "ruling": "SCRUM-968#c26610",
-   "test": "convex/scrum968ReceiptVoid.test.ts",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
    "certified": false
   },
   "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
@@ -1067,7 +1067,7 @@
   "class": "ENABLED_UNCERTIFIED",
   "reopened": {
    "ruling": "SCRUM-968#c26610",
-   "test": "convex/scrum968ReceiptVoid.test.ts",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
    "certified": false
   },
   "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
