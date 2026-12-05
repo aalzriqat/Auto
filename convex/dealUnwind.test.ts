@@ -144,7 +144,7 @@ async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRAN
   // use one. Only the test whose subject IS the source cheque (`source: "CHEQUE"`) models legacy state that predates the
   // switch: it opens the test-only cheque-switch handle around the two internal seeding calls and closes it again.
   const bankAccountId = await insertReceiptBank(s);
-  let chequeId: Id<"cheques"> | undefined;
+  let chequeId: Id<"postDatedCheques"> | undefined;
   let collectionId: Id<"collectionPayments">;
   if (source === "CHEQUE") {
     chequeId = await s.owner.as.mutation(api.collections.registerCheque, {
@@ -178,7 +178,8 @@ async function paidDealWithActiveCustomerReceipt(tag: string, source: "BANK_TRAN
   } finally {
     chequeSwitch.disabled = true;
   }
-  return { s, applicationId, invoiceId, chequeId, movement: movement!, applicationReceiptId, activated };
+  // `chequeId` is defined only for source "CHEQUE", the one caller that reads it.
+  return { s, applicationId, invoiceId, chequeId: chequeId as Id<"postDatedCheques">, movement: movement!, applicationReceiptId, activated };
 }
 
 const start = (s: Seeded, applicationId: Id<"financeApplications">, key = crypto.randomUUID(), as = s.owner.as) =>
