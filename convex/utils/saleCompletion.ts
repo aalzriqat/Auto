@@ -21,9 +21,9 @@ import {
 import {
   resolveDepositsForQuote,
   recordUnpostedDepositTreatment,
-  releaseHeldDeposit,
   type DepositTreatment,
 } from "./depositHelpers";
+import { releaseHeldDepositsForSale } from "./saleDepositRelease";
 import type { DepositMethod } from "./depositRecording";
 import {
   DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED,
@@ -108,6 +108,13 @@ type SaleCompletionArgs = {
   salespersonId: Id<"users">;
   salePrice: number;
   saleDate: number;
+  /**
+   * SCRUM-455: the instant a deposit released by the finalize is dated at, when it differs from `saleDate`. A cash deal is
+   * recognised on its handover (`saleDate`), but a deposit refunded (cash out) or forfeited (liability to income) is decided,
+   * and so dated, when the finalize is made.
+   * Absent: the movement is dated at `saleDate`, as every other door does.
+   */
+  cashMovementAt?: number;
   status?: SaleStatus;
   quoteId?: Id<"quotes">;
   applicationId?: Id<"financeApplications">;
@@ -1284,19 +1291,8 @@ async function resolveQuoteReservationDeposits(
       // segregation-of-duties refusal and the cashflow/payment-subledger rows
       // travel with the decision. Completing a sale authorizes `create:sales`;
       // keeping or returning a customer's deposit is a different authority.
-      for (const row of await heldDepositRowsForVehicle(ctx, args.quoteId, args.vehicleId)) {
-        await releaseHeldDeposit(ctx, {
-          orgId: args.orgId,
-          depositId: row.depositId,
-          resolution: treatment === "REFUND_TO_CUSTOMER" ? "REFUNDED" : "FORFEITED",
-          actorId: args.actorId,
-          refundMethod: args.depositResolution?.refundMethod,
-          bankAccountId: args.depositResolution?.bankAccountId,
-          occurredAt: args.saleDate,
-          saleId,
-          treatment,
-        });
-      }
+      const rows = await heldDepositRowsForVehicle(ctx, args.quoteId, args.vehicleId);
+      await releaseHeldDepositsForSale(ctx, rows, args, saleId, treatment);
       // Neither reduces what the customer owes on this sale.
       return empty;
     }

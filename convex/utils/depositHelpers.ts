@@ -13,6 +13,7 @@ import { fromMinorUnits } from "./money";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { assertQuoteDepositConservation } from "./depositAllocation";
 import { assertDepositNotInLiveForward } from "./financeCompanyForward";
+import { depositRefundDescription } from "./depositRefundDescription";
 import {
   clearPendingDisposition,
   hasPendingDisposition,
@@ -1031,6 +1032,8 @@ export async function releaseHeldDeposit(
     notes?: string;
     idempotencyKey?: string;
     occurredAt?: number;
+    /** `occurredAt` is a real moment (not a sale date key): the payment row is recorded as an instant. */
+    occurredAtIsInstant?: boolean;
     /** Recorded on the deposit when the release was decided by closing a sale. */
     saleId?: Id<"sales">;
     treatment?: PostedDepositTreatment;
@@ -1199,25 +1202,13 @@ export async function releaseHeldDeposit(
       deposit.vehicleId === undefined ? Promise.resolve(null) : ctx.db.get(deposit.vehicleId),
       ctx.db.get(deposit.customerId),
     ]);
-    const vehicleLabel = vehicle
-      ? `${vehicle.year} ${vehicle.make} ${vehicle.model}`.trim()
-      : "Vehicle";
-    const customerLabel = customer
-      ? `${customer.firstName ?? ""} ${customer.lastName ?? ""}`.trim() || "Customer"
-      : "Customer";
-    const sourceLabel = deposit.quoteId
-      ? `quote ${deposit.quoteId}`
-      : deposit.reservationId
-        ? `reservation ${deposit.reservationId}`
-        : "vehicle hold";
-
     await ctx.db.insert("transactions", {
       orgId: args.orgId,
       type: "OUT",
       amount: amountMajor,
       date: now,
       category: "DEPOSIT",
-      description: `Deposit refund for ${sourceLabel} - ${vehicleLabel} - ${customerLabel}`,
+      description: depositRefundDescription(deposit, vehicle, customer),
       vehicleId: deposit.vehicleId,
       depositId: args.depositId,
       idempotencyKey: args.idempotencyKey,
@@ -1233,7 +1224,7 @@ export async function releaseHeldDeposit(
       paymentDate: now,
       // deposits.ts passes no date (a real moment); sale completion passes the sale's date, which is a key
       // from one screen and an instant from another.
-      paymentDateKind: args.occurredAt === undefined ? "instant" : "saleDate",
+      paymentDateKind: args.occurredAt === undefined || args.occurredAtIsInstant ? "instant" : "saleDate",
       status: "POSTED",
       idempotencyKey: args.idempotencyKey,
       reference: `Deposit refund ${args.depositId}`,

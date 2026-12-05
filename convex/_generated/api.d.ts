@@ -368,6 +368,7 @@ import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
+import type * as utils_cashSaleRecognition from "../utils/cashSaleRecognition.js";
 import type * as utils_chartTypes from "../utils/chartTypes.js";
 import type * as utils_chequeSourcedReceiptCredit from "../utils/chequeSourcedReceiptCredit.js";
 import type * as utils_closeDifferenceChart from "../utils/closeDifferenceChart.js";
@@ -418,6 +419,7 @@ import type * as utils_depositCancellationPending from "../utils/depositCancella
 import type * as utils_depositHelpers from "../utils/depositHelpers.js";
 import type * as utils_depositOtherContainment from "../utils/depositOtherContainment.js";
 import type * as utils_depositRecording from "../utils/depositRecording.js";
+import type * as utils_depositRefundDescription from "../utils/depositRefundDescription.js";
 import type * as utils_depositRequestGuards from "../utils/depositRequestGuards.js";
 import type * as utils_depositSettlementPlan from "../utils/depositSettlementPlan.js";
 import type * as utils_egressSink from "../utils/egressSink.js";
@@ -606,6 +608,7 @@ import type * as utils_saleCancellation from "../utils/saleCancellation.js";
 import type * as utils_saleCommissionPage from "../utils/saleCommissionPage.js";
 import type * as utils_saleCompletion from "../utils/saleCompletion.js";
 import type * as utils_saleDebtContainment from "../utils/saleDebtContainment.js";
+import type * as utils_saleDepositRelease from "../utils/saleDepositRelease.js";
 import type * as utils_saleDetail from "../utils/saleDetail.js";
 import type * as utils_saleHelpers from "../utils/saleHelpers.js";
 import type * as utils_saleRowProjection from "../utils/saleRowProjection.js";
@@ -1084,6 +1087,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashDealFigures": typeof utils_cashDealFigures;
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;
+  "utils/cashSaleRecognition": typeof utils_cashSaleRecognition;
   "utils/chartTypes": typeof utils_chartTypes;
   "utils/chequeSourcedReceiptCredit": typeof utils_chequeSourcedReceiptCredit;
   "utils/closeDifferenceChart": typeof utils_closeDifferenceChart;
@@ -1134,6 +1138,7 @@ declare const fullApi: ApiFromModules<{
   "utils/depositHelpers": typeof utils_depositHelpers;
   "utils/depositOtherContainment": typeof utils_depositOtherContainment;
   "utils/depositRecording": typeof utils_depositRecording;
+  "utils/depositRefundDescription": typeof utils_depositRefundDescription;
   "utils/depositRequestGuards": typeof utils_depositRequestGuards;
   "utils/depositSettlementPlan": typeof utils_depositSettlementPlan;
   "utils/egressSink": typeof utils_egressSink;
@@ -1322,6 +1327,7 @@ declare const fullApi: ApiFromModules<{
   "utils/saleCommissionPage": typeof utils_saleCommissionPage;
   "utils/saleCompletion": typeof utils_saleCompletion;
   "utils/saleDebtContainment": typeof utils_saleDebtContainment;
+  "utils/saleDepositRelease": typeof utils_saleDepositRelease;
   "utils/saleDetail": typeof utils_saleDetail;
   "utils/saleHelpers": typeof utils_saleHelpers;
   "utils/saleRowProjection": typeof utils_saleRowProjection;

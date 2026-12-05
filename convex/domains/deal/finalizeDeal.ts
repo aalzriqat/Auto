@@ -29,6 +29,8 @@ import {
 } from "../../utils/depositOtherContainment";
 import { redactClosingReason } from "../../../lib/closingReadinessReasonCodes";
 import { isConsignedAgentSale } from "../../utils/vehicleOwnership";
+import { isCashCompletion } from "../../utils/cashCompletionTerms";
+import { assertCashMovementPeriodOpen, cashSaleRecognitionDate } from "../../utils/cashSaleRecognition";
 import { liveChequesForApplication } from "../../utils/fcCheque";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
 import { assertDealerEconomicsReady } from "./settlementRouting";
@@ -343,6 +345,31 @@ export async function executeFinalizeDeal(
   const saleFinancingType =
     quoteMode === undefined && app.companyId ? "FINANCED" : financingType;
 
+  // SCRUM-455: a cash application is recognised on its vehicle handover, judged
+  // (with the period that handover falls in) before the first write. Cash is
+  // decided by the predicate `completeSale` itself uses for the same question.
+  const finalizedAt = Date.now();
+  const cashSale = isCashCompletion({
+    financingType: saleFinancingType,
+    financedSalePlan,
+  });
+  const saleDate = cashSale
+    ? await cashSaleRecognitionDate(ctx, app, finalizedAt)
+    : financedSaleRecognitionDate(
+        app,
+        finalizedAt,
+        financedSalePlan?.version ?? 2,
+      );
+
+  // A deposit this finalize refunds or forfeits is dated now, so now must be in an open period: judged before the first write.
+  if (
+    cashSale &&
+    (args.depositResolution?.treatment === "REFUND_TO_CUSTOMER" ||
+      args.depositResolution?.treatment === "FORFEITED")
+  ) {
+    await assertCashMovementPeriodOpen(ctx, args.orgId, finalizedAt);
+  }
+
   const saleId = await completeSale(
     ctx,
     {
@@ -353,13 +380,12 @@ export async function executeFinalizeDeal(
       salePrice: quote.vehiclePrice,
       // The ONE recognition date, shared with the period the plan's journal
       // is dated into; see `financedSaleRecognitionDate`. A v3 plan (every
-      // new financed deal) is recognised on the evidenced handover date; a
-      // deal the plan does not cover keeps its invoice-date rule.
-      saleDate: financedSaleRecognitionDate(
-        app,
-        Date.now(),
-        financedSalePlan?.version ?? 2,
-      ),
+      // new financed deal) and a cash application are recognised on the
+      // evidenced handover date; any other deal the plan does not cover
+      // keeps its invoice-date rule.
+      saleDate,
+      // A refund or forfeiture of a held deposit is decided now, not at the handover.
+      cashMovementAt: cashSale ? finalizedAt : undefined,
       status: "COMPLETED",
       downPayment: quote.downPayment,
       financingType: saleFinancingType,

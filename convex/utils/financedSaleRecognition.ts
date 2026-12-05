@@ -18,6 +18,7 @@ import {
 import { getOpenPeriodForDate } from "../accountingPeriods";
 import { isChartInitialized } from "../chartOfAccounts";
 import { executionFeePosition, executionFeeRefusal } from "./executionFeePosition";
+import { cashRecognitionReadiness, handoverRecognitionDate } from "./cashSaleRecognition";
 import {
   configuredFeesRefusal,
   custodyReadabilityRefusal,
@@ -754,8 +755,11 @@ export async function evaluateClosingReadiness(
   // rather than discovered after the sale exists with its posting queued into a
   // period nobody can post to. A deal whose org has no chart posts nothing
   // anywhere, so there is no period to judge (NOT_APPLICABLE). APPENDED LAST.
-  if (!planCovered || !isServerDerivedPlanVersion(planVersion)) {
+  // SCRUM-455: a cash application is recognised on its handover too, judged by the same rule finalize applies.
+  if (planCovered ? !isServerDerivedPlanVersion(planVersion) : !cashClosing) {
     add("RECOGNITION_PERIOD_OPEN", "NOT_APPLICABLE", null);
+  } else if (!planCovered) {
+    add("RECOGNITION_PERIOD_OPEN", ...(await cashRecognitionReadiness(ctx, app)));
   } else if (app.vehicleHandoverAt === undefined) {
     add(
       "RECOGNITION_PERIOD_OPEN",
@@ -1188,18 +1192,7 @@ export function financedSaleRecognitionDate(
   // evidenced server fact - never on an invoice date a person typed. A deal with
   // no recorded handover cannot be dated, so it is refused rather than dated at
   // the wall clock (`finalizeDeal` requires the handover before it gets here).
-  if (isServerDerivedPlanVersion(planVersion)) {
-    const handoverAt = app.vehicleHandoverAt;
-    if (handoverAt === undefined) {
-      throw new ConvexError("The sale is recognised on the vehicle handover date, and the handover is not registered yet. Register it before finalizing.");
-    }
-    if (!Number.isSafeInteger(handoverAt) || handoverAt < 0 || handoverAt > finalizedAt) {
-      throw new ConvexError(
-        `This deal's recorded handover time (${handoverAt}) is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.`
-      );
-    }
-    return handoverAt;
-  }
+  if (isServerDerivedPlanVersion(planVersion)) return handoverRecognitionDate(app.vehicleHandoverAt, finalizedAt);
   const invoiceDate = app.legalInvoiceDate;
   if (invoiceDate === undefined) return finalizedAt;
   // A PRESENT date that is not usable is refused, never quietly replaced
