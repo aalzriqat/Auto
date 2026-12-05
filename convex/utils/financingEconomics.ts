@@ -4,10 +4,7 @@ import type { DealStageFacts } from "./dealStageFacts";
 import type { ExecutionFeeHeadline } from "./executionFeePosition";
 import { approvalExcessLines } from "./approvalExcessProfit";
 import { toMinorSameCurrencyOrUndefined, assertFiniteNumber, assertMajorAmountRepresentable } from "./money";
-import {
-  isRequestedFinancingTermValid,
-  matchingCustomerEligibilityStatusIds,
-} from "../../lib/financing";
+import { matchingCustomerEligibilityStatusIds } from "../../lib/financing";
 import {
   PERCENT_DECIMAL_PLACES,
   percentRoundsToZero,
@@ -2248,6 +2245,7 @@ export type ManagementProfit =
         | "ExpensesMixedDenomination"
         /** A live cost line carries an amount that is not a safe non-negative integer, or the lines overflow: the expense operand is not a figure. */
         | "ExpensesUnreadable"
+        | "ExpensesAwaitingActual" // CASH only (SCRUM-455 F-1): a dealer-borne cost line has no recorded actual yet
         /**
          * F-PNTR-1: the deal expects a finance-company execution fee, but which
          * recorded cost IS that fee is ambiguous, or the expected aggregate
@@ -2362,7 +2360,7 @@ export type CashManagementNetProfit = {
   basis: "MANAGEMENT_NET";
   amountMinor: number;
   currency: string;
-  lines: Array<AccountingProfitLine | Extract<ManagementProfitLine, { key: "PREPARATION_EXPENSES" | "COMMISSIONS" }> |
+  lines: Array<AccountingProfitLine | Extract<ManagementProfitLine, { key: "PREPARATION_EXPENSES" | "ACTUAL_EXPENSES" | "COMMISSIONS" }> |
     { key: "ACCOUNTING_MARGIN"; sign: 1 | -1; amountMinor: number }>;
   postable: false;
 };

@@ -62,6 +62,8 @@ const PROFIT_BLOCKED_REASON: Record<
   | "ExpensesMixedDenomination"
   /** A cost line's amount is not a safe non-negative integer, or the lines overflow: the cost operand is not a figure. */
   | "ExpensesUnreadable"
+  /** CASH only: a dealer-borne cost line on the deal has no recorded actual yet. */
+  | "ExpensesAwaitingActual"
   /** F-PNTR-1: which recorded cost is the finance company's execution fee is unclear, or the frozen total disagrees with it. */
   | "ExecutionFeeUnclassified"
   | "CorruptInput"
@@ -88,6 +90,7 @@ const PROFIT_BLOCKED_REASON: Record<
   ManagementNetUnavailable: "ProfitOverviewWithheld",
   ExpensesMixedDenomination: "ProfitExpensesMixedDenomination",
   ExpensesUnreadable: "ProfitExpensesUnreadable",
+  ExpensesAwaitingActual: "ProfitExpensesAwaitingActual",
   ExecutionFeeUnclassified: "ProfitExecutionFeeUnclassified",
   CorruptInput: "ProfitInputCorrupt",
   DealCancelled: "ProfitDealCancelled",
