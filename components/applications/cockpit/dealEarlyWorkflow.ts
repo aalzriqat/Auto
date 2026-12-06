@@ -152,10 +152,17 @@ export function buildEarlyDealStep({
    * UNDER_REVIEW and REJECTED need `review:finance_application`; a caller
    * holding neither is told so rather than shown nothing.
    */
-  if (liveStage?.key === "CREDIT_DECISION") {
+  // SCRUM-455: a cash deal has no credit decision stage (the server marks it NOT_APPLICABLE) but is still reviewed and approved
+  // by `updateStatus`, so before approval its live stage is the handover and the same two moves are offered on THAT stage.
+  const cashDealAwaitingApproval =
+    liveStage?.key === "HANDOVER" &&
+    (deal.status === "PENDING_DOCS" || deal.status === "UNDER_REVIEW") &&
+    deal.stages.some((stage) => stage.key === "CREDIT_DECISION" && stage.state === "NOT_APPLICABLE");
+  if (liveStage && (liveStage.key === "CREDIT_DECISION" || cashDealAwaitingApproval)) {
+    const stageKey = liveStage.key;
     if (deal.status === "PENDING_DOCS") {
       return {
-        stageKey: "CREDIT_DECISION",
+        stageKey,
         actionKey: "MarkUnderReview",
         onStart: () => {
           void recordCreditStatus("UNDER_REVIEW");
@@ -181,7 +188,7 @@ export function buildEarlyDealStep({
         documentsIncomplete
       ) {
         return {
-          stageKey: "CREDIT_DECISION",
+          stageKey,
           actionKey: "CompleteDocumentsFirstAction",
           opens: "DOCUMENTS",
           noteKey: "CreditApprovalNeedsDocuments",
@@ -190,7 +197,7 @@ export function buildEarlyDealStep({
         };
       }
       return {
-        stageKey: "CREDIT_DECISION",
+        stageKey,
         ...openCreditDialog,
         unavailableReasonKey:
           canApproveApplication || canReviewApplication

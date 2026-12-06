@@ -21,6 +21,7 @@ import {
   clearedDisbursementCheque,
 } from "../../utils/fcCheque";
 import { resolveSettlement } from "./cockpitSettlement";
+import { documentRuleAppliesToDeal, isCashDeal } from "../../utils/cashDealApplication";
 
 export async function readCockpitWorkflow(
   ctx: QueryCtx,
@@ -43,13 +44,12 @@ export async function readCockpitWorkflow(
     .query("companyDocumentRules")
     .withIndex("by_org", (q) => q.eq("orgId", app.orgId))
     .collect();
-  // Same filter `assertRequiredApplicationDocumentsComplete` applies before
-  // approval: an org-wide rule, or one for this deal's company. A screen that
-  // counted rules the approval gate ignores would show a checklist the
-  // dealership can never finish.
-  const applicableRules = rules.filter(
-    (rule) => !rule.companyId || rule.companyId === quote?.companyId,
-  );
+  // The very predicate `assertRequiredApplicationDocumentsComplete` applies before
+  // approval: an org-wide rule, or one for this deal's company, and none on a cash
+  // deal (SCRUM-455 c26716). A screen that counted rules the approval gate ignores
+  // would show a checklist the dealership can never finish.
+  const cashDeal = await isCashDeal(ctx, app);
+  const applicableRules = rules.filter((rule) => documentRuleAppliesToDeal(rule, quote, cashDeal));
   const docRows = await readActiveApplicationDocuments(ctx, app);
   const docByRule = new Map(docRows.map((doc) => [doc.ruleId, doc]));
 
@@ -97,6 +97,7 @@ export async function readCockpitWorkflow(
     forwardCancelRefusal(forwardProof) === null;
   const disbursementCheque = clearedDisbursementCheque(linkedCheques, app);
   const stages = deriveDealStages({
+    cashDeal,
     forwardState: forwardProof.state,
     forwardExceptionOpen: forwardProof.returnedExceptionOpen,
     settlementComplete: settlementFacts.moneySettled,

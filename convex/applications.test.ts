@@ -656,6 +656,8 @@ describe("applications hold release and deposit resolution", () => {
       amount: 1000,
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
+    // SCRUM-455: a quote with no mode and no company is a cash deal, and a cash deal cannot be rejected. This deal is a financed one.
+    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
 
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
@@ -691,6 +693,7 @@ describe("applications hold release and deposit resolution", () => {
       termMonths: 48,
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
+    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
 
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
@@ -740,7 +743,7 @@ describe("applications hold release and deposit resolution", () => {
   });
 
   test("rejected application list can be filtered and reports no pending deposit resolution when none are held", async () => {
-    const { orgId, customerId, vehicleId, asUser } = await setup();
+    const { t, orgId, customerId, vehicleId, asUser } = await setup();
     const quoteId = await asUser.mutation(api.quotes.saveQuote, {
       orgId,
       customerId,
@@ -750,6 +753,7 @@ describe("applications hold release and deposit resolution", () => {
       termMonths: 48,
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
+    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
       applicationId,
@@ -890,8 +894,7 @@ describe("applications hold release and deposit resolution", () => {
       orgId,
       quoteId,
     });
-    // Reproduce a row created by the prior production code while preserving its
-    // modern workflow/rule fields.
+    // Reproduce a row created by the prior production code while preserving its modern workflow/rule fields.
     await t.run((ctx) =>
       ctx.db.patch(applicationId, {
         economicsCurrency: undefined,
@@ -1157,8 +1160,7 @@ describe("applications hold release and deposit resolution", () => {
   // NOTE: the commission here is patched onto the sale AFTER it posted, so no
   // accrual exists to back out and no commission reversal can be asserted from
   // it (the fixture's books do exist since SCRUM-411 P2-01, which pays the
-  // finance company before finalizing). The name used to promise otherwise.
-  // What it actually pins is that
+  // finance company before finalizing). The name used to promise otherwise. What it actually pins is that
   // cancelling a finalized deal cancels the SALE — the reversal itself is
   // covered against real books in convex/commissionAccrualTiming.test.ts
   // ("voiding a sale backs the whole commission out of the ledger"), which
@@ -1335,8 +1337,7 @@ async function setupFinalizedFinancedDeal() {
       adminFees: 0,
       // The quotation solver refuses a company with no LTV, and the application
       // freezes the company's rules at creation. At 100% the company funds the
-      // whole approval, which keeps these tests about the receivable rather than
-      // about the funding split.
+      // whole approval, which keeps these tests about the receivable rather than about the funding split.
       defaultLtvPercent: 100,
     })
   );
@@ -1495,8 +1496,7 @@ describe("applications finance-company canonical receivable", () => {
       expect(customerOutstanding + financeOutstanding).toBe(20_000_000);
     });
 
-    // The transfer is refused until the forward is recorded, then confirms the
-    // full approved amount.
+    // The transfer is refused until the forward is recorded, then confirms the full approved amount.
     await expect(
       asUser.mutation(api.applications.confirmDisbursement, { idempotencyKey: crypto.randomUUID(),
         orgId,

@@ -37,6 +37,7 @@ import {
 } from "./utils/financeQuotationRules";
 
 import { isManualFinanceApplication, isManualLetterUnitIntact, MANUAL_GAP_TO_FINANCIER_REFUSAL, normalizeManualPayerName } from "./utils/manualFinancePayer";
+import { assertNoFinancierStepOnCashDeal } from "./utils/cashDealApplication";
 import { getOrgCurrency } from "./accounting/workflowHooks";
 import {
   applicationVehicleIds,
@@ -247,8 +248,7 @@ async function recomputeAndPatchEconomics(
     // the customer's behalf: for a RETAINED_BY_COMPANY company it subtracted
     // the full amount from the expected remittance on the unproven assumption
     // that the dealership never received it. The field is documented as "what
-    // the customer pays, whoever receives it" — so the server must not guess
-    // who did.
+    // the customer pays, whoever receives it" — so the server must not guess who did.
     customerContributionToFinanceCompanyMinor:
       app.customerContributionToFinanceCompanyMinor ?? 0,
     // What the company actually withholds: recorded actuals from the deal's own
@@ -274,15 +274,13 @@ async function recomputeAndPatchEconomics(
     dealerBorneExpensesMinor:
       app.actualClosingExpensesMinor ?? app.estimatedClosingExpensesMinor ?? 0,
     // The profit figures are not stored yet, so the vehicle's cost is not read
-    // here — it cost a ctx.db.get on every quotation and approval write to
-    // compute a number nothing consumed.
+    // here — it cost a ctx.db.get on every quotation and approval write to compute a number nothing consumed.
   });
   const derived = firstPaymentUnknown ? null : deriveFor(settledSplit);
 
   // The company's LTV rule names an amount nobody has recorded — commonly a
   // manual approval under a company that lends against the appraisal. Leave
-  // every derived figure unset rather than storing one computed against a
-  // substitute basis, and say so.
+  // every derived figure unset rather than storing one computed against a substitute basis, and say so.
   if (!derived) {
     // Clearing the contribution changes the amount a live payment to the finance company was made for.
     await assertForwardAllowsEconomicsChange(ctx, app, undefined);
@@ -366,8 +364,7 @@ async function recomputeAndPatchEconomics(
   })();
   // An agreement the resolver would refuse is void, not merely flagged: an unsealed
   // recompute (a corrected first payment, say) can leave the customer's payment to
-  // the finance company larger than the contribution it replaces even though the
-  // shortfall itself did not move.
+  // the finance company larger than the contribution it replaces even though the shortfall itself did not move.
   const creditOverrun =
     !sealed &&
     derived.customerPayment.excessMinor > 0 &&
@@ -377,8 +374,7 @@ async function recomputeAndPatchEconomics(
     : shortfallResolutionPatch;
   // A voided split takes the customer's payment to the finance company with it
   // (SCRUM-766 PR-B): the contribution and remittance stored below must come
-  // from the same row state as the patch, or a cleared agreement would leave its
-  // reduced contribution behind.
+  // from the same row state as the patch, or a cleared agreement would leave its reduced contribution behind.
   const splitVoided = "customerGapToFinanceCompanyMinor" in resolutionPatch;
   const stored = splitVoided
     ? (deriveFor({ customerGapShareMinor: 0, customerGapToFinanceCompanyMinor: 0 }) ?? derived)
@@ -1374,6 +1370,7 @@ export async function applySubmittedQuotation(
   }
 ): Promise<Id<"financeApplications">> {
   if (isManualFinanceApplication(app)) ml.refuseQuotation(); // SCRUM-1067: the one writer both callers go through
+  await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455: a cash deal has no financier to quote
   if (financeCorrectionClosed(app)) {
     throw new ConvexError(
       "This application is closed. Its submitted quotation can no longer be changed."
@@ -1936,6 +1933,7 @@ export const recordAppraisal = mutation({
       args.applicationId,
       APPLICATION_NOT_FOUND
     );
+    await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455
     if (financeCorrectionClosed(app)) {
       throw new ConvexError("This application is closed. No further appraisal can be recorded.");
     }
@@ -2246,6 +2244,7 @@ export const approveDealerPurchaseAmount = mutation({
       args.applicationId,
       APPLICATION_NOT_FOUND
     );
+    await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455
     if (financeCorrectionClosed(app)) {
       throw new ConvexError("This application is closed. Its approval can no longer be changed.");
     }
@@ -2991,6 +2990,7 @@ export const resolveAppraisalGap = mutation({
       "financeApplications",
       args.applicationId
     );
+    await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455
 
     // Separation of duties, the same one `approveDealerPurchaseAmount` and
     // `reopenApproval` enforce. Deciding where the customer's share of a

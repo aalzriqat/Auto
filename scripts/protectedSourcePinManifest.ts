@@ -19,8 +19,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/applicationStatus.ts",
-    bytes: 16249,
-    sha256: "426b2e534968ef12dbeb00707001bd88193b105629cdd2aca3ab2333b924ffe2",
+    bytes: 16741,
+    sha256: "cff90bdfb6ae4af37fbfa3c07abf57c2c79d88a2ef7743b4c499f11b88025a44",
   },
   {
     file: "convex/domains/deal/cancellation.ts",
@@ -54,8 +54,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/cockpitWorkflow.ts",
-    bytes: 7365,
-    sha256: "188bb7135c5bcbe3aaf2b41f01ef66234c255c9d2615495a93b59a0d44bfe559",
+    bytes: 7551,
+    sha256: "715fff85bf9dd70a7f7bc27e922ec8af4d573810f4cf730eb134846c17986c4c",
   },
   {
     file: "convex/domains/deal/dealDeposits.ts",
@@ -104,8 +104,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/quoteIntake.ts",
-    bytes: 21647,
-    sha256: "38967afa63dadbaa8f8a23bff046633c253baca69c318045cff97bcbe3b2a737",
+    bytes: 22207,
+    sha256: "1848afda86b631ff1db14322ba2fcd040fc54c3589970bac67345d8ebf16a134",
   },
   {
     file: "convex/domains/deal/settlementRouting.ts",
@@ -114,8 +114,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/supplierAdvice.ts",
-    bytes: 26577,
-    sha256: "acd95e434e84274284f1559a5874ae1c6495d8c5ada92a4ac81b7ffd67c4a500",
+    bytes: 26775,
+    sha256: "02d9e2028b7173783177e7c69fe24c87447b4318a531a025d8446a3871b766d0",
   },
   {
     file: "convex/utils/receivableDocumentWriter.ts",

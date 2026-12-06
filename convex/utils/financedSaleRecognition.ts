@@ -50,6 +50,7 @@ import { cashBalanceReadiness } from "./cashBalanceReadiness";
 import { hasSettledAwayQuoteDeposit } from "./quoteDepositSettledAway";
 import { RETIRED_DEAL_MODE_MESSAGE, isRetiredDealMode } from "./dealModes";
 import { isManualFinanceApplication } from "./manualFinancePayer";
+import { dealModeOf, isCashDealApplication, type DealMode } from "./cashDealApplication";
 import { requireCustomerGapToDealer } from "./financingEconomics";
 import { customerPaymentEvidenceOf, loadCustomerFinanceCompanyPayments } from "./customerFinanceCompanyPayments";
 import { firstPaymentRefusal, readDeliveredFirstPaymentEvidence, readFirstPaymentEvidence } from "./firstPaymentEvidence";
@@ -93,26 +94,16 @@ export async function dealSettlesDirect(ctx: QueryCtx | MutationCtx, app: Doc<"f
   return vehicle != null && isConsignedAgentSale(vehicle);
 }
 
-/** The deal modes a quote or application carries. */
-export type DealMode = NonNullable<Doc<"financeApplications">["quoteModeAtSubmission"]>;
+// The deal's mode and its cash classifier live in one leaf module (SCRUM-455); re-exported so every importer keeps its path.
+export { dealModeOf, type DealMode };
 
-/**
- * The deal's mode as finalizeDeal reads it: frozen at submission, else the
- * quote's (same organization only).
- */
-export async function dealModeOf(ctx: QueryCtx | MutationCtx, app: Doc<"financeApplications">): Promise<DealMode | undefined> {
-  if (app.quoteModeAtSubmission !== undefined) return app.quoteModeAtSubmission;
-  const quote = await ctx.db.get(app.quoteId);
-  return quote && quote.orgId === app.orgId ? quote.mode : undefined;
-}
-
+/** The no-cost closeout's scope: an open, undelivered cash deal that settles through the dealership. */
 export function cashCloseoutApplies(
   app: Doc<"financeApplications">,
   opts: { settlesDirect: boolean; mode?: DealMode },
 ): boolean {
-  return !opts.settlesDirect && !financedSaleRecognitionApplies(app, opts) &&
-    app.finalizedSaleId === undefined && app.status !== "CLOSED" &&
-    (opts.mode === "CASH" || opts.mode === undefined);
+  return !opts.settlesDirect && isCashDealApplication(app, opts.mode) &&
+    app.finalizedSaleId === undefined && app.status !== "CLOSED";
 }
 
 /**

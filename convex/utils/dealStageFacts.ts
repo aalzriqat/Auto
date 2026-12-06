@@ -10,10 +10,36 @@ import type {
 } from "./financingEconomics";
 
 /**
+ * SCRUM-455: the stages a CASH deal does not have. Credit decision, appraisal, approved purchase and disbursement are things a
+ * finance company does; a cash deal has no finance company, so they are NOT_APPLICABLE on it, complete or not.
+ */
+const CASH_DEAL_NOT_APPLICABLE_STAGES: readonly string[] = ["CREDIT_DECISION", "APPRAISAL", "APPROVED_PURCHASE", "DISBURSEMENT"];
+
+/**
+ * SCRUM-455: on a cash deal the finance company's stages are NOT_APPLICABLE whether or not they look complete (a stopped deal is shown
+ * as stopped). Fail-closed: once a sale is finalized, a financier leg that is not NONE (UNKNOWN or EXPECTED) is evidence of a financier, so DISBURSEMENT keeps its financed rule.
+ * Edits the two maps `deriveDealStages` builds, so its ordering and live-stage rules are the financed ones, unchanged.
+ */
+export function applyCashDealStages(
+  facts: Pick<DealStageFacts, "cashDeal" | "financierLeg" | "finalizedSaleId">,
+  stopped: boolean,
+  complete: Record<string, boolean>,
+  notApplicable: Record<string, boolean>,
+): void {
+  if (facts.cashDeal !== true || stopped) return;
+  for (const key of CASH_DEAL_NOT_APPLICABLE_STAGES) {
+    if (key === "DISBURSEMENT" && facts.finalizedSaleId !== undefined && facts.financierLeg !== "NONE") continue;
+    [complete[key], notApplicable[key]] = [false, true];
+  }
+}
+
+/**
  * The facts deriveDealStages reads (SCRUM-1067: moved out of financingEconomics.ts, which may only
  * shrink; the declaration is unchanged apart from `manualFinanceLetter`). Re-exported from there.
  */
 export interface DealStageFacts extends LifecycleFacts {
+  /** SCRUM-455: the deal is a cash deal (`isCashDealApplication`). Absent or false leaves the financed rail unchanged. */
+  cashDeal?: boolean;
   creditDecision?: CreditDecision;
   appraisalStatus?: AppraisalStatus;
   gapResolution?: GapResolution;

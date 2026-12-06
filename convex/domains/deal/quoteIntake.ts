@@ -6,6 +6,7 @@ import { mayRecordSubmittedQuotation } from "../../utils/financeApplicationProje
 import { notifyManagers, getActorName } from "../../utils/notifications";
 import { assertReservationAdoptableWithoutDeposit } from "../../utils/depositRequestGuards";
 import { assertOperatedDealMode } from "../../utils/dealModes";
+import { documentRuleAppliesToDeal, isCashDealApplication, refuseFinancierStepOnCashDeal } from "../../utils/cashDealApplication";
 import { allocateQuotedApplicationIdentity } from "../../utils/quotedCommercialDeal";
 import { getOrgCurrency } from "../../accounting/workflowHooks";
 import { assertSupportedDenomination } from "../../utils/money";
@@ -127,6 +128,10 @@ export async function executeCreateFromQuote(
   }
   // SCRUM-495: a quote left in a retired mode does not become an application.
   assertOperatedDealMode(quote.mode);
+  // SCRUM-455: the one classifier, asked of the deal this quote is about to become. A cash deal has no financier, so a
+  // confirmed financier quotation is refused before anything is written (and a cash deal gets no document rows below).
+  const cashDeal = isCashDealApplication({ companyId: quote.companyId }, quote.mode);
+  if (confirmedQuotation && cashDeal) refuseFinancierStepOnCashDeal();
   const customer = await ctx.db.get(quote.customerId);
   if (!customer || customer.orgId !== args.orgId) {
     throw new ConvexError("Quote customer not found in this organization.");
@@ -507,8 +512,8 @@ export async function executeCreateFromQuote(
     .collect();
 
   for (const rule of rules) {
-    // If rule applies to ALL companies, or exactly to this quote's company
-    if (!rule.companyId || rule.companyId === quote.companyId) {
+    // If rule applies to ALL companies, or exactly to this quote's company - and never on a cash deal (c26716).
+    if (documentRuleAppliesToDeal(rule, quote, cashDeal)) {
       await ctx.db.insert("applicationDocuments", {
         orgId: args.orgId,
         applicationId: appId,
