@@ -1,6 +1,6 @@
 import { confirmCashNoCosts } from "../test-utils/cashCloseoutFixture";
-import { convexTestWithComponents } from "../test-utils/convexTest";
-import { registerHandover } from "../test-utils/convexTest";
+import { convexTestWithComponents, registerHandover } from "../test-utils/convexTest";
+import { financedQuote } from "../test-utils/financedQuoteTerms";
 import { expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -916,15 +916,7 @@ describe("sales.create resolves deposits", () => {
 describe("applications deposit hooks", () => {
   test("rejecting an application releases the vehicle hold but leaves the deposit HELD", async () => {
     const { t, orgId, customerId, vehicleId, asUser } = await setup();
-    // SCRUM-455: only a lender rejects, so this is a financed quote (a company-less quote is a cash deal and cannot be rejected).
-    const companyId = await t.run((ctx) =>
-      ctx.db.insert("financeCompanies", { orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
-    );
-    const statusId = await t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId, label: "Eligible", isActive: true, order: 1 }));
-    const quoteId = await asUser.mutation(api.quotes.saveQuote, {
-      orgId, customerId, vehicleId, vehiclePrice: 22000, downPayment: 2000, termMonths: 48, mode: "CONFIGURED_FINANCE_COMPANY",
-      companyId, customerEligibilityStatusIds: [statusId], totalFinancedAmount: 20000,
-    });
+    const quoteId = await financedQuote(t, asUser, { orgId, customerId, vehicleId, price: 22000 });
     const depositId = await asUser.mutation(api.deposits.create, { method: "CASH", idempotencyKey: crypto.randomUUID(), orgId, quoteId, amount: 1500 });
 
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });

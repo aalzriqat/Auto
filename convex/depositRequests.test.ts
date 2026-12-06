@@ -1,4 +1,5 @@
 import { convexTestWithComponents } from "../test-utils/convexTest";
+import { financedCompanyId } from "../test-utils/financedQuoteTerms";
 import { expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -484,8 +485,7 @@ describe("depositRequests.confirm", () => {
     expect((await s.t.run((ctx) => ctx.db.get(requestId)))?.status).toBe("PENDING");
   });
 
-  // SCRUM-629 F-27 (ruling c21924): the same commitment decision `confirm`
-  // makes, taken before the customer is asked for money.
+  // SCRUM-629 F-27 (ruling c21924): the same commitment decision `confirm` makes, taken before the customer is asked for money.
   test("a car another deal already holds: the request is refused, nothing is written or sent", async () => {
     const s = await setup();
     const rivalCustomer = await s.t.run((ctx) =>
@@ -833,14 +833,9 @@ describe("DA-03: every terminal door refuses while a request is PENDING", () => 
     const requestId = await requestDeposit(s, quoteId, 1500);
     return { quoteId, requestId };
   }
-  /** `financed`: the row names a finance company (SCRUM-455: only a lender can reject an application; a company-less row is a cash deal). */
-  async function makeApplication(s: Ctx, quoteId: Id<"quotes">, status: "DRAFT" | "UNDER_REVIEW" | "APPROVED", financed = false) {
+  // SCRUM-455: `companyId` makes it a financed row (a company-less row is a cash deal, which cannot be rejected).
+  async function makeApplication(s: Ctx, quoteId: Id<"quotes">, status: "DRAFT" | "UNDER_REVIEW" | "APPROVED", companyId?: Id<"financeCompanies">) {
     const now = Date.now();
-    const companyId = financed
-      ? await s.t.run((ctx) =>
-          ctx.db.insert("financeCompanies", { orgId: s.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
-        )
-      : undefined;
     return await s.t.run((ctx) =>
       ctx.db.insert("financeApplications", {
         ...(companyId ? { companyId, quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" as const } : {}),
@@ -967,7 +962,7 @@ describe("DA-03: every terminal door refuses while a request is PENDING", () => 
   test("applications.updateStatus REJECTED", async () => {
     const s = await setup();
     const { quoteId, requestId } = await withPending(s);
-    const applicationId = await makeApplication(s, quoteId, "UNDER_REVIEW", true);
+    const applicationId = await makeApplication(s, quoteId, "UNDER_REVIEW", await financedCompanyId(s.t, s.orgId));
     await expectBlockedThenFreed(s, requestId, () =>
       s.manager.as.mutation(api.applications.updateStatus, {
         orgId: s.orgId,
@@ -1013,8 +1008,7 @@ describe("queue readers", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// FIX ROUND 1 (Opus 5.5 + Sol review of 670856372)
+// --------------------------------------------------------------------------- FIX ROUND 1 (Opus 5.5 + Sol review of 670856372)
 // ---------------------------------------------------------------------------
 
 /** The historical shape F1 is about: a reservation deposit whose claim names the quote. */
@@ -1734,8 +1728,7 @@ describe("R2 (vi) N2 — the probe fails closed, never open", () => {
     const quoteId = await makeQuote(s);
     const reservationId = await fundedStandaloneReservation(s);
     await rehead(s, quoteId);
-    // Episodes accumulate on the root (nothing retires them); the reservation's
-    // own episode ends up behind a dozen others.
+    // Episodes accumulate on the root (nothing retires them); the reservation's own episode ends up behind a dozen others.
     await s.t.run(async (ctx) => {
       const original = (await ctx.db.query("vehicleCommitmentClaims").collect())[0];
       await ctx.db.delete(original._id);

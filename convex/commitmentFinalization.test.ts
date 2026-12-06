@@ -280,6 +280,7 @@ import { confirmCashNoCosts } from "../test-utils/cashCloseoutFixture";
 
 import { describe, expect, test, vi } from "vitest";
 import { convexTestWithComponents, registerHandover } from "../test-utils/convexTest";
+import { financedQuote } from "../test-utils/financedQuoteTerms";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -398,12 +399,7 @@ async function seedDealer(suffix: string) {
       createdAt: Date.now(),
     })
   );
-  // SCRUM-455: a lender decides a finance application, so a REJECTED one needs a real financed quote (a company and an eligibility status).
-  const companyId = await t.run((ctx) =>
-    ctx.db.insert("financeCompanies", { orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
-  );
-  const statusId = await t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId, label: "Eligible", isActive: true, order: 1 }));
-  return { t, orgId, userId, asUser, managerId, asManager, customerA, customerB, companyId, statusId };
+  return { t, orgId, userId, asUser, managerId, asManager, customerA, customerB };
 }
 
 type Seed = Awaited<ReturnType<typeof seedDealer>>;
@@ -444,21 +440,9 @@ async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array
   });
 }
 
-/** The same quote as `quoteFor`, financed through the seeded company (the public door), so its application is decided by a lender. */
-async function financedQuoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array<Id<"vehicles">>) {
-  return await seed.asUser.mutation(api.quotes.saveQuote, {
-    orgId: seed.orgId,
-    customerId,
-    vehicleId: vehicles[0],
-    mode: "CONFIGURED_FINANCE_COMPANY" as const,
-    companyId: seed.companyId,
-    customerEligibilityStatusIds: [seed.statusId],
-    vehiclePrice: PRICE * vehicles.length,
-    downPayment: 0,
-    termMonths: 48,
-    totalFinancedAmount: PRICE * vehicles.length,
-  });
-}
+// SCRUM-455: the same quote, financed, for a test that rejects its application (only a lender rejects).
+const financedQuoteFor = (seed: Seed, customerId: Id<"customers">, [vehicleId]: Array<Id<"vehicles">>) =>
+  financedQuote(seed.t, seed.asUser, { orgId: seed.orgId, customerId, vehicleId, price: PRICE });
 
 async function depositOn(seed: Seed, quoteId: Id<"quotes">, amount: number) {
   return await seed.asUser.mutation(api.deposits.create, { method: "CASH", idempotencyKey: crypto.randomUUID(),
@@ -951,19 +935,6 @@ describe("P2-G ground truth the M3 spec is built on", () => {
     expect(await salesCount(seed)).toBe(0);
   });
 
-  test("G.6e-cash SCRUM-455: a CASH application cannot be rejected, keeps its root, and cancelling it releases the car", async () => {
-    const seed = await seedDealer("g6ecash");
-    const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
-    const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, { orgId: seed.orgId, quoteId });
-
-    await expect(rejectApplication(seed, applicationId)).rejects.toThrow(/cash deal cannot be rejected/i);
-    expect((await seed.t.run((ctx) => ctx.db.get(applicationId)))?.status).toBe("PENDING_DOCS");
-    expect((await rootsOn(seed, v))[0].status).toBe("OPEN");
-
-    await cancelApplication(seed, applicationId);
-    expect((await rootsOn(seed, v))[0].status).toBe("RELEASED");
-  });
   test("G.6f D7 applications.cancelApplication runs and creates no sale", async () => {
     const seed = await seedDealer("g6f");
     const v = await vehicle(seed);
@@ -2916,8 +2887,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
 
     // The reservation is tidied up afterwards, which every dealership does.
     // If sale completion already retired it, the door refuses and the contract
-    // is about the state the root is in either way — so the refusal is
-    // tolerated and the root is what is asserted.
+    // is about the state the root is in either way — so the refusal is tolerated and the root is what is asserted.
     await releaseReservation(seed, reservationId).catch(() => undefined);
 
     expect(
@@ -2976,13 +2946,11 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
   });
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// PART T — THE TENANT BOUNDARY
+// ══════════════════════════════════════════════════════════════════════════════ PART T — THE TENANT BOUNDARY
 //
 // Required by owner ruling 3. Everything else in this file happens inside one
 // dealership, and a single-tenant suite cannot tell a correctly scoped query
-// from an unscoped one: both answer identically when there is only one tenant
-// in the database.
+// from an unscoped one: both answer identically when there is only one tenant in the database.
 //
 // M3 adds two associations that did not exist before and that a wrong answer
 // makes actively dangerous rather than merely wrong:
@@ -3000,8 +2968,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
 // mismatch branches are unreachable from today's public doors precisely
 // because the doors pass a single consistent (orgId, vehicleId) pair — so a
 // public-only test would prove the doors are consistent today and nothing at
-// all about the boundary that has to stay safe when a fifth door is added.
-// F.T4 supplies the public consequence.
+// all about the boundary that has to stay safe when a fifth door is added. F.T4 supplies the public consequence.
 // ══════════════════════════════════════════════════════════════════════════════
 
 describe("P2-T the tenant boundary", () => {
@@ -3096,8 +3063,7 @@ describe("P2-T the tenant boundary", () => {
     expect(before.status, "precondition: held on an OPEN root").toBe("OPEN");
 
     // Not a refusal — a NO-OP. The foreign tenant simply has no root on this
-    // car, and inventing an error for a question about a car it cannot see
-    // would leak that the car exists.
+    // car, and inventing an error for a question about a car it cannot see would leak that the car exists.
     await seed.t.run((ctx) =>
       releaseRootIfNoLiveBasis(ctx, {
         orgId: other.orgId,

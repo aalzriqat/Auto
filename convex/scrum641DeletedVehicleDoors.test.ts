@@ -21,6 +21,7 @@ import { confirmCashNoCosts } from "../test-utils/cashCloseoutFixture";
 import { describe, expect, test, vi } from "vitest";
 import { convexTestWithComponents, registerHandover } from "../test-utils/convexTest";
 import { expectAppError } from "../test-utils/expectAppError";
+import { financedQuote } from "../test-utils/financedQuoteTerms";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
@@ -159,7 +160,9 @@ async function vehicle(seed: Seed, extra: Record<string, unknown> = {}) {
   );
 }
 
-async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array<Id<"vehicles">>) {
+// SCRUM-455: `financed` makes the quote lender-decided (a company-less quote is a cash deal, which cannot be rejected).
+async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array<Id<"vehicles">>, financed = false) {
+  if (financed) return financedQuote(seed.t, seed.asUser, { orgId: seed.orgId, customerId, vehicleId: vehicles[0], price: PRICE });
   return await seed.asUser.mutation(api.quotes.saveQuote, {
     orgId: seed.orgId,
     customerId,
@@ -169,18 +172,6 @@ async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array
     vehiclePrice: PRICE * vehicles.length,
     downPayment: 0,
     termMonths: 0,
-  });
-}
-
-/** SCRUM-455: only a lender rejects, so a rejected application needs a financed quote (a company-less one is a cash deal). */
-async function financedQuoteFor(seed: Seed, customerId: Id<"customers">, v: Id<"vehicles">) {
-  const companyId = await seed.t.run((ctx) =>
-    ctx.db.insert("financeCompanies", { orgId: seed.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
-  );
-  const statusId = await seed.t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId: seed.orgId, label: "Eligible", isActive: true, order: 1 }));
-  return await seed.asUser.mutation(api.quotes.saveQuote, {
-    orgId: seed.orgId, customerId, vehicleId: v, mode: "CONFIGURED_FINANCE_COMPANY" as const, companyId,
-    customerEligibilityStatusIds: [statusId], vehiclePrice: PRICE, downPayment: 0, termMonths: 48, totalFinancedAmount: PRICE,
   });
 }
 
@@ -300,14 +291,13 @@ const approve = (seed: Seed, applicationId: Id<"financeApplications">) => setSta
 
 /** A quote on `v` turned into an application and driven to UNDER_REVIEW. */
 async function applicationUnderReview(seed: Seed, v: Id<"vehicles">, financed = false) {
-  const quoteId = financed ? await financedQuoteFor(seed, seed.customerA, v) : await quoteFor(seed, seed.customerA, [v]);
+  const quoteId = await quoteFor(seed, seed.customerA, [v], financed);
   const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, { orgId: seed.orgId, quoteId });
   await setStatus(seed, applicationId, "UNDER_REVIEW");
   return { quoteId, applicationId };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. completion doors
+// ───────────────────────────────────────────────────────────────────────────── 1. completion doors
 // ─────────────────────────────────────────────────────────────────────────────
 describe("1. a stale quote on a car deleted afterwards cannot complete a sale", () => {
   test("completeFromQuote: refused with VEHICLE_DELETED, no writes; live car control succeeds", async () => {
@@ -336,8 +326,7 @@ describe("1. a stale quote on a car deleted afterwards cannot complete a sale", 
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. deposit doors
+// ───────────────────────────────────────────────────────────────────────────── 2. deposit doors
 // ─────────────────────────────────────────────────────────────────────────────
 describe("2. a deleted car takes no deposit and no deposit request", () => {
   test("deposits.create and depositRequests.request are refused; live control succeeds", async () => {
@@ -385,8 +374,7 @@ describe("2. a deleted car takes no deposit and no deposit request", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. multi-car atomicity
+// ───────────────────────────────────────────────────────────────────────────── 3. multi-car atomicity
 // ─────────────────────────────────────────────────────────────────────────────
 describe("3. a multi-car quote with a deleted SECONDARY car takes no deposit and holds no car", () => {
   test("refused atomically; the primary car is not held either", async () => {
