@@ -62,7 +62,7 @@ export function documentRuleAppliesToDeal(
 
 /** English text of each refusal; the same words are the English entries of `ServerError_<code>` in lib/i18n/domains/sales/settlementErrors.ts (a test pins it). */
 export const CASH_DEAL_NO_FINANCIER_STEP_MESSAGE =
-  "This is a cash deal, so no finance company is involved. A finance company's quotation, appraisal, approved purchase amount, payment or receipt cannot be recorded on it. Nothing has been changed.";
+  "This is a cash deal, so no lender is involved. A lender's quotation, vehicle valuation, approved purchase amount, payment or receipt cannot be recorded on it. Nothing has been changed.";
 export const CASH_DEAL_CANNOT_BE_REJECTED_MESSAGE =
   "A cash deal cannot be rejected, because no lender decides it. Cancel the deal instead. Nothing has been changed.";
 

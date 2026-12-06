@@ -172,6 +172,18 @@ async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array
   });
 }
 
+/** SCRUM-455: only a lender rejects, so a rejected application needs a financed quote (a company-less one is a cash deal). */
+async function financedQuoteFor(seed: Seed, customerId: Id<"customers">, v: Id<"vehicles">) {
+  const companyId = await seed.t.run((ctx) =>
+    ctx.db.insert("financeCompanies", { orgId: seed.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
+  );
+  const statusId = await seed.t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId: seed.orgId, label: "Eligible", isActive: true, order: 1 }));
+  return await seed.asUser.mutation(api.quotes.saveQuote, {
+    orgId: seed.orgId, customerId, vehicleId: v, mode: "CONFIGURED_FINANCE_COMPANY" as const, companyId,
+    customerEligibilityStatusIds: [statusId], vehiclePrice: PRICE, downPayment: 0, termMonths: 48, totalFinancedAmount: PRICE,
+  });
+}
+
 /** A live car with a quote for customer A, the shape every "control" below starts from. */
 async function liveVehicleWithQuote(seed: Seed) {
   const live = await vehicle(seed);
@@ -287,8 +299,8 @@ const setStatus = (seed: Seed, applicationId: Id<"financeApplications">, status:
 const approve = (seed: Seed, applicationId: Id<"financeApplications">) => setStatus(seed, applicationId, "APPROVED", true);
 
 /** A quote on `v` turned into an application and driven to UNDER_REVIEW. */
-async function applicationUnderReview(seed: Seed, v: Id<"vehicles">) {
-  const quoteId = await quoteFor(seed, seed.customerA, [v]);
+async function applicationUnderReview(seed: Seed, v: Id<"vehicles">, financed = false) {
+  const quoteId = financed ? await financedQuoteFor(seed, seed.customerA, v) : await quoteFor(seed, seed.customerA, [v]);
   const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, { orgId: seed.orgId, quoteId });
   await setStatus(seed, applicationId, "UNDER_REVIEW");
   return { quoteId, applicationId };
@@ -563,10 +575,10 @@ describe("6. reservations and finance applications", () => {
   });
 
   /** An application driven to UNDER_REVIEW, then its car flagged deleted (abnormal in-flight state). */
-  async function inFlightApplicationOnDeletedCar() {
+  async function inFlightApplicationOnDeletedCar(financed = false) {
     const seed = await seedDealer();
     const v = await vehicle(seed);
-    const { quoteId, applicationId } = await applicationUnderReview(seed, v);
+    const { quoteId, applicationId } = await applicationUnderReview(seed, v, financed);
     await forceDeleted(seed, v); // ABNORMAL: softDelete refuses a car held by an application.
     return { seed, v, quoteId, applicationId };
   }
@@ -605,7 +617,7 @@ describe("6. reservations and finance applications", () => {
   });
 
   test("rejection and cancellation of an application on a deleted car still work", async () => {
-    const rejected = await inFlightApplicationOnDeletedCar();
+    const rejected = await inFlightApplicationOnDeletedCar(true);
     await setStatus(rejected.seed, rejected.applicationId, "REJECTED", true);
     expect(await statusOf(rejected.seed, rejected.applicationId)).toBe("REJECTED");
 

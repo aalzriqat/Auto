@@ -492,7 +492,22 @@ describe("T5 controls: what must keep working", () => {
   test.each(["REJECTED", "CANCELLED"] as const)("a %s application no longer holds the car", async (status) => {
     const seed = await seedDealer(`t5-${status}`);
     const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    // SCRUM-455: only a lender rejects, so the REJECTED case is a financed quote; a company-less (cash) application is cancelled instead.
+    const financed = status === "REJECTED";
+    const companyId = financed
+      ? await seed.t.run((ctx) =>
+          ctx.db.insert("financeCompanies", { orgId: seed.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
+        )
+      : undefined;
+    const statusId = financed
+      ? await seed.t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId: seed.orgId, label: "Eligible", isActive: true, order: 1 }))
+      : undefined;
+    const quoteId = companyId
+      ? await seed.asUser.mutation(api.quotes.saveQuote, {
+          orgId: seed.orgId, customerId: seed.customerA, vehicleId: v, mode: "CONFIGURED_FINANCE_COMPANY" as const, companyId,
+          customerEligibilityStatusIds: [statusId!], vehiclePrice: PRICE, downPayment: 0, termMonths: 48, totalFinancedAmount: PRICE,
+        })
+      : await quoteFor(seed, seed.customerA, [v]);
     const applicationId = await applicationFor(seed, quoteId);
     if (status === "REJECTED") {
       await toUnderReview(seed, applicationId);

@@ -1,3 +1,4 @@
+import { financedQuoteTerms } from "../test-utils/financedQuoteTerms";
 import { confirmCashNoCosts } from "../test-utils/cashCloseoutFixture";
 import { convexTestWithComponents, legacyFinancingMinor } from "../test-utils/convexTest";
 import { registerHandover } from "../test-utils/convexTest";
@@ -649,6 +650,7 @@ describe("applications hold release and deposit resolution", () => {
       vehiclePrice: 20000,
       downPayment: 3000,
       termMonths: 48,
+      ...(await financedQuoteTerms(t, orgId, 17000)),
     });
     const depositId = await asUser.mutation(api.deposits.create, { method: "CASH", idempotencyKey: crypto.randomUUID(),
       orgId,
@@ -656,8 +658,6 @@ describe("applications hold release and deposit resolution", () => {
       amount: 1000,
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
-    // SCRUM-455: a quote with no mode and no company is a cash deal, and a cash deal cannot be rejected. This deal is a financed one.
-    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
 
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
@@ -691,9 +691,9 @@ describe("applications hold release and deposit resolution", () => {
       vehiclePrice: 20000,
       downPayment: 3000,
       termMonths: 48,
+      ...(await financedQuoteTerms(t, orgId, 17000)),
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
-    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
 
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
@@ -751,9 +751,9 @@ describe("applications hold release and deposit resolution", () => {
       vehiclePrice: 20000,
       downPayment: 3000,
       termMonths: 48,
+      ...(await financedQuoteTerms(t, orgId, 17000)),
     });
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });
-    await t.run((ctx) => ctx.db.patch(applicationId, { quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" }));
     await asUser.mutation(api.applications.updateStatus, {
       orgId,
       applicationId,

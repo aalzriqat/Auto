@@ -398,7 +398,12 @@ async function seedDealer(suffix: string) {
       createdAt: Date.now(),
     })
   );
-  return { t, orgId, userId, asUser, managerId, asManager, customerA, customerB };
+  // SCRUM-455: a lender decides a finance application, so a REJECTED one needs a real financed quote (a company and an eligibility status).
+  const companyId = await t.run((ctx) =>
+    ctx.db.insert("financeCompanies", { orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
+  );
+  const statusId = await t.run((ctx) => ctx.db.insert("orgCustomerStatuses", { orgId, label: "Eligible", isActive: true, order: 1 }));
+  return { t, orgId, userId, asUser, managerId, asManager, customerA, customerB, companyId, statusId };
 }
 
 type Seed = Awaited<ReturnType<typeof seedDealer>>;
@@ -436,6 +441,22 @@ async function quoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array
     vehiclePrice: PRICE * vehicles.length,
     downPayment: 0,
     termMonths: 0,
+  });
+}
+
+/** The same quote as `quoteFor`, financed through the seeded company (the public door), so its application is decided by a lender. */
+async function financedQuoteFor(seed: Seed, customerId: Id<"customers">, vehicles: Array<Id<"vehicles">>) {
+  return await seed.asUser.mutation(api.quotes.saveQuote, {
+    orgId: seed.orgId,
+    customerId,
+    vehicleId: vehicles[0],
+    mode: "CONFIGURED_FINANCE_COMPANY" as const,
+    companyId: seed.companyId,
+    customerEligibilityStatusIds: [seed.statusId],
+    vehiclePrice: PRICE * vehicles.length,
+    downPayment: 0,
+    termMonths: 48,
+    totalFinancedAmount: PRICE * vehicles.length,
   });
 }
 
@@ -917,7 +938,7 @@ describe("P2-G ground truth the M3 spec is built on", () => {
   test("G.6e D6 applications.updateStatus(REJECTED) runs and creates no sale", async () => {
     const seed = await seedDealer("g6e");
     const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
     const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
       orgId: seed.orgId,
       quoteId,
@@ -930,6 +951,19 @@ describe("P2-G ground truth the M3 spec is built on", () => {
     expect(await salesCount(seed)).toBe(0);
   });
 
+  test("G.6e-cash SCRUM-455: a CASH application cannot be rejected, keeps its root, and cancelling it releases the car", async () => {
+    const seed = await seedDealer("g6ecash");
+    const v = await vehicle(seed);
+    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, { orgId: seed.orgId, quoteId });
+
+    await expect(rejectApplication(seed, applicationId)).rejects.toThrow(/cash deal cannot be rejected/i);
+    expect((await seed.t.run((ctx) => ctx.db.get(applicationId)))?.status).toBe("PENDING_DOCS");
+    expect((await rootsOn(seed, v))[0].status).toBe("OPEN");
+
+    await cancelApplication(seed, applicationId);
+    expect((await rootsOn(seed, v))[0].status).toBe("RELEASED");
+  });
   test("G.6f D7 applications.cancelApplication runs and creates no sale", async () => {
     const seed = await seedDealer("g6f");
     const v = await vehicle(seed);
@@ -984,7 +1018,7 @@ describe("P2-G ground truth the M3 spec is built on", () => {
   test("G.8 a REJECTED application also clears the quote's DEPOSIT holds", async () => {
     const seed = await seedDealer("g8");
     const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
     const depositId = await depositOn(seed, quoteId, 5_000);
     const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
       orgId: seed.orgId,
@@ -1751,7 +1785,7 @@ test("F.40 an application that has left the in-flight set REFUSES to re-enter it
   // than ship a live application owning nothing.
   const seed = await seedDealer("f40");
   const v = await vehicle(seed);
-  const quoteId = await quoteFor(seed, seed.customerA, [v]);
+  const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
 
   const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
     orgId: seed.orgId,
@@ -1822,7 +1856,7 @@ test("F.41 rejection frees the car for a rival, and the rejected deal still cann
   // the second, the refusal could be passing for the wrong reason.
   const seed = await seedDealer("f41");
   const v = await vehicle(seed);
-  const quoteId = await quoteFor(seed, seed.customerA, [v]);
+  const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
   const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
     orgId: seed.orgId,
     quoteId,
@@ -1981,7 +2015,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
   test("F.18 D6 rejecting the sole finance application RELEASES the root", async () => {
     const seed = await seedDealer("f18");
     const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
     const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
       orgId: seed.orgId,
       quoteId,
@@ -2172,7 +2206,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
   test("F.25 liveness is the HOLD, not the row — a rejection releases the root while the deposit still exists", async () => {
     const seed = await seedDealer("f25");
     const v = await vehicle(seed);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
     const depositId = await depositOn(seed, quoteId, 5_000);
     const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
       orgId: seed.orgId,
@@ -2249,7 +2283,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
     for (const ending of ["REJECTED", "CANCELLED"] as const) {
       const seed = await seedDealer(`f34-${ending}`);
       const v = await vehicle(seed);
-      const q1 = await quoteFor(seed, seed.customerA, [v]);
+      const q1 = await financedQuoteFor(seed, seed.customerA, [v]);
       const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
         orgId: seed.orgId,
         quoteId: q1,
@@ -2682,7 +2716,7 @@ describe("P2-F M3 finalization barrier — RELEASE", () => {
     const seed = await seedDealer("f33");
     const v = await vehicle(seed);
     const reservationId = await reserve(seed, v, seed.customerA);
-    const quoteId = await quoteFor(seed, seed.customerA, [v]);
+    const quoteId = await financedQuoteFor(seed, seed.customerA, [v]);
     const applicationId = await seed.asUser.mutation(api.applications.createFromQuote, {
       orgId: seed.orgId,
       quoteId,

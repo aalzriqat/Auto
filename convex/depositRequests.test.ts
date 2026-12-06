@@ -833,10 +833,17 @@ describe("DA-03: every terminal door refuses while a request is PENDING", () => 
     const requestId = await requestDeposit(s, quoteId, 1500);
     return { quoteId, requestId };
   }
-  async function makeApplication(s: Ctx, quoteId: Id<"quotes">, status: "DRAFT" | "UNDER_REVIEW" | "APPROVED") {
+  /** `financed`: the row names a finance company (SCRUM-455: only a lender can reject an application; a company-less row is a cash deal). */
+  async function makeApplication(s: Ctx, quoteId: Id<"quotes">, status: "DRAFT" | "UNDER_REVIEW" | "APPROVED", financed = false) {
     const now = Date.now();
+    const companyId = financed
+      ? await s.t.run((ctx) =>
+          ctx.db.insert("financeCompanies", { orgId: s.orgId, name: "Jordan Auto Finance", profitRate: 5, maxTermMonths: 60, gracePeriodMonths: 0, isActive: true, defaultLtvPercent: 100, adminFees: 0 })
+        )
+      : undefined;
     return await s.t.run((ctx) =>
       ctx.db.insert("financeApplications", {
+        ...(companyId ? { companyId, quoteModeAtSubmission: "CONFIGURED_FINANCE_COMPANY" as const } : {}),
         orgId: s.orgId,
         quoteId,
         customerId: s.customerId,
@@ -960,7 +967,7 @@ describe("DA-03: every terminal door refuses while a request is PENDING", () => 
   test("applications.updateStatus REJECTED", async () => {
     const s = await setup();
     const { quoteId, requestId } = await withPending(s);
-    const applicationId = await makeApplication(s, quoteId, "UNDER_REVIEW");
+    const applicationId = await makeApplication(s, quoteId, "UNDER_REVIEW", true);
     await expectBlockedThenFreed(s, requestId, () =>
       s.manager.as.mutation(api.applications.updateStatus, {
         orgId: s.orgId,

@@ -253,8 +253,8 @@ export const settlementErrorMessages = defineBilingualMessages({
     "هذه الصفقة ممولة من شركة غير مُعدّة في النظام، لذلك لا يوجد لها عرض سعر محسوب. أرقامها تأتي من كتاب موافقة الشركة. لم يتم تغيير أي شيء.",
   ],
   ServerError_CASH_DEAL_NO_FINANCIER_STEP: [
-    "This is a cash deal, so no finance company is involved. A finance company's quotation, appraisal, approved purchase amount, payment or receipt cannot be recorded on it. Nothing has been changed.",
-    "هذه صفقة نقدية، لذلك لا توجد شركة تمويل فيها. لا يمكن تسجيل عرض سعر أو تقييم أو مبلغ شراء معتمد أو دفعة أو استلام لشركة تمويل عليها. لم يتم تغيير أي شيء.",
+    "This is a cash deal, so no lender is involved. A lender's quotation, vehicle valuation, approved purchase amount, payment or receipt cannot be recorded on it. Nothing has been changed.",
+    "هذه صفقة نقدية، لذلك لا توجد فيها جهة تمويل. لا يمكن تسجيل عرض سعر أو تقييم المركبة أو مبلغ شراء معتمد أو دفعة أو استلام من جهة تمويل عليها. لم يتم تغيير أي شيء.",
   ],
   ServerError_CASH_DEAL_CANNOT_BE_REJECTED: [
     "A cash deal cannot be rejected, because no lender decides it. Cancel the deal instead. Nothing has been changed.",
