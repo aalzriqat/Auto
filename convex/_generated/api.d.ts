@@ -365,6 +365,7 @@ import type * as utils_cashBalanceRequestEligibility from "../utils/cashBalanceR
 import type * as utils_cashBalanceTermsLock from "../utils/cashBalanceTermsLock.js";
 import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.js";
 import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js";
+import type * as utils_cashDealApplication from "../utils/cashDealApplication.js";
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
@@ -1084,6 +1085,7 @@ declare const fullApi: ApiFromModules<{
   "utils/cashBalanceTermsLock": typeof utils_cashBalanceTermsLock;
   "utils/cashCloseoutTriggers": typeof utils_cashCloseoutTriggers;
   "utils/cashCompletionTerms": typeof utils_cashCompletionTerms;
+  "utils/cashDealApplication": typeof utils_cashDealApplication;
   "utils/cashDealFigures": typeof utils_cashDealFigures;
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;

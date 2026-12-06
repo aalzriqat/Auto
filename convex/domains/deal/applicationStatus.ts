@@ -17,6 +17,7 @@ import { releaseRootsForApplicationQuote } from "./cancellationTeardown";
 import { type TenantAuthContext } from "../../utils/tenancy";
 import { writeAuditLog } from "../../utils/auditLog";
 import { dealModeOf } from "../../utils/financedSaleRecognition";
+import { assertCashDealIsNotRejected, documentRuleAppliesToDeal, isCashDealApplication } from "../../utils/cashDealApplication";
 import { isSystemOwnerRole } from "../../utils/permissions";
 
 export type FinanceApplicationStatus =
@@ -53,10 +54,10 @@ export async function assertRequiredApplicationDocumentsComplete(
     .query("companyDocumentRules")
     .withIndex("by_org", (q) => q.eq("orgId", app.orgId))
     .collect();
+  // SCRUM-455 c26716: a cash buyer owes no documents; the same predicate the intake rows and the cockpit checklist use.
+  const cashDeal = isCashDealApplication(app, await dealModeOf(ctx, app));
   const requiredRules = rules.filter(
-    (rule) =>
-      rule.isRequired &&
-      (!rule.companyId || rule.companyId === quote.companyId),
+    (rule) => rule.isRequired && documentRuleAppliesToDeal(rule, quote, cashDeal),
   );
   if (requiredRules.length === 0) return;
 
@@ -273,6 +274,9 @@ export async function executeUpdateStatus(
   if (args.status === "UNDER_REVIEW" || args.status === "REJECTED") {
     await requireStatusReview();
   }
+
+  // SCRUM-455: rejecting is a lender's decision, and a cash deal has no lender: it is cancelled instead.
+  if (args.status === "REJECTED") await assertCashDealIsNotRejected(ctx, app);
 
   // SCRUM-444 DA-03: rejecting ends the deal like cancelling does.
   if (args.status === "REJECTED" && app.status !== "REJECTED") {

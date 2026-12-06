@@ -1,0 +1,77 @@
+{
+  "id": "cash-deal-owes-no-documents-and-closes",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr1-cash-deal-path",
+    "firstSeen": "2026-12-05"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "documents.addRule",
+      "input": {
+        "isRequired": "true"
+      }
+    },
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "applications.createFromQuote",
+      "input": {
+        "mode": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "documentRows",
+      "value": "none"
+    },
+    {
+      "observable": "approval",
+      "value": "allowed"
+    },
+    {
+      "observable": "finalize",
+      "value": "allowed"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c26716",
+      "digest": "6a61e95afc337505aeb34edae5488ee737ace3f51b6d9c9662ab6a0666aad942"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum455CashDealNoFinanceSteps.test.ts",
+    "testName": "approval and finalize are not stopped by the rule, and the deal closes with no document row ever written"
+  },
+  "matrixRow": "SCRUM-455-PR1-cash-deal-no-documents",
+  "fingerprint": "e7270d5978cc5dcc78c0fdb49056149c75533d5d8c4071f3573f2f49db2f4085"
+}

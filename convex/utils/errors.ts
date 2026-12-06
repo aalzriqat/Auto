@@ -28,6 +28,8 @@ export const AppErrorCode = {
   MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE: "MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE",
   MANUAL_FINANCE_LETTER_NOT_APPROVED: "MANUAL_FINANCE_LETTER_NOT_APPROVED",
   MANUAL_FINANCIER_IS_CONFIGURED_COMPANY: "MANUAL_FINANCIER_IS_CONFIGURED_COMPANY",
+  CASH_DEAL_NO_FINANCIER_STEP: "CASH_DEAL_NO_FINANCIER_STEP",
+  CASH_DEAL_CANNOT_BE_REJECTED: "CASH_DEAL_CANNOT_BE_REJECTED",
   // Auth
   UNAUTHENTICATED: "UNAUTHENTICATED",
   UNAUTHORIZED: "UNAUTHORIZED",
@@ -165,11 +167,9 @@ export const AppErrorCode = {
   RECEIPT_VOID_COMMISSION_PAID: "RECEIPT_VOID_COMMISSION_PAID",
   // SCRUM-760 decision B: the cleared-cheque return is blocked for the narrow pilot (utils/postDeliveryDoorContainment.ts).
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: "CLEARED_CHEQUE_RETURN_PILOT_DISABLED",
-  // SCRUM-760 ruling 11: the legacy collection REFUND request/approval is blocked for the narrow
-  // pilot (utils/legacyCollectionRefundContainment.ts). Translated under ServerError_<code>.
+  // SCRUM-760 ruling 11: the legacy collection REFUND request/approval is blocked for the narrow pilot (utils/legacyCollectionRefundContainment.ts). Translated under ServerError_<code>.
   LEGACY_COLLECTION_REFUND_PILOT_DISABLED: "LEGACY_COLLECTION_REFUND_PILOT_DISABLED",
-  // SCRUM-869#c23881: the supplier cost-recovery receipt reversal is blocked for the narrow pilot
-  // (utils/supplierSettlementContainment.ts). Translated under ServerError_<code>.
+  // SCRUM-869#c23881: the supplier cost-recovery receipt reversal is blocked for the narrow pilot (utils/supplierSettlementContainment.ts). Translated under ServerError_<code>.
   SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED: "SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED",
   SUPPLIER_PAYABLE_CORRECTION_PILOT_DISABLED: "SUPPLIER_PAYABLE_CORRECTION_PILOT_DISABLED",
   SUPPLIER_COST_EXPENSE_REVERSAL_PILOT_DISABLED: "SUPPLIER_COST_EXPENSE_REVERSAL_PILOT_DISABLED",

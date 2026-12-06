@@ -34,6 +34,7 @@ import {
 } from "./utils/financeCompanyForward";
 import { assertNoActiveDealUnwind } from "./utils/dealUnwindGuard";
 import { AppErrorCode, throwAppError } from "./utils/errors";
+import { assertNoFinancierStepOnCashDeal } from "./utils/cashDealApplication";
 
 /**
  * SCRUM-435 - the three commands that move the customer's deposit and the
@@ -88,6 +89,7 @@ async function loadV2Application(
   applicationId: Id<"financeApplications">
 ): Promise<Doc<"financeApplications">> {
   const app = await requireOwnedRow(ctx, orgId, "financeApplications", applicationId, APPLICATION_NOT_FOUND);
+  await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455: a cash deal owes no finance company a forward (record, reverse, report returned)
   // SCRUM-411 P2-01: the payment is recorded BEFORE finalizing, when the deal has
   // no frozen plan version yet. Such a deal is judged against the plan finalize
   // would freeze; a deal finalized under an older plan still has nothing to record.
@@ -267,8 +269,7 @@ export const recordFinanceCompanyForward = mutation({
         }
         const proof = await deriveForwardState(ctx, app, prospective);
         // After the transfer the ONLY payment that may still be recorded is the
-        // replacement for one the finance company sent back: the amount owed is
-        // due again and nothing else can clear it.
+        // replacement for one the finance company sent back: the amount owed is due again and nothing else can clear it.
         if (isTransferConfirmed(app) && !(proof.returnedExceptionOpen && proof.state === "DUE")) {
           throw new ConvexError("The finance company's transfer is already confirmed, so this payment can no longer be recorded here. A manager reviews the deal.");
         }
@@ -388,8 +389,7 @@ export async function reverseForward(
   if (row.reversalRequestedAt !== undefined) {
     throw new ConvexError("This payment is already being taken back. Nothing has been changed.");
   }
-  // A deal not finalized yet has no frozen plan: list its versions without judging
-  // them against one.
+  // A deal not finalized yet has no frozen plan: list its versions without judging them against one.
   const proof = await deriveForwardState(ctx, app, isUnfinalized(app) ? FORWARD_VERSIONS_ONLY : undefined);
   const version = findOnBooks(proof, row._id);
   const allowed = args.kind === "RETURNED" ? ["ON_BOOKS"] : ["ON_BOOKS", "POSTING_PENDING", "POSTING_FAILED"];

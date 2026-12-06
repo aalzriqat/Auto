@@ -11,6 +11,7 @@ import { assertForwardSettledForTransfer } from "../../utils/financeCompanyForwa
 import { assertValidMinorAmount } from "../../utils/money";
 import { auditLog } from "../../utils/financialAuditWriter";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
+import { assertNoFinancierStepOnCashDeal } from "../../utils/cashDealApplication";
 import {
   closedDealSettlesDirectToSupplier,
   unidentifiedPayerRefusal,
@@ -105,6 +106,7 @@ export async function executeConfirmSupplierDisbursement(
   const app = await ctx.db.get(args.applicationId);
   if (!app || app.orgId !== args.orgId)
     throw new ConvexError("Application not found.");
+  await assertNoFinancierStepOnCashDeal(ctx, app); // SCRUM-455: no finance company pays a supplier on a cash deal
   // Eligible once the deal is finalized, whether or not its sale survived.
   // `cancelApplication` moves a finalized deal to CANCELLED and keeps
   // `finalizedSaleId`; a sale cancelled through `sales.update` before
