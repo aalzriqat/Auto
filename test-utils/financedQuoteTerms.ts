@@ -27,7 +27,7 @@ export function financedCompanyId(t: Runner, orgId: Id<"organizations">) {
 /** A financed single-vehicle quote saved through the public door by `asUser`, financed in full except for the down payment. */
 export async function financedQuote(
   t: Runner,
-  asUser: { mutation: (...args: never[]) => Promise<unknown> },
+  asUser: { mutation: unknown },
   q: { orgId: Id<"organizations">; customerId: Id<"customers">; vehicleId: Id<"vehicles">; price: number; down?: number },
 ): Promise<Id<"quotes">> {
   const down = q.down ?? 0;
