@@ -87,7 +87,7 @@ export async function manualControlMovementWarnings(
   if (!any) return [];
   const controls = await warningControlAccounts(ctx, orgId, period.endDate);
   if (controls === "INCOMPLETE") return [MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING];
-  const net = new Map<string, { family: string; currency: string; minor: number }>();
+  const net = new Map<string, FamilyMovement>();
   let remaining = MANUAL_WARNING_LINE_LIMIT;
   for (const [accountId, info] of controls) {
     const lines = await readBoundedDocuments(
@@ -98,17 +98,28 @@ export async function manualControlMovementWarnings(
     );
     if (lines === "OVER_LIMIT") return [MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING];
     remaining -= lines.length;
-    const credit = info.sign === "ACCOUNT" ? info.creditNormal : info.sign === "CREDIT";
-    for (const line of lines) {
-      const key = `${info.family}|${line.currency}`;
-      const entry = net.get(key) ?? { family: info.family, currency: line.currency, minor: 0 };
-      entry.minor = addBalanceMinor(entry.minor, credit ? line.creditMinor - line.debitMinor : line.debitMinor - line.creditMinor);
-      net.set(key, entry);
-    }
+    addMarkedLines(net, info, lines);
   }
   return [...net.values()]
     .filter((entry) => entry.minor !== 0)
     .map((entry) => manualJournalMovementWarning(entry.family, entry.currency, fromMinorUnits(entry.minor, entry.currency).toFixed(scaleForCurrency(entry.currency))));
+}
+
+type FamilyMovement = { family: string; currency: string; minor: number };
+
+/** Adds the marked lines of one control account to the per-family, per-currency net, in the family's own direction. */
+function addMarkedLines(
+  net: Map<string, FamilyMovement>,
+  info: { family: string; sign: "ACCOUNT" | "CREDIT" | "DEBIT"; creditNormal: boolean },
+  lines: ReadonlyArray<Pick<Doc<"journalLines">, "currency" | "debitMinor" | "creditMinor">>,
+): void {
+  const credit = info.sign === "ACCOUNT" ? info.creditNormal : info.sign === "CREDIT";
+  for (const line of lines) {
+    const key = `${info.family}|${line.currency}`;
+    const entry = net.get(key) ?? { family: info.family, currency: line.currency, minor: 0 };
+    entry.minor = addBalanceMinor(entry.minor, credit ? line.creditMinor - line.debitMinor : line.debitMinor - line.creditMinor);
+    net.set(key, entry);
+  }
 }
 
 /**
