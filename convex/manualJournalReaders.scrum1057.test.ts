@@ -207,11 +207,17 @@ describe.each(ADAPTERS)("SCRUM-1057 D5 reader: $name", (a) => {
     expect(jod(out)).toMatchObject({ discrepancyMinor: 0, manualMinor: 0, residualMinor: 0, isReconciled: true });
   });
 
-  test.skipIf(a.nowOnly)("a journal before the cutoff and its mirror after it: manual is the journal's amount", async () => {
+  test("a journal before the cutoff and its mirror after it: manual is the journal's amount (an as-of-now reader refuses the earlier cutoff instead)", async () => {
     const w = await world(`d2_${a.key}_${a.name}`);
     const journalId = await postManual(w, control(w, a.key), a.side);
     await reverseManual(w, journalId);
     const out = await read(w, a, CUTOFF_BETWEEN);
+    if (a.nowOnly) {
+      // It never nets a manual amount over a cutoff it cannot honour.
+      expect(out.unavailableReason).toBe("AS_OF_DATE_UNSUPPORTED");
+      expect(Object.values(out.byCurrency ?? {}).every((c) => (c.manualMinor ?? 0) === 0)).toBe(true);
+      return;
+    }
     expect(out.unavailableReason ?? "AVAILABLE").toBe("AVAILABLE");
     expect(jod(out)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: MANUAL, residualMinor: 0, isReconciled: true });
   });
