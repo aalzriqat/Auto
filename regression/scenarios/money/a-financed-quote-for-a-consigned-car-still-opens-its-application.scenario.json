@@ -1,0 +1,56 @@
+{
+  "id": "a-financed-quote-for-a-consigned-car-still-opens-its-application",
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "quotes.saveQuote",
+      "input": {
+        "mode": "CONFIGURED_FINANCE_COMPANY",
+        "vehicleCount": 1,
+        "sourceType": "SOURCED"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "applications.createFromQuote",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "financeApplications.count",
+      "value": 1
+    },
+    {
+      "observable": "application.vehicleSourceType",
+      "value": "SOURCED"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25282",
+      "digest": "c38c6040bb3cf5f4e1fa43480c9f9dd824a83ad75116ee4a4e951fdeea042faf"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum1098CashDealSourcedRefusal.test.ts",
+    "testName": "control B: a FINANCED quote for the same SOURCED car still creates its application"
+  },
+  "matrixRow": "SCRUM-455-cash-deal-sourced-refusal",
+  "fingerprint": "aae87dfb4de6517f6254f471d254d86f40592e820772fa8f393473d89c19cd43",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1098-cash-deal-sourced-refusal",
+    "firstSeen": "2026-12-07"
+  }
+}
+
