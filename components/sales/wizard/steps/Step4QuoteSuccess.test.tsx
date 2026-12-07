@@ -3,7 +3,7 @@
  * action opens THAT deal (the screen that names its next step), not the Deals
  * list where the operator had to find it again. Nothing navigates on its own.
  */
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { WizardData } from "../types";
@@ -33,6 +33,14 @@ const stubs = vi.hoisted(() => ({
   cashBalance: null as {
     currency: string; scale: number; totalMinor: number; receivedMinor: number; remainingMinor: number;
   } | null,
+  /** `quotes:get`; the default carries no vehicle, so no cash deal can be offered. */
+  quote: { _id: "quote_1", items: [] } as Record<string, unknown>,
+  /** `memberships:getMyMembership`; null is a caller with no permissions (the default). */
+  permissions: null as string[] | null,
+  /** Every `applications:createFromQuote` call, and what it does: resolve APP, reject, or wait on `release`. */
+  createCalls: [] as unknown[],
+  createError: null as unknown,
+  createGate: null as Promise<void> | null,
 }));
 
 vi.mock("@/components/providers/LanguageProvider", () => ({
@@ -57,7 +65,10 @@ vi.mock("convex/react", async () => {
       if (name === "financingEconomics:previewCreationQuotation") {
         return { available: false, reason: "NOT_CONFIGURED_COMPANY" };
       }
-      if (name === "quotes:get") return { _id: QUOTE, items: [] };
+      if (name === "quotes:get") return stubs.quote;
+      if (name === "memberships:getMyMembership") {
+        return stubs.permissions ? { permissions: stubs.permissions, isSystemOwnerRole: false } : null;
+      }
       if (name === "users:getMe") return { _id: "user_1" };
       if (name === "paymentVouchers:cashQuoteReceiptBalance") return stubs.cashBalance;
       if (name === "paymentVouchers:listQuoteReceipts") {
@@ -82,9 +93,13 @@ vi.mock("convex/react", async () => {
     },
     useMutation: (reference: never) => {
       const name = getFunctionName(reference);
-      return async () => {
+      return async (args: unknown) => {
         if (name === "sales:completeFromQuote" && stubs.completeError) throw stubs.completeError;
-        return name === "applications:createFromQuote" ? APP : null;
+        if (name !== "applications:createFromQuote") return null;
+        stubs.createCalls.push(args);
+        if (stubs.createGate) await stubs.createGate;
+        if (stubs.createError) throw stubs.createError;
+        return APP;
       };
     },
   };
@@ -120,6 +135,11 @@ afterEach(() => {
   stubs.depositCount = 0;
   stubs.receiptStatus = "HELD";
   stubs.cashBalance = null;
+  stubs.quote = { _id: QUOTE, items: [] };
+  stubs.permissions = null;
+  stubs.createCalls = [];
+  stubs.createError = null;
+  stubs.createGate = null;
 });
 
 describe("Step4QuoteSuccess — the started application opens its own deal", () => {
@@ -235,5 +255,120 @@ describe("Step4QuoteSuccess — SCRUM-69 refusal is shown in the user's language
     expect(stubs.toastError).toHaveBeenCalledWith(
       "هذه السيارة عليها طلب تمويل قيد المعالجة. أكمل البيع من صفحة الصفقة."
     );
+  });
+});
+
+/**
+ * SCRUM-455 PR 2 (docs/adr/2026-12-05-scrum455-cash-deal-without-finance-steps.md): a single-car CASH quote of a
+ * showroom-owned car can open a cash deal, beside the standalone completion, which stays exactly as it was.
+ */
+describe("Step4QuoteSuccess — a single-car cash quote opens a cash deal (SCRUM-455)", () => {
+  const OWNED = { _id: "vehicle_1", year: 2022, make: "Kia", model: "K5", sourceType: "STOCK" } as unknown as Doc<"vehicles">;
+  const SECOND = { ...OWNED, _id: "vehicle_3" } as unknown as Doc<"vehicles">;
+  const CONSIGNED = { ...OWNED, _id: "vehicle_2", sourceType: "SOURCED" } as unknown as Doc<"vehicles">;
+  const SINGLE_CASH_QUOTE = { _id: QUOTE, mode: "CASH", vehicleId: "vehicle_1", vehiclePrice: 3000 };
+
+  beforeEach(() => {
+    stubs.quote = SINGLE_CASH_QUOTE;
+    stubs.permissions = ["create:sales"];
+  });
+
+  function renderStep(props: Partial<Parameters<typeof Step4QuoteSuccess>[0]> = {}) {
+    return render(
+      <Step4QuoteSuccess paymentType="CASH" wizardData={wizardData} selectedCustomer={customer} quoteId={QUOTE}
+        selectedVehicle={OWNED} selectedResult={null} onClose={() => {}} {...props} />,
+    );
+  }
+  const openButton = () => screen.queryByRole("button", { name: stubs.dictionary?.OpenCashDeal ?? "OpenCashDeal" });
+
+  test.each(["en", "ar"] as const)("offers Open cash deal beside the standalone completion (%s)", async (locale) => {
+    const { dictionaries } = await import("@/lib/i18n/dictionaries");
+    if (locale === "ar") stubs.dictionary = dictionaries.ar;
+    renderStep();
+    expect(openButton()).toBeTruthy();
+    expect(screen.getByRole("button", { name: stubs.dictionary?.SubmitSale ?? "SubmitSale" })).toBeTruthy();
+  });
+
+  test("a quote with two cars keeps only the standalone completion", () => {
+    stubs.quote = { ...SINGLE_CASH_QUOTE, vehicleItems: [{ vehicleId: "vehicle_1", unitPrice: 1500 }, { vehicleId: "vehicle_3", unitPrice: 1500 }] };
+    renderStep({ selectedVehicles: [{ vehicle: OWNED, unitPrice: 1500 }, { vehicle: SECOND, unitPrice: 1500 }] });
+    expect(openButton()).toBeNull();
+    expect(screen.getByRole("button", { name: "SubmitSale" })).toBeTruthy();
+  });
+
+  test("a consigned (SOURCED) car keeps only the standalone completion", () => {
+    stubs.quote = { ...SINGLE_CASH_QUOTE, vehicleId: "vehicle_2" };
+    renderStep({ selectedVehicle: CONSIGNED });
+    expect(openButton()).toBeNull();
+    expect(screen.getByRole("button", { name: "SubmitSale" })).toBeTruthy();
+  });
+
+  test("a caller without create:sales is not offered it", () => {
+    stubs.permissions = ["view:sales"];
+    renderStep();
+    expect(openButton()).toBeNull();
+  });
+
+  test("a car the wizard cannot see, or a quote naming a finance company, is not offered it", () => {
+    const { unmount } = renderStep({ selectedVehicle: undefined });
+    expect(openButton()).toBeNull();
+    unmount();
+    stubs.quote = { ...SINGLE_CASH_QUOTE, companyId: "company_1" };
+    renderStep();
+    expect(openButton()).toBeNull();
+  });
+
+  test("an INSTALLMENT quote is unchanged: no cash deal, the finance application stays", () => {
+    stubs.quote = { ...SINGLE_CASH_QUOTE, mode: "CONFIGURED_FINANCE_COMPANY" };
+    renderStep({ paymentType: "INSTALLMENT" });
+    expect(openButton()).toBeNull();
+    expect(screen.getByRole("button", { name: /StartFinanceApplication/ })).toBeTruthy();
+  });
+
+  test("two clicks open ONE deal, then navigate to its cockpit", async () => {
+    let release: () => void = () => {};
+    stubs.createGate = new Promise<void>((resolve) => { release = resolve; });
+    renderStep();
+    const button = openButton();
+    if (!button) throw new Error("Open cash deal is not offered");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(stubs.createCalls).toEqual([{ orgId: ORG, quoteId: QUOTE }]);
+    expect(button).toHaveProperty("disabled", true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    release();
+    await waitFor(() => expect(stubs.push).toHaveBeenCalledExactlyOnceWith(`/${ORG}/applications/${APP}/deal`));
+    expect(stubs.createCalls).toHaveLength(1);
+    // The deal exists now: the standalone completion is withdrawn, and the deal stays one link away.
+    expect(screen.queryByRole("button", { name: "SubmitSale" })).toBeNull();
+    expect(screen.getByRole("link", { name: "OpenCashDeal" }).getAttribute("href")).toBe(`/${ORG}/applications/${APP}/deal`);
+  });
+
+  // The fixture `playwright/visual/cash-deal-button.visual.spec.ts` paints: the real strip, in each language.
+  test.each(["en", "ar"] as const)("writes the %s cash-deal strip for the visual gate", async (locale) => {
+    const { dictionaries } = await import("@/lib/i18n/dictionaries");
+    stubs.dictionary = dictionaries[locale] as Record<string, string>;
+    const { container } = renderStep();
+    expect(openButton()).toBeTruthy();
+    const directory = process.env.STEP4_CASH_DEAL_VISUAL_FIXTURE_DIR;
+    if (directory) {
+      const { mkdirSync, writeFileSync } = await import("node:fs");
+      const { resolve } = await import("node:path");
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(resolve(directory, `cash-deal-${locale}.html`), container.innerHTML);
+    }
+  });
+
+  test("ar: a coded refusal is shown in Arabic, nothing navigates, and the button can be tried again", async () => {
+    const { dictionaries } = await import("@/lib/i18n/dictionaries");
+    stubs.dictionary = dictionaries.ar as Record<string, string>;
+    const { ConvexError } = await import("convex/values");
+    stubs.createError = new ConvexError({ code: "CASH_DEAL_NO_FINANCIER_STEP", message: "English server text" });
+    renderStep();
+    fireEvent.click(openButton()!);
+    await waitFor(() => expect(stubs.toastError).toHaveBeenCalledTimes(1));
+    expect(stubs.toastError).toHaveBeenCalledWith(dictionaries.ar.ServerError_CASH_DEAL_NO_FINANCIER_STEP);
+    expect(stubs.push).not.toHaveBeenCalled();
+    await waitFor(() => expect(openButton()).toHaveProperty("disabled", false));
   });
 });
