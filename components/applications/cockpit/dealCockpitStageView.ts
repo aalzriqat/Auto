@@ -2,6 +2,7 @@ import type { ClosingReadinessCheckKey } from "@/lib/closingReadinessReasonCodes
 import type { ActiveAppraisalProvider, DealCockpitViewProps } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
 import { orderStagesForDisplay } from "./dealStageDisplayOrder";
+import { withoutCashLenderStages } from "./cashDealRail";
 import { deriveStepChecklist, type ChecklistItem } from "./dealStepChecklist";
 import { resolveViewedStage, stageNotApplicableReasonKey, stageViewMode } from "./dealStepView";
 import {
@@ -83,7 +84,9 @@ export function buildDealCockpitStageView({
   // The rail's DISPLAY order (S1): payment confirmation last, because it can
   // only be confirmed after handover and close. The same stage objects, keyed
   // re-sequenced; every "which step is this" number below reads this order.
-  const stages = orderStagesForDisplay(deal.stages);
+  // SCRUM-1099: a cash rail leaves out the lender stages the server marked not
+  // applicable, here, so the rail, its numbers and the focus row agree.
+  const stages = withoutCashLenderStages(orderStagesForDisplay(deal.stages));
   const live = stages.find((s) => isLiveStageState(s.state));
   // A finished deal gets one calm completion line instead of a rail of ticks;
   // the rail itself stays one click away. Every other deal — live, or stopped

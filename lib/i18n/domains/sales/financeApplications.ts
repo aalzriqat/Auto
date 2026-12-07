@@ -113,6 +113,9 @@ const financeApplicationDetails = defineBilingualMessages({
   AppApprovedSuccess: ["Application Approved!", "تمت الموافقة على الطلب بنجاح!"],
   AppUnderReviewSuccess: ["Application marked as under review.", "تم وضع علامة قيد المراجعة على الطلب."],
   AppRejectedSuccess: ["Application rejected.", "تم رفض الطلب."],
+  // SCRUM-1099: the same two toasts on a CASH deal, which has no application to a lender.
+  CashDealUnderReviewSuccess: ["Deal marked as under review.", "تم وضع الصفقة قيد المراجعة."],
+  CashDealApprovedSuccess: ["Deal approved.", "تم اعتماد الصفقة."],
   DepositPending: ["Deposit Pending", "دفعة مقدمة معلقة"],
   ApplicationDeposits: ["Application Deposits", "دفعات الطلب المقدمة"],
   DepositAlreadyReleased: [

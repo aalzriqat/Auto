@@ -20,7 +20,7 @@ const ar = dictionaries.ar as Record<string, string>;
 afterEach(() => vi.clearAllMocks());
 
 async function toastKeyFor(status: "UNDER_REVIEW" | "APPROVED", cashDeal: boolean): Promise<string> {
-  const trackRecorded = vi.fn(async (run: () => Promise<unknown>) => run());
+  const trackRecorded = vi.fn<(run: () => Promise<unknown>, fallbackKey: string) => Promise<unknown>>(async (run) => run());
   const { result } = renderHook(() =>
     useFinancedCreditDecision({
       orgId: "org1" as Id<"organizations">,
@@ -32,7 +32,7 @@ async function toastKeyFor(status: "UNDER_REVIEW" | "APPROVED", cashDeal: boolea
   );
   await act(() => result.current.recordCreditStatus(status));
   expect(trackRecorded).toHaveBeenCalledTimes(1);
-  return trackRecorded.mock.calls[0][1] as unknown as string;
+  return trackRecorded.mock.calls[0][1];
 }
 
 describe("the approval toasts on a cash deal say deal", () => {
