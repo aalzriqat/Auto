@@ -1,12 +1,7 @@
-import { convexTestWithComponents } from "../test-utils/convexTest";
-import { expect, test, describe, vi } from "vitest";
+import { convexTestWithComponents, registerRateLimiter } from "../test-utils/convexTest";
+import { afterEach, beforeEach, expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
-
-vi.mock("./rateLimit", () => ({
-  rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }) },
-  checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
-}));
 
 const PERMISSIONS = [
   "create:expenses", "edit:expenses", "delete:expenses",
@@ -14,8 +9,24 @@ const PERMISSIONS = [
 ];
 const VAT_REFUSAL = "VAT amount cannot exceed the expense amount.";
 
+type Harness = ReturnType<typeof convexTestWithComponents>;
+let current: Harness | undefined;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(async () => {
+  // Drain anything a mutation scheduled before the fake clock goes away.
+  if (current) await current.finishAllScheduledFunctions(() => vi.runAllTimers());
+  current = undefined;
+  vi.useRealTimers();
+});
+
 async function setup() {
   const t = convexTestWithComponents(schema, import.meta.glob("./**/*.*s"));
+  registerRateLimiter(t);
+  current = t;
   const orgId = await t.run((ctx) =>
     ctx.db.insert("organizations", { name: "Test Dealer", createdAt: Date.now() })
   );
@@ -31,7 +42,7 @@ async function setup() {
 }
 
 /** Everything an expense write can leave behind. */
-function witness(t: Awaited<ReturnType<typeof setup>>["t"]) {
+function witness(t: Harness) {
   return t.run(async (ctx) => ({
     expenses: await ctx.db.query("expenses").collect(),
     transactions: await ctx.db.query("transactions").collect(),
@@ -58,6 +69,19 @@ describe("SCRUM-1103 VAT above the expense amount is refused", () => {
     expect(after.transactions).toEqual([]);
     expect(after.journals).toEqual([]);
     expect(after).toEqual(before);
+  });
+
+  test("expenses.create accepts VAT equal to the amount (100 on 100) and inserts one expense", async () => {
+    const { t, orgId, asUser } = await setup();
+
+    const expenseId = await asUser.mutation(api.expenses.create, {
+      orgId, title: "VAT equal to amount", amount: 100, taxAmount: 100, date: Date.now(),
+      category: "RENT", status: "PENDING", idempotencyKey: "vat-equal-amount-create",
+    });
+
+    const after = await witness(t);
+    expect(after.expenses).toHaveLength(1);
+    expect(after.expenses[0]).toMatchObject({ _id: expenseId, amount: 100, taxAmount: 100 });
   });
 
   test("expenses.update refuses raising VAT to 100.5 on an amount of 100 and leaves the row unchanged", async () => {
