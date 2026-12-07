@@ -395,10 +395,13 @@ export async function reverseAccountingEvent(
   // (GL Phase 18) the original posting incremented — since debit/credit are
   // already swapped here, this naturally nets the reversed entry's effect
   // back out of the running balance.
-  // SCRUM-1057 3a: the mirror of a manual journal is marked, derived from the loaded original event's type (same organization, checked above).
-  const manual = original.eventType === MANUAL_JOURNAL_EVENT;
+  // SCRUM-1057 3a: a mirror line is marked exactly when the original line it undoes is marked (per line, in the same order), and only
+  // under the manual event type of the loaded original (same organization, checked above). A manual journal posted before the mark
+  // existed has unmarked lines: its mirror stays unmarked, so the readers never net half of it and hide an unrelated difference.
+  const manualEvent = original.eventType === MANUAL_JOURNAL_EVENT;
   for (let i = 0; i < invertedLines.length; i++) {
     const l = invertedLines[i];
+    const manual = manualEvent && originalLines[i].manualJournal === true;
     await ctx.db.insert("journalLines", {
       orgId: cmd.orgId,
       journalEntryId: reversalJournalEntryId,

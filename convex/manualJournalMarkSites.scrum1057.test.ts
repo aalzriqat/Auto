@@ -3,15 +3,15 @@
  * SCRUM-1057 part 3a: source-scan pins for the manual-journal mark. A reader nets a manual amount only from lines carrying
  * `manualJournal: true` and from the manual fields of a balance-snapshot row, so the places that may WRITE them are a closed set:
  *
- *   - `manualJournal` on a journal line: the posting engine (manual event type only), the reversal engine (mirror of a manual
- *     journal only) and the R5 legacy backfill;
+ *   - `manualJournal` on a journal line: the posting engine (manual event type only) and the reversal engine (a mirror line only
+ *     when the original line it undoes is marked, under the manual event type). There is no backfill in part 3a;
  *   - `manualDebitMinor` / `manualCreditMinor` / `manualOnly` on a snapshot row: `incrementAccountSnapshot` (through
- *     `manualSnapshotFields`) and the backfill;
+ *     `manualSnapshotFields`);
  *   - `incrementAccountSnapshot(..., manual)`: the posting engine and the reversal engine only;
  *   - a snapshot row is inserted by `incrementAccountSnapshot` only. (The org reset deletes rows by registry and the purge code
  *     only computes a plan; neither sets these fields.)
  * A new writer fails this test and has to be argued for. This is a scan of the source text of production files, not a proof of
- * behaviour: behaviour is the mark, readers and backfill suites.
+ * behaviour: behaviour is the mark and readers suites.
  * Also pins H3: the engine and the reversal path use the loaded row's own id, never the payload's spelling of it.
  */
 import { describe, expect, test } from "vitest";
@@ -37,9 +37,9 @@ describe("SCRUM-1057 3a: who may write the mark and the manual snapshot fields",
     expect(filesMatching(/incrementAccountSnapshot\(/)).toContain("accounting/postingEngine.ts");
   });
 
-  test("`manualJournal:` is set on a journal line only by the posting engine, the reversal engine, the backfill (and declared in the schema)", () => {
+  test("`manualJournal:` is set on a journal line only by the posting engine and the reversal engine (and declared in the schema)", () => {
     expect(filesMatching(/\bmanualJournal\s*:/)).toEqual([
-      "accounting/postingEngine.ts", "accounting/reversals.ts", "manualJournalMarkBackfill.ts", "schema/generalLedger.schema.ts",
+      "accounting/postingEngine.ts", "accounting/reversals.ts", "schema/generalLedger.schema.ts",
     ]);
   });
 
@@ -51,12 +51,13 @@ describe("SCRUM-1057 3a: who may write the mark and the manual snapshot fields",
     expect(engine).toContain("const manual = cmd.eventType === MANUAL_JOURNAL_EVENT");
     expect(reversal.match(/manualJournal\s*:/g)).toHaveLength(1);
     expect(reversal).toContain("...(manual ? { manualJournal: true as const } : {})");
-    expect(reversal).toContain("const manual = original.eventType === MANUAL_JOURNAL_EVENT");
+    expect(reversal).toContain("const manualEvent = original.eventType === MANUAL_JOURNAL_EVENT");
+    expect(reversal).toContain("const manual = manualEvent && originalLines[i].manualJournal === true");
   });
 
-  test("the manual snapshot fields are written only by the snapshot primitive, its helper and the backfill", () => {
+  test("the manual snapshot fields are written only by the snapshot primitive and its helper", () => {
     expect(filesMatching(/\b(manualDebitMinor|manualCreditMinor|manualOnly)\s*:/)).toEqual([
-      "accounting/accountSnapshots.ts", "accounting/manualMark.ts", "manualJournalMarkBackfill.ts", "schema/generalLedger.schema.ts",
+      "accounting/accountSnapshots.ts", "accounting/manualMark.ts", "schema/generalLedger.schema.ts",
     ]);
   });
 

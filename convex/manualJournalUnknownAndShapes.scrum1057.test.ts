@@ -139,7 +139,7 @@ describe("SCRUM-1057 B2 under exhausted read headroom: only an organization WITH
     expect(normal.isReconciled).toBe(true);
     expect(await readAr(w, true)).toEqual(normal);
   });
-  // The legacy (no event) manual journal case moved to the backfill suite: an un-backfilled legacy line is not marked.
+  // The legacy (no event) manual journal case moved to the readers suite: a legacy line is not marked and stays a residual (no backfill in part 3a).
 });
 
 // Part 3a: the loader this block measured (`loadManualJournals`) is removed; the readers no longer load manual journals at all,

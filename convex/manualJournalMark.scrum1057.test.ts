@@ -151,6 +151,83 @@ describe("SCRUM-1057 3a R1: the engine marks the lines and the snapshot rows of 
   });
 });
 
+describe("SCRUM-1057 3a: the mirror's mark follows the ORIGINAL's lines, per line", () => {
+  /** Strips the mark (and the manual snapshot amounts) from lines of a posted journal: the state of a manual journal posted before the mark existed. */
+  async function unmark(w: World, journalId: Id<"journalEntries">, only?: Id<"chartOfAccounts">) {
+    await w.t.run(async (ctx) => {
+      for (const line of await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journalId)).collect()) {
+        if (only && line.accountId !== only) continue;
+        await ctx.db.patch(line._id, { manualJournal: undefined });
+        for (const row of await ctx.db.query("accountBalanceSnapshots").collect()) {
+          if (row.accountId !== line.accountId) continue;
+          await ctx.db.patch(row._id, { manualDebitMinor: undefined, manualCreditMinor: undefined, manualOnly: undefined });
+        }
+      }
+    });
+  }
+  /** An unrelated system credit on the control account that no manual journal explains. */
+  async function unrelatedCredit(w: World, amount: number) {
+    await w.t.run(async (ctx) => {
+      const { incrementAccountSnapshot } = await import("./accounting/accountSnapshots");
+      const period = (await ctx.db.query("accountingPeriods").collect())[0];
+      const journalId = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, periodId: period._id, journalNumber: "SYS-C3", accountingDate: JOURNAL_DATE, sourceType: "systemFixture", sourceId: "c3",
+        category: "SYSTEM", memo: "seeded", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: 1, accountId: w.control._id, debitMinor: 0, creditMinor: amount, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE });
+      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: w.control._id, currency: "JOD", periodId: period._id, debitMinor: 0, creditMinor: amount });
+    });
+  }
+  const mirrorOf = (w: World, journalId: Id<"journalEntries">) =>
+    w.t.run(async (ctx) => (await ctx.db.get(journalId))!.reversedByJournalEntryId!);
+
+  test("reversing a legacy UNMARKED manual journal marks nothing, so an unrelated AR credit is not hidden (Seat 2 C3)", async () => {
+    const w = await world("m6");
+    const journalId = await postManual(w);
+    await unmark(w, journalId);
+    await unrelatedCredit(w, 5_000);
+    await reverseManual(w, journalId);
+    const mirror = await linesOf(w, await mirrorOf(w, journalId));
+    expect(mirror).toHaveLength(2);
+    for (const line of mirror) expect(line.manualJournal).toBeUndefined();
+    expect(sum(await snapshotsOf(w, w.control._id))).toEqual({ manualDebit: 0, manualCredit: 0, debit: 5_000, credit: 10_000 });
+    const out = await w.asOwner.query(api.accountingReports.subledgerReconciliation, { orgId: w.orgId });
+    expect(out.isReconciled).toBe(false);
+    expect(out.byCurrency.JOD).toMatchObject({ manualMinor: 0, residualMinor: -5_000 });
+  });
+
+  test("a legacy UNMARKED manual journal on its own leaves a residual equal to its amount (it is never excused)", async () => {
+    const w = await world("m7");
+    const journalId = await postManual(w);
+    await unmark(w, journalId);
+    const out = await w.asOwner.query(api.accountingReports.subledgerReconciliation, { orgId: w.orgId });
+    expect(out.isReconciled).toBe(false);
+    expect(out.byCurrency.JOD).toMatchObject({ manualMinor: 0, residualMinor: 5_000 });
+  });
+
+  test("reversing an engine-posted, marked manual journal marks every mirror line and the snapshot amounts net to zero", async () => {
+    const w = await world("m8");
+    const journalId = await postManual(w);
+    await reverseManual(w, journalId);
+    const mirror = await linesOf(w, await mirrorOf(w, journalId));
+    for (const line of mirror) expect(line.manualJournal).toBe(true);
+    const out = await w.asOwner.query(api.accountingReports.subledgerReconciliation, { orgId: w.orgId });
+    expect(out.byCurrency.JOD ?? { manualMinor: 0 }).toMatchObject({ manualMinor: 0 });
+    expect(sum(await snapshotsOf(w, w.control._id))).toEqual({ manualDebit: 5_000, manualCredit: 5_000, debit: 5_000, credit: 5_000 });
+  });
+
+  test("per line: a half-marked original gets a mirror marked on exactly the same legs, snapshot amounts included", async () => {
+    const w = await world("m9");
+    const journalId = await postManual(w);
+    await unmark(w, journalId, w.counter._id);
+    await reverseManual(w, journalId);
+    const mirrorLines = await linesOf(w, await mirrorOf(w, journalId));
+    expect(mirrorLines.find((l) => l.accountId === w.control._id)?.manualJournal).toBe(true);
+    expect(mirrorLines.find((l) => l.accountId === w.counter._id)?.manualJournal).toBeUndefined();
+    expect(sum(await snapshotsOf(w, w.control._id))).toMatchObject({ manualDebit: 5_000, manualCredit: 5_000 });
+    expect(sum(await snapshotsOf(w, w.counter._id))).toMatchObject({ manualDebit: 0, manualCredit: 0 });
+  });
+});
 describe("SCRUM-1057 3a H2: a manual journal has at most 100 lines", () => {
   const manyLines = (w: World, n: number) => [
     ...Array.from({ length: n - 1 }, () => ({ accountId: w.control._id, debitMinor: 1, creditMinor: 0 })),

@@ -11,7 +11,7 @@
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   computeCommissionPayableReconciliation, computeCustomerDepositsReconciliation, computeEmployeeAdvancesReconciliation,
@@ -117,17 +117,6 @@ async function seedJournal(w: World, over: {
   });
 }
 
-/** The R5 legacy backfill, run to its end for the organization. */
-async function backfill(w: World) {
-  let cursor: string | null = null;
-  for (let page = 0; page < 20; page += 1) {
-    const out: { isDone: boolean; continueCursor: string } = await w.t.mutation(internal.manualJournalMarkBackfill.runPage, { orgId: w.orgId, cursor });
-    if (out.isDone) return;
-    cursor = out.continueCursor;
-  }
-  throw new Error("the backfill did not finish");
-}
-
 const systemDefect: Adapter["seedDefect"] = async (w, accountId) => {
   await seedJournal(w, { accountId, side: sideOf(accountId, w), amount: DEFECT, category: "SYSTEM", sourceType: "systemFixture" });
   return [DEFECT, 0];
@@ -222,17 +211,13 @@ describe.each(ADAPTERS)("SCRUM-1057 D5 reader: $name", (a) => {
     expect(jod(out)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: MANUAL, residualMinor: 0, isReconciled: true });
   });
 
-  // Part 3a: a legacy journal has no mark until the R5 backfill runs. Before it, nothing is netted (fails closed).
-  test("a legacy manual journal (category MANUAL, source manual, user id as source, no event) is not netted until the backfill marks it", async () => {
+  // Part 3a has no backfill: a legacy journal has no mark, so nothing is netted and it shows as a residual equal to its amount (it never hides one).
+  test("a legacy manual journal (category MANUAL, source manual, user id as source, no event) is never excused: it stays a residual", async () => {
     const w = await world(`e_${a.key}_${a.name}`);
     await seedJournal(w, { accountId: control(w, a.key), side: a.side, amount: MANUAL, category: "MANUAL", sourceType: "manual" });
     const before = await read(w, a);
     if (a.refusesUnknownFamily) expect(before).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "SOURCE_FAMILY_UNSUPPORTED" });
     else expect(jod(before)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: 0, residualMinor: MANUAL, isReconciled: false });
-    await backfill(w);
-    const out = await read(w, a);
-    expect(out.unavailableReason ?? "AVAILABLE").toBe("AVAILABLE");
-    expect(jod(out)).toMatchObject({ discrepancyMinor: MANUAL, manualMinor: MANUAL, residualMinor: 0, isReconciled: true });
   });
 
   test("a journal with source type manual whose event is another type is not netted and keeps today's behaviour", async () => {
@@ -279,12 +264,10 @@ describe("SCRUM-1057 D5: supplier payables names a manual journal dated after th
     expect(out.isReconciled).toBe(true);
   });
 
-  test("a legacy manual journal after the cutoff refuses until the backfill marks it, then is named like any manual journal", async () => {
+  test("a legacy manual journal after the cutoff refuses as post-cutoff activity (it is never excused)", async () => {
     const w = await world("later2");
     await seedJournal(w, { accountId: control(w, payables.key), side: payables.side, amount: MANUAL, date: LATER_DATE, category: "MANUAL", sourceType: "manual" });
     expect(await read(w, payables, CUTOFF_BETWEEN)).toMatchObject({ status: "UNAVAILABLE", unavailableReason: "POST_CUTOFF_ACTIVITY" });
-    await backfill(w);
-    expect(await read(w, payables, CUTOFF_BETWEEN)).toMatchObject({ status: "AVAILABLE" });
   });
 
   test("a system journal after the cutoff still refuses as post-cutoff activity", async () => {
@@ -375,12 +358,10 @@ describe("SCRUM-1057 3a R3: manual-only activity on a custom asset account does 
     expect(await read(w, receivables)).toMatchObject(BLOCKED);
   });
 
-  test("a legacy manual journal refuses before the backfill and, by design, after it (its snapshot row is never manual-only)", async () => {
+  test("a legacy manual journal on a custom asset account refuses (its snapshot row is never manual-only)", async () => {
     const w = await world("r3e");
     const asset = await customAsset(w);
     await seedJournal(w, { accountId: asset, side: "DEBIT", amount: MANUAL, category: "MANUAL", sourceType: "manual" });
-    expect(await read(w, receivables)).toMatchObject(BLOCKED);
-    await backfill(w);
     expect(await read(w, receivables)).toMatchObject(BLOCKED);
   });
 });

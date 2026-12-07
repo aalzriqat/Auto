@@ -15,8 +15,8 @@ import { hasDocumentHeadroom, readBoundedDocuments, ReadHeadroomExhausted } from
  * The posting engine marks the lines of a manual journal (`manualJournal: true`) and writes the manual amount beside the
  * running totals of the balance-snapshot row, so a reader takes the manual amount from exactly the rows and lines it sums
  * for the ledger figure (`manualMark.ts`): nothing is read twice and no count of manual journals can make a reader
- * unavailable. What is left here: `isManualJournal`, the read-time PROOF that a journal is a manual journal (used by the
- * legacy backfill), and the close warning.
+ * unavailable. What is left here: `isManualJournal`, the read-time PROOF that a journal is a manual journal (kept for a
+ * future backfill; part 3a has none, so a legacy journal is never netted), and the close warning.
  *
  * Provenance is never the free-text source type alone. A journal is manual only when its own accounting event proves it:
  * a MANUAL_JOURNAL_POSTED event that points back at it, or a JOURNAL_REVERSAL whose original is such an event of the same
