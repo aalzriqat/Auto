@@ -15,9 +15,10 @@ import { api } from "../convex/_generated/api";
 
 export async function seedManualJournalWorld(
   moduleGlob: Parameters<typeof convexTestWithComponents>[1],
-  tag: string
+  tag: string,
+  options: { transactionLimits?: boolean } = {}
 ) {
-  const t = convexTestWithComponents(schema, moduleGlob);
+  const t = convexTestWithComponents(schema, moduleGlob, options);
   const orgId = await t.run((ctx) =>
     ctx.db.insert("organizations", { name: `SCRUM-795 ${tag}`, createdAt: Date.now() })
   );

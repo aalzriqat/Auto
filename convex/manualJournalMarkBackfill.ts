@@ -23,41 +23,101 @@ import { addBalanceMinor } from "./utils/money";
  *   have, or ANY of whose (account, currency, period) groups has no snapshot row (every group is checked before anything is written).
  *   Such a journal stays wholly unmarked, so a reader does not net any leg of it (it fails closed) and the page reports it in `journalsSkipped`.
  *
+ * A reversed manual journal and its proven mirror are ONE unit (ADR R5): the original, its `reversedByJournalEntryId` mirror and
+ * the mirror's own proof are all required, the groups of BOTH are checked before anything is written, and both are marked or
+ * neither is. The walk decides the unit at whichever member it reaches first (a mirror is decided through its original) and
+ * the other member is then a no-op, so a pair split across two pages is handled once. A journal with a line of another
+ * organization is skipped whole.
+ *
  * Idempotent: only unmarked lines are touched, and a line's mark and its snapshot amount change in one transaction, so a second
- * run finds nothing. Bounded: at most `numItems` journals per call.
+ * run finds nothing. Bounded by a READ BUDGET, not a journal count (see `PAGE_BUDGET`): the cursor is the position (creation time and
+ * id) of the last entry handled, and a page always handles at least one unit.
  */
 
-const DEFAULT_PAGE = 20;
-// One page runs in ONE transaction. Per journal: the proof (<= 2 point reads), one line range, and at most 100 groups (one snapshot
-// range each) plus their writes, so about 104 range reads for a 100-line journal. 20 journals x 104 = 2,080, under Convex's 4,096
-// reads-per-transaction limit; the former cap of 50 (about 5,200) was not.
-const MAX_PAGE = 20;
+const DEFAULT_PAGE = 50;
+const MAX_PAGE = 100;
 const OPENING_PLACEHOLDER_DATE = -1;
 
-type Outcome = { marked: number; skipped: boolean };
-type JournalGroup = { accountId: Id<"chartOfAccounts">; currency: string; debitMinor: number; creditMinor: number; lines: Doc<"journalLines">[] };
+/**
+ * The read budget of one page, in database operations (the `databaseQueries` metric of `ctx.meta.getTransactionMetrics()`: point
+ * reads and index ranges, wrapper and trigger reads included), against Convex's 4,096 per transaction
+ * (https://docs.convex.dev/production/state/limits). The cost of a unit is derived from what it holds, with coefficients measured
+ * under convex-test `transactionLimits` (the cost test in manualJournalMarkBackfill.scrum1057.test.ts re-measures them). One journal
+ * measured 25 operations at 2 lines and 2 groups, 1,005 at 100 lines and 2 groups, and 1,103 at 100 lines and 100 groups, that is
+ * 3 + 10 per line + 1 per group: each line costs a point read, a patch and the reads of the line triggers (a fixed 100-line,
+ * 100-group journal is ~1.1k, a pair ~2.2k). The model rounds that up:
+ * a unit costs `UNIT_BASE + UNIT_PER_LINE * unmarked lines + UNIT_PER_GROUP * groups`, and every examined journal costs
+ * `EXAMINE_COST`. 2,800 leaves more than a quarter of the limit unused as slack for the model's error, and the live metric
+ * is asked as well when the context reports one. A unit that cannot fit even alone is skipped and reported, never retried forever.
+ */
+export const PAGE_BUDGET = 2_800;
+export const EXAMINE_COST = 4;
+export const UNIT_BASE = 12;
+export const UNIT_PER_LINE = 10;
+export const UNIT_PER_GROUP = 2;
+const LIVE_RESERVE = 400;
 
-async function markJournal(ctx: MutationCtx, entry: Doc<"journalEntries">): Promise<Outcome> {
-  if (entry.accountingDate === OPENING_PLACEHOLDER_DATE || !entry.periodId) return { marked: 0, skipped: true };
-  const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).take(MANUAL_JOURNAL_MAX_LINES + 1);
-  if (lines.length > MANUAL_JOURNAL_MAX_LINES) return { marked: 0, skipped: true };
-  const periodId: Id<"accountingPeriods"> = entry.periodId;
-  const byKey = new Map<string, JournalGroup>();
-  for (const line of lines) {
-    if (line.manualJournal === true || line.orgId !== entry.orgId) continue;
-    const key = `${line.accountId}__${line.currency}`;
-    const group = byKey.get(key) ?? { accountId: line.accountId, currency: line.currency, debitMinor: 0, creditMinor: 0, lines: [] };
-    group.debitMinor = addBalanceMinor(group.debitMinor, line.debitMinor);
-    group.creditMinor = addBalanceMinor(group.creditMinor, line.creditMinor);
-    group.lines.push(line);
-    byKey.set(key, group);
+export function unitCost(lines: number, groups: number): number {
+  return UNIT_BASE + UNIT_PER_LINE * lines + UNIT_PER_GROUP * groups;
+}
+
+type Outcome = { marked: number; skipped: boolean };
+type JournalGroup = { accountId: Id<"chartOfAccounts">; currency: string; periodId: Id<"accountingPeriods">; debitMinor: number; creditMinor: number; lines: Doc<"journalLines">[] };
+type Entry = Doc<"journalEntries">;
+type Resolved = "NONE" | "ELSEWHERE" | "SKIP" | Entry[];
+
+const positionOf = (e: Entry) => `${e._creationTime}|${e._id}`;
+/** True when `a` is walked before `b` (creation time, then id: the order of the `by_org` index). */
+const walkedBefore = (a: Entry, b: Entry) => a._creationTime < b._creationTime || (a._creationTime === b._creationTime && a._id < b._id);
+
+/** Which journals form the unit `entry` belongs to, decided here or already decided when the walk reached the other member. */
+async function resolveUnit(ctx: MutationCtx, entry: Entry): Promise<Resolved> {
+  const kind = await isManualJournal(ctx, entry.orgId, entry);
+  if (!kind) return "NONE";
+  if (kind === "MIRROR") {
+    const original = entry.reversalOfJournalEntryId ? await ctx.db.get(entry.reversalOfJournalEntryId) : null;
+    if (!original || original.orgId !== entry.orgId || original.reversedByJournalEntryId !== entry._id) return "SKIP";
+    if (!(await isManualJournal(ctx, entry.orgId, original))) return "SKIP";
+    return walkedBefore(original, entry) ? "ELSEWHERE" : [original, entry];
   }
-  // Preflight: every group needs its snapshot row BEFORE anything is written. A journal is marked in full or not at all: a
-  // partial mark would net only some legs of the journal and could excuse an unrelated difference (ADR R5).
+  const mirrorId = entry.reversedByJournalEntryId;
+  if (!mirrorId) return entry.status === "REVERSED" ? "SKIP" : [entry];
+  const mirror = await ctx.db.get(mirrorId);
+  if (!mirror || mirror.orgId !== entry.orgId || mirror.reversalOfJournalEntryId !== entry._id) return "SKIP";
+  if ((await isManualJournal(ctx, entry.orgId, mirror)) !== "MIRROR") return "SKIP";
+  return walkedBefore(mirror, entry) ? "ELSEWHERE" : [entry, mirror];
+}
+
+type Plan = "SKIP" | "DONE" | { groups: JournalGroup[]; lineCount: number };
+
+/** The unmarked lines of every member grouped by (account, currency, period). SKIP when any member cannot be marked at all. */
+async function planUnit(ctx: MutationCtx, members: Entry[]): Promise<Plan> {
+  const byKey = new Map<string, JournalGroup>();
+  let lineCount = 0;
+  for (const entry of members) {
+    if (entry.accountingDate === OPENING_PLACEHOLDER_DATE || !entry.periodId) return "SKIP";
+    const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).take(MANUAL_JOURNAL_MAX_LINES + 1);
+    if (lines.length > MANUAL_JOURNAL_MAX_LINES || lines.some((line) => line.orgId !== entry.orgId)) return "SKIP";
+    for (const line of lines) {
+      if (line.manualJournal === true) continue;
+      const key = `${line.accountId}__${line.currency}__${entry.periodId}`;
+      const group = byKey.get(key) ?? { accountId: line.accountId, currency: line.currency, periodId: entry.periodId, debitMinor: 0, creditMinor: 0, lines: [] };
+      group.debitMinor = addBalanceMinor(group.debitMinor, line.debitMinor);
+      group.creditMinor = addBalanceMinor(group.creditMinor, line.creditMinor);
+      group.lines.push(line);
+      byKey.set(key, group);
+      lineCount += 1;
+    }
+  }
+  return lineCount === 0 ? "DONE" : { groups: [...byKey.values()], lineCount };
+}
+
+/** Marks the whole unit or none of it: every group's snapshot row is read BEFORE anything is written (ADR R5). */
+async function markUnit(ctx: MutationCtx, orgId: Id<"organizations">, groups: JournalGroup[]): Promise<Outcome> {
   const targets: Array<{ row: Doc<"accountBalanceSnapshots">; group: JournalGroup }> = [];
-  for (const group of byKey.values()) {
+  for (const group of groups) {
     const row = await ctx.db.query("accountBalanceSnapshots")
-      .withIndex("by_org_account_currency_period_shard", (q) => q.eq("orgId", entry.orgId).eq("accountId", group.accountId).eq("currency", group.currency).eq("periodId", periodId))
+      .withIndex("by_org_account_currency_period_shard", (q) => q.eq("orgId", orgId).eq("accountId", group.accountId).eq("currency", group.currency).eq("periodId", group.periodId))
       .first();
     if (!row) return { marked: 0, skipped: true };
     targets.push({ row, group });
@@ -74,6 +134,20 @@ async function markJournal(ctx: MutationCtx, entry: Doc<"journalEntries">): Prom
   return { marked, skipped: false };
 }
 
+/** The `databaseQueries` metric, or undefined when the context reports none. */
+async function queriesUsedAndRemaining(ctx: MutationCtx): Promise<{ used: number; remaining: number } | undefined> {
+  const read = ctx.meta?.getTransactionMetrics;
+  if (typeof read !== "function") return undefined;
+  return (await read.call(ctx.meta)).databaseQueries;
+}
+
+function parseCursor(cursor: string | null | undefined): { time: number; id: string } | null {
+  if (!cursor) return null;
+  const at = cursor.indexOf("|");
+  const time = Number(cursor.slice(0, at));
+  return at < 1 || !Number.isFinite(time) ? null : { time, id: cursor.slice(at + 1) };
+}
+
 export const runPage = internalMutation({
   args: {
     orgId: v.id("organizations"),
@@ -86,22 +160,60 @@ export const runPage = internalMutation({
     journalsSkipped: v.number(),
     isDone: v.boolean(),
     continueCursor: v.string(),
+    /** The `databaseQueries` this page used (absent when the context reports no metrics): the measurement behind `PAGE_BUDGET`. */
+    queriesUsed: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
     const numItems = Math.min(Math.max(Math.floor(args.numItems ?? DEFAULT_PAGE), 1), MAX_PAGE);
     if (!(await ctx.db.get(args.orgId))) throw new ConvexError("The organization does not exist.");
-    const page = await ctx.db.query("journalEntries").withIndex("by_org", (q) => q.eq("orgId", args.orgId)).paginate({ numItems, cursor: args.cursor ?? null });
+    const from = parseCursor(args.cursor);
+    const startMetric = await queriesUsedAndRemaining(ctx);
+    const walk = ctx.db.query("journalEntries")
+      .withIndex("by_org", (q) => (from ? q.eq("orgId", args.orgId).gte("_creationTime", from.time) : q.eq("orgId", args.orgId)))[Symbol.asyncIterator]();
     let journalsMarked = 0;
     let linesMarked = 0;
     let journalsSkipped = 0;
-    for (const entry of page.page) {
-      // The proof reads the journal's own event; a ReadHeadroomExhausted here aborts the page (nothing is half-marked).
-      if (!(await isManualJournal(ctx, args.orgId, entry))) continue;
-      const outcome = await markJournal(ctx, entry);
-      linesMarked += outcome.marked;
-      if (outcome.marked > 0) journalsMarked += 1;
-      if (outcome.skipped) journalsSkipped += 1;
+    let examined = 0;
+    let spent = 0;
+    let last = args.cursor ?? "";
+    let isDone = true;
+    let passedCursor = !from;
+    for (let next = await walk.next(); !next.done; next = await walk.next()) {
+      const entry: Entry = next.value;
+      if (!passedCursor) {
+        // Entries sharing the cursor's creation time come in index order: skip up to and including the cursor's own id.
+        if (entry._creationTime === from?.time) { passedCursor = entry._id === from.id; continue; }
+        passedCursor = true;
+      }
+      if (examined >= numItems) { isDone = false; break; }
+      examined += 1;
+      spent += EXAMINE_COST;
+      const unit = await resolveUnit(ctx, entry);
+      if (unit === "SKIP") journalsSkipped += 1;
+      if (Array.isArray(unit)) {
+        const plan = await planUnit(ctx, unit);
+        if (plan === "SKIP") journalsSkipped += unit.length;
+        else if (plan !== "DONE") {
+          const cost = unitCost(plan.lineCount, plan.groups.length);
+          const live = await queriesUsedAndRemaining(ctx);
+          const fresh = last === (args.cursor ?? "");
+          const aloneFits = cost + EXAMINE_COST <= PAGE_BUDGET && !(fresh && live !== undefined && live.remaining < cost + LIVE_RESERVE);
+          if (!aloneFits) journalsSkipped += unit.length;
+          else if (spent + cost > PAGE_BUDGET || (live !== undefined && live.remaining < cost + LIVE_RESERVE)) { isDone = false; break; }
+          else {
+            const outcome = await markUnit(ctx, entry.orgId, plan.groups);
+            spent += cost;
+            if (outcome.skipped) journalsSkipped += unit.length;
+            else { linesMarked += outcome.marked; journalsMarked += unit.length; }
+          }
+        }
+      }
+      last = positionOf(entry);
     }
-    return { journalsMarked, linesMarked, journalsSkipped, isDone: page.isDone, continueCursor: page.continueCursor };
+    const endMetric = await queriesUsedAndRemaining(ctx);
+    return {
+      journalsMarked, linesMarked, journalsSkipped, isDone, continueCursor: isDone ? "_end_cursor" : last,
+      ...(startMetric && endMetric ? { queriesUsed: endMetric.used - startMetric.used } : {}),
+    };
   },
 });
