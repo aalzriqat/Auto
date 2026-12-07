@@ -80,8 +80,7 @@ export const AppErrorCode = {
   // SCRUM-51. Claims is retired as an accounting authority; its five
   // writers refuse rather than open a second finance-company receivable.
   CLAIMS_RETIRED: "CLAIMS_RETIRED",
-  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door
-  // that would create or finalize a deal in one refuses with this code.
+  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door that would create or finalize a deal in one refuses with this code.
   DEAL_MODE_RETIRED: "DEAL_MODE_RETIRED",
   // SCRUM-504. A financed sale exists only through the Deal (`applications.finalizeDeal`),
   // which carries the finance application; a sale door that names FINANCED without one refuses.
@@ -92,9 +91,7 @@ export const AppErrorCode = {
   // SCRUM-528. `finalizeDeal` builds the sale only from quote economics that still agree with
   // the pricing frozen on the finance application; a disagreement refuses before any write.
   QUOTE_ECONOMICS_DRIFTED: "QUOTE_ECONOMICS_DRIFTED",
-  // SCRUM-239. Returning a cleared finance-company cheque from the deal; each
-  // refusal is raised before the first write and is translated under
-  // ServerError_<code>.
+  // SCRUM-239. Returning a cleared finance-company cheque from the deal; each refusal is raised before the first write and is translated under ServerError_<code>.
   FINANCE_RETURN_NOT_DISBURSED: "FINANCE_RETURN_NOT_DISBURSED",
   FINANCE_RETURN_CHEQUE_NOT_CLEARED: "FINANCE_RETURN_CHEQUE_NOT_CLEARED",
   FINANCE_RETURN_CHAIN_MISMATCH: "FINANCE_RETURN_CHAIN_MISMATCH",
@@ -206,8 +203,7 @@ export const AppErrorCode = {
   // translated under ServerError_<code>.
   SUPPLIER_RECEIVABLE_PAID_CANCEL_REFUSED: "SUPPLIER_RECEIVABLE_PAID_CANCEL_REFUSED",
   // SCRUM-563. Post-reset safety. A command identity recorded before an org financial reset
-  // cannot replay after it; the org cannot be reactivated mid-reset. Translated under
-  // ServerError_<code>.
+  // cannot replay after it; the org cannot be reactivated mid-reset. Translated under ServerError_<code>.
   COMMAND_RECORDED_BEFORE_RESET: "COMMAND_RECORDED_BEFORE_RESET",
   // SCRUM-886. A command identity is replayed only by the actor that minted it. Message in
   // convex/utils/idempotency.ts; translated under ServerError_<code>.
@@ -294,7 +290,6 @@ export const AppErrorCode = {
   CASH_BALANCE_APPROVAL_REASON_REQUIRED: "CASH_BALANCE_APPROVAL_REASON_REQUIRED",
   CASH_BALANCE_SINGLE_VEHICLE_ONLY: "CASH_BALANCE_SINGLE_VEHICLE_ONLY",
   CASH_HANDOVER_BALANCE_UNAPPROVED: "CASH_HANDOVER_BALANCE_UNAPPROVED",
-  // SCRUM-1098: `createFromQuote` refusals (messages in utils/quoteIntakeRefusals.ts). Translated under ServerError_<code>.
   CASH_DEAL_SOURCED_VEHICLE_REFUSED: "CASH_DEAL_SOURCED_VEHICLE_REFUSED",
   APPLICATION_SINGLE_VEHICLE_ONLY: "APPLICATION_SINGLE_VEHICLE_ONLY",
   APPLICATION_ALREADY_EXISTS_FOR_QUOTE: "APPLICATION_ALREADY_EXISTS_FOR_QUOTE",

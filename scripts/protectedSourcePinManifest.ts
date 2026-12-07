@@ -104,8 +104,8 @@ export const PINS = [
   },
   {
     file: "convex/domains/deal/quoteIntake.ts",
-    bytes: 22207,
-    sha256: "1848afda86b631ff1db14322ba2fcd040fc54c3589970bac67345d8ebf16a134",
+    bytes: 22369,
+    sha256: "e0737063fa8ae5b10f612a5be1fd8c04360c034f7e179590693bdc072827c87f",
   },
   {
     file: "convex/domains/deal/settlementRouting.ts",
