@@ -1637,9 +1637,6 @@ async function controlSourceFamilyRefusal(
   // Excuse only proved identities; all other source families retain refusal.
   for (const id of voidJournals) distinctJournalIds.delete(id);
   if (distinctJournalIds.size === 0) return null;
-  // SCRUM-1057 D5: a manual journal proven by its own event is a recognised family; its amount is named by the reader, not refused.
-  if ((await excuseManualJournals(ctx, orgId, distinctJournalIds)) === "OVER_LIMIT") return "OVER_LIMIT";
-  if (distinctJournalIds.size === 0) return null;
 
   if (3 * distinctJournalIds.size <= PROVENANCE_RANGE_BUDGET) {
     // Each point read asks the transaction for headroom first; running out answers OVER_LIMIT, never a platform error.
