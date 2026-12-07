@@ -16,7 +16,9 @@ Decision.
   - the vehicle already has an active application.
 - **Trade-in, tax, fees, warranty and GAP.** A quote carries none of these, and a cash deal's invoice is the quote price. So `createFromQuote` has nothing to refuse, and the completion's existing pilot refusal (`CASH_SALE_TAX_FEES_WARRANTY_REFUSED`) still applies at finalize. No change.
 
-Invariant. No cash deal exists for a SOURCED car: every path that creates a finance application with no finance company refuses a SOURCED vehicle server-side, with a localized message, and writes nothing. Financed and lease deals and standalone cash sales behave as before.
+Invariant. No cash deal exists for a SOURCED car: every path that creates a cash deal (an application `isCashDealApplication` classifies as cash) refuses a SOURCED vehicle server-side, with a localized message, and writes nothing. A MANUAL_FINANCE_COMPANY deal also has no `companyId`, but it is financed, so it is not refused.
+
+Today `createFromQuote` is the only writer of `financeApplications`. A car cannot change from STOCK to SOURCED while the pilot switch `VEHICLE_OWNERSHIP_CHANGE_PILOT_DISABLED` holds. Before that switch is lifted, the ownership-change door must refuse a car with a live cash deal. Financed and lease deals and standalone cash sales behave as before.
 
 Role policy. No permission changes. The refusal applies to every role, the owner included.
 
