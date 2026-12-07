@@ -5,6 +5,7 @@ import { nextManualLetterStep } from "./manualFinanceLetterActions";
 import type { FinanceDecisionWiring } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
 import type { FinancedCreditStatus } from "./useFinancedCreditDecision";
+import { isCashDealRail } from "./cashDealRail";
 
 type FinancedDeal = NonNullable<
   FunctionReturnType<typeof api.dealWorkspace.financedDealCockpit>
@@ -19,6 +20,8 @@ export function buildEarlyDealStep({
   liveStage,
   handoverStage,
   isOwnDeal,
+  // Fail closed: a caller that does not say otherwise is refused as the salesperson.
+  selfApprovalRefused = isOwnDeal,
   canApproveApplication,
   canReviewApplication,
   canViewApplications,
@@ -34,6 +37,8 @@ export function buildEarlyDealStep({
   liveStage?: FinancedDeal["stages"][number];
   handoverStage?: FinancedDeal["stages"][number];
   isOwnDeal: boolean;
+  /** `updateStatus(APPROVED)` refuses this caller as the deal's salesperson (`ownDealApproval`; a genuine owner on CASH is not). */
+  selfApprovalRefused?: boolean;
   canApproveApplication: boolean;
   canReviewApplication: boolean;
   canViewApplications: boolean;
@@ -157,9 +162,13 @@ export function buildEarlyDealStep({
   const cashDealAwaitingApproval =
     liveStage?.key === "HANDOVER" &&
     (deal.status === "PENDING_DOCS" || deal.status === "UNDER_REVIEW") &&
-    deal.stages.some((stage) => stage.key === "CREDIT_DECISION" && stage.state === "NOT_APPLICABLE");
+    isCashDealRail(deal.stages);
   if (liveStage && (liveStage.key === "CREDIT_DECISION" || cashDealAwaitingApproval)) {
     const stageKey = liveStage.key;
+    // A cash deal is the dealership's own approval, not a lender's decision: its action and its "who acts" reason say so.
+    const needsPermissionKey = cashDealAwaitingApproval
+      ? "CashDealDecisionNeedsPermission"
+      : "CreditDecisionNeedsPermission";
     if (deal.status === "PENDING_DOCS") {
       return {
         stageKey,
@@ -169,12 +178,14 @@ export function buildEarlyDealStep({
         },
         unavailableReasonKey: canReviewApplication
           ? undefined
-          : "CreditDecisionNeedsPermission",
+          : needsPermissionKey,
       };
     }
     if (deal.status === "UNDER_REVIEW") {
       const openCreditDialog = {
-        actionKey: "RecordCreditDecisionAction",
+        actionKey: cashDealAwaitingApproval
+          ? "ApproveCashDealAction"
+          : "RecordCreditDecisionAction",
         onStart: openCredit,
       };
       // SCRUM-417 (G6): the server refuses the APPROVAL while a required
@@ -196,13 +207,27 @@ export function buildEarlyDealStep({
           unavailableReasonKey: documentsStepReason,
         };
       }
+      // A cash deal's dialog offers ONLY the approval (no rejection, SCRUM-455), so the step is gated on what the server
+      // checks for it: the approve permission, then the self-approval rule. Otherwise the dialog would open with nothing
+      // the caller can choose. A financed deal keeps both outcomes, so a reviewer may still open it to record a rejection.
+      if (cashDealAwaitingApproval) {
+        return {
+          stageKey,
+          ...openCreditDialog,
+          unavailableReasonKey: !canApproveApplication
+            ? "CashDealApproveNeedsPermission"
+            : selfApprovalRefused
+              ? "CashDealOwnDeal"
+              : undefined,
+        };
+      }
       return {
         stageKey,
         ...openCreditDialog,
         unavailableReasonKey:
           canApproveApplication || canReviewApplication
             ? undefined
-            : "CreditDecisionNeedsPermission",
+            : needsPermissionKey,
       };
     }
     return undefined;

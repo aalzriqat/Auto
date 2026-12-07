@@ -1,0 +1,45 @@
+{
+  "id": "owner-own-deal-without-cash-mode-not-self-approvable",
+  "fingerprint": "f425232ced4623c6e18ea69b3a86010ea0816185b0f13c873e76ad7f9a0fff8e",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-seat-r1",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "dealCockpit.selfApprovalRefused",
+      "input": {
+        "callerIsSalesperson": true,
+        "impersonated": false,
+        "quoteMode": "none"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "selfApprovalRefused",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/ownDealApproval.test.ts",
+    "testName": "an owner's own deal with no recorded mode stays refused: the server requires CASH exactly"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/ownDealApproval.ts"
+  ]
+}

@@ -32,6 +32,7 @@ import { formatDealNumber } from "@/convex/utils/dealNumberFormat";
 import { isRt11DoorDisabled } from "@/convex/utils/rt11DoorContainment";
 import { SETTLED_FINANCE_STATUSES } from "@/convex/utils/financeStatuses";
 import { useFinancedCreditDecision } from "./useFinancedCreditDecision";
+import { useOwnDealApproval } from "./ownDealApproval";
 import { useDealExitActions } from "./useDealExitActions";
 import {
   useDealSupplierSettlementActions,
@@ -259,8 +260,7 @@ export function DealCockpit({
     trackRecorded,
     t,
   });
-  const isOwnDeal =
-    membership?.userId != null && membership.userId === app?.salespersonId;
+  const ownDeal = useOwnDealApproval(orgId, app); // B1: owner ruling c26609
   const exitActions = useDealExitActions({
     orgId,
     applicationId,
@@ -433,7 +433,7 @@ export function DealCockpit({
     deal,
     app,
     permissionsLoading,
-    isOwnDeal,
+    ownDeal,
     access: {
       canApproveApplication,
       canReviewApplication,
@@ -525,7 +525,7 @@ export function DealCockpit({
           ...creditActions.dialog,
           canApprove: canApproveApplication,
           canReject: canReviewApplication,
-          isOwnDeal,
+          isOwnDeal: ownDeal.selfApprovalRefused,
           documentsIncomplete: documentWorkflow.documentsIncomplete,
         }}
         cancel={exitActions.cancel}
