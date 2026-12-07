@@ -35,11 +35,15 @@ export const ESTAR_RETIRED_STAYS_ARCHIVED_MESSAGE =
 export const EstarRetiredCode = {
   NOT_REVERSIBLE: "ESTAR_RETIRED_NOT_REVERSIBLE",
   STAYS_ARCHIVED: "ESTAR_RETIRED_VEHICLE_STAYS_ARCHIVED",
+  NOT_DELETABLE: "ESTAR_RETIRED_VEHICLE_NOT_DELETABLE",
 } as const;
 type EstarRetiredCode = typeof EstarRetiredCode[keyof typeof EstarRetiredCode];
 const refuse = (code: EstarRetiredCode, message: string): never => {
   throw new ConvexError<AppErrorData<EstarRetiredCode>>({ code, message });
 };
+
+export const ESTAR_RETIRED_NOT_DELETABLE_MESSAGE =
+  "This vehicle is the duplicated opening stock row that was retired from stock. It cannot be deleted. Nothing was changed.";
 
 export function refuseEstarRetiredReversal(): never {
   return refuse(EstarRetiredCode.NOT_REVERSIBLE, ESTAR_RETIRED_NOT_REVERSIBLE_MESSAGE);
@@ -62,6 +66,20 @@ export async function assertRetiredStaysArchived(
   ctx: QueryCtx | MutationCtx, vehicle: Pick<Doc<"vehicles">, "_id" | "orgId" | "status">, nextStatus: string | undefined,
 ): Promise<void> {
   if (vehicle.status !== "ARCHIVED" || nextStatus === undefined || nextStatus === "ARCHIVED") return;
+  if (await isRetiredVehicle(ctx, vehicle)) refuse(EstarRetiredCode.STAYS_ARCHIVED, ESTAR_RETIRED_STAYS_ARCHIVED_MESSAGE);
+}
+
+/** True when the vehicle is the row the retirement event retired: one indexed read of its idempotency key. */
+async function isRetiredVehicle(ctx: QueryCtx | MutationCtx, vehicle: Pick<Doc<"vehicles">, "_id" | "orgId">): Promise<boolean> {
   const event = await ctx.db.query("accountingEvents").withIndex("by_org_idempotency", (q) => q.eq("orgId", vehicle.orgId).eq("idempotencyKey", estarRetiredKey(String(vehicle._id)))).first();
-  if (event !== null && event.status === "POSTED") refuse(EstarRetiredCode.STAYS_ARCHIVED, ESTAR_RETIRED_STAYS_ARCHIVED_MESSAGE);
+  return event !== null && event.status === "POSTED";
+}
+
+/**
+ * Deleting the retired row (a soft delete hides it from the opening allocation readback, which then reports its record as unavailable)
+ * is refused at the one vehicle delete door (vehicles.softDelete, through assertVehicleDeletionAllowed). Deleting a whole organisation
+ * (adminOrgs) removes every row of it and is not a row-level door.
+ */
+export async function assertRetiredNotDeleted(ctx: QueryCtx | MutationCtx, vehicle: Pick<Doc<"vehicles">, "_id" | "orgId">): Promise<void> {
+  if (await isRetiredVehicle(ctx, vehicle)) refuse(EstarRetiredCode.NOT_DELETABLE, ESTAR_RETIRED_NOT_DELETABLE_MESSAGE);
 }

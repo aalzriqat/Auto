@@ -10,6 +10,10 @@ const messages = defineBilingualMessages({
     "This vehicle is the duplicated opening stock row that was retired from stock. It cannot be restored. Nothing was changed.",
     "هذه المركبة هي صف المخزون الافتتاحي المكرر الذي سُحب من المخزون. لا يمكن استعادتها. لم يتغيّر أي شيء.",
   ],
+  ServerError_ESTAR_RETIRED_VEHICLE_NOT_DELETABLE: [
+    "This vehicle is the duplicated opening stock row that was retired from stock. It cannot be deleted. Nothing was changed.",
+    "هذه المركبة هي صف المخزون الافتتاحي المكرر الذي سُحب من المخزون. لا يمكن حذفها. لم يتغيّر أي شيء.",
+  ],
 });
 
 export const scrum1082ErrorsEn = messages.en;

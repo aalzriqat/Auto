@@ -2,10 +2,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getCumulativeBalancesAsOf } from "../accounting/accountSnapshots";
 import { SYSTEM_KEYS } from "./defaultChart";
+import { toMinorUnits } from "./money";
 import { checkPostingAllowed } from "./postingPeriod";
 import { itemEvents, readBackProblems } from "./scrum1019Inspection";
 import { SCRUM1019_ITEMS } from "./scrum1019Items";
-import { SCRUM1082_ORG_ID, SCRUM1082_TARGETS } from "./scrum1082Targets";
+import { SCRUM1082_CURRENCY, SCRUM1082_ORG_ID, SCRUM1082_TARGETS } from "./scrum1082Targets";
+import { computeVehicleCapitalizedCost } from "./vehicleCost";
 
 /**
  * SCRUM-1082 (ONE-TIME, removable): everything the retirement of the duplicated E-Star opening row is pinned to, read from the
@@ -31,6 +33,40 @@ export async function estarLedger(ctx: Ctx, orgId: Id<"organizations">, asOf: nu
     inventoryMinor: net[SYSTEM_KEYS.VEHICLE_INVENTORY] ?? 0, suspenseMinor: net[SYSTEM_KEYS.OPENING_SUSPENSE] ?? 0,
     cashMinor: net[SYSTEM_KEYS.CASH_ON_HAND] ?? 0,
   };
+}
+
+/**
+ * The bound of the in-apply tie-out: at most this many in-stock vehicles of one organisation. Production holds 25 vehicles in all (read
+ * 2026-12-07), so 400 is 16 times its size and stays far under Convex's per-transaction read limits (each vehicle reads its own
+ * expenses). Past it the evidence is TRUNCATED and the check refuses: it never reports a partial sum as a reconciliation.
+ */
+export const ESTAR_TIEOUT_MAX_VEHICLES = 400;
+const IN_STOCK_STATUSES = ["AVAILABLE", "RESERVED", "IN_INSPECTION", "IN_REPAIR", "SOURCING"] as const;
+
+/**
+ * A bounded, strict form of the inventory-vs-ledger tie-out (the report `vehicleInventoryReconciliation` reads without a bound; the
+ * plan still prints that report). Vehicle Inventory (1400) as of now, from the period snapshots, must equal the capitalised cost of every
+ * vehicle still in stock; any difference, a read that fails, or more vehicles than the bound refuses. Stricter than the report on
+ * purpose: it does not net a named manual-journal amount.
+ */
+export async function estarTieOutProblems(ctx: Ctx, orgId: Id<"organizations">): Promise<string[]> {
+  try {
+    const stock: Doc<"vehicles">[] = [];
+    for (const status of IN_STOCK_STATUSES) {
+      const rows = await ctx.db.query("vehicles").withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", status)).take(ESTAR_TIEOUT_MAX_VEHICLES + 1);
+      stock.push(...rows.filter((v) => !v.isDeleted && v.sourceType !== "SOURCED"));
+      if (stock.length > ESTAR_TIEOUT_MAX_VEHICLES) return [`tie-out evidence truncated: more than ${ESTAR_TIEOUT_MAX_VEHICLES} vehicles in stock; refusing`];
+    }
+    let subledgerMinor = 0;
+    for (const vehicle of stock) {
+      const cost = await computeVehicleCapitalizedCost(ctx, vehicle);
+      if (cost > 0) subledgerMinor += toMinorUnits(cost, SCRUM1082_CURRENCY);
+    }
+    const ledgerMinor = (await estarLedger(ctx, orgId, Date.now())).inventoryMinor;
+    return ledgerMinor === subledgerMinor ? [] : [`the inventory-vs-ledger tie-out does not reconcile: 1400 is ${ledgerMinor}, the vehicles in stock cost ${subledgerMinor}`];
+  } catch {
+    return ["tie-out evidence unavailable: the read failed; refusing"];
+  }
 }
 
 async function vehicleProblems(ctx: Ctx, orgId: Id<"organizations">, phase: EstarPhase): Promise<string[]> {
@@ -112,5 +148,6 @@ export async function estarProblems(ctx: Ctx, orgId: Id<"organizations">, phase:
   const want = phase === "before" ? before : { inventoryMinor: before.inventoryMinor - amountMinor, suspenseMinor: before.suspenseMinor + amountMinor };
   if (ledger.inventoryMinor !== want.inventoryMinor) problems.push(`pin: 1400 is ${ledger.inventoryMinor}, expected ${want.inventoryMinor}`);
   if (ledger.suspenseMinor !== want.suspenseMinor) problems.push(`pin: 1900 is ${ledger.suspenseMinor}, expected ${want.suspenseMinor}`);
+  problems.push(...await estarTieOutProblems(ctx, orgId));
   return problems;
 }

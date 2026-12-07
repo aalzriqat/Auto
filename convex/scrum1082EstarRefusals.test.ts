@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { makeFunctionReference } from "convex/server";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
-import { applyRef, newAllow, NOV_END, seedEstarWorld, type EstarWorld } from "../test-utils/scrum1082Fixture";
+import { applyRef, newAllow, NOV_END, planRef, seedEstarWorld, type EstarWorld } from "../test-utils/scrum1082Fixture";
 import { DEC_2_NOON, HARNESS_MODULES, postEventRef, reverseDirectRef, reverseWorkflowRef } from "../test-utils/scrum1083Fixture";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -45,6 +45,7 @@ const allTables = Object.keys(schema.tables);
 const undoRef = makeFunctionReference<"mutation", { actorId: Id<"users">; mode: "rehearse" | "apply"; direction: "apply" | "undo"; itemIds: string[]; now: number }, unknown>("__scrum1019WrappedHarness:runWrapped");
 const NOT_REVERSIBLE = "ESTAR_RETIRED_NOT_REVERSIBLE";
 const STAYS_ARCHIVED = "ESTAR_RETIRED_VEHICLE_STAYS_ARCHIVED";
+const NOT_DELETABLE = "ESTAR_RETIRED_VEHICLE_NOT_DELETABLE";
 
 let counter = 0;
 const seed = async (): Promise<EstarWorld> => {
@@ -77,6 +78,11 @@ async function refuses(w: EstarWorld, attempt: () => Promise<unknown>, pattern: 
   expect(typeof pattern === "string" ? text.includes(pattern) : pattern.test(text), `refusal text was: ${text}`).toBe(true);
   expect(await dbSnapshot(w.t, allTables)).toEqual(before);
 }
+/** Another stock car bought for cash after the retirement date: the books and the stock list both gain it. */
+const otherCar = (w: EstarWorld, tag: string) => w.asOwner.mutation(api.vehicles.create, {
+  orgId: w.orgId, idempotencyKey: `other-${tag}`, vin: `KAB${tag.toUpperCase().replace(/[IOQ]/g, "X")}00000000000`.slice(0, 17), make: "Other", model: "Car", year: 2023, mileage: 0, color: "White",
+  fuelType: "Petrol", transmission: "Automatic", sellingPrice: 2000, status: "AVAILABLE", sourceType: "STOCK", purchasePrice: 1000, purchasePaymentMethod: "CASH",
+});
 const retirementEvent = async (w: EstarWorld): Promise<Doc<"accountingEvents">> =>
   (await w.t.run((ctx) => ctx.db.query("accountingEvents").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect())).find((e) => e.eventType === "OPENING_STOCK_DUPLICATE_RETIRED")!;
 
@@ -145,12 +151,26 @@ describe("A1 cannot be undone under the retirement, and row A cannot be restored
     await w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1082", mode: "apply" });
     await refuses(w, () => w.asOwner.mutation(api.vehicleRequests.resolve, { orgId: w.orgId, requestId, status: "APPROVED" }), STAYS_ARCHIVED);
   });
-  test("an archived vehicle that was never retired can still be restored (the guard is only for the retired row)", async () => {
-    const w = await seed();
-    await w.t.run((ctx) => ctx.db.patch(w.rowB, { status: "ARCHIVED" }));
-    await w.asOwner.mutation(api.vehicles.update, { orgId: w.orgId, vehicleId: w.rowB, status: "AVAILABLE" }).then(() => undefined, (e: Refusal) => {
-      expect(textOf(e)).not.toContain(STAYS_ARCHIVED);
-    });
+  test("control: an archived vehicle that was never retired can still be restored, and its status is AVAILABLE afterwards", async () => {
+    const w = await applied();
+    const other = await otherCar(w, "restore");
+    await w.asOwner.mutation(api.vehicles.update, { orgId: w.orgId, vehicleId: other, status: "ARCHIVED" });
+    expect((await w.t.run((ctx) => ctx.db.get(other)))?.status).toBe("ARCHIVED");
+    await w.asOwner.mutation(api.vehicles.update, { orgId: w.orgId, vehicleId: other, status: "AVAILABLE" });
+    expect((await w.t.run((ctx) => ctx.db.get(other)))?.status).toBe("AVAILABLE");
+  });
+  test("the retired row cannot be soft-deleted and its opening allocation still reads back", async () => {
+    const w = await applied();
+    await refuses(w, () => w.asOwner.mutation(api.vehicles.softDelete, { orgId: w.orgId, vehicleId: w.rowA }), NOT_DELETABLE);
+    expect(await w.asOwner.query(api.accountingCutover.postedOpeningAllocationReadback, { orgId: w.orgId })).toMatchObject({ rows: [{ recordAvailable: true }] });
+    expect((await w.t.run((ctx) => ctx.db.get(w.rowA)))?.isDeleted).toBeUndefined();
+  });
+  test("control: an archived vehicle that was never retired can still be soft-deleted", async () => {
+    const w = await applied();
+    const other = await otherCar(w, "delete");
+    await w.asOwner.mutation(api.vehicles.update, { orgId: w.orgId, vehicleId: other, status: "ARCHIVED" });
+    await w.asOwner.mutation(api.vehicles.softDelete, { orgId: w.orgId, vehicleId: other });
+    expect((await w.t.run((ctx) => ctx.db.get(other)))?.isDeleted).toBe(true);
   });
 });
 
@@ -215,6 +235,53 @@ describe("the door refuses every drifted baseline and writes nothing", () => {
     await refuses(w, apply(w), /SCRUM-1082|SCRUM-1019|could not be verified/);
   });
 
+  test("another stock car archived without a ledger entry makes the tie-out fail, and apply refuses", async () => {
+    const w = await seed();
+    const other = await otherCar(w, "tie");
+    await w.asOwner.mutation(api.vehicles.update, { orgId: w.orgId, vehicleId: other, status: "ARCHIVED" });
+    expect((await w.t.query(planRef, { confirm: "SCRUM-1082" })).problems.filter((p) => p.startsWith("the inventory-vs-ledger tie-out does not reconcile"))).toHaveLength(2);
+    await refuses(w, apply(w), /tie-out does not reconcile/);
+  });
+  test("control: another stock car that is booked and still in stock does not block the apply", async () => {
+    const w = await seed();
+    await otherCar(w, "booked");
+    expect(await w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1082", mode: "apply" })).toMatchObject({ alreadyApplied: false });
+  });
+  test("more stock vehicles than the bound is TRUNCATED evidence and apply refuses", async () => {
+    const w = await seed();
+    const row = (await w.t.run((ctx) => ctx.db.get(w.rowB)))!;
+    await w.t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = row;
+      void _id; void _creationTime;
+      for (let i = 0; i < 401; i += 1) await ctx.db.insert("vehicles", { ...copy, vin: `TRUNC${String(i).padStart(12, "0")}`, status: "AVAILABLE", soldBySaleId: undefined });
+    });
+    await refuses(w, apply(w), /truncated/);
+  });
+  describe.each(["ACTIVE", "RELEASED"] as const)("a %s commitment claim on row A", (status) => {
+    const claim = (w: EstarWorld) => w.t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", { orgId: w.orgId, firstName: "Probe", lastName: "Customer" });
+      const rootId = await ctx.db.insert("commitmentRoots", { orgId: w.orgId, vehicleId: w.rowA, customerId, status: status === "ACTIVE" ? "OPEN" : "RELEASED", openedAt: Date.now(), openedBy: w.ownerId } as never);
+      await ctx.db.insert("vehicleCommitmentClaims", { orgId: w.orgId, rootId, vehicleId: w.rowA, evidenceKind: "RESERVATION", status, createdAt: Date.now(), createdBy: w.ownerId } as never);
+    });
+    test(status === "ACTIVE" ? "refuses the apply and writes nothing" : "control: does not block the apply", async () => {
+      const w = await seed();
+      await claim(w);
+      if (status === "ACTIVE") await refuses(w, apply(w), /live commitment/);
+      else expect(await w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1082", mode: "apply" })).toMatchObject({ alreadyApplied: false });
+    });
+  });
+  test.each<[string, (w: EstarWorld) => Promise<void>]>([
+    ["row A is deleted", (w) => w.t.run(async (ctx) => { await ctx.db.patch(w.rowA, { isDeleted: true }); })],
+    ["row A's opening row link changed", (w) => w.t.run(async (ctx) => { await ctx.db.patch(w.rowA, { openingStockRowId: 99 }); })],
+    ["row A's opening import link changed", (w) => w.t.run(async (ctx) => { await ctx.db.patch(w.rowA, { openingStockImportId: "another-import" }); })],
+    ["the acquisition event pin is another event", async (w) => { allow.targets = { ...w.targets, kept: { ...w.targets.kept, acquisitionEventId: String(w.a1EventId) } }; }],
+    ["the acquisition journal number pin differs", async (w) => { allow.targets = { ...w.targets, kept: { ...w.targets.kept, acquisitionJournalNumber: "JE-WRONG" } }; }],
+    ["the sale journal number pin differs", async (w) => { allow.targets = { ...w.targets, kept: { ...w.targets.kept, saleJournalNumber: "JE-WRONG" } }; }],
+  ])("%s", async (_name, drift) => {
+    const w = await seed();
+    await drift(w);
+    await refuses(w, apply(w), /SCRUM-1082|could not be verified/);
+  });
   test("a wrong confirm, a stranger, a disabled owner and an unpinned organisation are each refused", async () => {
     const w = await seed();
     await refuses(w, () => w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1081", mode: "apply" }), /confirm/);
