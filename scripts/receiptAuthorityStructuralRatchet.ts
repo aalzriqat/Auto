@@ -152,8 +152,6 @@ export const MERGE_HELPERS_MODULE = "convex/utils/mergeHelpers.ts";
 export const SCHEMA_MODULE = "convex/schema.ts";
 export const ADMIN_DATA_MODULE = "convex/adminData.ts";
 export const ORG_FINANCIAL_RESET_MODULE = "convex/utils/orgFinancialReset/resetTables.ts";
-/** Where `RESET_TABLES` lived before SCRUM-1108; read only at revisions that predate the module above. */
-export const LEGACY_ORG_FINANCIAL_RESET_MODULE = "convex/orgFinancialReset.ts";
 export const ADMIN_ORGS_MODULE = "convex/adminOrgs.ts";
 
 export const REWRITE_REGISTRY = "CUSTOMER_REFERENCING_TABLES";
@@ -1102,9 +1100,7 @@ export function checkStructuralRatchet(source: SourceProvider): RatchetReport {
 
   /* ---- R5: present in BOTH destructive lifecycle manifests (ratcheted) ---- */
   if (surface === "PRESENT") {
-    // A revision that has the new module is read there only: if the manifest is missing from it, that is a violation,
-    // never a reason to fall back. The legacy file is read only where the new module does not exist at all.
-    const resetText = source.read(ORG_FINANCIAL_RESET_MODULE) ?? source.read(LEGACY_ORG_FINANCIAL_RESET_MODULE);
+    const resetText = source.read(ORG_FINANCIAL_RESET_MODULE) ?? source.read("convex/orgFinancialReset.ts"); // legacy path, only where the new module is absent (pre-SCRUM-1108 revisions)
     const deletionText = source.read(ADMIN_ORGS_MODULE);
     const resetRead =
       resetText === null
