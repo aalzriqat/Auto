@@ -307,6 +307,28 @@ export const dealStageMessages = defineBilingualMessages({
     "A cash deal has no lender, so it is not rejected. To stop it, cancel the deal.",
     "لا توجد جهة تمويل في الصفقة النقدية، لذلك لا تُرفض. لإيقافها، ألغِ الصفقة.",
   ],
+  /**
+   * SCRUM-455: the same dialog and cockpit step on a CASH deal. The dealership's manager approves the sale itself; no
+   * finance company decides anything, so none of these lines may name one.
+   */
+  ApproveCashDealAction: ["Approve this cash deal", "اعتماد الصفقة النقدية"],
+  CashDealApprovalTitle: ["Approve this cash deal", "اعتماد الصفقة النقدية"],
+  CashDealApprovalDesc: [
+    "A manager approves the sale before the car is handed over. The customer pays the dealership directly.",
+    "يعتمد المدير البيع قبل تسليم السيارة، والعميل يدفع للمعرض مباشرة.",
+  ],
+  CashDealApproveOption: ["Approve the sale", "اعتماد البيع"],
+  CashDealApproveHint: ["The deal moves on to the handover.", "بعد الاعتماد تنتقل الصفقة إلى تسليم السيارة."],
+  CashDealApproveConfirm: ["Approve", "اعتماد"],
+  CashDealApproveNeedsPermission: ["A Manager approves cash deals.", "يعتمد المدير الصفقات النقدية."],
+  CashDealOwnDeal: [
+    "You opened this deal, so another Manager approves it.",
+    "أنت من فتح هذه الصفقة، لذا يعتمدها مدير آخر.",
+  ],
+  CashDealDecisionNeedsPermission: [
+    "A Manager reviews and approves cash deals.",
+    "يراجع المدير الصفقات النقدية ويعتمدها.",
+  ],
 
   /**
    * Why the DISBURSEMENT step offers no button to this caller. The

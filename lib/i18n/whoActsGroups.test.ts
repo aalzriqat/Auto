@@ -81,6 +81,16 @@ const NOTES: Record<string, { server: string; anyOf: Permission[][] }> = {
     server: "convex/applications.ts:2895-2897 updateStatus APPROVED, refuses the salesperson",
     anyOf: APPROVE,
   },
+  // SCRUM-455: a cash deal goes through the same `updateStatus` guards; only the words differ (no lender).
+  CashDealDecisionNeedsPermission: {
+    server: "convex/applications.ts:261-267 updateStatus (REVIEW: UNDER_REVIEW, APPROVE: APPROVED) on a cash deal",
+    anyOf: [[P.REVIEW_FINANCE_APPLICATION], [P.APPROVE_FINANCE_APPLICATION]],
+  },
+  CashDealApproveNeedsPermission: { server: "convex/applications.ts:265-267 updateStatus APPROVED on a cash deal", anyOf: APPROVE },
+  CashDealOwnDeal: {
+    server: "updateStatus APPROVED on a cash deal, refuses the salesperson like a financed one",
+    anyOf: APPROVE,
+  },
   HandoverBlockedNeedsApproval: { server: "convex/applications.ts:2895 updateStatus APPROVED", anyOf: APPROVE },
   // ALL-OF, not any-of: a default MANAGER lacks VIEW_FINANCE, so only the owner can act.
   GapResolutionNeedsPermission: {

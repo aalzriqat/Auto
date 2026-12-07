@@ -37,6 +37,31 @@ import {
  */
 export type CreditDecision = "APPROVED" | "REJECTED";
 
+/**
+ * The dialog's words, by deal kind. A financed deal records the finance
+ * company's decision; a cash deal (SCRUM-455) is the dealership's own approval
+ * of the sale, so none of its lines may name a lender or financing. Chosen by
+ * the server's verdict on the rail (`isCashDealRail`), never re-derived here.
+ */
+const FINANCED_COPY = {
+  title: "RecordCreditDecisionTitle",
+  description: "RecordCreditDecisionDesc",
+  approveLabel: "CreditDecisionApproved",
+  approveHint: "CreditDecisionApprovedHint",
+  approveNeedsPermission: "CreditDecisionApproveNeedsPermission",
+  ownDeal: "CreditDecisionOwnDeal",
+  confirm: "RecordCreditDecisionConfirm",
+} as const;
+const CASH_DEAL_COPY = {
+  title: "CashDealApprovalTitle",
+  description: "CashDealApprovalDesc",
+  approveLabel: "CashDealApproveOption",
+  approveHint: "CashDealApproveHint",
+  approveNeedsPermission: "CashDealApproveNeedsPermission",
+  ownDeal: "CashDealOwnDeal",
+  confirm: "CashDealApproveConfirm",
+} as const;
+
 export function CreditDecisionDialog({
   open,
   submitting,
@@ -116,17 +141,18 @@ function CreditDecisionBody({
   onSubmit: (decision: CreditDecision) => void | Promise<void>;
 }>) {
   const [decision, setDecision] = useState<CreditDecision | null>(null);
+  const copy = cashDeal ? CASH_DEAL_COPY : FINANCED_COPY;
   const approveUnavailable = !canApprove || isOwnDeal || documentsIncomplete;
   let approveReason: string | null = null;
-  if (!canApprove) approveReason = "CreditDecisionApproveNeedsPermission";
-  else if (isOwnDeal) approveReason = "CreditDecisionOwnDeal";
+  if (!canApprove) approveReason = copy.approveNeedsPermission;
+  else if (isOwnDeal) approveReason = copy.ownDeal;
   else if (documentsIncomplete) approveReason = "CreditApprovalNeedsDocuments";
   const outcomes = (
     [
       [
         "APPROVED",
-        "CreditDecisionApproved",
-        approveReason ?? "CreditDecisionApprovedHint",
+        copy.approveLabel,
+        approveReason ?? copy.approveHint,
         approveUnavailable,
       ],
       [
@@ -143,8 +169,8 @@ function CreditDecisionBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t("RecordCreditDecisionTitle")}</DialogTitle>
-        <DialogDescription>{t("RecordCreditDecisionDesc")}</DialogDescription>
+        <DialogTitle>{t(copy.title)}</DialogTitle>
+        <DialogDescription>{t(copy.description)}</DialogDescription>
       </DialogHeader>
 
       {/* Two outcomes as equals. `role="radio"` inside a `radiogroup`
@@ -152,7 +178,7 @@ function CreditDecisionBody({
             refused option stays VISIBLE with its reason rather than vanishing. */}
       <div
         role="radiogroup"
-        aria-label={t("RecordCreditDecisionTitle")}
+        aria-label={t(copy.title)}
         className="grid gap-2"
       >
         {outcomes.map(([value, labelKey, hintKey, unavailable]) => {
@@ -203,7 +229,7 @@ function CreditDecisionBody({
             if (decision) void onSubmit(decision);
           }}
         >
-          {t("RecordCreditDecisionConfirm")}
+          {t(copy.confirm)}
         </Button>
       </DialogFooter>
     </>

@@ -161,6 +161,10 @@ export function buildEarlyDealStep({
     isCashDealRail(deal.stages);
   if (liveStage && (liveStage.key === "CREDIT_DECISION" || cashDealAwaitingApproval)) {
     const stageKey = liveStage.key;
+    // A cash deal is the dealership's own approval, not a lender's decision: its action and its "who acts" reason say so.
+    const needsPermissionKey = cashDealAwaitingApproval
+      ? "CashDealDecisionNeedsPermission"
+      : "CreditDecisionNeedsPermission";
     if (deal.status === "PENDING_DOCS") {
       return {
         stageKey,
@@ -170,12 +174,14 @@ export function buildEarlyDealStep({
         },
         unavailableReasonKey: canReviewApplication
           ? undefined
-          : "CreditDecisionNeedsPermission",
+          : needsPermissionKey,
       };
     }
     if (deal.status === "UNDER_REVIEW") {
       const openCreditDialog = {
-        actionKey: "RecordCreditDecisionAction",
+        actionKey: cashDealAwaitingApproval
+          ? "ApproveCashDealAction"
+          : "RecordCreditDecisionAction",
         onStart: openCredit,
       };
       // SCRUM-417 (G6): the server refuses the APPROVAL while a required
@@ -203,7 +209,7 @@ export function buildEarlyDealStep({
         unavailableReasonKey:
           canApproveApplication || canReviewApplication
             ? undefined
-            : "CreditDecisionNeedsPermission",
+            : needsPermissionKey,
       };
     }
     return undefined;
