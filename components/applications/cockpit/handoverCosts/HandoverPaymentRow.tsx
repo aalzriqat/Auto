@@ -5,7 +5,6 @@ import type {
   HandoverCostLine,
   DirectPaymentBankOptions,
   DirectHandoverPayment,
-  FeeInputLimits,
 } from "./types";
 import { DirectPaymentForm } from "./DirectPaymentForm";
 
@@ -19,7 +18,6 @@ import { DirectPaymentForm } from "./DirectPaymentForm";
  *   - no actual: record the amount first.
  */
 export function HandoverPaymentRow({
-  limits,
   line,
   money,
   denominationCode,
@@ -38,7 +36,6 @@ export function HandoverPaymentRow({
   onPendingChange,
   onSubmit,
 }: Readonly<{
-  limits: FeeInputLimits;
   line: HandoverCostLine;
   money: (minor: number, currency: string) => string;
   bankOptions: DirectPaymentBankOptions;
@@ -310,7 +307,6 @@ export function HandoverPaymentRow({
       </div>
       {paying && payable && canRecord && (
         <DirectPaymentForm
-          limits={limits}
           line={line}
           money={money}
           bankOptions={bankOptions}

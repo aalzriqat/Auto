@@ -2,21 +2,16 @@ import type { ReactNode } from "react";
 import { Pencil, Trash2, CheckCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type {
-  HandoverCostLine,
-  HandoverCostsDenomination,
-  FeeInputLimits,
-} from "./types";
+import type { HandoverCostLine, HandoverCostsDenomination } from "./types";
 import { FEE_TYPE_LABEL, STATUS_LABEL } from "./constants";
 import { ActualForm } from "./ActualForm";
 import { VoidForm } from "./VoidForm";
 import { FeeVariance, LineFigures } from "./FeeFigures";
 import { ReconcileForm } from "./ReconcileForm";
 import type { HandoverCostsPanelProps } from "./panelProps";
-import { ReconciledHandoff } from "./ReconciledHandoff";
+import { ReconciledHandoff } from "./CostListParts";
 
 export function HandoverCostLineList({
-  limits,
   live,
   money,
   t,
@@ -41,7 +36,6 @@ export function HandoverCostLineList({
   onRecordActual,
   onVoid,
 }: Readonly<{
-  limits: FeeInputLimits;
   live: ReadonlyArray<HandoverCostLine>;
   scaleOf: (currency: string) => number;
   /** The execution fee's bound line while its section is drawn: that section acts on it, not this list. */
@@ -87,7 +81,6 @@ export function HandoverCostLineList({
           {reconcilingId === line._id &&
           line.actualAmountMinor !== undefined ? (
             <ReconcileForm
-              limits={limits}
               t={t}
               testId={`deal-handover-reconcile-${line._id}-form`}
               figures={
@@ -120,7 +113,6 @@ export function HandoverCostLineList({
             />
           ) : editingId === line._id ? (
             <ActualForm
-              limits={limits}
               line={line}
               scale={scaleOf(line.currency)}
               t={t}
@@ -132,7 +124,6 @@ export function HandoverCostLineList({
             />
           ) : voidingId === line._id ? (
             <VoidForm
-              limits={limits}
               t={t}
               onCancel={() => setVoidingId(null)}
               onSubmit={async (reason) => {

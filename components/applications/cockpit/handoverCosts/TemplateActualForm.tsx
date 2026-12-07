@@ -6,18 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { economicDateInputToMs, economicTodayDateInput } from "@/lib/dateInput";
-import type {
-  ExpectedHandoverRow,
-  ActualHandoverCost,
-  FeeInputLimits,
+import {
+  HandoverCostAttemptError,
+  type ExpectedHandoverRow,
+  type ActualHandoverCost,
 } from "./types";
 import { FEE_TYPE_LABEL } from "./constants";
-import { HandoverCostAttemptError } from "./HandoverCostAttemptError";
-import { parseMajor } from "./parseMajor";
-import { AmountRefusal } from "./AmountRefusal";
+import { parseMajor, AmountRefusal } from "./amountInput";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function TemplateActualForm({
-  limits,
   row,
   scale,
   currency,
@@ -25,7 +23,6 @@ export function TemplateActualForm({
   onCancel,
   onSubmit,
 }: Readonly<{
-  limits: FeeInputLimits;
   row: ExpectedHandoverRow;
   /** The scale of the deal's denomination — the amount is recorded in it. */
   scale: number;
@@ -35,6 +32,7 @@ export function TemplateActualForm({
   onCancel: (afterUnknown: boolean) => void;
   onSubmit: (values: ActualHandoverCost) => Promise<void>;
 }>) {
+  const limits = useFeeInputLimits();
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState("");
   const [reference, setReference] = useState("");

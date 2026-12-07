@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { economicDateInputToMs, economicTodayDateInput } from "@/lib/dateInput";
-import type {
-  HandoverCostLine,
-  DirectPaymentBankOptions,
-  DirectHandoverPayment,
-  FeeInputLimits,
+import {
+  HandoverCostAttemptError,
+  type HandoverCostLine,
+  type DirectPaymentBankOptions,
+  type DirectHandoverPayment,
 } from "./types";
 import {
   FEE_TYPE_LABEL,
@@ -19,10 +19,9 @@ import {
   BANK_PAYMENT_METHODS,
   selectClass,
 } from "./constants";
-import { HandoverCostAttemptError } from "./HandoverCostAttemptError";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function DirectPaymentForm({
-  limits,
   line,
   money,
   bankOptions,
@@ -31,7 +30,6 @@ export function DirectPaymentForm({
   onPendingChange,
   onSubmit,
 }: Readonly<{
-  limits: FeeInputLimits;
   line: HandoverCostLine;
   money: (minor: number, currency: string) => string;
   bankOptions: DirectPaymentBankOptions;
@@ -40,6 +38,7 @@ export function DirectPaymentForm({
   onPendingChange: (pending: boolean) => void;
   onSubmit: (values: DirectHandoverPayment) => Promise<void>;
 }>) {
+  const limits = useFeeInputLimits();
   const [intentId, setIntentId] = useState(() => crypto.randomUUID());
   const [method, setMethod] = useState<DirectPaymentMethodChoice | "">("");
   const [bankAccountId, setBankAccountId] = useState("");

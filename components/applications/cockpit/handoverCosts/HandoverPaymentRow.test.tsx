@@ -33,13 +33,6 @@ describe("HandoverPaymentRow", () => {
   test("an unpaid line shows the unpaid badge text", () => {
     render(
       <HandoverPaymentRow
-        limits={{
-          description: 100,
-          receiptReference: 100,
-          reconciliationNotes: 100,
-          voidReason: 100,
-          directPaymentReference: 100,
-        }}
         line={unpaidLine}
         money={(minor) => `${minor / 1000} JOD`}
         denominationCode="JOD"

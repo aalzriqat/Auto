@@ -11,7 +11,6 @@ import type {
   ExpectedHandoverRow,
   HandoverExecutionFee,
   ActualHandoverCost,
-  FeeInputLimits,
 } from "./types";
 import { FEE_TYPE_LABEL, STATUS_LABEL, selectClass } from "./constants";
 import {
@@ -42,7 +41,6 @@ import { ReconcileForm } from "./ReconcileForm";
  * other costs below, where its payment is recorded.
  */
 export function ExecutionFeeSection({
-  limits,
   fee,
   lines,
   currency,
@@ -63,7 +61,6 @@ export function ExecutionFeeSection({
   onCorrect,
   onRemove,
 }: Readonly<{
-  limits: FeeInputLimits;
   fee: HandoverExecutionFee;
   lines: ReadonlyArray<HandoverCostLine>;
   currency: string;
@@ -160,7 +157,6 @@ export function ExecutionFeeSection({
     >
       {mode === "RECORD" && onRecord ? (
         <TemplateActualForm
-          limits={limits}
           row={row}
           scale={scale}
           currency={currency}
@@ -176,7 +172,6 @@ export function ExecutionFeeSection({
         />
       ) : mode === "UNLINK" && bound && onUnlink ? (
         <VoidForm
-          limits={limits}
           t={t}
           copy={{
             title: "ExecutionFeeUnlink",
@@ -191,7 +186,6 @@ export function ExecutionFeeSection({
         />
       ) : openForm === "RECONCILE" && bound && boundActual && onReconcile ? (
         <ReconcileForm
-          limits={limits}
           t={t}
           testId="deal-execution-fee-reconcile-form"
           currentActualMinor={boundActual.minor}
@@ -207,7 +201,6 @@ export function ExecutionFeeSection({
         />
       ) : openForm === "CORRECT" && bound && onCorrect ? (
         <ActualForm
-          limits={limits}
           line={bound}
           scale={scale}
           t={t}
@@ -219,7 +212,6 @@ export function ExecutionFeeSection({
         />
       ) : openForm === "REMOVE" && bound && onRemove ? (
         <VoidForm
-          limits={limits}
           t={t}
           onCancel={onCloseForm}
           onSubmit={async (reason) => {

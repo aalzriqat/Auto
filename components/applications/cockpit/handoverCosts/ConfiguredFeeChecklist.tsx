@@ -7,7 +7,6 @@ import type {
   ExpectedHandoverRow,
   HandoverExpectedCosts,
   HandoverCostsDenomination,
-  FeeInputLimits,
 } from "./types";
 import { FEE_TYPE_LABEL, STATUS_LABEL } from "./constants";
 import { CostColumnHeadings } from "./CostListParts";
@@ -17,10 +16,9 @@ import { VoidForm } from "./VoidForm";
 import { FeeFigures, FeeVariance } from "./FeeFigures";
 import { ReconcileForm } from "./ReconcileForm";
 import type { HandoverCostsPanelProps } from "./panelProps";
-import { ReconciledHandoff } from "./ReconciledHandoff";
+import { ReconciledHandoff } from "./CostListParts";
 
 export function ConfiguredFeeChecklist({
-  limits,
   checklist,
   lines,
   money,
@@ -49,7 +47,6 @@ export function ConfiguredFeeChecklist({
   onRecordTemplateActual,
   onAbandonTemplateActual,
 }: Readonly<{
-  limits: FeeInputLimits;
   checklist: HandoverExpectedCosts;
   lines: ReadonlyArray<HandoverCostLine>;
   scaleOf: (currency: string) => number;
@@ -120,7 +117,6 @@ export function ConfiguredFeeChecklist({
             {recordingTemplateIndex === row.templateIndex &&
             onRecordTemplateActual ? (
               <TemplateActualForm
-                limits={limits}
                 row={row}
                 scale={scaleOf(checklist.currency)}
                 currency={checklist.currency}
@@ -336,7 +332,6 @@ export function ConfiguredFeeChecklist({
               lineFor(row) && (
                 <div className="mt-3">
                   <ActualForm
-                    limits={limits}
                     line={lineFor(row) as HandoverCostLine}
                     scale={scaleOf(row.actual.currency)}
                     t={t}
@@ -356,7 +351,6 @@ export function ConfiguredFeeChecklist({
               lineFor(row) && (
                 <div className="mt-3">
                   <VoidForm
-                    limits={limits}
                     t={t}
                     onCancel={() => setVoidingId(null)}
                     onSubmit={async (reason) => {
@@ -375,7 +369,6 @@ export function ConfiguredFeeChecklist({
               lineFor(row) && (
                 <div className="mt-3">
                   <ReconcileForm
-                    limits={limits}
                     t={t}
                     testId={`deal-handover-expected-reconcile-${row.templateIndex}-form`}
                     figures={

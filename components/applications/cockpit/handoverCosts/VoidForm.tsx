@@ -1,14 +1,13 @@
 "use client";
-import type { FeeInputLimits } from "./types";
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function VoidForm({
-  limits,
   t,
   onCancel,
   onSubmit,
@@ -18,13 +17,13 @@ export function VoidForm({
     confirm: "ConfirmRemoveCost",
   },
 }: Readonly<{
-  limits: FeeInputLimits;
   t: (key: string) => string;
   onCancel: () => void;
   onSubmit: (reason: string) => Promise<void>;
   /** Translation keys, for a reasoned action that is not removing the cost. */
   copy?: { title: string; note: string; confirm: string };
 }>) {
+  const limits = useFeeInputLimits();
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

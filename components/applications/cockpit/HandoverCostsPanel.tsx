@@ -5,13 +5,14 @@ import { Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import type {
-  ExecutionFeeForm,
-  HandoverCostLine,
-  NewHandoverCost,
-  AddIntent,
-  AddAttempt,
-  FeeInputLimits,
+import {
+  HandoverCostAttemptError,
+  type ExecutionFeeForm,
+  type HandoverCostLine,
+  type NewHandoverCost,
+  type AddIntent,
+  type AddAttempt,
+  type FeeInputLimits,
 } from "./handoverCosts/types";
 import {
   executionFeeAccess,
@@ -19,7 +20,6 @@ import {
   mayUndoCheck,
   executionFeeFormAvailable,
 } from "./handoverCosts/executionFeeAccess";
-import { HandoverCostAttemptError } from "./handoverCosts/HandoverCostAttemptError";
 import { CostColumnHeadings } from "./handoverCosts/CostListParts";
 import { AddForm } from "./handoverCosts/AddForm";
 import { ExecutionFeeSection } from "./handoverCosts/ExecutionFeeSection";
@@ -29,6 +29,7 @@ import { UnresolvedAttempts } from "./handoverCosts/UnresolvedAttempts";
 import { CostsTotals } from "./handoverCosts/CostsTotals";
 import { ConfiguredFeeChecklist } from "./handoverCosts/ConfiguredFeeChecklist";
 import { HandoverCostLineList } from "./handoverCosts/HandoverCostLineList";
+import { FeeInputLimitsContext } from "./handoverCosts/feeInputLimitsContext";
 import {
   MAX_DIRECT_PAYMENT_REFERENCE_CHARS,
   MAX_FEE_DESCRIPTION_CHARS,
@@ -353,7 +354,6 @@ export function HandoverCostsPanel({
     reconcilingId !== line._id &&
     !(feeForm !== null && line._id === boundFeeId) ? (
       <HandoverPaymentRow
-        limits={FEE_INPUT_LIMITS}
         line={line}
         money={money}
         denominationCode={denomination.code}
@@ -393,136 +393,176 @@ export function HandoverCostsPanel({
     ) : null;
 
   return (
-    <Card
-      data-testid="deal-handover-costs"
-      id="deal-handover-costs-panel"
-      // Marks work in progress for the cockpit: a stage change that moves this
-      // panel into the collapsed record must not hide an open form or an
-      // attempt whose outcome is not known.
-      data-active-task={
-        adding ||
-        unresolved.length > 0 ||
-        payingId !== null ||
-        recordingTemplateIndex !== null ||
-        editingId !== null ||
-        voidingId !== null ||
-        reconcilingId !== null ||
-        feeForm !== null
-          ? ""
-          : undefined
-      }
-      tabIndex={-1}
-      className="scroll-mt-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-3">
-        <div className="space-y-1">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Receipt className="h-4 w-4 shrink-0 text-money-out" aria-hidden />
-            {t("HandoverCostsHeading")}
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            {t("HandoverCostsNote")}
-          </p>
-          {/* Said at panel level, because the controls it explains are absent:
+    <FeeInputLimitsContext.Provider value={FEE_INPUT_LIMITS}>
+      <Card
+        data-testid="deal-handover-costs"
+        id="deal-handover-costs-panel"
+        // Marks work in progress for the cockpit: a stage change that moves this
+        // panel into the collapsed record must not hide an open form or an
+        // attempt whose outcome is not known.
+        data-active-task={
+          adding ||
+          unresolved.length > 0 ||
+          payingId !== null ||
+          recordingTemplateIndex !== null ||
+          editingId !== null ||
+          voidingId !== null ||
+          reconcilingId !== null ||
+          feeForm !== null
+            ? ""
+            : undefined
+        }
+        tabIndex={-1}
+        className="scroll-mt-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-3">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Receipt
+                className="h-4 w-4 shrink-0 text-money-out"
+                aria-hidden
+              />
+              {t("HandoverCostsHeading")}
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {t("HandoverCostsNote")}
+            </p>
+            {/* Said at panel level, because the controls it explains are absent:
               once the sale is recognized the server refuses every edit that
               would move what was posted, so none is offered. */}
-          {dealClosed && (
-            <p
-              className="text-xs text-amber-700 dark:text-amber-400"
-              data-testid="deal-handover-costs-frozen"
+            {dealClosed && (
+              <p
+                className="text-xs text-amber-700 dark:text-amber-400"
+                data-testid="deal-handover-costs-frozen"
+              >
+                {t("HandoverCostAfterCloseNote")}
+              </p>
+            )}
+          </div>
+          {canAdd && costs && !adding && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={submittingAny || costSource.kind === "LOADING"}
+              onClick={openAdd}
             >
-              {t("HandoverCostAfterCloseNote")}
-            </p>
+              <Plus className="h-4 w-4 me-1.5" />
+              {t("AddHandoverCost")}
+            </Button>
           )}
-        </div>
-        {canAdd && costs && !adding && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={submittingAny || costSource.kind === "LOADING"}
-            onClick={openAdd}
-          >
-            <Plus className="h-4 w-4 me-1.5" />
-            {t("AddHandoverCost")}
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {/* Unresolved attempts and the open form live OUTSIDE the rows branch:
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {/* Unresolved attempts and the open form live OUTSIDE the rows branch:
             a loading flicker or an unreadable moment must not hide either. */}
-        <UnresolvedAttempts
-          unresolved={unresolved}
-          money={money}
-          t={t}
-          submittingAny={submittingAny}
-          onAcknowledge={acknowledge}
-          onRetry={submitAdd}
-        />
-        {openIntent && (
-          <AddForm
-            limits={FEE_INPUT_LIMITS}
-            intent={openIntent}
-            attempt={openAttempt}
-            dealClosed={dealClosed}
-            costSource={costSource}
+          <UnresolvedAttempts
+            unresolved={unresolved}
+            money={money}
             t={t}
-            onCancel={() => void closeAddForm()}
-            onSubmit={(values) => submitAdd(openIntent, values)}
+            submittingAny={submittingAny}
+            onAcknowledge={acknowledge}
+            onRetry={submitAdd}
           />
-        )}
-        {costs === undefined ? (
-          <p className="text-sm text-muted-foreground">
-            {t(loading ? "HandoverCostsLoading" : "HandoverCostsUnavailable")}
-          </p>
-        ) : (
-          <>
-            {/* Compact totals first: estimated and actual are different facts
+          {openIntent && (
+            <AddForm
+              intent={openIntent}
+              attempt={openAttempt}
+              dealClosed={dealClosed}
+              costSource={costSource}
+              t={t}
+              onCancel={() => void closeAddForm()}
+              onSubmit={(values) => submitAdd(openIntent, values)}
+            />
+          )}
+          {costs === undefined ? (
+            <p className="text-sm text-muted-foreground">
+              {t(loading ? "HandoverCostsLoading" : "HandoverCostsUnavailable")}
+            </p>
+          ) : (
+            <>
+              {/* Compact totals first: estimated and actual are different facts
                 and are never combined — and never summed across currencies:
                 the server serves no summary over mixed rows, only the reason. */}
-            <CostsTotals
-              costs={costs}
-              expected={expected}
-              denomination={denomination}
-              money={money}
-              t={t}
-            />
-            <Separator />
-
-            {costs.executionFee && (
-              <ExecutionFeeSection
-                limits={FEE_INPUT_LIMITS}
-                fee={costs.executionFee}
-                lines={costs.lines}
-                currency={denomination.code}
-                scale={scaleOf(denomination.code)}
+              <CostsTotals
+                costs={costs}
+                expected={expected}
+                denomination={denomination}
                 money={money}
-                canManage={canManage && !dealClosed}
-                canReconcile={mayReconcile}
-                form={feeForm?.form ?? null}
-                busy={submittingAny || paymentPending}
-                onOpenForm={openFeeForm}
-                onCloseForm={() => setFeeForm(null)}
                 t={t}
-                onRecord={onRecordExecutionFee}
-                onAbandonRecord={onAbandonExecutionFee}
-                onLink={onLinkExecutionFee}
-                onUnlink={onUnlinkExecutionFee}
-                onReconcile={onReconcile}
-                onCorrect={onRecordActual}
-                onRemove={onVoid}
               />
-            )}
+              <Separator />
 
-            {/* The finance company's policy, as the deal froze it: one row per
+              {costs.executionFee && (
+                <ExecutionFeeSection
+                  fee={costs.executionFee}
+                  lines={costs.lines}
+                  currency={denomination.code}
+                  scale={scaleOf(denomination.code)}
+                  money={money}
+                  canManage={canManage && !dealClosed}
+                  canReconcile={mayReconcile}
+                  form={feeForm?.form ?? null}
+                  busy={submittingAny || paymentPending}
+                  onOpenForm={openFeeForm}
+                  onCloseForm={() => setFeeForm(null)}
+                  t={t}
+                  onRecord={onRecordExecutionFee}
+                  onAbandonRecord={onAbandonExecutionFee}
+                  onLink={onLinkExecutionFee}
+                  onUnlink={onUnlinkExecutionFee}
+                  onReconcile={onReconcile}
+                  onCorrect={onRecordActual}
+                  onRemove={onVoid}
+                />
+              )}
+
+              {/* The finance company's policy, as the deal froze it: one row per
                 configured fee — what it says, what was actually paid, and the
                 one action a row without an actual has. Nothing here is typed
                 as an expectation. */}
-            {expected && checklist && checklist.rows.length > 0 && (
-              <ConfiguredFeeChecklist
-                limits={FEE_INPUT_LIMITS}
-                checklist={checklist}
-                lines={costs.lines}
+              {expected && checklist && checklist.rows.length > 0 && (
+                <ConfiguredFeeChecklist
+                  checklist={checklist}
+                  lines={costs.lines}
+                  money={money}
+                  t={t}
+                  scaleOf={scaleOf}
+                  denomination={denomination}
+                  canManage={canManage}
+                  canReconcile={canReconcile}
+                  mayReconcile={mayReconcile}
+                  submittingAny={submittingAny}
+                  paymentPending={paymentPending}
+                  editingId={editingId}
+                  voidingId={voidingId}
+                  reconcilingId={reconcilingId}
+                  recordingTemplateIndex={recordingTemplateIndex}
+                  setEditingId={setEditingId}
+                  setVoidingId={setVoidingId}
+                  setReconcilingId={setReconcilingId}
+                  setRecordingTemplateIndex={setRecordingTemplateIndex}
+                  closeAddForm={closeAddForm}
+                  mayUndo={mayUndo}
+                  renderPaymentRow={paymentRow}
+                  onReconcile={onReconcile}
+                  onRecordActual={onRecordActual}
+                  onVoid={onVoid}
+                  onRecordTemplateActual={onRecordTemplateActual}
+                  onAbandonTemplateActual={onAbandonTemplateActual}
+                />
+              )}
+
+              {live.length === 0 && !adding && (
+                <p className="text-sm text-muted-foreground">
+                  {t("NoHandoverCosts")}
+                </p>
+              )}
+
+              {live.length > 0 && (
+                <CostColumnHeadings expectedLabel={t("CostEstimated")} t={t} />
+              )}
+              <HandoverCostLineList
+                live={live}
                 money={money}
                 t={t}
                 scaleOf={scaleOf}
@@ -535,60 +575,21 @@ export function HandoverCostsPanel({
                 editingId={editingId}
                 voidingId={voidingId}
                 reconcilingId={reconcilingId}
-                recordingTemplateIndex={recordingTemplateIndex}
                 setEditingId={setEditingId}
                 setVoidingId={setVoidingId}
                 setReconcilingId={setReconcilingId}
-                setRecordingTemplateIndex={setRecordingTemplateIndex}
                 closeAddForm={closeAddForm}
                 mayUndo={mayUndo}
+                sectionFeeId={sectionFeeId}
                 renderPaymentRow={paymentRow}
                 onReconcile={onReconcile}
                 onRecordActual={onRecordActual}
                 onVoid={onVoid}
-                onRecordTemplateActual={onRecordTemplateActual}
-                onAbandonTemplateActual={onAbandonTemplateActual}
               />
-            )}
-
-            {live.length === 0 && !adding && (
-              <p className="text-sm text-muted-foreground">
-                {t("NoHandoverCosts")}
-              </p>
-            )}
-
-            {live.length > 0 && (
-              <CostColumnHeadings expectedLabel={t("CostEstimated")} t={t} />
-            )}
-            <HandoverCostLineList
-              limits={FEE_INPUT_LIMITS}
-              live={live}
-              money={money}
-              t={t}
-              scaleOf={scaleOf}
-              denomination={denomination}
-              canManage={canManage}
-              canReconcile={canReconcile}
-              mayReconcile={mayReconcile}
-              submittingAny={submittingAny}
-              paymentPending={paymentPending}
-              editingId={editingId}
-              voidingId={voidingId}
-              reconcilingId={reconcilingId}
-              setEditingId={setEditingId}
-              setVoidingId={setVoidingId}
-              setReconcilingId={setReconcilingId}
-              closeAddForm={closeAddForm}
-              mayUndo={mayUndo}
-              sectionFeeId={sectionFeeId}
-              renderPaymentRow={paymentRow}
-              onReconcile={onReconcile}
-              onRecordActual={onRecordActual}
-              onVoid={onVoid}
-            />
-          </>
-        )}
-      </CardContent>
-    </Card>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </FeeInputLimitsContext.Provider>
   );
 }

@@ -6,24 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { economicDateInputToMs, economicTodayDateInput } from "@/lib/dateInput";
-import type {
-  HandoverCostLine,
-  ActualHandoverCost,
-  FeeInputLimits,
-} from "./types";
+import type { HandoverCostLine, ActualHandoverCost } from "./types";
 import { FEE_TYPE_LABEL } from "./constants";
-import { parseMajor } from "./parseMajor";
-import { AmountRefusal } from "./AmountRefusal";
+import { parseMajor, AmountRefusal } from "./amountInput";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function ActualForm({
-  limits,
   line,
   scale,
   t,
   onCancel,
   onSubmit,
 }: Readonly<{
-  limits: FeeInputLimits;
   line: HandoverCostLine;
   /** The scale of the LINE's own currency — the amount is patched onto that row. */
   scale: number;
@@ -31,6 +25,7 @@ export function ActualForm({
   onCancel: () => void;
   onSubmit: (values: ActualHandoverCost) => Promise<void>;
 }>) {
+  const limits = useFeeInputLimits();
   const [amount, setAmount] = useState(
     line.actualAmountMinor === undefined
       ? ""

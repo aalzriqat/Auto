@@ -1,14 +1,13 @@
 "use client";
-import type { FeeInputLimits } from "./types";
 
 import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function ReconcileForm({
-  limits,
   t,
   onCancel,
   onSubmit,
@@ -19,7 +18,6 @@ export function ReconcileForm({
   differs = false,
   testId,
 }: Readonly<{
-  limits: FeeInputLimits;
   t: (key: string) => string;
   onCancel: () => void;
   /** The check is submitted PINNED to the actual and evidence revision the form opened on. */
@@ -39,6 +37,7 @@ export function ReconcileForm({
   differs?: boolean;
   testId?: string;
 }>) {
+  const limits = useFeeInputLimits();
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

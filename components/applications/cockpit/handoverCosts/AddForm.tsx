@@ -12,7 +12,6 @@ import type {
   NewHandoverCost,
   AddIntent,
   AddAttempt,
-  FeeInputLimits,
 } from "./types";
 import {
   HANDOVER_FEE_TYPES,
@@ -27,12 +26,11 @@ import {
   PAYEE_LABEL,
   selectClass,
 } from "./constants";
-import { parseMajor } from "./parseMajor";
-import { AmountRefusal } from "./AmountRefusal";
+import { parseMajor, AmountRefusal } from "./amountInput";
 import { PaidBySection } from "./PaidBySection";
+import { useFeeInputLimits } from "./feeInputLimitsContext";
 
 export function AddForm({
-  limits,
   intent,
   attempt,
   dealClosed,
@@ -41,7 +39,6 @@ export function AddForm({
   onCancel,
   onSubmit,
 }: Readonly<{
-  limits: FeeInputLimits;
   /** Minted by the panel when the form opened; carries the captured denomination. */
   intent: AddIntent;
   /** The panel's record of this intent's attempt, or null before the first one. */
@@ -52,6 +49,7 @@ export function AddForm({
   onCancel: () => void;
   onSubmit: (values: NewHandoverCost) => Promise<void>;
 }>) {
+  const limits = useFeeInputLimits();
   const [feeType, setFeeType] = useState<HandoverFeeType>("OWNERSHIP_TRANSFER");
   const [treatment, setTreatment] = useState<HandoverTreatment>(
     defaultTreatmentFor("OWNERSHIP_TRANSFER"),

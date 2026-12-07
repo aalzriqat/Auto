@@ -12,9 +12,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { salesAr, salesEn } from "@/lib/i18n/domains/sales";
-import { HandoverCostAttemptError } from "./handoverCosts/HandoverCostAttemptError";
 import { HandoverCostsPanel } from "./HandoverCostsPanel";
-import type { DirectHandoverPayment, HandoverCostLine, HandoverCostsData, HandoverExecutionFee } from "./handoverCosts/types";
+import { HandoverCostAttemptError, type DirectHandoverPayment, type HandoverCostLine, type HandoverCostsData, type HandoverExecutionFee } from "./handoverCosts/types";
 
 const t = (key: string) => (salesEn as Record<string, string>)[key] ?? key;
 const money = (minor: number, currency: string) => `${(minor / 1000).toLocaleString("en-US")} ${currency}`;
