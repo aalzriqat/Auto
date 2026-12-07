@@ -10,7 +10,7 @@
  * mocked per function, so the real hook (`useOwnDealApproval`), workflow and dialog decide.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("@/components/providers/LanguageProvider", () => ({
@@ -68,6 +68,7 @@ vi.mock("@/components/ui/sonner", () => ({
 
 import { DealCockpit } from "./DealCockpit";
 import { PERMISSIONS } from "@/convex/utils/permissions";
+import { toast } from "@/components/ui/sonner";
 
 const { queryResults, permissions, mutationCalls } = stubs;
 const ORG = "org1" as Id<"organizations">;
@@ -175,5 +176,35 @@ describe("a cash deal's approval — who the server lets approve it", () => {
     arrangeCashDeal({ owner: false, ownDeal: false, approve: false });
     expect(within(focusRow()).queryByRole("button")).toBeNull();
     expect(within(focusRow()).getByText("CashDealApproveNeedsPermission")).toBeTruthy();
+  });
+});
+
+describe("SCRUM-1099: the cash deal's cockpit names no lender step", () => {
+  test("the cockpit's rail draws none of the four lender stages on a cash deal", () => {
+    arrangeCashDeal({ owner: false, ownDeal: false });
+    const rail = screen.getByTestId("deal-stage-rail");
+    for (const key of ["CREDIT_DECISION", "APPRAISAL", "APPROVED_PURCHASE", "DISBURSEMENT"]) {
+      expect(within(rail).queryByTestId(`deal-stage-node-${key}`), key).toBeNull();
+    }
+    expect(within(rail).getAllByRole("button").map((node) => node.dataset.testid)).toEqual([
+      "deal-stage-node-APPLICATION",
+      "deal-stage-node-DELIVERY_ACTIONS",
+      "deal-stage-node-HANDOVER",
+      "deal-stage-node-SETTLEMENT",
+    ]);
+  });
+
+  test("approving a cash deal from the cockpit toasts the deal wording", async () => {
+    vi.mocked(toast.success).mockClear();
+    arrangeCashDeal({ owner: false, ownDeal: false });
+    fireEvent.click(within(focusRow()).getByRole("button", { name: "ApproveCashDealAction" }));
+    fireEvent.click(screen.getByTestId("credit-decision-APPROVED"));
+    fireEvent.click(screen.getByRole("button", { name: "CashDealApproveConfirm" }));
+    await waitFor(() => expect(mutationCalls.get("applications:updateStatus")).toHaveLength(1));
+    // The stubbed read model never changes, so the held outcome is said when the cockpit leaves the screen.
+    await act(async () => {});
+    cleanup();
+    expect(toast.success).toHaveBeenCalledWith("CashDealApprovedSuccess");
+    expect(toast.success).not.toHaveBeenCalledWith("AppApprovedSuccess");
   });
 });
