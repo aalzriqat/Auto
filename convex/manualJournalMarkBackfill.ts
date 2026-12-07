@@ -20,25 +20,29 @@ import { addBalanceMinor } from "./utils/money";
  * - `manualOnly` is never set: a legacy row may hold system amounts this walk cannot tell apart, and R3 needs it to mean "only
  *   manual journals ever touched this row".
  * - A journal dated -1 (the opening placeholder date) is skipped, and so is a journal with more lines than a manual journal may
- *   have, or whose (account, currency, period) has no snapshot row. Such a journal stays unmarked, so a reader does not net it
- *   (it fails closed) and the page reports it in `journalsSkipped`.
+ *   have, or ANY of whose (account, currency, period) groups has no snapshot row (every group is checked before anything is written).
+ *   Such a journal stays wholly unmarked, so a reader does not net any leg of it (it fails closed) and the page reports it in `journalsSkipped`.
  *
  * Idempotent: only unmarked lines are touched, and a line's mark and its snapshot amount change in one transaction, so a second
  * run finds nothing. Bounded: at most `numItems` journals per call.
  */
 
 const DEFAULT_PAGE = 20;
-const MAX_PAGE = 50;
+// One page runs in ONE transaction. Per journal: the proof (<= 2 point reads), one line range, and at most 100 groups (one snapshot
+// range each) plus their writes, so about 104 range reads for a 100-line journal. 20 journals x 104 = 2,080, under Convex's 4,096
+// reads-per-transaction limit; the former cap of 50 (about 5,200) was not.
+const MAX_PAGE = 20;
 const OPENING_PLACEHOLDER_DATE = -1;
 
 type Outcome = { marked: number; skipped: boolean };
+type JournalGroup = { accountId: Id<"chartOfAccounts">; currency: string; debitMinor: number; creditMinor: number; lines: Doc<"journalLines">[] };
 
 async function markJournal(ctx: MutationCtx, entry: Doc<"journalEntries">): Promise<Outcome> {
   if (entry.accountingDate === OPENING_PLACEHOLDER_DATE || !entry.periodId) return { marked: 0, skipped: true };
   const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", entry._id)).take(MANUAL_JOURNAL_MAX_LINES + 1);
   if (lines.length > MANUAL_JOURNAL_MAX_LINES) return { marked: 0, skipped: true };
   const periodId: Id<"accountingPeriods"> = entry.periodId;
-  const byKey = new Map<string, { accountId: Id<"chartOfAccounts">; currency: string; debitMinor: number; creditMinor: number; lines: Doc<"journalLines">[] }>();
+  const byKey = new Map<string, JournalGroup>();
   for (const line of lines) {
     if (line.manualJournal === true || line.orgId !== entry.orgId) continue;
     const key = `${line.accountId}__${line.currency}`;
@@ -48,13 +52,18 @@ async function markJournal(ctx: MutationCtx, entry: Doc<"journalEntries">): Prom
     group.lines.push(line);
     byKey.set(key, group);
   }
-  let marked = 0;
-  let skipped = false;
+  // Preflight: every group needs its snapshot row BEFORE anything is written. A journal is marked in full or not at all: a
+  // partial mark would net only some legs of the journal and could excuse an unrelated difference (ADR R5).
+  const targets: Array<{ row: Doc<"accountBalanceSnapshots">; group: JournalGroup }> = [];
   for (const group of byKey.values()) {
     const row = await ctx.db.query("accountBalanceSnapshots")
       .withIndex("by_org_account_currency_period_shard", (q) => q.eq("orgId", entry.orgId).eq("accountId", group.accountId).eq("currency", group.currency).eq("periodId", periodId))
       .first();
-    if (!row) { skipped = true; continue; }
+    if (!row) return { marked: 0, skipped: true };
+    targets.push({ row, group });
+  }
+  let marked = 0;
+  for (const { row, group } of targets) {
     await ctx.db.patch(row._id, {
       manualDebitMinor: addBalanceMinor(row.manualDebitMinor ?? 0, group.debitMinor),
       manualCreditMinor: addBalanceMinor(row.manualCreditMinor ?? 0, group.creditMinor),
@@ -62,7 +71,7 @@ async function markJournal(ctx: MutationCtx, entry: Doc<"journalEntries">): Prom
     for (const line of group.lines) await ctx.db.patch(line._id, { manualJournal: true });
     marked += group.lines.length;
   }
-  return { marked, skipped };
+  return { marked, skipped: false };
 }
 
 export const runPage = internalMutation({

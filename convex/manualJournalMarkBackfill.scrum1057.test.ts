@@ -168,3 +168,151 @@ describe("SCRUM-1057 3a R5: the legacy backfill", () => {
     expect(lines.find((line) => line.accountId === w.payables)?.manualJournal).toBeUndefined();
   });
 });
+/** Generic legacy journal: `lines` are [account, debit, credit, currency]; `mirrorOf` makes it the reversal mirror of a manual journal. */
+async function seedLegacy(w: World, lines: ReadonlyArray<readonly [Id<"chartOfAccounts">, number, number, string]>, mirrorOf?: Id<"journalEntries">) {
+  return w.t.run(async (ctx) => {
+    const period = (await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect())[0];
+    const original = mirrorOf ? await ctx.db.get(mirrorOf) : null;
+    const originalEventId = original?.accountingEventId;
+    const eventType = mirrorOf ? "JOURNAL_REVERSAL" : "MANUAL_JOURNAL_POSTED";
+    const eventId = await ctx.db.insert("accountingEvents", {
+      orgId: w.orgId, eventType, sourceType: "manual", sourceId: nextKey(), eventVersion: 1, idempotencyKey: nextKey(),
+      occurredAt: DATE, accountingDate: DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
+      ...(originalEventId ? { reversalOfEventId: originalEventId } : {}),
+    });
+    const journalId = await ctx.db.insert("journalEntries", {
+      orgId: w.orgId, accountingEventId: eventId, periodId: period._id, journalNumber: `LEG-${nextKey()}`, accountingDate: DATE, sourceType: "manual", sourceId: nextKey(),
+      category: mirrorOf ? "REVERSAL" : "MANUAL", memo: "legacy", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      ...(mirrorOf ? { reversalOfJournalEntryId: mirrorOf } : {}),
+    });
+    await ctx.db.patch(eventId, { journalEntryId: journalId });
+    for (const [i, [accountId, debitMinor, creditMinor, currency]] of lines.entries()) {
+      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId, debitMinor, creditMinor, currency, scale: 3, accountingDate: DATE });
+      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId, currency, periodId: period._id, debitMinor, creditMinor });
+    }
+    return journalId;
+  });
+}
+
+const dropSnapshots = (w: World, accountId: Id<"chartOfAccounts">, currency?: string) => w.t.run(async (ctx) => {
+  for (const row of await ctx.db.query("accountBalanceSnapshots").withIndex("by_org_account_manual_only", (q) => q.eq("orgId", w.orgId).eq("accountId", accountId)).collect()) {
+    if (currency === undefined || row.currency === currency) await ctx.db.delete(row._id);
+  }
+});
+const allSnapshots = (w: World) => w.t.run((ctx) => ctx.db.query("accountBalanceSnapshots").collect());
+const page = (w: World) => w.t.mutation(internal.manualJournalMarkBackfill.runPage, { orgId: w.orgId });
+const unmarked = async (w: World, journalId: Id<"journalEntries">) => (await linesOf(w, journalId)).every((line) => line.manualJournal === undefined);
+const marked = async (w: World, journalId: Id<"journalEntries">) => (await linesOf(w, journalId)).every((line) => line.manualJournal === true);
+const manualTotals = async (w: World) => (await allSnapshots(w)).reduce((sum, row) => sum + (row.manualDebitMinor ?? 0) + (row.manualCreditMinor ?? 0), 0);
+
+describe("SCRUM-1057 3a R5 (B1): a journal that cannot be marked in full stays wholly unmarked", () => {
+  test("Seat 2 reproduction: a partial mark must not excuse an unrelated AR difference", async () => {
+    const w = await world("bfJ");
+    const customerAr = w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS");
+    const financierAr = w.id("ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES");
+    const manual = await seedLegacy(w, [[customerAr, AMOUNT, 0, "JOD"], [financierAr, 0, AMOUNT, "JOD"]]);
+    await w.t.run(async (ctx) => {
+      const period = (await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect())[0];
+      const journalId = await ctx.db.insert("journalEntries", {
+        orgId: w.orgId, periodId: period._id, journalNumber: `SYS-${nextKey()}`, accountingDate: DATE, sourceType: "systemFixture", sourceId: nextKey(),
+        category: "SYSTEM", memo: "system", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
+      });
+      for (const [i, [accountId, debitMinor, creditMinor]] of ([[financierAr, 0, AMOUNT], [w.misc, AMOUNT, 0]] as const).entries()) {
+        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId, debitMinor, creditMinor, currency: "JOD", scale: 3, accountingDate: DATE });
+        await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId, currency: "JOD", periodId: period._id, debitMinor, creditMinor });
+      }
+    });
+    await dropSnapshots(w, customerAr);
+    const result = await page(w);
+    expect(result).toMatchObject({ journalsMarked: 0, linesMarked: 0, journalsSkipped: 1 });
+    expect(await unmarked(w, manual)).toBe(true);
+    const out = await w.asOwner.query(api.accountingReports.subledgerReconciliation, { orgId: w.orgId });
+    expect(out.isReconciled).toBe(false);
+  });
+
+  test("a missing FIRST group marks nothing", async () => {
+    const w = await world("bfK");
+    const journalId = await seedUnmarked(w);
+    await dropSnapshots(w, w.payables);
+    const before = await allSnapshots(w);
+    expect(await page(w)).toMatchObject({ journalsMarked: 0, linesMarked: 0, journalsSkipped: 1 });
+    expect(await unmarked(w, journalId)).toBe(true);
+    expect(await allSnapshots(w)).toEqual(before);
+  });
+
+  test("a missing LATER group marks nothing and leaves the first group's snapshot untouched", async () => {
+    const w = await world("bfL");
+    const journalId = await seedUnmarked(w);
+    await dropSnapshots(w, w.misc);
+    const before = await allSnapshots(w);
+    expect(await page(w)).toMatchObject({ journalsMarked: 0, linesMarked: 0, journalsSkipped: 1 });
+    expect(await unmarked(w, journalId)).toBe(true);
+    expect(await allSnapshots(w)).toEqual(before);
+    expect(await manualTotals(w)).toBe(0);
+  });
+
+  test("control: complete snapshots mark every line and every group", async () => {
+    const w = await world("bfM");
+    const journalId = await seedUnmarked(w);
+    expect(await page(w)).toMatchObject({ journalsMarked: 1, linesMarked: 2, journalsSkipped: 0 });
+    expect(await marked(w, journalId)).toBe(true);
+    expect(await manualTotals(w)).toBe(2 * AMOUNT);
+  });
+
+  test("a rerun after the missing snapshot is restored marks the journal, once", async () => {
+    const w = await world("bfN");
+    const journalId = await seedUnmarked(w);
+    const rows = await allSnapshots(w);
+    const lost = rows.find((row) => row.accountId === w.misc)!;
+    await dropSnapshots(w, w.misc);
+    expect(await page(w)).toMatchObject({ journalsMarked: 0, journalsSkipped: 1 });
+    await w.t.run(async (ctx) => { const { _id, _creationTime, ...doc } = lost; void _id; void _creationTime; await ctx.db.insert("accountBalanceSnapshots", doc); });
+    expect(await page(w)).toMatchObject({ journalsMarked: 1, linesMarked: 2, journalsSkipped: 0 });
+    expect(await marked(w, journalId)).toBe(true);
+    expect(await manualTotals(w)).toBe(2 * AMOUNT);
+    expect(await page(w)).toMatchObject({ journalsMarked: 0, linesMarked: 0 });
+    expect(await manualTotals(w)).toBe(2 * AMOUNT);
+  });
+
+  test("several currencies: a missing snapshot for one currency leaves the other currency's group unmarked too", async () => {
+    const w = await world("bfO");
+    const journalId = await seedLegacy(w, [[w.payables, 0, AMOUNT, "JOD"], [w.misc, AMOUNT, 0, "JOD"], [w.payables, 0, 7, "USD"], [w.misc, 7, 0, "USD"]]);
+    await dropSnapshots(w, w.misc, "USD");
+    const before = await allSnapshots(w);
+    expect(await page(w)).toMatchObject({ journalsMarked: 0, linesMarked: 0, journalsSkipped: 1 });
+    expect(await unmarked(w, journalId)).toBe(true);
+    expect(await allSnapshots(w)).toEqual(before);
+  });
+
+  test("several currencies, all present: every (account, currency) group is marked", async () => {
+    const w = await world("bfP");
+    const journalId = await seedLegacy(w, [[w.payables, 0, AMOUNT, "JOD"], [w.misc, AMOUNT, 0, "JOD"], [w.payables, 0, 7, "USD"], [w.misc, 7, 0, "USD"]]);
+    expect(await page(w)).toMatchObject({ journalsMarked: 1, linesMarked: 4, journalsSkipped: 0 });
+    expect(await marked(w, journalId)).toBe(true);
+    expect(await manualTotals(w)).toBe(2 * AMOUNT + 14);
+  });
+
+  test("a reversal mirror with a missing snapshot is left wholly unmarked; with all present it is marked", async () => {
+    const w = await world("bfQ");
+    const original = await seedLegacy(w, [[w.payables, 0, AMOUNT, "JOD"], [w.misc, AMOUNT, 0, "JOD"]]);
+    const mirror = await seedLegacy(w, [[w.payables, AMOUNT, 0, "JOD"], [w.misc, 0, AMOUNT, "JOD"]], original);
+    await w.t.run(async (ctx) => { await ctx.db.patch(original, { status: "REVERSED" }); });
+    await dropSnapshots(w, w.misc);
+    const first = await page(w);
+    expect(first.journalsSkipped).toBe(2);
+    expect(first.journalsMarked).toBe(0);
+    expect(await unmarked(w, mirror)).toBe(true);
+    expect(await unmarked(w, original)).toBe(true);
+    expect(await manualTotals(w)).toBe(0);
+  });
+
+  test("the page size is capped so one page stays under the 4,096 index-range read limit of a Convex transaction", async () => {
+    // Per journal at most about 104 range reads (proof 2, line range 1, one snapshot range per group, up to 100 groups).
+    // 20 journals x 104 = 2,080, under 4,096; the previous cap of 50 allowed about 5,200.
+    const w = await world("bfR");
+    for (let i = 0; i < 25; i += 1) await seedUnmarked(w);
+    const huge = await w.t.mutation(internal.manualJournalMarkBackfill.runPage, { orgId: w.orgId, numItems: 1_000 });
+    expect(huge.journalsMarked).toBe(20);
+    expect(huge.isDone).toBe(false);
+  });
+});
