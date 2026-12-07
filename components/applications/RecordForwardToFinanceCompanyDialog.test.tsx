@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { commonAr, commonEn } from "@/lib/i18n/domains/common";
 import { salesAr, salesEn } from "@/lib/i18n/domains/sales";
 import type { Id } from "@/convex/_generated/dataModel";
-import type { DirectPaymentBankOptions } from "./cockpit/HandoverCostsPanel";
+import type { DirectPaymentBankOptions } from "./cockpit/handoverCosts/types";
 import {
   RecordForwardToFinanceCompanyDialog,
   type ForwardConfirmOutcome,

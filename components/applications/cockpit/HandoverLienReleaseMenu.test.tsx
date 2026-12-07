@@ -6,13 +6,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { salesEn, salesAr } from "@/lib/i18n/domains/sales";
-import {
-  FEE_TYPE_LABEL,
-  defaultTreatmentFor,
-  HANDOVER_FEE_TYPES,
-  HandoverCostsPanel,
-  type HandoverCostsData,
-} from "./HandoverCostsPanel";
+import { FEE_TYPE_LABEL, defaultTreatmentFor, HANDOVER_FEE_TYPES } from "./handoverCosts/constants";
+import { HandoverCostsPanel } from "./HandoverCostsPanel";
+import type { HandoverCostsData } from "./handoverCosts/types";
 
 const t = (key: string) => (salesEn as Record<string, string>)[key] ?? key;
 

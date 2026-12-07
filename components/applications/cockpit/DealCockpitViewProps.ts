@@ -23,10 +23,8 @@ import type { WorkflowAction } from "./DealWorkflowAction";
 import type { FinanceDecisionFacts } from "./FinanceCompanyDecisionCard";
 import type { FinancingPlanFacts } from "./FinancingPlanPanel";
 import type { ManualFinanceWiring } from "./manualFinanceLetterActions";
-import type {
-  DirectPaymentBankOptions,
-  HandoverCostsPanel,
-} from "./HandoverCostsPanel";
+import type { DirectPaymentBankOptions } from "./handoverCosts/types";
+import type { HandoverCostsPanel } from "./HandoverCostsPanel";
 import type { AppraisalProviderType } from "./RecordAppraisalDialog";
 import type {
   ApprovalSubmission,

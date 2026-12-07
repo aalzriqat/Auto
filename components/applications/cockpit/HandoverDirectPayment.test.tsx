@@ -10,15 +10,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { salesAr, salesEn } from "@/lib/i18n/domains/sales";
 import { commonAr, commonEn } from "@/lib/i18n/domains/common";
-import {
-  HandoverCostAttemptError,
-  HandoverCostsPanel,
-  type DirectHandoverPayment,
-  type DirectPaymentBankOptions,
-  type HandoverCostLine,
-  type HandoverCostsData,
-  type DealStopped,
-} from "./HandoverCostsPanel";
+import { HandoverCostsPanel } from "./HandoverCostsPanel";
+import { HandoverCostAttemptError, type DirectHandoverPayment, type DirectPaymentBankOptions, type HandoverCostLine, type HandoverCostsData, type DealStopped } from "./handoverCosts/types";
 import { closingReasonText } from "./DealClosingReadinessList";
 import type { Id } from "@/convex/_generated/dataModel";
 

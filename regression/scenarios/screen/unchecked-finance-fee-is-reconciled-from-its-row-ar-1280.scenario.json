@@ -104,6 +104,7 @@
   },
   "sourceGlobs": [
     "components/applications/cockpit/HandoverCostsPanel.tsx",
+    "components/applications/cockpit/handoverCosts/**",
     "components/applications/cockpit/DealCockpit.tsx",
     "components/applications/cockpit/DealCockpitView.tsx",
     "components/applications/cockpit/DealClosingReadinessList.tsx",
