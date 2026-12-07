@@ -174,6 +174,27 @@ describe("A1 cannot be undone under the retirement, and row A cannot be restored
   });
 });
 
+describe("the admin hard-delete door", () => {
+  const asSuperAdmin = async (w: EstarWorld) => {
+    await w.t.run((ctx) => ctx.db.insert("users", { clerkId: "r3-admin", email: "r3-admin@autoflow.dev" }));
+    vi.stubEnv("SUPER_ADMIN_EMAILS", "r3-admin@autoflow.dev");
+    return w.t.withIdentity({ subject: "r3-admin" });
+  };
+  afterEach(() => { vi.unstubAllEnvs(); });
+  test("cannot hard-delete the retired row, and its opening allocation still reads back", async () => {
+    const w = await applied();
+    const admin = await asSuperAdmin(w);
+    await refuses(w, () => admin.mutation(api.adminData.adminHardDelete, { table: "vehicles", id: String(w.rowA) }), NOT_DELETABLE);
+    expect(await w.asOwner.query(api.accountingCutover.postedOpeningAllocationReadback, { orgId: w.orgId })).toMatchObject({ rows: [{ recordAvailable: true }] });
+  });
+  test("control: an ordinary vehicle is still hard-deleted by a super-admin", async () => {
+    const w = await applied();
+    const other = await otherCar(w, "harddel");
+    const admin = await asSuperAdmin(w);
+    await admin.mutation(api.adminData.adminHardDelete, { table: "vehicles", id: String(other) });
+    expect(await w.t.run((ctx) => ctx.db.get(other))).toBeNull();
+  });
+});
 describe("the engine refuses a tampered or off-pin posting of the event", () => {
   const post = (w: EstarWorld, over: Record<string, unknown> = {}, payload: Record<string, unknown> = {}) => w.t.mutation(postEventRef, {
     orgId: w.orgId, eventType: "OPENING_STOCK_DUPLICATE_RETIRED", sourceType: "openingStockDuplicateRetirements", sourceId: String(w.rowA), eventVersion: 1,
@@ -256,6 +277,28 @@ describe("the door refuses every drifted baseline and writes nothing", () => {
       for (let i = 0; i < 401; i += 1) await ctx.db.insert("vehicles", { ...copy, vin: `TRUNC${String(i).padStart(12, "0")}`, status: "AVAILABLE", soldBySaleId: undefined });
     });
     await refuses(w, apply(w), /truncated/);
+  });
+  describe.each([["sourced", { sourceType: "SOURCED" as const }], ["soft-deleted", { isDeleted: true }]] as const)("%s filler beyond the bound", (_name, filler) => {
+    const fill = (w: EstarWorld, count: number) => w.t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(w.rowB))!;
+      void _id; void _creationTime;
+      for (let i = 0; i < count; i += 1) await ctx.db.insert("vehicles", { ...copy, vin: `FILL${String(i).padStart(12, "0")}`, status: "AVAILABLE", soldBySaleId: undefined, ...filler });
+      await ctx.db.insert("vehicles", { ...copy, vin: "UNBOOKED00000000X", status: "AVAILABLE", sourceType: "STOCK", isDeleted: undefined, purchasePrice: 1000, soldBySaleId: undefined });
+    });
+    test("cannot hide an unbooked owned car: apply refuses and writes nothing", async () => {
+      const w = await seed();
+      await fill(w, 401);
+      await refuses(w, apply(w), /truncated/);
+    });
+    test("control: the same unbooked owned car without filler refuses as a tie-out failure", async () => {
+      const w = await seed();
+      await fill(w, 0);
+      await refuses(w, apply(w), /tie-out does not reconcile/);
+    });
+  });
+  test("control: a clean book still applies", async () => {
+    const w = await seed();
+    expect(await w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1082", mode: "apply" })).toMatchObject({ alreadyApplied: false });
   });
   describe.each(["ACTIVE", "RELEASED"] as const)("a %s commitment claim on row A", (status) => {
     const claim = (w: EstarWorld) => w.t.run(async (ctx) => {

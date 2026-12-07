@@ -52,10 +52,15 @@ const IN_STOCK_STATUSES = ["AVAILABLE", "RESERVED", "IN_INSPECTION", "IN_REPAIR"
 export async function estarTieOutProblems(ctx: Ctx, orgId: Id<"organizations">): Promise<string[]> {
   try {
     const stock: Doc<"vehicles">[] = [];
+    let rawTotal = 0;
     for (const status of IN_STOCK_STATUSES) {
       const rows = await ctx.db.query("vehicles").withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", status)).take(ESTAR_TIEOUT_MAX_VEHICLES + 1);
+      // Count the RAW partition before filtering: filler (sourced or soft-deleted rows) must not push an owned car out of the window.
+      rawTotal += rows.length;
+      if (rows.length > ESTAR_TIEOUT_MAX_VEHICLES || rawTotal > ESTAR_TIEOUT_MAX_VEHICLES) {
+        return [`tie-out evidence truncated: more than ${ESTAR_TIEOUT_MAX_VEHICLES} vehicle rows in stock statuses; refusing`];
+      }
       stock.push(...rows.filter((v) => !v.isDeleted && v.sourceType !== "SOURCED"));
-      if (stock.length > ESTAR_TIEOUT_MAX_VEHICLES) return [`tie-out evidence truncated: more than ${ESTAR_TIEOUT_MAX_VEHICLES} vehicles in stock; refusing`];
     }
     let subledgerMinor = 0;
     for (const vehicle of stock) {
@@ -64,7 +69,8 @@ export async function estarTieOutProblems(ctx: Ctx, orgId: Id<"organizations">):
     }
     const ledgerMinor = (await estarLedger(ctx, orgId, Date.now())).inventoryMinor;
     return ledgerMinor === subledgerMinor ? [] : [`the inventory-vs-ledger tie-out does not reconcile: 1400 is ${ledgerMinor}, the vehicles in stock cost ${subledgerMinor}`];
-  } catch {
+  } catch (error) {
+    console.error(error);
     return ["tie-out evidence unavailable: the read failed; refusing"];
   }
 }

@@ -77,7 +77,7 @@ async function isRetiredVehicle(ctx: QueryCtx | MutationCtx, vehicle: Pick<Doc<"
 
 /**
  * Deleting the retired row (a soft delete hides it from the opening allocation readback, which then reports its record as unavailable)
- * is refused at the one vehicle delete door (vehicles.softDelete, through assertVehicleDeletionAllowed). Deleting a whole organisation
+ * is refused at both row-level vehicle delete doors (vehicles.softDelete through assertVehicleDeletionAllowed, and adminData.adminHardDelete). Deleting a whole organisation
  * (adminOrgs) removes every row of it and is not a row-level door.
  */
 export async function assertRetiredNotDeleted(ctx: QueryCtx | MutationCtx, vehicle: Pick<Doc<"vehicles">, "_id" | "orgId">): Promise<void> {
