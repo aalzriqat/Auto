@@ -553,6 +553,7 @@ import type * as utils_orgBusinessDay from "../utils/orgBusinessDay.js";
 import type * as utils_orgDeletionCounts from "../utils/orgDeletionCounts.js";
 import type * as utils_orgDeletionStatus from "../utils/orgDeletionStatus.js";
 import type * as utils_orgDeletionStorage from "../utils/orgDeletionStorage.js";
+import type * as utils_orgFinancialReset_resetTables from "../utils/orgFinancialReset/resetTables.js";
 import type * as utils_orgLifecycle from "../utils/orgLifecycle.js";
 import type * as utils_orgOwner from "../utils/orgOwner.js";
 import type * as utils_orgResetGeneration from "../utils/orgResetGeneration.js";
@@ -1287,6 +1288,7 @@ declare const fullApi: ApiFromModules<{
   "utils/orgDeletionCounts": typeof utils_orgDeletionCounts;
   "utils/orgDeletionStatus": typeof utils_orgDeletionStatus;
   "utils/orgDeletionStorage": typeof utils_orgDeletionStorage;
+  "utils/orgFinancialReset/resetTables": typeof utils_orgFinancialReset_resetTables;
   "utils/orgLifecycle": typeof utils_orgLifecycle;
   "utils/orgOwner": typeof utils_orgOwner;
   "utils/orgResetGeneration": typeof utils_orgResetGeneration;
