@@ -4,11 +4,18 @@ import { isDealerBorneFee, summarizeFees } from "./feeSummary";
 import { treatmentPosting } from "./financedSalePostingPlan";
 import { settlementDeductedFees } from "./settlementDeductions";
 
+/**
+ * Who currently stands behind a cash deal's no-cost declaration, or undefined when nobody does. An independent approver
+ * counts. So does the salesperson himself when confirmNoCosts recorded `selfConfirmedAsOwner` (owner ruling c26609, the
+ * system OWNER on a CASH deal, never impersonated): that flag is written only by that door, so it is the proof. The
+ * custodian is excluded either way.
+ */
 export function currentCashNoCostApprover(app: Doc<"financeApplications">) {
   const declaration = app.cashNoCostCloseout;
   const approver = declaration?.confirmation?.by;
+  const ownerSelf = declaration?.confirmation?.selfConfirmedAsOwner === true && approver === app.salespersonId;
   return declaration && !declaration.invalidated && declaration.declaredBy === app.salespersonId &&
-    approver && approver !== app.salespersonId && approver !== app.plannedCustody?.userId ? approver : undefined;
+    approver && (approver !== app.salespersonId || ownerSelf) && approver !== app.plannedCustody?.userId ? approver : undefined;
 }
 
 export function confirmedCashNoCostReadback(app: Doc<"financeApplications">, fees: ReadonlyArray<Doc<"financeDealFees">>) {

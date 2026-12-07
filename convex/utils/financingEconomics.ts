@@ -1,13 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
-import type { DealStageFacts } from "./dealStageFacts";
+import { applyCashDealStages, type DealStageFacts } from "./dealStageFacts";
 import type { ExecutionFeeHeadline } from "./executionFeePosition";
 import { approvalExcessLines } from "./approvalExcessProfit";
 import { toMinorSameCurrencyOrUndefined, assertFiniteNumber, assertMajorAmountRepresentable } from "./money";
-import {
-  isRequestedFinancingTermValid,
-  matchingCustomerEligibilityStatusIds,
-} from "../../lib/financing";
+import { matchingCustomerEligibilityStatusIds } from "../../lib/financing";
 import {
   PERCENT_DECIMAL_PLACES,
   percentRoundsToZero,
@@ -1881,6 +1878,7 @@ export function deriveDealStages(facts: DealStageFacts): DealStage[] {
     HANDOVER: false,
     SETTLEMENT: false,
   };
+  applyCashDealStages(facts, stopped, complete, notApplicable); // SCRUM-455
 
   const order = DEAL_STAGE_ORDER;
   // A stage that will never happen is finished for this purpose: it must not be
@@ -2248,6 +2246,7 @@ export type ManagementProfit =
         | "ExpensesMixedDenomination"
         /** A live cost line carries an amount that is not a safe non-negative integer, or the lines overflow: the expense operand is not a figure. */
         | "ExpensesUnreadable"
+        | "ExpensesAwaitingActual" // CASH only (SCRUM-455 F-1): a dealer-borne cost line has no recorded actual yet
         /**
          * F-PNTR-1: the deal expects a finance-company execution fee, but which
          * recorded cost IS that fee is ambiguous, or the expected aggregate
@@ -2362,7 +2361,7 @@ export type CashManagementNetProfit = {
   basis: "MANAGEMENT_NET";
   amountMinor: number;
   currency: string;
-  lines: Array<AccountingProfitLine | Extract<ManagementProfitLine, { key: "PREPARATION_EXPENSES" | "COMMISSIONS" }> |
+  lines: Array<AccountingProfitLine | Extract<ManagementProfitLine, { key: "PREPARATION_EXPENSES" | "ACTUAL_EXPENSES" | "COMMISSIONS" }> |
     { key: "ACCOUNTING_MARGIN"; sign: 1 | -1; amountMinor: number }>;
   postable: false;
 };
@@ -2578,8 +2577,7 @@ export function deriveStockManagementProfit(args: {
     },
   ];
   const amountMinor = lines.reduce((total, line) => total + line.sign * line.amountMinor, 0);
-  // Safe operands can still overflow between them; a result that is not a
-  // safe integer is not a figure.
+  // Safe operands can still overflow between them; a result that is not a safe integer is not a figure.
   if (!Number.isSafeInteger(amountMinor)) return { available: false, reason: "CorruptInput" };
   return {
     available: true,

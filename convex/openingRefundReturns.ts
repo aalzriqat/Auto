@@ -13,6 +13,7 @@ import { checkPostingAllowed, getOpenPeriodForDate } from "./utils/postingPeriod
 import { fromMinorUnits, supportedCurrencyScale } from "./utils/money";
 import { assertOpeningRefundAuthority, hasArchivedRefundAuthority } from "./utils/openingRefundAuthority";
 import { assertOpeningRefundBankAllowed } from "./utils/openingDepositContainment";
+import { assertCashBalanceTermsNotLocked } from "./utils/cashBalanceTermsLock";
 import { auditLog } from "./utils/financialAuditWriter";
 
 function hasBankReference(description: string, reference: string) {
@@ -98,6 +99,10 @@ export const recordBankReturn = mutation({
       orgId, actorId: user._id, operation: "openingRefundReturns.recordBankReturn", economic: true,
       idempotencyKey: args.idempotencyKey, fingerprint: JSON.stringify([depositId, refundPaymentId, statementLineId, reference, bankEvidenceReference]),
     }, async () => {
+      // SCRUM-968 A1: the return turns a REFUNDED opening deposit back into HELD, which adds it to the terms of a cash balance
+      // approval. After handover that would strand the car, so it is refused first (a replay of an earlier success is answered
+      // by the idempotency record before this runs). Dark in production while bank refunds are off.
+      await assertCashBalanceTermsNotLocked(ctx, orgId, { customerId: deposit.customerId });
       const now = Date.now();
       if (deposit.origin !== "OPENING" || deposit.status !== "REFUNDED" || deposit.isDeleted ||
           deposit.openingRefundReservation || !deposit.releaseCount || !payment.accountingEventId ||

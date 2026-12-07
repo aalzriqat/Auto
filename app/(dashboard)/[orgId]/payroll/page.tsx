@@ -25,6 +25,7 @@ import { useCommandIdentity } from "@/hooks/useCommandIdentity";
 import { getLocalizedErrorMessage, isConvexError } from "@/lib/errors";
 import { PayrollBankPicker } from "@/components/payroll/PayrollBankPicker";
 import { AdvanceStatusCell } from "@/components/payroll/AdvanceStatusCell";
+import { HeldCommissionsSection } from "@/components/payroll/HeldCommissionsPanel";
 import { Wallet, Coins, CalendarClock } from "lucide-react";
 
 const METHODS = ["CASH", "BANK_TRANSFER", "CHEQUE", "CARD"] as const;
@@ -40,9 +41,9 @@ function PayrollContent() {
   const { t } = useLanguage();
   const { format } = useCurrency();
 
-  const canManage =
-    useQuery(api.memberships.getMyMembership, activeOrgId ? { orgId: activeOrgId } : "skip")
-      ?.permissions.includes("manage:payroll") ?? false;
+  const myPermissions =
+    useQuery(api.memberships.getMyMembership, activeOrgId ? { orgId: activeOrgId } : "skip")?.permissions;
+  const canManage = myPermissions?.includes("manage:payroll") ?? false;
 
   const { results: members } = usePaginatedQuery(
     api.memberships.list,
@@ -247,6 +248,8 @@ function PayrollContent() {
     api.payroll.listRunItems,
     activeOrgId && openRun ? { orgId: activeOrgId, runId: openRun } : "skip"
   );
+  // The payment-method options, shared by the advance, recovery and run pickers below.
+  const methodItems = METHODS.map((mth) => <SelectItem key={mth} value={mth}>{t(`PaymentMethod_${mth}` as any)}</SelectItem>);
 
   return (
       <div className="space-y-6">
@@ -322,7 +325,7 @@ function PayrollContent() {
                     onValueChange={(v) => { setAdvMethod(v as PayrollMethod); setAdvBankId(""); }}>
                     <SelectTrigger className="w-40 h-9"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {METHODS.map((mth) => <SelectItem key={mth} value={mth}>{t(`PaymentMethod_${mth}` as any)}</SelectItem>)}
+                      {methodItems}
                     </SelectContent>
                   </Select>
                 </div>
@@ -380,7 +383,7 @@ function PayrollContent() {
                             >
                               <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                {METHODS.map((mth) => <SelectItem key={mth} value={mth}>{t(`PaymentMethod_${mth}` as any)}</SelectItem>)}
+                                {methodItems}
                               </SelectContent>
                             </Select>
                             {recoveryUsesBank(recoverMethods[a._id] ?? "CASH") &&
@@ -476,7 +479,7 @@ function PayrollContent() {
                             }}>
                             <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              {METHODS.map((mth) => <SelectItem key={mth} value={mth}>{t(`PaymentMethod_${mth}` as any)}</SelectItem>)}
+                              {methodItems}
                             </SelectContent>
                           </Select>
                           {(payMethods[r._id] ?? "BANK_TRANSFER") !== "CASH" &&
@@ -529,6 +532,8 @@ function PayrollContent() {
             )}
           </CardContent>
         </Card>
+
+        {activeOrgId && <HeldCommissionsSection orgId={activeOrgId} canOpenSale={myPermissions?.includes("view:sales") ?? false} />}
       </div>
   );
 }

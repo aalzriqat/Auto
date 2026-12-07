@@ -1,0 +1,51 @@
+{
+  "id": "closing-readiness-does-not-count-a-confirmation-by-the-planned-custodian",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.declareNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "SYSTEM",
+        "org": "A"
+      },
+      "action": "closeout.confirmation.writeByPlannedCustodian",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "readiness.COSTS_CLOSABLE",
+      "value": "BLOCKED"
+    }
+  ],
+  "matrixRow": "SCRUM968-reader-planned-custodian",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "closing readiness does not count a confirmation by the planned custodian, even on a hand-written row"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "beea2beaf579986e6fced6763c1349fd09e20e2b736265028d2c8e553d8c8d00"
+}

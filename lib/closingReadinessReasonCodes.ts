@@ -32,6 +32,8 @@ export const CLOSING_READINESS_CHECK_KEYS = [
   "CUSTOMER_FINANCE_COMPANY_PAYMENT_CONFIRMED",
   // SCRUM-411 (plan v3): the handover date the sale is recognised on falls in an open accounting period. Appended after the SCRUM-766 check.
   "RECOGNITION_PERIOD_OPEN",
+  // SCRUM-968: a cash deal that closes with an unpaid balance carries a valid balance approval. Appended after the SCRUM-411 check.
+  "CUSTOMER_BALANCE_COVERED",
 ] as const;
 
 export type ClosingReadinessCheckKey = (typeof CLOSING_READINESS_CHECK_KEYS)[number];
@@ -111,6 +113,8 @@ export const CLOSING_READINESS_REASON_PARAMS = {
   // RECOGNITION_PERIOD_OPEN (SCRUM-411): the sale is recognised on the handover date.
   RECOGNITION_HANDOVER_PENDING: [],
   RECOGNITION_PERIOD_NOT_OPEN: [],
+  // SCRUM-455: a cash deal's recorded handover is not a real past instant (fractional, negative or in the future).
+  RECOGNITION_HANDOVER_INVALID: [],
   // FINANCING_RECONCILED (SCRUM-420): the deal's financing figures are flagged for a reconciliation review.
   FINANCING_RECONCILIATION_FLAGGED: [],
   // CUSTOMER_FINANCE_COMPANY_PAYMENT_CONFIRMED (SCRUM-766 PR-B): part of what the customer agreed to pay the finance company has no confirmed payment behind it.
@@ -123,6 +127,10 @@ export const CLOSING_READINESS_REASON_PARAMS = {
   EXCESS_FIRST_PAYMENT_UNPROVEN: [],
   EXCESS_EXCEEDS_HELD_DEPOSIT: [],
   EXCESS_DIRECT_EXCEEDS_UNFUNDED: [],
+  // CUSTOMER_BALANCE_COVERED (SCRUM-968): the cash deal has an unpaid balance and no valid, unconsumed approval covers it.
+  CUSTOMER_BALANCE_NOT_COVERED: [],
+  // ... and the car has already left, so the payment can no longer be recorded as a deposit (SCRUM-968 PR 2, A5).
+  CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER: [],
   // A check refused for a reason the evaluator does not classify.
   CHECK_REFUSED: [],
   // No verdict could be formed (`getClosingReadiness.unavailableReason`).

@@ -149,9 +149,9 @@ export const EXECUTABLE_CLOSURE: readonly ClosurePin[] = [
     "file": "test-utils/supplierNavigationAudit/authorizationContracts.ts",
     "hashes": [
       "3f2ea66a44a4323cb55f23340f296bec0145928eac54d298d6b052780d64d0e4",
-      "8d92d58f85a4eaa8b47fda5b6bf5e445763f28d4f247175cd067a448820332ed"
+      "625563f54f5e4c76b2fa9ff98453f02c6c7b86b782d3d7fda9a659566c95c06e"
     ],
-    "textHash": "d437aaf63482ea219a6db076c7d377df538f2bd500d1de2eea7c5d517ab65759"
+    "textHash": "7ee561a66884d0b3708b66842080024c6565f3da8f96fc34f170c8291a38f6fb"
   },
   {
     "file": "test-utils/supplierNavigationAudit/authorizationDecisions.ts",
@@ -725,13 +725,13 @@ export const EXECUTABLE_CLOSURE: readonly ClosurePin[] = [
       "48414a1715ae075b8ade7f5772c5deb5f61fa3964f2d65dfe2853d309385456f",
       "dab3e670696998ecf241925fa88588a3ec3b66a660cd613821141569fb1b61fe",
       "6cf29d52b93b0411ac4318772f86ab050197185c955019a12ad4b1025f153857",
-      "0922cdb723134efcffec5107e2353c78f47e77792453c5495244607821776ce5",
+      "95eff88ccfa8f40a4682fcdeed885735e5dfd68a87a92699898256008dc4ff6d",
       "28c446469aabcc2e5d4803c3d3c6758906907488adb9bca5ef84b8d282e2fe66",
       "eab02b6deaa83a81cc9a8974a93a05535b74830b9201dfcf4bd2f871ae404d57",
       "35d2a852b0af7cb5be93cd7542a48b33715373567e09324caf16b86da888036c",
       "da996a10bbf80f407ee953be27f66d239144be4b1b2cfe2f524448ce0d4bf97f"
     ],
-    "textHash": "9c6d66a2f65ced55b240ee0ab5787bc17a47905e6a82a390c36c75ff07d681db"
+    "textHash": "e50e291d300cd6375de053ae32a20718136ee2b0e1f94da62368c3e0e9482350"
   },
   {
     "file": "test-utils/supplierNavigationAudit/subscriptionPairs.ts",

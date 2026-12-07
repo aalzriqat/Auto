@@ -11,6 +11,11 @@ export type ReportRow = {
   nameAr?: string;
   netMinor: number;
   currency: string;
+  /**
+   * SCRUM-1086: the balance sheet sets this when its section total subtracts the row (Partner Drawings in equity,
+   * Accumulated Depreciation in assets). Optional because other reports and an older backend do not send it.
+   */
+  isContra?: boolean;
 };
 
 export type TrialBalanceRow = ReportRow & {
@@ -174,15 +179,27 @@ export function NetRowsTable({
           {rows.length === 0 ? (
             <AccountingEmptyRow colSpan={2} label={emptyLabel} />
           ) : (
-            rows.map((row) => (
-              <TableRow key={`${row.accountId}-${row.currency}`}>
-                <TableCell>
-                  <div className="font-medium">{row.code} - {accountDisplayName(row, locale)}</div>
-                  <div className="text-xs text-muted-foreground">{row.currency}</div>
-                </TableCell>
-                <TableCell className="text-right font-semibold">{formatMoney(row.netMinor, row.currency)}</TableCell>
-              </TableRow>
-            ))
+            rows.map((row) => {
+              // SCRUM-1086: a contra row keeps its own-side amount and is labelled as a deduction ("Less:"), so the
+              // rows of a section visibly add up to its total. Only an explicit true marks it; anything else renders
+              // as before.
+              const isContra = row?.isContra === true;
+              return (
+                <TableRow key={`${row.accountId}-${row.currency}`}>
+                  <TableCell>
+                    <div className="font-medium">
+                      {isContra ? <><span className="font-normal text-muted-foreground">{t("BalanceSheetContraLess")}</span>{" "}</> : null}
+                      {row.code} - {accountDisplayName(row, locale)}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{row.currency}</div>
+                  </TableCell>
+                  <TableCell className="text-right font-semibold">
+                    {formatMoney(row.netMinor, row.currency)}
+                    {isContra ? <span className="sr-only"> {t("BalanceSheetContraDeducted")}</span> : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })
           )}
         </TableBody>
       </Table>

@@ -24,8 +24,15 @@ overrides:
   "metro@0.84.4": 0.84.6
   # SCRUM-859: GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr
   # (registry audit: critical/high), patched in 3.4.17. jsPDF's optional sanitizer stays on its
-  # supported major; this release was published 2026-10-12.
-  dompurify: 3.4.17
+  # supported major.
+  # GHSA-hrxw-jjj6-2g2j (HIGH, SAFE_FOR_TEMPLATES bypass via nested <form>).
+  # Vulnerable < 3.5.0, patched floor 3.5.0 (published 2026-11-22); 3.5.1
+  # (published 2026-12-02) is pinned. Resolved 3.4.17 via jspdf's optional
+  # dompurify ^3.3.1. 3.5.1 is older than the 24h minimumReleaseAge gate. Held inside 3.x
+  # (no breaking change to the jsPDF use). Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  dompurify: 3.5.1
   # GHSA-rfgv-xxqx-mfg5 (DoS) and GHSA-w293-vg96-wgc3 (TLS certificate validation
   # bypass), both HIGH, published 2026-09-29, patched in 7.29.1 (SCRUM-483).
   # Used by tooling, jsdom and AI provider clients. dealer-worker's separate
@@ -301,6 +308,29 @@ overrides:
   #
   # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
   node-forge: 1.4.1
+  # SCRUM-1077: GHSA-ghv9-86vm-4v8m (CRITICAL, Windows command injection when
+  # spawning batch files). Vulnerable >=7.0.0 <7.1.0, patched floor 7.1.0,
+  # published 2026-11-28. Resolved 7.0.6 transitively (shadcn > execa and many
+  # tooling paths). 7.1.1 (2026-11-28) fixes a further batch-file detection
+  # bypass (GHSA-w3gc-668g-rf8f) and 7.1.2 (2026-11-29) restores %~dp0 for
+  # batch files found on PATH, so 7.1.2 is pinned rather than the bare floor.
+  # All three are older than the 24h minimumReleaseAge gate. Held inside 7.x:
+  # 8.0.0 is ESM-only with named exports and requires Node >=22.13, which is
+  # not a drop-in for the CommonJS consumers. Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  "cross-spawn@7": 7.1.2
+  # SCRUM-1083: GHSA-37g9-w4hg-h9qr (HIGH, memory exhaustion DoS via unbounded
+  # automatic pong). Vulnerable ws 7.x < 7.5.14 and 8.x >= 8.0.0 < 8.23.0;
+  # patched 7.5.14 and 8.23.0 (both 2026-11-12). Resolved 7.5.11 and 8.21.0
+  # (convex, @react-native/dev-middleware, jayson and ~100 more paths). 8.23.1
+  # (2026-11-27) adds RFC-grammar header validation fixes and no breaking
+  # change is documented. Both are older than the 24h minimumReleaseAge gate.
+  # Held inside each major: the 7.x consumers are not moved onto 8. Pinned exact.
+  #
+  # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
+  "ws@7": 7.5.14
+  "ws@8": 8.23.1
 # GHSA-mh99 (brace-expansion unbounded-expansion DoS) is patched by the pins
 # above. Separate per-major overrides remain necessary because minimatch@3's
 # old-API CommonJS consumers are incompatible with the 5.x export shape.

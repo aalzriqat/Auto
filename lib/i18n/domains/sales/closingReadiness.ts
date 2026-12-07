@@ -157,6 +157,7 @@ export const closingReadinessMessages = defineBilingualMessages({
   ],
   ClosingCheck_LEGAL_INVOICE_RECORDED: ["The legal invoice (optional) agrees with the deal", "الفاتورة القانونية (اختيارية) تطابق الصفقة"],
   ClosingCheck_RECOGNITION_PERIOD_OPEN: ["The handover date falls in an open accounting period", "تاريخ التسليم يقع في فترة محاسبية مفتوحة"],
+  ClosingCheck_CUSTOMER_BALANCE_COVERED: ["Any unpaid customer balance is approved", "أي رصيد غير مدفوع على العميل معتمد"],
   // SCRUM-420 — generic fallback for a check this bundle has no copy for (S420-01).
   ClosingCheck_UNKNOWN: ["Another closing check", "شرط إغلاق آخر"],
   ClosingReason_UNKNOWN: [
@@ -342,6 +343,10 @@ export const closingReadinessMessages = defineBilingualMessages({
     "The vehicle was handed over on a date that has no open accounting period. Open or reopen that period before closing.",
     "سُلّمت السيارة في تاريخ ليست له فترة محاسبية مفتوحة. افتح تلك الفترة أو أعد فتحها قبل الإغلاق.",
   ],
+  ClosingReason_RECOGNITION_HANDOVER_INVALID: [
+    "The recorded vehicle handover time is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.",
+    "وقت تسليم السيارة المسجَّل ليس لحظة حقيقية في الماضي، لذلك لا يمكن تحديد تاريخ الاعتراف بالبيع. اطلب مراجعة التسليم قبل الإغلاق.",
+  ],
   ClosingReason_WITHHELD_RECOGNITION_PERIOD_OPEN: [
     "The accounting period for the handover date is not open.",
     "الفترة المحاسبية لتاريخ التسليم غير مفتوحة.",
@@ -436,6 +441,18 @@ export const closingReadinessMessages = defineBilingualMessages({
   ClosingReason_WITHHELD_CUSTOMER_FINANCE_COMPANY_PAYMENT_CONFIRMED: [
     "A payment the customer made, or agreed to make, to the finance company is not settled in the deal's records yet.",
     "دفعة سدّدها العميل أو اتفق على سدادها لشركة التمويل لم تُسوَّ بعد في سجلات الصفقة.",
+  ],
+  ClosingReason_CUSTOMER_BALANCE_NOT_COVERED: [
+    "This cash deal still has an unpaid balance with no valid approval. Record the payment as a deposit, or get the balance approved, before closing.",
+    "لا يزال على هذه الصفقة النقدية رصيد غير مدفوع بلا موافقة سارية. سجِّل الدفعة كعربون، أو احصل على موافقة على الرصيد، قبل الإغلاق.",
+  ],
+  ClosingReason_CUSTOMER_BALANCE_NOT_COVERED_AFTER_HANDOVER: [
+    "The vehicle was already handed over with an unpaid balance, so the payment can no longer be recorded before closing. This deal can close only under a valid balance approval, and none covers it now.",
+    "تم تسليم المركبة بالفعل مع رصيد غير مدفوع، لذا لا يمكن تسجيل الدفعة قبل الإغلاق. يمكن إغلاق هذه الصفقة فقط بموافقة سارية على الرصيد، ولا توجد حاليًا موافقة سارية تغطيه.",
+  ],
+  ClosingReason_WITHHELD_CUSTOMER_BALANCE_COVERED: [
+    "An amount the customer owes on this deal is not settled or approved yet.",
+    "مبلغ على العميل في هذه الصفقة لم يُسدَّد أو يُعتمد بعد.",
   ],
   ClosingReason_WITHHELD_UNAVAILABLE: [
     "This deal's closing readiness cannot be determined from its current records. Someone with finance access can see why.",

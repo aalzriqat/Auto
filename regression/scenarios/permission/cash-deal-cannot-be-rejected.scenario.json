@@ -1,0 +1,65 @@
+{
+  "id": "cash-deal-cannot-be-rejected",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr1-cash-deal-path",
+    "firstSeen": "2026-12-05"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "applications.createFromQuote",
+      "input": {
+        "mode": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "status": "UNDER_REVIEW"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "applications.updateStatus",
+      "input": {
+        "status": "REJECTED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "rejection",
+      "value": "refused"
+    },
+    {
+      "observable": "application.lifecycle",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25291",
+      "digest": "2d3993b17b87bc3384740635ef2809c1a2cd28409bb97ab5e272868659cf35a9"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum455CashDealNoFinanceSteps.test.ts",
+    "testName": "rejecting a cash deal under review is refused with its code, nothing changes, and cancelling still works"
+  },
+  "matrixRow": "SCRUM-455-PR1-cash-deal-no-rejection",
+  "fingerprint": "fe31ff1dc8d3c68c3694247989b1a63ba2248148cd2e5be50fe1c5cf4286b636"
+}

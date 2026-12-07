@@ -120,7 +120,9 @@ export async function reversedProblems(
   eventType: "CUSTODY_FEE_PAID" | "CUSTODY_CASH_ISSUED",
   forward: string[],
   what: string,
-  expectedPeriodId: Id<"accountingPeriods"> | undefined
+  expectedPeriodId: Id<"accountingPeriods"> | undefined,
+  /** SCRUM-1076: the accounting date the reversal event, journal and every line must carry. */
+  accountingDate?: number
 ): Promise<string[]> {
   const problems: string[] = [];
   const originals = family.filter((e) => e.eventType === eventType);
@@ -143,6 +145,12 @@ export async function reversedProblems(
     const journal = await ctx.db.get(reversal.journalEntryId);
     if (journal === null || journal.status !== "POSTED") problems.push(`${what}: reversal journal is not POSTED`);
     else if (expectedPeriodId !== undefined && journal.periodId !== expectedPeriodId) problems.push(`${what}: reversal journal is in another period than the open one`);
+    if (accountingDate !== undefined && journal !== null) {
+      if (reversal.accountingDate !== accountingDate) problems.push(`${what}: reversal event is not dated at the accounting date`);
+      if (journal.accountingDate !== accountingDate) problems.push(`${what}: reversal journal is not dated at the accounting date`);
+      const lines = await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", journal._id)).take(50);
+      if (lines.some((line) => line.accountingDate !== accountingDate)) problems.push(`${what}: a reversal line is not dated at the accounting date`);
+    }
   }
   return problems;
 }

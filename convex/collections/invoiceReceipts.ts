@@ -10,8 +10,16 @@ import {
   reservePendingInvoiceReceipt,
 } from "../accounting/invoiceReceiptReservation";
 import { getOrgCurrency } from "../accounting/workflowHooks";
+import { assertSaleInvoiceReceiptSaleIsCash, saleIsCashCompletion } from "../utils/cashSalePilotGate";
+import { isChequeSourcedReceiptCredit, refuseChequeSourcedReceiptCredit } from "../utils/chequeSourcedReceiptCredit";
 import { getReceivableOutstandingMinor } from "../utils/subledgerAllocations";
-import { areSaleInvoiceReceiptDoorsDisabled, assertSaleInvoiceReceiptDoorsAllowed, isCustomerCreditPayoutDisabled } from "../utils/customerCreditPayoutContainment";
+import {
+  areSaleInvoiceReceiptDoorsDisabled,
+  assertSaleInvoiceChequeAllowed,
+  assertSaleInvoiceReceiptDoorsAllowed,
+  isCustomerCreditPayoutDisabled,
+  isSaleInvoiceChequeDisabled,
+} from "../utils/customerCreditPayoutContainment";
 import { runWithIdempotency } from "../utils/idempotency";
 import { fromMinorUnits } from "../utils/money";
 import { PERMISSIONS } from "../utils/permissions";
@@ -43,8 +51,13 @@ export async function saleInvoiceReceiptStatusHandler(
     let readiness: "ORIGINS_VERIFIED" | "REVIEW_REQUIRED" = "REVIEW_REQUIRED";
     let reason: string | undefined;
     try {
-      await verifyPendingInvoiceReceiptActivation(ctx, args.orgId, row._id);
-      readiness = "ORIGINS_VERIFIED";
+      // SCRUM-968 PR 4 round 2: the server refuses activation of cheque-sourced credit, so the preview never calls it ready.
+      if (isSaleInvoiceChequeDisabled() && (await isChequeSourcedReceiptCredit(ctx, args.orgId, row.receiptMovementId))) {
+        reason = "CHEQUE_SOURCED";
+      } else {
+        await verifyPendingInvoiceReceiptActivation(ctx, args.orgId, row._id);
+        readiness = "ORIGINS_VERIFIED";
+      }
     } catch (error) {
       // This preview is advisory. The writer checks the same proof again;
       // never show a technical lineage error or mark missing evidence ready.
@@ -63,6 +76,7 @@ export async function saleInvoiceReceiptStatusHandler(
   }));
   const outstandingMinor = invoice ? await getReceivableOutstandingMinor(ctx, invoice._id) : null;
   const pendingMinor = invoice ? await pendingSaleInvoiceReceiptMinor(ctx, args.orgId, sale._id) : null;
+  const cashSale = await saleIsCashCompletion(ctx, sale);
   return {
     ...pending,
     page,
@@ -77,9 +91,11 @@ export async function saleInvoiceReceiptStatusHandler(
     receiptCurrency: await getOrgCurrency(ctx, args.orgId),
     // Additive (SCRUM-724): the UI shows its disabled state from these.
     // Absent (older backend) must be read as unavailable by every client.
-    saleInvoiceDoorsAvailable: !areSaleInvoiceReceiptDoorsDisabled(),
+    // SCRUM-968 PR 4: the receipt doors serve a CASH sale only, so a financed sale shows them unavailable.
+    saleInvoiceDoorsAvailable: !areSaleInvoiceReceiptDoorsDisabled() && cashSale,
     retainedCreditPayoutAvailable: !isCustomerCreditPayoutDisabled(),
-    pendingClaimReleaseAvailable: !areSaleInvoiceReceiptDoorsDisabled(),
+    pendingClaimReleaseAvailable: !areSaleInvoiceReceiptDoorsDisabled() && cashSale,
+    saleInvoiceChequeAvailable: !areSaleInvoiceReceiptDoorsDisabled() && !isSaleInvoiceChequeDisabled() && cashSale,
   };
 }
 
@@ -119,7 +135,10 @@ export async function registerSaleInvoiceChequeHandler(
 ) {
   const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
   assertSaleInvoiceReceiptDoorsAllowed();
+  // SCRUM-968 PR 4: a cheque cannot be returned after it clears, so its door stays shut while the cash doors are open.
+  assertSaleInvoiceChequeAllowed();
   const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.saleId);
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
   const invoice = sale.canonicalReceivableDocumentId
     ? await requireOwnedRow(ctx, args.orgId, "receivableDocuments", sale.canonicalReceivableDocumentId) : null;
   if (sale.status !== "COMPLETED" || !invoice || invoice.sourceType !== "sales" ||
@@ -158,6 +177,7 @@ export async function reserveSaleInvoiceReceiptHandler(
   const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
   assertSaleInvoiceReceiptDoorsAllowed();
   const sale = await requireOwnedRow(ctx, args.orgId, "sales", args.saleId);
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, sale);
   // A stored command result must not make a cancelled sale look newly
   // reservable on replay. The writer repeats its full proof inside the
   // idempotency boundary for the first execution.
@@ -165,6 +185,7 @@ export async function reserveSaleInvoiceReceiptHandler(
     throw new ConvexError("This sale cannot accept a customer invoice receipt.");
   }
   await requireOwnedRow(ctx, args.orgId, "receiptMovements", args.receiptMovementId);
+  await refuseChequeSourcedReceiptCredit(ctx, args.orgId, args.receiptMovementId);
   if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
     throw new ConvexError("Choose a positive customer credit amount.");
   }
@@ -200,6 +221,8 @@ export async function activateSaleInvoiceReceiptHandler(
   if (application.status !== "PENDING" && application.status !== "ACTIVE") {
     throw new ConvexError("This invoice receipt application is no longer available.");
   }
+  await assertSaleInvoiceReceiptSaleIsCash(ctx, await requireOwnedRow(ctx, args.orgId, "sales", application.saleId));
+  await refuseChequeSourcedReceiptCredit(ctx, args.orgId, application.receiptMovementId);
   if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0) {
     throw new ConvexError("Choose a positive invoice application amount.");
   }

@@ -18,6 +18,7 @@ import {
 import { getOpenPeriodForDate } from "../accountingPeriods";
 import { isChartInitialized } from "../chartOfAccounts";
 import { executionFeePosition, executionFeeRefusal } from "./executionFeePosition";
+import { cashRecognitionReadiness, handoverRecognitionDate } from "./cashSaleRecognition";
 import {
   configuredFeesRefusal,
   custodyReadabilityRefusal,
@@ -45,8 +46,11 @@ import { DirectProofBudget, directPaymentLedgerProof } from "./handoverDirectPro
 import { heldDepositRowsForVehicle } from "./saleCompletion";
 import { liveAppliedMinorForDeposit } from "./depositApplications";
 import { toMinorUnits } from "./money";
+import { cashBalanceReadiness } from "./cashBalanceReadiness";
+import { hasSettledAwayQuoteDeposit } from "./quoteDepositSettledAway";
 import { RETIRED_DEAL_MODE_MESSAGE, isRetiredDealMode } from "./dealModes";
 import { isManualFinanceApplication } from "./manualFinancePayer";
+import { dealModeOf, isCashDealApplication, type DealMode } from "./cashDealApplication";
 import { requireCustomerGapToDealer } from "./financingEconomics";
 import { customerPaymentEvidenceOf, loadCustomerFinanceCompanyPayments } from "./customerFinanceCompanyPayments";
 import { firstPaymentRefusal, readDeliveredFirstPaymentEvidence, readFirstPaymentEvidence } from "./firstPaymentEvidence";
@@ -90,26 +94,16 @@ export async function dealSettlesDirect(ctx: QueryCtx | MutationCtx, app: Doc<"f
   return vehicle != null && isConsignedAgentSale(vehicle);
 }
 
-/** The deal modes a quote or application carries. */
-export type DealMode = NonNullable<Doc<"financeApplications">["quoteModeAtSubmission"]>;
+// The deal's mode and its cash classifier live in one leaf module (SCRUM-455); re-exported so every importer keeps its path.
+export { dealModeOf, type DealMode };
 
-/**
- * The deal's mode as finalizeDeal reads it: frozen at submission, else the
- * quote's (same organization only).
- */
-export async function dealModeOf(ctx: QueryCtx | MutationCtx, app: Doc<"financeApplications">): Promise<DealMode | undefined> {
-  if (app.quoteModeAtSubmission !== undefined) return app.quoteModeAtSubmission;
-  const quote = await ctx.db.get(app.quoteId);
-  return quote && quote.orgId === app.orgId ? quote.mode : undefined;
-}
-
+/** The no-cost closeout's scope: an open, undelivered cash deal that settles through the dealership. */
 export function cashCloseoutApplies(
   app: Doc<"financeApplications">,
   opts: { settlesDirect: boolean; mode?: DealMode },
 ): boolean {
-  return !opts.settlesDirect && !financedSaleRecognitionApplies(app, opts) &&
-    app.finalizedSaleId === undefined && app.status !== "CLOSED" &&
-    (opts.mode === "CASH" || opts.mode === undefined);
+  return !opts.settlesDirect && isCashDealApplication(app, opts.mode) &&
+    app.finalizedSaleId === undefined && app.status !== "CLOSED";
 }
 
 /**
@@ -592,6 +586,12 @@ export async function evaluateClosingReadiness(
     return null;
   });
 
+  // SCRUM-968: cash closing only, so every other deal's checks list is unchanged (judged in cashBalanceReadiness).
+  if (cashClosing) {
+    const balance = await cashBalanceReadiness(ctx, app);
+    add("CUSTOMER_BALANCE_COVERED", balance.status, balance.reason);
+  }
+
   // SCRUM-629 checks the agreed amount. SCRUM-635 checks receipt separately.
   // REMITTANCE_KNOWN already refuses missing approvals. Only quoted deals
   // require this input, and direct supplier settlement has no dealer deposit.
@@ -746,8 +746,11 @@ export async function evaluateClosingReadiness(
   // rather than discovered after the sale exists with its posting queued into a
   // period nobody can post to. A deal whose org has no chart posts nothing
   // anywhere, so there is no period to judge (NOT_APPLICABLE). APPENDED LAST.
-  if (!planCovered || !isServerDerivedPlanVersion(planVersion)) {
+  // SCRUM-455: a cash application is recognised on its handover too, judged by the same rule finalize applies.
+  if (planCovered ? !isServerDerivedPlanVersion(planVersion) : !cashClosing) {
     add("RECOGNITION_PERIOD_OPEN", "NOT_APPLICABLE", null);
+  } else if (!planCovered) {
+    add("RECOGNITION_PERIOD_OPEN", ...(await cashRecognitionReadiness(ctx, app)));
   } else if (app.vehicleHandoverAt === undefined) {
     add(
       "RECOGNITION_PERIOD_OPEN",
@@ -1145,21 +1148,6 @@ export async function resolveFinancedSalePlan(
   return result.plan;
 }
 
-/** Whether a deposit taken for this deal's car was already refunded or forfeited before finalizing. */
-async function hasSettledAwayQuoteDeposit(
-  ctx: QueryCtx | MutationCtx,
-  app: Doc<"financeApplications">
-): Promise<boolean> {
-  for (const status of ["REFUNDED", "FORFEITED"] as const) {
-    for await (const deposit of ctx.db
-      .query("deposits")
-      .withIndex("by_quote_status", (q) => q.eq("quoteId", app.quoteId).eq("status", status))) {
-      if (deposit.isDeleted !== true && deposit.vehicleId === app.vehicleId) return true;
-    }
-  }
-  return false;
-}
-
 /**
  * THE date a financed sale is recognized on — and therefore the period its
  * revenue, its finance receivable, its deductions and its commission land in.
@@ -1195,18 +1183,7 @@ export function financedSaleRecognitionDate(
   // evidenced server fact - never on an invoice date a person typed. A deal with
   // no recorded handover cannot be dated, so it is refused rather than dated at
   // the wall clock (`finalizeDeal` requires the handover before it gets here).
-  if (isServerDerivedPlanVersion(planVersion)) {
-    const handoverAt = app.vehicleHandoverAt;
-    if (handoverAt === undefined) {
-      throw new ConvexError("The sale is recognised on the vehicle handover date, and the handover is not registered yet. Register it before finalizing.");
-    }
-    if (!Number.isSafeInteger(handoverAt) || handoverAt < 0 || handoverAt > finalizedAt) {
-      throw new ConvexError(
-        `This deal's recorded handover time (${handoverAt}) is not a real past instant, so the sale cannot be dated for recognition. Have the handover reviewed before finalizing.`
-      );
-    }
-    return handoverAt;
-  }
+  if (isServerDerivedPlanVersion(planVersion)) return handoverRecognitionDate(app.vehicleHandoverAt, finalizedAt);
   const invoiceDate = app.legalInvoiceDate;
   if (invoiceDate === undefined) return finalizedAt;
   // A PRESENT date that is not usable is refused, never quietly replaced

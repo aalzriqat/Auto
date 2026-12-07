@@ -651,7 +651,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       .resolves.toBe(expectedVersion);
   });
 
-  test("SCRUM-455: the closeout honors effective Owner permissions without allowing self-confirmation", async () => {
+  test("SCRUM-455: the closeout honors effective Owner permissions", async () => {
     const s = await seed("cash_closeout_legacy_owner");
     const applicationId = await readyToFinalize(s, { mode: "CASH", costCloseout: false });
     const args = { orgId: s.orgId, applicationId };
@@ -671,8 +671,8 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
     await expect(s.asOwner.query(api.cashDealCloseout.getNoCostCloseout, args))
       .resolves.toMatchObject({ canDeclare: true });
     const expectedVersion = await s.asOwner.mutation(api.cashDealCloseout.declareNoCosts, args);
-    await expect(s.asOwner.mutation(api.cashDealCloseout.confirmNoCosts, { ...args, expectedVersion }))
-      .rejects.toThrow(/independent approver/);
+    // SCRUM-968 (owner ruling c26609): the system OWNER may confirm his own cash closeout (see scrum968OwnerSelfApproval.test.ts),
+    // so this test no longer asserts a refusal here; it still proves a second owner confirms from effective permissions.
     await expect(secondOwner.actor.query(api.memberships.getMyMembership, { orgId: s.orgId }))
       .resolves.toMatchObject({ permissions: expect.arrayContaining([PERMISSIONS.APPROVE_REQUESTS]) });
     await expect(secondOwner.actor.query(api.cashDealCloseout.getNoCostCloseout, args))
@@ -703,7 +703,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       canDeclare: false,
       confirmVersion: first,
     });
-    await expect(s.asOwner.mutation(api.cashDealCloseout.confirmNoCosts, confirmArgs)).rejects.toThrow(/independent approver/);
+    // The system OWNER's own confirmation of a cash closeout is allowed since SCRUM-968 c26609 (scrum968OwnerSelfApproval.test.ts).
     await expect(custodian.actor.mutation(api.cashDealCloseout.confirmNoCosts, confirmArgs)).rejects.toThrow(/independent approver/);
     await expect(salesPeer.actor.mutation(api.cashDealCloseout.confirmNoCosts, confirmArgs)).rejects.toThrow(/approve:requests/);
     await expect(reviewer.actor.mutation(api.cashDealCloseout.confirmNoCosts, confirmArgs)).resolves.toBe(first);
@@ -1107,7 +1107,9 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       expect((await cockpitOf(s, applicationId)).settlement.state).not.toBe("COMPLETE");
     });
 
-    test.each(["CASH", "NONE"] as const)("confirmed zero-cost %s reports actual stock profit after settlement", async (mode) => {
+    // SCRUM-455 F-1 (ruling change, docs/adr/2026-12-05-scrum455-cash-deal-report-figures.md): a finalized cash deal is reported on the
+    // cash basis a standalone cash sale reports (management net over the ledger margin), not as a bank-spread management estimate.
+    test.each(["CASH", "NONE"] as const)("confirmed zero-cost %s reports its cash-basis profit after settlement", async (mode) => {
       const { s, applicationId, app } = await finalizedCash(`zero_cost_figures_${mode}`, { mode, commissionMode: "AUTO_MEMBER" });
       const { receivableId } = await canonicalReceivable(s, applicationId);
       await payInvoice(s, receivableId, await outstandingOf(s, receivableId));
@@ -1115,9 +1117,7 @@ describe("SCRUM-567: the financier leg of a finalized CASH deal", () => {
       expect(settlement.state).toBe("COMPLETE");
       const overview = await s.asOwner.query(api.dealOverview.financedDealOverview, { orgId: s.orgId, applicationId });
       const profit = overview?.financialSummary?.profit;
-      expect(profit).toMatchObject({
-        available: true, basis: "MANAGEMENT_ESTIMATE", classification: "ACTUAL_UNPOSTABLE",
-      });
+      expect(profit).toMatchObject({ available: true, basis: "MANAGEMENT_NET", postable: false });
       const saleId = app.finalizedSaleId;
       if (!profit?.available || !saleId) throw new Error("Missing settled stock profit");
       const sale = await s.t.run(ctx => ctx.db.get(saleId));

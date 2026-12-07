@@ -28,6 +28,8 @@ export const AppErrorCode = {
   MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE: "MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE",
   MANUAL_FINANCE_LETTER_NOT_APPROVED: "MANUAL_FINANCE_LETTER_NOT_APPROVED",
   MANUAL_FINANCIER_IS_CONFIGURED_COMPANY: "MANUAL_FINANCIER_IS_CONFIGURED_COMPANY",
+  CASH_DEAL_NO_FINANCIER_STEP: "CASH_DEAL_NO_FINANCIER_STEP",
+  CASH_DEAL_CANNOT_BE_REJECTED: "CASH_DEAL_CANNOT_BE_REJECTED",
   // Auth
   UNAUTHENTICATED: "UNAUTHENTICATED",
   UNAUTHORIZED: "UNAUTHORIZED",
@@ -78,8 +80,7 @@ export const AppErrorCode = {
   // SCRUM-51. Claims is retired as an accounting authority; its five
   // writers refuse rather than open a second finance-company receivable.
   CLAIMS_RETIRED: "CLAIMS_RETIRED",
-  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door
-  // that would create or finalize a deal in one refuses with this code.
+  // SCRUM-495. LEASE and INTERNAL_INSTALLMENT are no longer offered; every door that would create or finalize a deal in one refuses with this code.
   DEAL_MODE_RETIRED: "DEAL_MODE_RETIRED",
   // SCRUM-504. A financed sale exists only through the Deal (`applications.finalizeDeal`),
   // which carries the finance application; a sale door that names FINANCED without one refuses.
@@ -90,9 +91,7 @@ export const AppErrorCode = {
   // SCRUM-528. `finalizeDeal` builds the sale only from quote economics that still agree with
   // the pricing frozen on the finance application; a disagreement refuses before any write.
   QUOTE_ECONOMICS_DRIFTED: "QUOTE_ECONOMICS_DRIFTED",
-  // SCRUM-239. Returning a cleared finance-company cheque from the deal; each
-  // refusal is raised before the first write and is translated under
-  // ServerError_<code>.
+  // SCRUM-239. Returning a cleared finance-company cheque from the deal; each refusal is raised before the first write and is translated under ServerError_<code>.
   FINANCE_RETURN_NOT_DISBURSED: "FINANCE_RETURN_NOT_DISBURSED",
   FINANCE_RETURN_CHEQUE_NOT_CLEARED: "FINANCE_RETURN_CHEQUE_NOT_CLEARED",
   FINANCE_RETURN_CHAIN_MISMATCH: "FINANCE_RETURN_CHAIN_MISMATCH",
@@ -150,20 +149,24 @@ export const AppErrorCode = {
   RETAINED_CREDIT_REFUND_PAYOUT_INVALID: "RETAINED_CREDIT_REFUND_PAYOUT_INVALID",
   RETAINED_CREDIT_REFUND_POSTING_FAILED: "RETAINED_CREDIT_REFUND_POSTING_FAILED",
   RETAINED_CREDIT_UNAVAILABLE: "RETAINED_CREDIT_UNAVAILABLE",
-  // SCRUM-724 Sol 6 (c22938): withdraw/cancel of an open refund request, an
-  // uncovered HELD cheque, and the dark sale-invoice receipt doors.
+  // SCRUM-724 Sol 6 (c22938): withdraw/cancel of an open refund request, an uncovered HELD cheque, and the sale-invoice receipt doors.
   RETAINED_CREDIT_REFUND_NOT_CANCELLABLE: "RETAINED_CREDIT_REFUND_NOT_CANCELLABLE",
   RETAINED_CREDIT_REFUND_CANCEL_REASON_REQUIRED: "RETAINED_CREDIT_REFUND_CANCEL_REASON_REQUIRED",
   CHEQUE_INVOICE_UNCOVERED_HELD: "CHEQUE_INVOICE_UNCOVERED_HELD",
   SALE_INVOICE_RECEIPT_DOORS_DISABLED: "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
-  // SCRUM-760 decision B: the cleared-cheque return is blocked for the narrow pilot
-  // (utils/postDeliveryDoorContainment.ts). Translated under ServerError_<code>.
+  SALE_INVOICE_RECEIPT_CASH_ONLY: "SALE_INVOICE_RECEIPT_CASH_ONLY",
+  SALE_INVOICE_CHEQUE_DISABLED: "SALE_INVOICE_CHEQUE_DISABLED",
+  RECEIPT_VOID_NOT_ELIGIBLE: "RECEIPT_VOID_NOT_ELIGIBLE",
+  RECEIPT_VOID_AFTER_CREDIT_REFUND: "RECEIPT_VOID_AFTER_CREDIT_REFUND",
+  RECEIPT_VOID_SELF_REFUSED: "RECEIPT_VOID_SELF_REFUSED",
+  RECEIPT_VOID_SESSION_REFUSED: "RECEIPT_VOID_SESSION_REFUSED",
+  RECEIPT_VOID_PERIOD_CLOSED: "RECEIPT_VOID_PERIOD_CLOSED",
+  RECEIPT_VOID_COMMISSION_PAID: "RECEIPT_VOID_COMMISSION_PAID",
+  // SCRUM-760 decision B: the cleared-cheque return is blocked for the narrow pilot (utils/postDeliveryDoorContainment.ts).
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: "CLEARED_CHEQUE_RETURN_PILOT_DISABLED",
-  // SCRUM-760 ruling 11: the legacy collection REFUND request/approval is blocked for the narrow
-  // pilot (utils/legacyCollectionRefundContainment.ts). Translated under ServerError_<code>.
+  // SCRUM-760 ruling 11: the legacy collection REFUND request/approval is blocked for the narrow pilot (utils/legacyCollectionRefundContainment.ts). Translated under ServerError_<code>.
   LEGACY_COLLECTION_REFUND_PILOT_DISABLED: "LEGACY_COLLECTION_REFUND_PILOT_DISABLED",
-  // SCRUM-869#c23881: the supplier cost-recovery receipt reversal is blocked for the narrow pilot
-  // (utils/supplierSettlementContainment.ts). Translated under ServerError_<code>.
+  // SCRUM-869#c23881: the supplier cost-recovery receipt reversal is blocked for the narrow pilot (utils/supplierSettlementContainment.ts). Translated under ServerError_<code>.
   SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED: "SUPPLIER_RECEIPT_REVERSAL_PILOT_DISABLED",
   SUPPLIER_PAYABLE_CORRECTION_PILOT_DISABLED: "SUPPLIER_PAYABLE_CORRECTION_PILOT_DISABLED",
   SUPPLIER_COST_EXPENSE_REVERSAL_PILOT_DISABLED: "SUPPLIER_COST_EXPENSE_REVERSAL_PILOT_DISABLED",
@@ -200,8 +203,7 @@ export const AppErrorCode = {
   // translated under ServerError_<code>.
   SUPPLIER_RECEIVABLE_PAID_CANCEL_REFUSED: "SUPPLIER_RECEIVABLE_PAID_CANCEL_REFUSED",
   // SCRUM-563. Post-reset safety. A command identity recorded before an org financial reset
-  // cannot replay after it; the org cannot be reactivated mid-reset. Translated under
-  // ServerError_<code>.
+  // cannot replay after it; the org cannot be reactivated mid-reset. Translated under ServerError_<code>.
   COMMAND_RECORDED_BEFORE_RESET: "COMMAND_RECORDED_BEFORE_RESET",
   // SCRUM-886. A command identity is replayed only by the actor that minted it. Message in
   // convex/utils/idempotency.ts; translated under ServerError_<code>.
@@ -270,6 +272,28 @@ export const AppErrorCode = {
   CASH_SALE_BALANCE_UNPAID_REFUSED: "CASH_SALE_BALANCE_UNPAID_REFUSED",
   CASH_SALE_TAX_FEES_WARRANTY_REFUSED: "CASH_SALE_TAX_FEES_WARRANTY_REFUSED",
   UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED: "UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED",
+  // SCRUM-968: cash-deal balance approval and the handover gate (messages in utils/cashBalanceApprovalMessages.ts).
+  CASH_BALANCE_APPROVAL_UNAVAILABLE: "CASH_BALANCE_APPROVAL_UNAVAILABLE",
+  CASH_BALANCE_APPROVAL_NOT_FOUND: "CASH_BALANCE_APPROVAL_NOT_FOUND",
+  CASH_BALANCE_APPROVAL_NOT_PENDING: "CASH_BALANCE_APPROVAL_NOT_PENDING",
+  CASH_BALANCE_APPROVAL_NO_BALANCE: "CASH_BALANCE_APPROVAL_NO_BALANCE",
+  CASH_BALANCE_APPROVAL_OUT_OF_SCOPE: "CASH_BALANCE_APPROVAL_OUT_OF_SCOPE",
+  CASH_BALANCE_APPROVAL_INVALID_DATE: "CASH_BALANCE_APPROVAL_INVALID_DATE",
+  CASH_BALANCE_APPROVAL_SELF_APPROVAL_REFUSED: "CASH_BALANCE_APPROVAL_SELF_APPROVAL_REFUSED",
+  CASH_BALANCE_APPROVAL_SESSION_REFUSED: "CASH_BALANCE_APPROVAL_SESSION_REFUSED",
+  CASH_BALANCE_APPROVAL_TERMS_CHANGED: "CASH_BALANCE_APPROVAL_TERMS_CHANGED",
+  CASH_BALANCE_APPROVAL_INVALID: "CASH_BALANCE_APPROVAL_INVALID",
+  CASH_BALANCE_APPROVAL_NOT_CANCELLABLE: "CASH_BALANCE_APPROVAL_NOT_CANCELLABLE",
+  CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER: "CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER",
+  CASH_PENDING_LOCKED_AFTER_HANDOVER: "CASH_PENDING_LOCKED_AFTER_HANDOVER",
+  CASH_TERMS_LOCKED_AFTER_HANDOVER: "CASH_TERMS_LOCKED_AFTER_HANDOVER",
+  CASH_BALANCE_APPROVAL_REASON_REQUIRED: "CASH_BALANCE_APPROVAL_REASON_REQUIRED",
+  CASH_BALANCE_SINGLE_VEHICLE_ONLY: "CASH_BALANCE_SINGLE_VEHICLE_ONLY",
+  CASH_HANDOVER_BALANCE_UNAPPROVED: "CASH_HANDOVER_BALANCE_UNAPPROVED",
+  CASH_DEAL_SOURCED_VEHICLE_REFUSED: "CASH_DEAL_SOURCED_VEHICLE_REFUSED",
+  APPLICATION_SINGLE_VEHICLE_ONLY: "APPLICATION_SINGLE_VEHICLE_ONLY",
+  APPLICATION_ALREADY_EXISTS_FOR_QUOTE: "APPLICATION_ALREADY_EXISTS_FOR_QUOTE",
+  VEHICLE_HAS_ACTIVE_APPLICATION: "VEHICLE_HAS_ACTIVE_APPLICATION",
   // SCRUM-724/SCRUM-795 c22479 + Sol Q7: pilot containment of customer-credit payouts. Translated under ServerError_<code>.
   CUSTOMER_CREDIT_PAYOUT_DISABLED: "CUSTOMER_CREDIT_PAYOUT_DISABLED",
   DEAL_COMMISSION_LINES_DISABLED: "DEAL_COMMISSION_LINES_DISABLED",
@@ -413,11 +437,9 @@ export const AppErrorCode = {
   DEAL_UNWIND_ALLOCATION_SHAPE: "DEAL_UNWIND_ALLOCATION_SHAPE",
   DEAL_UNWIND_REVERSAL_UNPROVEN: "DEAL_UNWIND_REVERSAL_UNPROVEN",
   DEAL_UNWIND_DISPOSITION_REQUIRED: "DEAL_UNWIND_DISPOSITION_REQUIRED",
-  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-801 (owner, SCRUM-795 c22485): see convex/utils/depositOtherContainment.ts. Translated under ServerError_<code>.
   DEPOSIT_OTHER_TREATMENT_DISABLED: "DEPOSIT_OTHER_TREATMENT_DISABLED",
-  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S1 (owner, SCRUM-858 c23884): see convex/utils/openingDepositContainment.ts. Translated under ServerError_<code>.
   OPENING_DEPOSIT_PAYOUT_REFUSED: "OPENING_DEPOSIT_PAYOUT_REFUSED",
   OPENING_REFUND_BANK_PILOT_DISABLED: "OPENING_REFUND_BANK_PILOT_DISABLED",
   OPENING_REFUND_PAYOUT_TIME_INVALID: "OPENING_REFUND_PAYOUT_TIME_INVALID",
@@ -437,8 +459,7 @@ export const AppErrorCode = {
   SUPPLIER_AMOUNT_PRECISION: "SUPPLIER_AMOUNT_PRECISION",
   TRADE_IN_VALUE_PRECISION: "TRADE_IN_VALUE_PRECISION",
   SUPPLIER_PAYMENT_CHANGED: "SUPPLIER_PAYMENT_CHANGED",
-  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts.
-  // Translated under ServerError_<code>.
+  // SCRUM-858 S2 (owner, SCRUM-858 c23884): see convex/utils/openingInventoryContainment.ts. Translated under ServerError_<code>.
   OPENING_INVENTORY_SOURCED_REFUSED: "OPENING_INVENTORY_SOURCED_REFUSED",
   // SCRUM-766 PR-C follow-up (SCRUM-760 c23812 ruling 3): a supplier concession is refused on a deal that does
   // not close on the current (v3) sale plan with a finance company. Message in convex/utils/supplierConcession.ts;
@@ -508,6 +529,8 @@ export const AppErrorCode = {
   PRE_SYSTEM_UNDO_STATE: "PRE_SYSTEM_UNDO_STATE",
   POST_CUTOVER_NOT_REVERSIBLE: "POST_CUTOVER_NOT_REVERSIBLE",
   POST_CUTOVER_OFFSET_ACTIVE: "POST_CUTOVER_OFFSET_ACTIVE",
+  NOVEMBER_CLOSE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_NOT_REVERSIBLE",
+  NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE",
 } as const;
 
 export type AppErrorCode = typeof AppErrorCode[keyof typeof AppErrorCode];

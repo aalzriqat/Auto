@@ -1,0 +1,30 @@
+{
+  "id": "cash-deal-with-approved-balance-is-handed-over-and-its-invoice-receipt-settles-it",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    { "actor": { "role": "SALESPERSON", "org": "A" }, "action": "cashSaleBalanceApprovals.requestBalanceApproval", "input": { "applicationId": "APPLICATION_ID" } },
+    { "actor": { "role": "APPROVER", "org": "A" }, "action": "cashSaleBalanceApprovals.decideBalanceApproval", "input": { "approvalId": "APPROVAL_ID", "status": "APPROVED" } },
+    { "actor": { "role": "SALESPERSON", "org": "A" }, "action": "applications.registerVehicleHandover", "input": { "applicationId": "APPLICATION_ID" } },
+    { "actor": { "role": "OWNER", "org": "A" }, "action": "applications.finalizeDeal", "input": { "applicationId": "APPLICATION_ID" } },
+    { "actor": { "role": "ACCOUNTANT", "org": "A" }, "action": "collections.recordPayment", "input": { "method": "CASH", "boundTo": "SALE_INVOICE" } },
+    { "actor": { "role": "OWNER", "org": "A" }, "action": "collections.activateSaleInvoiceReceipt", "input": { "applicationId": "CLAIM_ID" } }
+  ],
+  "expected": [
+    { "observable": "application.vehicleHandoverAt", "value": "SET" },
+    { "observable": "sale.status", "value": "COMPLETED" },
+    { "observable": "approval.consumedBySaleId", "value": "SALE_ID" },
+    { "observable": "receiptClaim.status", "value": "ACTIVE" },
+    { "observable": "invoice.outstandingMinor", "value": 0 },
+    { "observable": "ledger.debitsMinusCredits", "value": 0 }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum968CashSwitchEnabled.test.ts",
+    "testName": "approved unpaid balance, handover, finalize, then a receipt on the sale invoice settles it"
+  },
+  "status": "active",
+  "source": { "hunter": "scripted", "runId": "scrum968-pr4-switch-on", "firstSeen": "2026-12-05" },
+  "rulings": [ { "id": "SCRUM-968#c26610", "digest": "1c6f0c3e03886dc08104754b4a25d10320491db89121368f7c365c0bd27d0c96" } ],
+  "fingerprint": "ea564f0c248b95dc947b6eaf9358157b98d77d9b43fe2c63fcc28e8ab0e260f1"
+}

@@ -1,0 +1,83 @@
+{
+  "id": "a-lease-sale-of-a-cash-shaped-application-is-not-rerouted-to-the-cash-figures",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "sales.patchFinancingType",
+      "input": {
+        "financingType": "LEASE",
+        "afterFinalize": true
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.netProfit",
+      "value": null
+    },
+    {
+      "observable": "report.row.profitUnavailableReason",
+      "value": "NoApprovedPurchaseAmount"
+    },
+    {
+      "observable": "page.profit.reason",
+      "value": "NoApprovedPurchaseAmount"
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a LEASE sale of the same application is not rerouted: its figures stay on the financed path"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "618ee6358183f07f24e685b7d8cffbc5afde8b13694f1723e3c08dc6ae7bbce2"
+}

@@ -82,8 +82,8 @@ const EXPECTED: Array<{ file: string; marker: RegExp; kind: RegExp; label: strin
   {
     file: "utils/depositHelpers.ts",
     marker: /Deposit refund \$\{args\.depositId\}/,
-    kind: /paymentDateKind: args\.occurredAt === undefined \? "instant" : "saleDate"/,
-    label: "releaseHeldDeposit (a sale date when sale completion passes one)",
+    kind: /paymentDateKind: args\.occurredAt === undefined \|\| args\.occurredAtIsInstant \? "instant" : "saleDate"/,
+    label: "releaseHeldDeposit (an instant when none is passed or the caller says it is one; a sale date when sale completion passes one)",
   },
 ];
 
@@ -98,6 +98,23 @@ describe("SCRUM-264: every collectionPayments writer records what paymentDate is
     const matching = sites.filter((s) => s.file === file && marker.test(s.literal));
     expect(matching, `exactly one ${file} writer matches ${marker}`).toHaveLength(1);
     expect(matching[0]!.literal).toMatch(kind);
+  });
+
+  // SCRUM-455: `occurredAtIsInstant` turns a passed `occurredAt` into an instant. Only the sale's deposit release (`saleDepositRelease.ts`) may set it,
+  // and only from `cashMovementAt`, which only the finalize door (`finalizeDeal.ts`) supplies; any other writer must say so here.
+  test("only the finalize path marks a released deposit's date as an instant", () => {
+    const setters = (pattern: RegExp) =>
+      sourceFiles(CONVEX_DIR)
+        .filter((path) => pattern.test(readFileSync(path, "utf8")))
+        .map((path) => relative(CONVEX_DIR, path).replace(/\\/g, "/"))
+        .sort();
+    // The bare names, in every non-test file: any spelling (a literal, a spread, shorthand) of a third caller shows up here.
+    expect(setters(/\bcashMovementAt\b/)).toEqual(["domains/deal/finalizeDeal.ts", "utils/saleCompletion.ts", "utils/saleDepositRelease.ts"]);
+    expect(setters(/\boccurredAtIsInstant\b/)).toEqual(["utils/depositHelpers.ts", "utils/saleDepositRelease.ts"]);
+    // ...and the two allowed spellings: the finalize door supplies the finalize instant of a cash sale and nothing else, and the
+    // sale's deposit release derives the flag from that value alone.
+    expect(readFileSync(join(CONVEX_DIR, "domains/deal/finalizeDeal.ts"), "utf8")).toMatch(/cashMovementAt: cashSale \? finalizedAt : undefined/);
+    expect(readFileSync(join(CONVEX_DIR, "utils/saleDepositRelease.ts"), "utf8")).toMatch(/occurredAtIsInstant: args\.cashMovementAt !== undefined/);
   });
 
   test("no writer takes the kind from a heuristic or leaves it out", () => {

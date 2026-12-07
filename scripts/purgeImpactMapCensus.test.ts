@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import schema from "../convex/schema";
+import { PURGE_TRACE_FIELD_RULES } from "../convex/utils/purgeTraceRows";
 import {
   PURGE_AUDIT_SUBJECT, PURGE_CLEARABLE_FIELDS, PURGE_IMPACT_MAP, PURGE_LIVE_STATES, PURGE_NOT_LIVE_STATUS, PURGE_ORG_INDEX, PURGE_OWNED_CHILDREN, PURGE_PARENT_INDEX, PURGE_PAYROLL_PAYMENT_TABLES,
   PURGE_REFERENCE_COVERAGE, PURGE_ROOT_SURVIVOR_INDEX, PURGE_SCANNED_BY_GET, PURGE_STORAGE_FIELDS, PURGE_TARGET_CLASSES, tablesOfClass,
@@ -278,3 +279,38 @@ describe("phase 1c: every field that holds a commitment root or claim id is on a
     }
   });
 });
+describe("phase 1d: every id field of a trace table has a ruling, and the lineage links are the typed commitment fields", () => {
+  const idFields = (table: string): string[] => sorted(new Set(allReferences().filter((r) => r.table === table).map((r) => r.path)));
+
+  test.each(["paymentVouchers", "depositRequests", "collectionPayments"])("%s: PURGE_TRACE_FIELD_RULES names exactly the v.id fields of the table", (table) => {
+    expect(idFields(table).every((f) => !f.includes(".") && !f.includes("["))).toBe(true);
+    expect(sorted(Object.keys(PURGE_TRACE_FIELD_RULES[table]))).toEqual(idFields(table));
+  });
+
+  test("a rule is one of the four known kinds", () => {
+    const kinds = new Set(Object.values(PURGE_TRACE_FIELD_RULES).flatMap((rules) => Object.values(rules)));
+    expect(sorted(kinds)).toEqual(sorted(["absent", "sameAsDeposit", "purged", "benign"].filter((k) => kinds.has(k as never))));
+    expect(kinds.has("absent" as never)).toBe(true);
+  });
+
+  test("the VALUE of every trace field rule is pinned (a field ruled benign instead of absent would hide a link)", () => {
+    expect(PURGE_TRACE_FIELD_RULES).toEqual({
+      paymentVouchers: { orgId: "benign", depositId: "purged", customerId: "sameAsDeposit", issuedBy: "benign" },
+      depositRequests: {
+        orgId: "benign", quoteId: "sameAsDeposit", customerId: "sameAsDeposit", vehicleId: "sameAsDeposit", requestedBy: "benign", resolvedBy: "benign", confirmedDepositId: "purged",
+      },
+      collectionPayments: {
+        orgId: "benign", bankAccountId: "absent", branchId: "benign", receivableId: "absent", customerId: "sameAsDeposit", vehicleId: "sameAsDeposit",
+        saleId: "absent", chequeId: "absent", canonicalPaymentId: "purged", paymentAllocationId: "absent", reconciliationId: "absent",
+        cashierId: "benign", voidedBy: "benign",
+      },
+    });
+  });
+  test("the lineage units are built from fields that exist on the commitment tables, and only those link rows", () => {
+    const pinned = new Set(allReferences().filter((r) => r.target === "commitmentRoots" || r.target === "vehicleCommitmentClaims").map((r) => `${r.table}.${r.path}`));
+    for (const field of ["commitmentRoots.lineageRootId", "commitmentRoots.restoredFromRootId", "vehicleCommitmentClaims.restoredFromClaimId", "vehicleCommitmentClaims.rootId"]) {
+      expect(pinned.has(field), `${field} is a real commitment link field`).toBe(true);
+    }
+  });
+});
+

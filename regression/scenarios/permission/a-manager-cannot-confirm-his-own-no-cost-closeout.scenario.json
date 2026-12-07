@@ -1,0 +1,56 @@
+{
+  "id": "a-manager-cannot-confirm-his-own-no-cost-closeout",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.declareNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "cashDealCloseout.confirmNoCosts",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "expectedVersion": 1
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "INDEPENDENT_APPROVER_REQUIRED"
+    },
+    {
+      "observable": "closeout.confirmation",
+      "value": "UNSET"
+    }
+  ],
+  "matrixRow": "SCRUM968-manager-confirms-own-closeout",
+  "impl": {
+    "file": "convex/scrum968OwnerSelfApproval.test.ts",
+    "testName": "a manager still cannot confirm his own no-cost closeout"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-owner-self-approval",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "fingerprint": "e1359d16932ab8d729a5798ce8d27e9dbe673f59522dbf9f9a3852542a21ee5d"
+}

@@ -15,6 +15,10 @@ import { readActiveApplicationDocuments } from "../../utils/activeApplicationDoc
 import { resolveCreationEconomicsInputs } from "../../utils/creationEconomics";
 import { releaseRootsForApplicationQuote } from "./cancellationTeardown";
 import { type TenantAuthContext } from "../../utils/tenancy";
+import { writeAuditLog } from "../../utils/auditLog";
+import { dealModeOf } from "../../utils/financedSaleRecognition";
+import { assertCashDealIsNotRejected, documentRuleAppliesToDeal, isCashDealApplication } from "../../utils/cashDealApplication";
+import { isSystemOwnerRole } from "../../utils/permissions";
 
 export type FinanceApplicationStatus =
   | "DRAFT"
@@ -50,10 +54,10 @@ export async function assertRequiredApplicationDocumentsComplete(
     .query("companyDocumentRules")
     .withIndex("by_org", (q) => q.eq("orgId", app.orgId))
     .collect();
+  // SCRUM-455 c26716: a cash buyer owes no documents; the same predicate the intake rows and the cockpit checklist use.
+  const cashDeal = isCashDealApplication(app, await dealModeOf(ctx, app));
   const requiredRules = rules.filter(
-    (rule) =>
-      rule.isRequired &&
-      (!rule.companyId || rule.companyId === quote.companyId),
+    (rule) => rule.isRequired && documentRuleAppliesToDeal(rule, quote, cashDeal),
   );
   if (requiredRules.length === 0) return;
 
@@ -271,6 +275,9 @@ export async function executeUpdateStatus(
     await requireStatusReview();
   }
 
+  // SCRUM-455: rejecting is a lender's decision, and a cash deal has no lender: it is cancelled instead.
+  if (args.status === "REJECTED") await assertCashDealIsNotRejected(ctx, app);
+
   // SCRUM-444 DA-03: rejecting ends the deal like cancelling does.
   if (args.status === "REJECTED" && app.status !== "REJECTED") {
     await assertNoPendingDepositRequest(ctx, {
@@ -329,10 +336,14 @@ export async function executeUpdateStatus(
   let approvedBy = app.approvedBy;
   let approvedAt = app.approvedAt;
 
+  let approvedAsOwnerSelf = false;
   if (args.status === "APPROVED") {
     await requireStatusApproval();
     if (auth.user._id === app.salespersonId) {
-      throw new ConvexError("You cannot approve your own application");
+      // Owner ruling c26609: only the system OWNER, not impersonated, and only on a CASH deal.
+      approvedAsOwnerSelf =
+        !auth.membership.impersonationGrantId && isSystemOwnerRole(auth.role) && (await dealModeOf(ctx, app)) === "CASH";
+      if (!approvedAsOwnerSelf) throw new ConvexError("You cannot approve your own application");
     }
     const quote = await ctx.db.get(app.quoteId);
     if (!quote || quote.orgId !== args.orgId) {
@@ -352,6 +363,8 @@ export async function executeUpdateStatus(
     updatedAt: patchedAt,
     approvedBy,
     approvedAt,
+    // Every new approval states afresh whether it was an owner self-approval, so a flag left by an earlier one cannot go stale.
+    ...(args.status === "APPROVED" ? { approvedAsOwnerSelf: approvedAsOwnerSelf ? (true as const) : undefined } : {}),
     // The dimensions have to move with the status that drives them. Setting
     // them once at creation and never again left a normally-completed deal
     // reading creditDecision=SUBMITTED and handoverStatus=BLOCKED forever,
@@ -373,6 +386,15 @@ export async function executeUpdateStatus(
     changedBy: auth.user._id,
     changedAt: patchedAt,
   });
+  if (approvedAsOwnerSelf) {
+    await writeAuditLog(ctx, auth.user, {
+      action: "APPROVE_OWN_CASH_APPLICATION",
+      orgId: args.orgId,
+      targetTable: "financeApplications",
+      targetId: args.applicationId,
+      after: { status: args.status, selfApprovedAsOwner: true },
+    });
+  }
 
   if (args.status === "REJECTED" && app.status !== "REJECTED") {
     await releaseHoldForApplicationQuote(ctx, {

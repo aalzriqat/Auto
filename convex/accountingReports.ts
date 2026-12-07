@@ -39,6 +39,7 @@ import {
   readBoundedDocuments,
   type CumulativeBalance,
 } from "./accounting/accountSnapshots";
+import { computeBalanceSheet } from "./accounting/balanceSheetReport";
 import { computeVehicleCapitalizedCost } from "./utils/vehicleCost";
 import { recognizedDueThroughDateMinor } from "./utils/expenseAmortization";
 import { reconciliationEventFamilySupported, SUPPORTED_SOURCE_FAMILIES, type ReconciliationControlFamily } from "./accounting/reconciliationSourceFamilies";
@@ -476,87 +477,7 @@ export const balanceSheet = query({
     // SCRUM-902: the balance sheet carries the vehicle inventory line.
     await requireTenantAuth(ctx, args.orgId, STATEMENT_PERMISSIONS);
     await requireFeature(ctx, args.orgId, "accounting");
-
-    const accounts = await ctx.db
-      .query("chartOfAccounts")
-      .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
-      .collect();
-
-    // GL Phase 18: sums running snapshots for every fully-elapsed period plus
-    // a bounded scan of just the containing period's own entries, instead of
-    // collecting every journal line the org has ever posted.
-    const balances = await getCumulativeBalancesAsOf(ctx, args.orgId, args.asOfDate);
-    const orgCurrency = await getOrgCurrencyForReports(ctx, args.orgId);
-
-    const accountMap = new Map(accounts.map((a) => [a._id as string, a]));
-    const totals = new Map<string, { accountId: string; currency: string; netMinor: number }>();
-
-    // Net balance per (account, currency) — all types, P&L included for net income.
-    for (const balance of balances) {
-      const account = accountMap.get(balance.accountId);
-      if (!account) continue;
-      if (balance.debitMinor === 0 && balance.creditMinor === 0) continue;
-      const key = currencyKey(balance.accountId, balance.currency);
-      const netMinor = account.normalBalance === "DEBIT"
-        ? balance.debitMinor - balance.creditMinor
-        : balance.creditMinor - balance.debitMinor;
-      totals.set(key, { accountId: balance.accountId, currency: balance.currency, netMinor });
-    }
-
-    const rowsFor = (type: string) => {
-      const rows = [];
-      for (const t of totals.values()) {
-        const account = accountMap.get(t.accountId);
-        if (!account || account.type !== type || t.netMinor === 0) continue;
-        rows.push({
-          accountId: account._id, code: account.code, name: account.name, nameAr: account.nameAr,
-          type: account.type, netMinor: t.netMinor, currency: t.currency,
-        });
-      }
-      rows.sort((a, b) => a.code.localeCompare(b.code) || a.currency.localeCompare(b.currency));
-      return rows;
-    };
-
-    const assetRows = rowsFor("ASSET");
-    const liabilityRows = rowsFor("LIABILITY");
-    const equityRows = rowsFor("EQUITY");
-
-    const currencies = Array.from(new Set(Array.from(totals.values()).map((t) => t.currency)));
-    if (!currencies.includes(orgCurrency)) currencies.push(orgCurrency);
-
-    const totalsByCurrency = currencies.map((currency) => {
-      let totalAssets = 0, totalLiabilities = 0, totalEquity = 0, netIncomeMinor = 0;
-      for (const t of totals.values()) {
-        if (t.currency !== currency) continue;
-        const account = accountMap.get(t.accountId);
-        if (!account) continue;
-        if (account.type === "ASSET") totalAssets = addBalanceMinor(totalAssets, t.netMinor);
-        else if (account.type === "LIABILITY") totalLiabilities = addBalanceMinor(totalLiabilities, t.netMinor);
-        else if (account.type === "EQUITY") totalEquity = addBalanceMinor(totalEquity, t.netMinor);
-        else if (account.type === "REVENUE" || account.type === "OTHER_INCOME") netIncomeMinor = addBalanceMinor(netIncomeMinor, t.netMinor);
-        else if (account.type === "COGS" || account.type === "EXPENSE" || account.type === "OTHER_EXPENSE") netIncomeMinor = addBalanceMinor(netIncomeMinor, -t.netMinor);
-      }
-      return {
-        currency, totalAssets, totalLiabilities, totalEquity, netIncomeMinor,
-        // Assets = Liabilities + Equity + Current-period Net Income (pre-close)
-        isBalanced: totalAssets === addBalanceMinor(addBalanceMinor(totalLiabilities, totalEquity), netIncomeMinor),
-      };
-    });
-
-    // Legacy top-level figures = org-currency subtotal; the equation must
-    // hold in EVERY currency for the sheet to count as balanced.
-    const org = totalsByCurrency.find((c) => c.currency === orgCurrency)!;
-
-    return {
-      assetRows, liabilityRows, equityRows,
-      totalAssets: org.totalAssets,
-      totalLiabilities: org.totalLiabilities,
-      totalEquity: org.totalEquity,
-      netIncomeMinor: org.netIncomeMinor,
-      isBalanced: totalsByCurrency.every((c) => c.isBalanced),
-      currency: orgCurrency,
-      totalsByCurrency,
-    };
+    return computeBalanceSheet(ctx, args);
   },
 });
 
@@ -1181,7 +1102,7 @@ async function supplierPayableOpenBalanceAsOf(
   let openMinor: number;
   let basis;
   try {
-    basis = await openingPayableBasis(ctx, orgId, p);
+    basis = await openingPayableBasis(ctx, orgId, p, undefined, cutoff);
   } catch (error) {
     if (error instanceof ReadHeadroomExhausted) throw error;
     return { status: "UNAVAILABLE", reason: "OPENING_SOURCE_UNAVAILABLE" };
@@ -1212,7 +1133,7 @@ async function supplierPayableOpenBalanceAsOf(
           (payment.status !== "REVERSED" || (payment.reversedAt !== undefined && payment.reversedAt > cutoff)),
       )
       .reduce((sum, payment) => sum + payment.amountMinor, 0);
-    openMinor = basis.amountMinor - paid;
+    openMinor = basis.allocatedMinor - paid;
   } else openMinor = toMinorUnits(p.amountDue, p.currency) - toMinorUnits(settlementView(p).amountPaid, p.currency);
   return { status: "AVAILABLE", openMinor, accountId: basis?.accountId };
 }
@@ -1715,6 +1636,9 @@ async function controlSourceFamilyRefusal(
   if (!voidJournals) return "SOURCE_FAMILY_UNSUPPORTED";
   // Excuse only proved identities; all other source families retain refusal.
   for (const id of voidJournals) distinctJournalIds.delete(id);
+  if (distinctJournalIds.size === 0) return null;
+  // SCRUM-1057 D5: a manual journal proven by its own event is a recognised family; its amount is named by the reader, not refused.
+  if ((await excuseManualJournals(ctx, orgId, distinctJournalIds)) === "OVER_LIMIT") return "OVER_LIMIT";
   if (distinctJournalIds.size === 0) return null;
 
   if (3 * distinctJournalIds.size <= PROVENANCE_RANGE_BUDGET) {

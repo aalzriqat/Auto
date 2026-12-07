@@ -59,6 +59,8 @@ const ECONOMIC_COMMANDS: Record<string, string[]> = {
     // were invisible to the old multiline source scan.
     "activateSaleInvoiceReceipt",
     "reserveSaleInvoiceReceipt",
+    // SCRUM-968 PR 2: voids one receipt and reverses its journals; the key and the fingerprint (sale, payment, reason) are required, a replay returns the first result.
+    "voidSaleInvoiceReceipt",
     // ADDED during RC integration (SCRUM-313). SCRUM-218-C created this command
     // AFTER SCRUM-57's artifact was authored, so the artifact's manifest could
     // not have listed it. It relieves a receivable against a retained receipt
@@ -92,6 +94,7 @@ const ECONOMIC_COMMANDS: Record<string, string[]> = {
   // SCRUM-724: standalone refund of customer credit left by a cheque that cleared
   // after its sale was cancelled. Both doors carry a fingerprinted identity.
   "./retainedCreditRefunds": ["respondToRetainedCreditRefund", "executeRetainedCreditRefund"],
+  "./cashSaleBalanceApprovals": ["requestBalanceApproval", "decideBalanceApproval", "cancelBalanceApproval"],
   // ADDED by the SCRUM-313 CENSUS (owner ruling: scope A, mechanism C). These six
   // were outside the SCRUM-57 manifest because that manifest reasoned about
   // `runWithIdempotency` callers, which was only ever a SUBSET of the commands

@@ -1,0 +1,66 @@
+{
+  "id": "a-valid-approval-does-not-let-the-car-go-while-the-balance-switch-is-disabled",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "applications.registerVehicleHandover",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "CASH_HANDOVER_BALANCE_UNAPPROVED"
+    },
+    {
+      "observable": "application.vehicleHandoverAt",
+      "value": "UNSET"
+    }
+  ],
+  "matrixRow": "SCRUM968-handover-rollback",
+  "impl": {
+    "file": "convex/scrum968CashHandoverGate.test.ts",
+    "testName": "F2: a valid APPROVED row does not let the car go while the balance switch is disabled (rollback)"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-handover-gate",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "f100af9ab666641027859bc39992accb617d3837869701ae0b1106861099e91f"
+}

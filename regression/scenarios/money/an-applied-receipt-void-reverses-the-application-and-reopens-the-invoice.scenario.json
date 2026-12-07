@@ -1,0 +1,45 @@
+{
+  "id": "an-applied-receipt-void-reverses-the-application-and-reopens-the-invoice",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "APPLIED_PAYMENT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "claim.status",
+      "value": "VOIDED"
+    },
+    {
+      "observable": "invoice.outstanding",
+      "value": "FULL"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-applied",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "voiding an applied receipt reverses the application and reopens the invoice in full"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "be82d8da26771e695d5a799fdb5c46c701e46449657f9d575d01a22f03ecc5f3"
+}

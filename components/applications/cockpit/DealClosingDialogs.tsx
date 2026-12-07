@@ -3,6 +3,7 @@ import { ConfirmHandoverDialog, type HandoverEvidence } from "./ConfirmHandoverD
 import { ConfirmFinalizeDialog } from "./ConfirmFinalizeDialog";
 import { RegisterExpectedPaymentDialog } from "../RegisterExpectedPaymentDialog";
 import { CreditDecisionDialog } from "./CreditDecisionDialog";
+import { isCashDealRail } from "./cashDealRail";
 import type { DealCockpitViewProps } from "./DealCockpitViewProps";
 import type { DealCockpitData } from "./DealStagePresentation";
 
@@ -105,6 +106,7 @@ export function DealClosingDialogs({
       <RegisterExpectedPaymentDialog
         open={expectedPayment.registering}
         withTrigger={false}
+        allowCheque={expectedPayment.allowCheque}
         disabled={expectedPayment.submitting}
         submitting={expectedPayment.submitting}
         error={expectedPayment.error}
@@ -136,6 +138,8 @@ export function DealClosingDialogs({
         canReject={creditDecision.canReject}
         isOwnDeal={creditDecision.isOwnDeal}
         documentsIncomplete={creditDecision.documentsIncomplete}
+        // SCRUM-455: the server's cash-deal verdict, read off its own rail.
+        cashDeal={isCashDealRail(deal?.stages)}
         t={t}
         onOpenChange={creditDecision.onOpenChange}
         onSubmit={creditDecision.onSubmit}

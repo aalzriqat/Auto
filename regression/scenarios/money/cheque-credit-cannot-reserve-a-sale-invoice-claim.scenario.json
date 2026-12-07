@@ -1,0 +1,23 @@
+{
+  "id": "cheque-credit-cannot-reserve-a-sale-invoice-claim",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    { "actor": { "role": "OWNER", "org": "A" }, "action": "collections.clearCheque", "input": { "instrument": "CHEQUE", "boundTo": "CUSTOMER", "saleKind": "CASH_WITH_APPROVED_BALANCE" } },
+    { "actor": { "role": "OWNER", "org": "A" }, "action": "collections.reserveSaleInvoiceReceipt", "input": { "boundTo": "SALE_INVOICE", "creditSource": "CLEARED_CHEQUE" } }
+  ],
+  "expected": [
+    { "observable": "step2.refusalCode", "value": "SALE_INVOICE_CHEQUE_DISABLED" },
+    { "observable": "step2.writes.rowCount", "value": 0 },
+    { "observable": "invoice.outstandingMinor", "value": "UNCHANGED" }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum968ChequeContainment.test.ts",
+    "testName": "a generic customer cheque cleared after the sale cannot be reserved: refused, nothing written, invoice still owes 15,000"
+  },
+  "status": "active",
+  "source": { "hunter": "scripted", "runId": "scrum968-pr4-round2-cheque-credit", "firstSeen": "2026-12-05" },
+  "rulings": [ { "id": "SCRUM-968#c26610", "digest": "1c6f0c3e03886dc08104754b4a25d10320491db89121368f7c365c0bd27d0c96" } ],
+  "fingerprint": "11e41369821b6f1c9605c1e37c81f177c7086ffd71c771609e5c8e9ec4b0c3f4"
+}

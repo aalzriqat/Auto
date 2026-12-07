@@ -1,0 +1,46 @@
+{
+  "id": "a-receipt-that-reopens-another-sales-paid-commission-cannot-be-voided",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.voidSaleInvoiceReceipt",
+      "input": {
+        "paymentId": "PAYMENT_ID",
+        "saleId": "SALE_A_OTHER_SALE_B_SETTLED_BY_SAME_RECEIPT"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "RECEIPT_VOID_COMMISSION_PAID"
+    },
+    {
+      "observable": "receipt.status",
+      "value": "POSTED"
+    }
+  ],
+  "matrixRow": "SCRUM968-void-other-sale-paid-commission",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoidTwoSales.test.ts",
+    "testName": "a paid commission on the OTHER sale blocks the void through A; nothing is written; the list agrees"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26651",
+      "digest": "cd1446f9e04e967048558fd5d89f1a427e99e6c5699d7b34e588ae761a88b784"
+    }
+  ],
+  "fingerprint": "acf3f5a71d8a48d87581d96e2397e46ab12066fcaa6c52ea3385aa064cdd891d"
+}

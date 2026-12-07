@@ -303,7 +303,10 @@ const NON_DOOR_REGISTRIES: Readonly<Record<string, Readonly<Record<string, strin
     PILOT_SERVER_BINDINGS: "Lists server re-export modules for parity checks.",
     PILOT_SERVER_GUARDS: "Functions exercise refusal guards for parity checks.",
   },
-  "test-utils/pilotSwitchMock.ts": { pilotSwitchModule: "Test adapter getters replace already discovered switches; not shipped doors." },
+  "test-utils/pilotSwitchMock.ts": {
+    pilotSwitchModule: "Test adapter getters replace already discovered switches; not shipped doors.",
+    saleDebtSwitchModule: "Test adapter getter replaces the already discovered SCRUM-968 balance switch; not a shipped door.",
+  },
 };
 
 function registryOwner(node: ts.Node): string | undefined {
@@ -321,7 +324,7 @@ function isNonDoorRegistryName(node: ts.Node, context: DiscoveryContext): boolea
   const owner = registryOwner(name);
   if (!owner || !registries || !Object.hasOwn(registries, owner)) return false;
   const property = name.parent;
-  if (ts.isGetAccessorDeclaration(property)) return owner === "pilotSwitchModule";
+  if (ts.isGetAccessorDeclaration(property)) return owner === "pilotSwitchModule" || owner === "saleDebtSwitchModule";
   if (!ts.isPropertyAssignment(property)) return false;
   const initializer = literalInitializer(property.initializer, context.checker);
   return !!initializer && NON_BOOLEAN_INITIALIZERS.has(initializer.kind);

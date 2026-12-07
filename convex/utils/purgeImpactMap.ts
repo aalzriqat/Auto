@@ -83,6 +83,10 @@ export const PURGE_IMPACT_MAP: Readonly<Record<string, PurgeImpactClass>> = {
   cashDrawerSessions: "NOT_APPLICABLE",
   cashierReconciliations: "NOT_APPLICABLE",
   cashMovements: "REFUSE_IF_REFERENCED",
+  // SCRUM-968: an owner/manager approval to complete a cash sale with an unpaid balance. It names a finance
+  // application, a quote and (once consumed) a sale. A purge never silently deletes an approval record: one that
+  // mentions a purged id refuses, like the other approval and evidence rows.
+  cashSaleBalanceApprovals: "REFUSE_IF_REFERENCED",
   changelogEntries: "NOT_APPLICABLE",
   chartOfAccounts: "KEEP",
   claims: "REFUSE_IF_REFERENCED",
@@ -291,6 +295,7 @@ export const PURGE_ORG_INDEX: Readonly<Record<string, string>> = {
   bankStatementLines: "by_org_bankAccount",
   canonicalPayments: "by_org",
   cashMovements: "by_org",
+  cashSaleBalanceApprovals: "by_org",
   claims: "by_org",
   collectionPayments: "by_org",
   commercialDeals: "by_org",
@@ -472,7 +477,9 @@ export interface PurgeClearRule {
  *    refuses an opening deposit that still has it. So it is a refusal unless the owner approves the exact deposit id.
  * commitmentRoots.consumedBySaleId is WRITE-ONCE ("nothing may rewrite it"), so it is never cleared. Since phase 1c a CONSUMED root
  * bound to a purged sale leaves WITH that sale (purgeCommitments.ts); any other root that names the purge stays a refusal.
- * payrollItems.commissionSaleIds is a payroll fact and stays a refusal.
+ * payrollItems.commissionSaleIds of a KEPT payslip is a payroll fact and stays a refusal (SURVIVING_REFERENCE). A payslip of a purged CANCELLED run
+ * root leaves with its run (phase 1b ruling B); its commissionSaleIds and, since phase 1e-A, its commissionLineIds to a KEPT deal commission line
+ * are judged by purgeRootProofs.ts provePayrollRun (PAYROLL_RUN_PAYMENT_EVIDENCE, PAYROLL_ITEM_LINE_SETTLED), not cleared here.
  */
 export const PURGE_CLEARABLE_FIELDS: Readonly<Record<string, PurgeClearRule>> = {
   depositVehicleHolds: { field: "appliedSaleId", whenField: "allocationStatus", in: ["RELEASED_AWAITING_DECISION", "RESOLVED"] },

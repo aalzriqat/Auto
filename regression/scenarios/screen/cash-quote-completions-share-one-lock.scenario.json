@@ -1,0 +1,67 @@
+{
+  "id": "cash-quote-completions-share-one-lock",
+  "fingerprint": "52d9c4da4bda16001b0e09714890ea67752083f8d0a91e0818ea65ef2239098e",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-seat-r1",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "quoteWizard.step4.sameTickClicks",
+      "input": {
+        "renderer": "jsdom",
+        "mode": "CASH",
+        "vehicleCount": 1,
+        "sourceType": "STOCK",
+        "order": ["openCashDeal", "submitSale"]
+      }
+    },
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "quoteWizard.step4.sameTickClicks",
+      "input": {
+        "renderer": "jsdom",
+        "mode": "CASH",
+        "vehicleCount": 1,
+        "sourceType": "STOCK",
+        "order": ["submitSale", "openCashDeal"]
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "completions.started",
+      "value": 1
+    },
+    {
+      "observable": "secondAction.called",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25282",
+      "digest": "c38c6040bb3cf5f4e1fa43480c9f9dd824a83ad75116ee4a4e951fdeea042faf"
+    }
+  ],
+  "impl": {
+    "file": "components/sales/wizard/steps/Step4QuoteSuccess.test.tsx",
+    "testName": "two clicks in the same tick, either order, start exactly one completion"
+  },
+  "sourceGlobs": [
+    "components/sales/wizard/steps/quoteCompletionLock.ts",
+    "components/sales/wizard/steps/Step4QuoteSuccess.tsx",
+    "components/sales/wizard/steps/OpenCashDealAction.tsx"
+  ]
+}

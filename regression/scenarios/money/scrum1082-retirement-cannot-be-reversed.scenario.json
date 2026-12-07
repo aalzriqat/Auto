@@ -1,0 +1,57 @@
+{
+  "id": "scrum1082-retirement-cannot-be-reversed",
+  "fingerprint": "51b531b6d6e37abe631eab8fed44b0af27f6dcb2d3015fb8e04eda78fb9d4b4f",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "apply"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingLedger.reverse",
+      "input": {
+        "originalEvent": "OPENING_STOCK_DUPLICATE_RETIRED",
+        "reversalDate": "2026-12-02"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "ESTAR_RETIRED_NOT_REVERSIBLE",
+      "observable": "step2.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step2.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "the internal ledger door refuses",
+    "file": "convex/scrum1082EstarRefusals.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

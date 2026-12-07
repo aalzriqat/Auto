@@ -79,6 +79,10 @@ export const customerReceiptMessages = defineBilingualMessages({
     "Refund request cancelled and the credit released.",
     "تم إلغاء طلب الردّ وتحرير الرصيد.",
   ],
+  SaleInvoiceChequeUnavailable: [
+    "Registering a cheque against this sale's invoice is not available during the pilot, because a cleared cheque cannot be returned yet. Record the payment in cash or as a bank transfer.",
+    "تسجيل شيك على فاتورة هذا البيع غير متاح خلال المرحلة التجريبية، لأن الشيك بعد تسويته لا يمكن إرجاعه بعد. سجّل الدفعة نقدًا أو بحوالة بنكية.",
+  ],
   SaleInvoiceDoorsUnavailable: [
     "Recording or applying customer credit against this sale's invoice is not available during the pilot.",
     "تسجيل رصيد العميل أو تطبيقه على فاتورة هذا البيع غير متاح خلال المرحلة التجريبية.",
@@ -144,6 +148,10 @@ export const customerReceiptMessages = defineBilingualMessages({
   DealReceiptReason_BALANCE_CHANGED: [
     "Available credit or invoice balance changed — review required",
     "تغيّر الرصيد المتاح أو المتبقي على الفاتورة — يلزم التحقق",
+  ],
+  DealReceiptReason_CHEQUE_SOURCED: [
+    "Credit from a cheque cannot be applied to a sale invoice during the pilot",
+    "لا يمكن تطبيق رصيد ناتج عن شيك على فاتورة بيع خلال المرحلة التجريبية",
   ],
   DealReceiptReason_PROOF_UNAVAILABLE: [
     "Posting proof unavailable — review required",

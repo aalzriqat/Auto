@@ -53,7 +53,7 @@ const APPROVE: Permission[][] = [[P.APPROVE_FINANCE_APPLICATION]];
  * A note must lead to a role that the server permits to perform the action.
  * Each entry is an ANY-OF list of ALL-OF sets, with the file:line it mirrors.
  */
-const NOTES: Record<string, { server: string; anyOf: Permission[][] }> = {
+const NOTES: Record<string, { server: string; anyOf: Permission[][]; alsoOwner?: true }> = {
   DisbursementNeedsPermission: { server: "convex/applications.ts:4372 confirmDisbursement", anyOf: CONFIRM },
   FinalizeNeedsPermission: { server: "convex/applications.ts:3914 finalizeDeal", anyOf: CONFIRM },
   ReconciliationNeedsPermission: {
@@ -80,6 +80,18 @@ const NOTES: Record<string, { server: string; anyOf: Permission[][] }> = {
   CreditDecisionOwnDeal: {
     server: "convex/applications.ts:2895-2897 updateStatus APPROVED, refuses the salesperson",
     anyOf: APPROVE,
+  },
+  // SCRUM-455: a cash deal goes through the same `updateStatus` guards; only the words differ (no lender).
+  CashDealDecisionNeedsPermission: {
+    server: "convex/applications.ts:261-267 updateStatus (REVIEW: UNDER_REVIEW, APPROVE: APPROVED) on a cash deal",
+    anyOf: [[P.REVIEW_FINANCE_APPLICATION], [P.APPROVE_FINANCE_APPLICATION]],
+  },
+  CashDealApproveNeedsPermission: { server: "convex/applications.ts:265-267 updateStatus APPROVED on a cash deal", anyOf: APPROVE },
+  // Owner ruling c26609: another approver, or a genuine owner (who may approve even their own CASH deal).
+  CashDealOwnDeal: {
+    server: "convex/domains/deal/applicationStatus.ts:342-346 updateStatus APPROVED, refuses the salesperson unless a genuine owner on a CASH deal",
+    anyOf: APPROVE,
+    alsoOwner: true,
   },
   HandoverBlockedNeedsApproval: { server: "convex/applications.ts:2895 updateStatus APPROVED", anyOf: APPROVE },
   // ALL-OF, not any-of: a default MANAGER lacks VIEW_FINANCE, so only the owner can act.
@@ -134,8 +146,9 @@ const GROUPS: Group[] = ["Sales", "Manager", "Accountant", "Owner"];
 const en = salesEn as Record<string, string>;
 const ar = salesAr as Record<string, string>;
 describe("S5 -- every who-acts note names the group that can act, from the real role defaults", () => {
-  test.each(Object.entries(NOTES))("%s", (key, { anyOf }) => {
-    const holders = holdersOf(anyOf);
+  test.each(Object.entries(NOTES))("%s", (key, { anyOf, alsoOwner }) => {
+    // `alsoOwner`: the server gives the owner a rule of its own on this action, so the note names the owner as well.
+    const holders: Group[] = alsoOwner ? [...holdersOf(anyOf), "Owner"] : holdersOf(anyOf);
     expect(holders.length, `${key}: no default role holds these permissions`).toBeGreaterThan(0);
 
     for (const [locale, text, words] of [

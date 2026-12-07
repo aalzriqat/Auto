@@ -21,9 +21,9 @@ import {
 import {
   resolveDepositsForQuote,
   recordUnpostedDepositTreatment,
-  releaseHeldDeposit,
   type DepositTreatment,
 } from "./depositHelpers";
+import { releaseHeldDepositsForSale } from "./saleDepositRelease";
 import type { DepositMethod } from "./depositRecording";
 import {
   DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED,
@@ -37,7 +37,9 @@ import {
   isCashCompletion,
 } from "./cashSalePilotGate";
 import { requireOrgMember } from "./tenancy";
-import { assertNoSaleLinkedLegacyReceivable, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED } from "./saleDebtContainment";
+import { assertNoSaleLinkedLegacyReceivable, CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED, isCashBalanceApprovalDisabled } from "./saleDebtContainment";
+import { customerBilledLinesMinor, sumBilledLinesMinor } from "./saleBilling";
+import { amountExcludingApprovedBalance, approvedBalanceForCompletion, settleApprovedBalance, type ApprovedBalance } from "./cashBalanceCompletion";
 import { IN_FLIGHT_FINANCE_STATUSES } from "./financeStatuses";
 import { assertNoPendingDepositRequest } from "./depositRequestGuards";
 import { assertOperatedDealMode, FINANCED_SALE_REQUIRES_DEAL_MESSAGE } from "./dealModes";
@@ -67,7 +69,7 @@ import {
   SUPPLIER_CONCESSION_REFUSALS,
 } from "./supplierConcession";
 import { isChartInitialized } from "../chartOfAccounts";
-import { toMinorUnits, fromMinorUnits, denominationOf, isValidMinorAmount, addMinor } from "./money";
+import { toMinorUnits, fromMinorUnits, denominationOf, isValidMinorAmount } from "./money";
 import { requireSupplierAmountMinor, requireTradeInValueMinor } from "./supplierPaymentAmounts";
 import { effectiveCommissionMode } from "./commissionMode";
 import { assertProfitApproved, saleRequiresMinimumProfit } from "./profitApproval";
@@ -96,129 +98,6 @@ import {
   ensureReceivableDocument,
 } from "../subledger";
 
-/**
- * What the customer is billed BY THE DEALERSHIP for one sale, line by line, in
- * minor units. This is the single billing rule: completion sums it into the
- * receivable's `originalAmountMinor`, and the Bill of Sale (SCRUM-258) reads the
- * same lines back from the stored sale row, so the printed itemisation cannot
- * be a different derivation from the one that produced the receivable.
- *
- * On a consigned sale settled DIRECT_TO_SUPPLIER the vehicle itself is NOT
- * billed by the dealership: the buyer paid the supplier, the dealership issued
- * no invoice for the car, and the customer owes it nothing for it
- * (`vehicleSettledWithSupplier`). With a financed settlement plan the financing
- * company is the legal buyer of the car, so the vehicle line is only what the
- * plan says the customer independently owes. Sales tax is billed ON TOP of the
- * price (SCRUM-22) and so is part of the receivable.
- */
-export type CustomerBilledLinesMinor = {
-  vehicle: number;
-  taxes: number;
-  dealerFees: number;
-  warranty: number;
-  gap: number;
-  /** True when the car was paid for outside the dealership's receivable. */
-  vehicleSettledWithSupplier: boolean;
-};
-
-export function customerBilledLinesMinor(input: {
-  salePrice: number;
-  taxAmount?: number | null;
-  dealerFees?: number | null;
-  warrantySold?: number | null;
-  gapSold?: number | null;
-  currency: string;
-  isSourced: boolean;
-  settlementRoute: ConsignedSettlementRoute;
-  financedSalePlan?: { customerReceivableMinor: number } | null;
-}): CustomerBilledLinesMinor {
-  const positiveMinor = (amount: number | null | undefined): number =>
-    amount != null && amount > 0 ? toMinorUnits(amount, input.currency) : 0;
-
-  const vehicleSettledWithSupplier =
-    !input.financedSalePlan && input.isSourced && !dealershipCollectsGross(input.settlementRoute);
-  const vehicle = input.financedSalePlan
-    ? input.financedSalePlan.customerReceivableMinor
-    : vehicleSettledWithSupplier
-      ? 0
-      : toMinorUnits(input.salePrice, input.currency);
-
-  return {
-    vehicle,
-    taxes: positiveMinor(input.taxAmount),
-    dealerFees: positiveMinor(input.dealerFees),
-    warranty: positiveMinor(input.warrantySold),
-    gap: positiveMinor(input.gapSold),
-    vehicleSettledWithSupplier,
-  };
-}
-
-export function sumBilledLinesMinor(lines: CustomerBilledLinesMinor): number {
-  return lines.vehicle + lines.taxes + lines.dealerFees + lines.warranty + lines.gap;
-}
-
-/**
- * The credits booked against a sale's receivable AT THE POINT OF SALE, read back
- * from the LEDGER (the canonical payment allocations), never from the sale row
- * or the deposit tables: the trade-in (`trade_in_payment_<saleId>`) and each
- * applied reservation deposit (`deposit_received_<depositId>`), exactly the two
- * payments `applySaleCompletionSideEffects` books. Any other allocation is a
- * later collection payment and is not part of the position the Bill of Sale
- * states. Query-safe (reads only).
- *
- * Follow-up: `getSafelyReversiblePaymentKeys` in saleCancellation.ts classifies
- * the same two keys and should share this.
- */
-export type SaleTimeCredits =
-  | { ok: true; tradeInMinor: number; depositsMinor: number }
-  | { ok: false; reason: "CURRENCY_MISMATCH" | "DOES_NOT_FOOT" };
-
-export async function classifySaleTimeCredits(
-  ctx: QueryCtx,
-  sale: Doc<"sales">,
-  receivable: Doc<"receivableDocuments">
-): Promise<SaleTimeCredits> {
-  const allocations = await ctx.db
-    .query("paymentAllocations")
-    .withIndex("by_receivable", (q) => q.eq("receivableDocumentId", receivable._id))
-    .collect();
-
-  const tradeInKey = `trade_in_payment_${sale._id}`;
-  let tradeInMinor = 0;
-  let tradeInFound = false;
-  let depositsMinor = 0;
-  try {
-    for (const allocation of allocations) {
-      if (allocation.status !== "ACTIVE" || allocation.orgId !== sale.orgId) continue;
-      const payment = await ctx.db.get(allocation.paymentId);
-      if (!payment || payment.status === "VOIDED" || payment.orgId !== sale.orgId) continue;
-
-      const isTradeIn = payment.idempotencyKey === tradeInKey;
-      const isDeposit = payment.idempotencyKey.startsWith("deposit_received_");
-      if (!isTradeIn && !isDeposit) continue;
-
-      if (allocation.currency !== receivable.currency) return { ok: false, reason: "CURRENCY_MISMATCH" };
-      if (!isValidMinorAmount(allocation.amountMinor)) return { ok: false, reason: "DOES_NOT_FOOT" };
-      if (isTradeIn) {
-        tradeInFound = true;
-        tradeInMinor = addMinor(tradeInMinor, allocation.amountMinor);
-      } else {
-        depositsMinor = addMinor(depositsMinor, allocation.amountMinor);
-      }
-    }
-  } catch (error) {
-    console.error(error);
-    return { ok: false, reason: "DOES_NOT_FOOT" };
-  }
-
-  // The sale says a trade-in was taken but the ledger holds no live credit for
-  // it (reversed, voided or never booked): the position cannot be stated.
-  if (sale.tradeInVehicleId && sale.tradeInValue !== undefined && sale.tradeInValue > 0 && !tradeInFound) {
-    return { ok: false, reason: "DOES_NOT_FOOT" };
-  }
-  return { ok: true, tradeInMinor, depositsMinor };
-}
-
 type SaleStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 type FinancingType = "CASH" | "FINANCED" | "LEASE";
 
@@ -229,6 +108,13 @@ type SaleCompletionArgs = {
   salespersonId: Id<"users">;
   salePrice: number;
   saleDate: number;
+  /**
+   * SCRUM-455: the instant a deposit released by the finalize is dated at, when it differs from `saleDate`. A cash deal is
+   * recognised on its handover (`saleDate`), but a deposit refunded (cash out) or forfeited (liability to income) is decided,
+   * and so dated, when the finalize is made.
+   * Absent: the movement is dated at `saleDate`, as every other door does.
+   */
+  cashMovementAt?: number;
   status?: SaleStatus;
   quoteId?: Id<"quotes">;
   applicationId?: Id<"financeApplications">;
@@ -1405,19 +1291,8 @@ async function resolveQuoteReservationDeposits(
       // segregation-of-duties refusal and the cashflow/payment-subledger rows
       // travel with the decision. Completing a sale authorizes `create:sales`;
       // keeping or returning a customer's deposit is a different authority.
-      for (const row of await heldDepositRowsForVehicle(ctx, args.quoteId, args.vehicleId)) {
-        await releaseHeldDeposit(ctx, {
-          orgId: args.orgId,
-          depositId: row.depositId,
-          resolution: treatment === "REFUND_TO_CUSTOMER" ? "REFUNDED" : "FORFEITED",
-          actorId: args.actorId,
-          refundMethod: args.depositResolution?.refundMethod,
-          bankAccountId: args.depositResolution?.bankAccountId,
-          occurredAt: args.saleDate,
-          saleId,
-          treatment,
-        });
-      }
+      const rows = await heldDepositRowsForVehicle(ctx, args.quoteId, args.vehicleId);
+      await releaseHeldDepositsForSale(ctx, rows, args, saleId, treatment);
       // Neither reduces what the customer owes on this sale.
       return empty;
     }
@@ -1690,6 +1565,8 @@ type SaleCompletionPreGate = {
   /** A cost-derived deposit refusal, recorded by the deposit stage and thrown by the cost gate (see `passSupplierCostGate`). */
   deferredDepositCostRefusal: string | undefined;
   financedByConfiguredCompany: boolean;
+  /** SCRUM-968: the consumed-at-the-end balance approval of a cash application deal that closes with an unpaid balance. */
+  approvedBalance: ApprovedBalance | undefined;
 };
 
 /** A completion whose first stage has run: its sale row exists and its cost gate has not been judged. */
@@ -1717,7 +1594,8 @@ async function beginSaleCompletionSideEffects(
   ctx: MutationCtx,
   args: SaleCompletionArgs,
   prepared: PreparedSaleCompletion,
-  saleId: Id<"sales">
+  saleId: Id<"sales">,
+  approvedBalance?: ApprovedBalance
 ): Promise<SaleCompletionPreGate> {
   // SCRUM-886 round 11, Stage 1: the refusals the caller aims with its own arguments, before anything that depends on the price.
   await refuseUnacceptableTradeIn(ctx, args, prepared);
@@ -1963,6 +1841,8 @@ async function beginSaleCompletionSideEffects(
     customer: prepared.customer,
     saleId,
     previouslyCollected,
+    // SCRUM-968: the legacy IN row carries what the customer actually paid, never the approved unpaid balance.
+    ...(approvedBalance ? { amountOverride: amountExcludingApprovedBalance(args.salePrice, previouslyCollected, approvedBalance, prepared.currency) } : {}),
     // Agent basis recognizes the margin only; the gross stays on the row as
     // `amount`. Computed from the same cost basis the GL and commissions use.
     //
@@ -2065,6 +1945,7 @@ async function beginSaleCompletionSideEffects(
     appliedToSupplierSettlement,
     deferredDepositCostRefusal: deferredCostRefusal,
     financedByConfiguredCompany,
+    approvedBalance,
   };
 }
 
@@ -2340,7 +2221,8 @@ async function finishSaleCompletionSideEffects(
     originalAmountMinor: customerBillableMinor,
     currency: prepared.currency,
     issueDate: args.saleDate,
-    dueDate: args.saleDate,
+    // SCRUM-968: an approved balance is due on the day the customer promised; every other sale keeps its sale date.
+    dueDate: pre.approvedBalance ? pre.approvedBalance.promisedDate : args.saleDate,
     actorId: args.actorId,
   });
   if (customerBillableMinor === 0) {
@@ -2449,7 +2331,9 @@ async function finishSaleCompletionSideEffects(
     financedSalePlan: args.financedSalePlan,
     saleReceivableId,
     tradeInAppliedMinor,
+    approvedBalanceMinor: pre.approvedBalance?.balanceMinor,
   });
+  if (pre.approvedBalance) await settleApprovedBalance(ctx, pre.approvedBalance, saleId); // SCRUM-968: used exactly once
 
   // For sourced vehicles the dealership owes the supplier his entitlement out
   // of the gross it collected — but only on the route where it actually
@@ -2661,12 +2545,14 @@ async function assertCashPayFirstBeforeWrites(
   args: Pick<
     SaleCompletionArgs,
     | "orgId" | "customerId" | "vehicleId" | "salePrice" | "taxAmount" | "dealerFees" | "warrantySold" | "gapSold"
-    | "quoteId" | "financingType" | "financedSalePlan" | "supplierSettlementRoute" | "depositResolution"
-  >
-): Promise<void> {
-  if (!isCashCompletion(args)) return;
+    | "quoteId" | "financingType" | "financedSalePlan" | "supplierSettlementRoute" | "depositResolution" | "applicationId"
+  >,
+  /** `multiLine`: one of several vehicles (G2). `draft`: `completeDraft` (G3), which stays refused in PR 1 and keeps its own refusal. */
+  options?: { multiLine?: boolean; draft?: boolean }
+): Promise<ApprovedBalance | undefined> {
+  if (!isCashCompletion(args)) return undefined;
   const vehicle = await ctx.db.get(args.vehicleId);
-  if (!vehicle) return; // the completion's own vehicle refusals come first
+  if (!vehicle) return undefined; // the completion's own vehicle refusals come first
   const currency = await getOrgCurrency(ctx, args.orgId);
   const invoiceMinor = sumBilledLinesMinor(
     customerBilledLinesMinor({
@@ -2681,7 +2567,7 @@ async function assertCashPayFirstBeforeWrites(
       financedSalePlan: args.financedSalePlan,
     })
   );
-  await assertCashSaleDepositsPayInvoiceBeforeWrites(ctx, {
+  const termsInput = {
     quoteId: args.quoteId,
     vehicleId: args.vehicleId,
     currency,
@@ -2692,7 +2578,15 @@ async function assertCashPayFirstBeforeWrites(
     settlesDirectToSupplierOnSourcedStock:
       vehicle.sourceType === "SOURCED" && !dealershipCollectsGross(consignedSettlementRoute(args)),
     opening: { orgId: args.orgId, customerId: args.customerId },
-  });
+  };
+  // The shipped state, and every completion that is not an application: unchanged (SCRUM-802 pay-first).
+  if (isCashBalanceApprovalDisabled() || args.applicationId === undefined || options?.draft) {
+    await assertCashSaleDepositsPayInvoiceBeforeWrites(ctx, termsInput);
+    return undefined;
+  }
+
+  // SCRUM-968 G1/G2 (see cashBalanceCompletion).
+  return await approvedBalanceForCompletion(ctx, { ...args, applicationId: args.applicationId }, termsInput, options?.multiLine === true);
 }
 
 /**
@@ -2724,9 +2618,9 @@ async function beginSaleCompletion(
   }
   const prepared = await prepareSaleCompletion(ctx, args, "COMPLETION", door);
   // SCRUM-802: still no write has happened; refuse an unpayable cash sale here (trade-in does not count).
-  await assertCashPayFirstBeforeWrites(ctx, args);
+  const approvedBalance = await assertCashPayFirstBeforeWrites(ctx, args);
   const saleId = await insertSaleRecord(ctx, args, prepared, "COMPLETED", prepared.commissionAmount);
-  return { args, prepared, saleId, pre: await beginSaleCompletionSideEffects(ctx, args, prepared, saleId) };
+  return { args, prepared, saleId, pre: await beginSaleCompletionSideEffects(ctx, args, prepared, saleId, approvedBalance) };
 }
 
 export async function completeSale(
@@ -2812,7 +2706,7 @@ export async function completeSalesForLineItems(
     // The extras refusal keeps its precedence over the pay-first one (as in `completeSale`).
     assertCashSaleCarriesNoExtras(itemArgs);
     try {
-      await assertCashPayFirstBeforeWrites(ctx, itemArgs);
+      await assertCashPayFirstBeforeWrites(ctx, itemArgs, { multiLine: args.vehicleItems.length > 1 });
     } catch (refusal) {
       // Only on this refusal path: let the completion's own earlier checks (a deposit request still waiting, a quote
       // that does not match, ...) speak first, exactly as `completeSale` would have ordered them. Reads only.
@@ -2932,7 +2826,7 @@ export async function completeExistingSale(
   // whose accounting is refused afterwards.
   const prepared = await prepareSaleCompletion(ctx, completionArgs, "COMPLETION");
   // SCRUM-802: before the status patch, as `completeSale`.
-  await assertCashPayFirstBeforeWrites(ctx, completionArgs);
+  await assertCashPayFirstBeforeWrites(ctx, completionArgs, { draft: true });
   const dealNumber = sale.dealNumber ?? (prepared.quote || prepared.financeApplication
     ? undefined
     : await dealNumberForNewSale(ctx, completionArgs));

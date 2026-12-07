@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
-import { commonAr, commonEn } from "@/lib/i18n/domains/common";
+import { dictionaries } from "@/lib/i18n/dictionaries";
 import { pilotSwitchDeclarations, shippedValue, switchModules } from "../test-utils/pilotConfigParity";
 import { pilotSourceSnapshot } from "../test-utils/pilotSourceSnapshot";
 import { discoverGuardedPilotMutations, discoverPilotSources } from "../test-utils/pilotSourceDiscovery";
@@ -106,7 +106,8 @@ const EXPECTED_SHIPPED: Record<PilotSwitchKey, boolean> = {
   MANUAL_JOURNALS_PILOT_DISABLED: true,
   PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED: true,
   CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED: true,
-  SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: true,
+  SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: false,
+  SALE_INVOICE_CHEQUE_PILOT_DISABLED: true,
   DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED: true,
   LEGACY_COLLECTION_REFUND_PILOT_DISABLED: true,
   CLEARED_CHEQUE_RETURN_PILOT_DISABLED: true,
@@ -124,6 +125,7 @@ const EXPECTED_SHIPPED: Record<PilotSwitchKey, boolean> = {
   PAID_LANDED_COST_CHANGE_PILOT_DISABLED: true,
   CASH_SALE_FULL_PAYMENT_PILOT_REQUIRED: true,
   CASH_SALE_EXTRAS_PILOT_REFUSED: true,
+  CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED: false,
   // The commission-lines door is open in the pilot: this is the one switch that ships false.
   DEAL_COMMISSION_LINES_PILOT_DISABLED: false,
 };
@@ -269,8 +271,9 @@ describe("pilot capability manifest", { timeout: 60_000 }, () => {
   });
 
   test("copy: every refusal key has English and Arabic text, and the Arabic is a real translation", () => {
-    const en = commonEn as Record<string, string>;
-    const ar = commonAr as Record<string, string>;
+    // The merged dictionaries, so a refusal text in a domain file that is not wired in fails here.
+    const en = dictionaries.en as Record<string, string>;
+    const ar = dictionaries.ar as Record<string, string>;
     for (const cap of PILOT_CAPABILITIES) {
       expect(cap.refusalKeys.length + (cap.refusalCopy ? 1 : 0), `${cap.id} needs refusal copy`).toBeGreaterThan(0);
       if (cap.refusalCopy) {

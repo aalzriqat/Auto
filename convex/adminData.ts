@@ -9,6 +9,7 @@ import { logAdminAction } from "./adminAudit";
 import { assertAdminMayMutateTable } from "./utils/financialGuards";
 import { VEHICLE_OWNERSHIP_FIELD_KEYS, throwVehicleSourceShape } from "./utils/vehicleSourceShape";
 import { assertRoleMayBeStored } from "./utils/permissions";
+import { assertRetiredNotDeleted } from "./accounting/scrum1082EstarEvent";
 import { assertNoHeldOpeningDeposits } from "./utils/openingRefundAuthority";
 
 // Tables browsable in the cross-org Data Browser UI. Deliberately a subset
@@ -390,6 +391,9 @@ export const adminHardDelete = mutation({
     if (!before) throwAppError(AppErrorCode.VALIDATION_FAILED, "Record not found.");
     if (table === "customers") {
       await assertAdminCustomerMayBeDeleted(ctx, before);
+    }
+    if (table === "vehicles") {
+      await assertRetiredNotDeleted(ctx, before as Doc<"vehicles">);
     }
 
     await ctx.db.delete(id);

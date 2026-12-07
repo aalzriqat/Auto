@@ -130,6 +130,7 @@ const FIELD_VISIBILITY: Record<
   quoteModeAtSubmission: "OPEN",
   approvedBy: "OPEN",
   approvedAt: "OPEN",
+  approvedAsOwnerSelf: "OPEN",
   finalizedSaleId: "OPEN",
   disbursedAt: "OPEN",
   vehicleHandoverAt: "OPEN",

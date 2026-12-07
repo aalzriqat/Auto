@@ -241,6 +241,7 @@ export function DealCockpitView({
       case "RECORD_QUOTATION":
       case "RECORD_APPRAISAL":
       case "RECORD_APPROVAL":
+      case "RECORD_MANUAL_LETTER":
         return { ...action, onStart: financeActions.openDialog[action.opens] };
       case "DOCUMENTS":
         return hasDocumentsPane

@@ -1,0 +1,45 @@
+{
+  "id": "a-handed-over-deal-stays-locked-however-many-applications-the-customer-has",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "openingDepositRefunds.cancelOpeningRefundReservation",
+      "input": {
+        "depositId": "DEPOSIT_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CASH_TERMS_LOCKED_AFTER_HANDOVER"
+    },
+    {
+      "observable": "deposit.openingRefundReservation",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM968-terms-lock-many-applications",
+  "impl": {
+    "file": "convex/scrum968TermsLockBound.test.ts",
+    "testName": "cancelOpeningRefundReservation is refused with the live approval as the 51st application; the deposit is unchanged; finalize still closes"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-flip-blockers",
+    "firstSeen": "2026-12-03"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26651",
+      "digest": "cd1446f9e04e967048558fd5d89f1a427e99e6c5699d7b34e588ae761a88b784"
+    }
+  ],
+  "fingerprint": "a3824184ad9c58b3397a2d6de75df374728bdafdfeaec5a14df01c8358348132"
+}

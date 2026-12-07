@@ -1,0 +1,46 @@
+{
+  "id": "scrum1082-wrong-actor-or-confirm-refuses",
+  "fingerprint": "2878594dc8886fdb95817a97f69a6d82ccbde7fa61de3c74a6964e386cefdd4d",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1081",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "REFUSED",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "a wrong confirm, a stranger, a disabled owner and an unpinned organisation are each refused",
+    "file": "convex/scrum1082EstarRefusals.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

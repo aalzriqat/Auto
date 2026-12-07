@@ -29,8 +29,38 @@ import {
  * own salesperson), rejecting needs `review:finance_application`. A caller
  * holding one and not the other sees the option they may take and a reason
  * for the one they may not — an option that is merely missing answers nothing.
+ *
+ * SCRUM-455: a cash deal has no lender, and the server refuses REJECTED on it
+ * (CASH_DEAL_CANNOT_BE_REJECTED). There the rejection is not offered at all —
+ * no permission could make it valid — and a note says the deal is cancelled
+ * instead, which the cockpit's own Cancel action does.
  */
 export type CreditDecision = "APPROVED" | "REJECTED";
+
+/**
+ * The dialog's words, by deal kind. A financed deal records the finance
+ * company's decision; a cash deal (SCRUM-455) is the dealership's own approval
+ * of the sale, so none of its lines may name a lender or financing. Chosen by
+ * the server's verdict on the rail (`isCashDealRail`), never re-derived here.
+ */
+const FINANCED_COPY = {
+  title: "RecordCreditDecisionTitle",
+  description: "RecordCreditDecisionDesc",
+  approveLabel: "CreditDecisionApproved",
+  approveHint: "CreditDecisionApprovedHint",
+  approveNeedsPermission: "CreditDecisionApproveNeedsPermission",
+  ownDeal: "CreditDecisionOwnDeal",
+  confirm: "RecordCreditDecisionConfirm",
+} as const;
+const CASH_DEAL_COPY = {
+  title: "CashDealApprovalTitle",
+  description: "CashDealApprovalDesc",
+  approveLabel: "CashDealApproveOption",
+  approveHint: "CashDealApproveHint",
+  approveNeedsPermission: "CashDealApproveNeedsPermission",
+  ownDeal: "CashDealOwnDeal",
+  confirm: "CashDealApproveConfirm",
+} as const;
 
 export function CreditDecisionDialog({
   open,
@@ -40,6 +70,7 @@ export function CreditDecisionDialog({
   canReject,
   isOwnDeal,
   documentsIncomplete = false,
+  cashDeal = false,
   t,
   onOpenChange,
   onSubmit,
@@ -49,7 +80,10 @@ export function CreditDecisionDialog({
   error: string | null;
   canApprove: boolean;
   canReject: boolean;
-  /** The server refuses the application's own salesperson approving it. */
+  /**
+   * The server refuses THIS caller's approval as the application's own salesperson. The cockpit passes
+   * `selfApprovalRefused` (`ownDealApproval.ts`): a genuine owner on their own CASH deal is not refused (ruling c26609).
+   */
   isOwnDeal: boolean;
   /**
    * The SERVER refuses an approval while a required document is neither
@@ -57,6 +91,8 @@ export function CreditDecisionDialog({
    * off the rail's DELIVERY_ACTIONS stage. The rejection stays available.
    */
   documentsIncomplete?: boolean;
+  /** The server's cash-deal verdict (`isCashDealRail`): no rejection is offered. */
+  cashDeal?: boolean;
   t: (key: string) => string;
   onOpenChange: (open: boolean) => void;
   onSubmit: (decision: CreditDecision) => void | Promise<void>;
@@ -74,6 +110,7 @@ export function CreditDecisionDialog({
           canReject={canReject}
           isOwnDeal={isOwnDeal}
           documentsIncomplete={documentsIncomplete}
+          cashDeal={cashDeal}
           t={t}
           onClose={() => onOpenChange(false)}
           onSubmit={onSubmit}
@@ -90,6 +127,7 @@ function CreditDecisionBody({
   canReject,
   isOwnDeal,
   documentsIncomplete,
+  cashDeal,
   t,
   onClose,
   onSubmit,
@@ -100,22 +138,42 @@ function CreditDecisionBody({
   canReject: boolean;
   isOwnDeal: boolean;
   documentsIncomplete: boolean;
+  cashDeal: boolean;
   t: (key: string) => string;
   onClose: () => void;
   onSubmit: (decision: CreditDecision) => void | Promise<void>;
 }>) {
   const [decision, setDecision] = useState<CreditDecision | null>(null);
+  const copy = cashDeal ? CASH_DEAL_COPY : FINANCED_COPY;
   const approveUnavailable = !canApprove || isOwnDeal || documentsIncomplete;
   let approveReason: string | null = null;
-  if (!canApprove) approveReason = "CreditDecisionApproveNeedsPermission";
-  else if (isOwnDeal) approveReason = "CreditDecisionOwnDeal";
+  if (!canApprove) approveReason = copy.approveNeedsPermission;
+  else if (isOwnDeal) approveReason = copy.ownDeal;
   else if (documentsIncomplete) approveReason = "CreditApprovalNeedsDocuments";
+  const outcomes = (
+    [
+      [
+        "APPROVED",
+        copy.approveLabel,
+        approveReason ?? copy.approveHint,
+        approveUnavailable,
+      ],
+      [
+        "REJECTED",
+        "CreditDecisionRejected",
+        canReject
+          ? "CreditDecisionRejectedHint"
+          : "CreditDecisionRejectNeedsPermission",
+        !canReject,
+      ],
+    ] as const
+  ).filter(([value]) => !(cashDeal && value === "REJECTED"));
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t("RecordCreditDecisionTitle")}</DialogTitle>
-        <DialogDescription>{t("RecordCreditDecisionDesc")}</DialogDescription>
+        <DialogTitle>{t(copy.title)}</DialogTitle>
+        <DialogDescription>{t(copy.description)}</DialogDescription>
       </DialogHeader>
 
       {/* Two outcomes as equals. `role="radio"` inside a `radiogroup`
@@ -123,27 +181,10 @@ function CreditDecisionBody({
             refused option stays VISIBLE with its reason rather than vanishing. */}
       <div
         role="radiogroup"
-        aria-label={t("RecordCreditDecisionTitle")}
+        aria-label={t(copy.title)}
         className="grid gap-2"
       >
-        {(
-          [
-            [
-              "APPROVED",
-              "CreditDecisionApproved",
-              approveReason ?? "CreditDecisionApprovedHint",
-              approveUnavailable,
-            ],
-            [
-              "REJECTED",
-              "CreditDecisionRejected",
-              canReject
-                ? "CreditDecisionRejectedHint"
-                : "CreditDecisionRejectNeedsPermission",
-              !canReject,
-            ],
-          ] as const
-        ).map(([value, labelKey, hintKey, unavailable]) => {
+        {outcomes.map(([value, labelKey, hintKey, unavailable]) => {
           const selected = decision === value;
           return (
             <button
@@ -169,6 +210,12 @@ function CreditDecisionBody({
         })}
       </div>
 
+      {cashDeal && (
+        <p className="text-xs leading-snug text-muted-foreground">
+          {t("CreditDecisionCashDealNoReject")}
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -185,7 +232,7 @@ function CreditDecisionBody({
             if (decision) void onSubmit(decision);
           }}
         >
-          {t("RecordCreditDecisionConfirm")}
+          {t(copy.confirm)}
         </Button>
       </DialogFooter>
     </>

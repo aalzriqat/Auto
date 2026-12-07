@@ -1,0 +1,46 @@
+{
+  "id": "scrum1082-rehearse-rolls-everything-back",
+  "fingerprint": "6a9160cb6b286eed8218c8e144244f7c78737c12d6f18873b4eba1a0c1cb5bd2",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "rehearse"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "SCRUM1082_REHEARSAL_ROLLED_BACK",
+      "observable": "step1.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step1.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "rehearse does every write and rolls all of them back",
+    "file": "convex/scrum1082EstarRetire.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

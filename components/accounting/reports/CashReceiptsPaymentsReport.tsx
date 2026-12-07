@@ -1,14 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { dictionaries, type TranslationKey } from "@/lib/i18n/dictionaries";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { amountRow, StatementTable, type StatementRow } from "./CashFlowStatementTable";
+import {
+  cashFlowFamilyLabel,
+  cashFlowReasonText as reasonText,
+  formatCashFlowDate as formatUtcDate,
+  CashFlowNotice as Notice,
+  type CashFlowReport,
+  type Translate,
+} from "./CashFlowShared";
+import { CashFlowStatementView } from "./CashFlowStatementView";
 import type { ReportMoneyFormatter } from "./FinancialReportShared";
+
+export { CASH_FLOW_OWN_FAMILY_KEY, CASH_FLOW_REASON_KEY, cashFlowFamilyLabel, type CashFlowReport } from "./CashFlowShared";
 
 /**
  * SCRUM-1045 - Cash receipts and payments (docs/adr/2026-11-29-cash-receipts-and-payments-report.md).
@@ -17,72 +24,14 @@ import type { ReportMoneyFormatter } from "./FinancialReportShared";
  * them. It adds, subtracts and reclassifies nothing: receipts list the groups' `inMinor`, payments their `outMinor`,
  * and the totals, balances and transfer rows are the server's own fields. A withheld report, account or combined
  * figure is always shown with its reason, never left out.
+ *
+ * When the server sends `statements` (owner ruling 2026-11-30, comment 26466), the accounts are shown as a statement
+ * with an account filter (CashFlowStatementView); without it (an older backend) the per-account sections below remain.
  */
-export type CashFlowReport = FunctionReturnType<typeof api.accountingCashFlow.cashReceiptsAndPayments>;
 type CashFlowAccount = CashFlowReport["accounts"][number];
 type CashFlowGroup = CashFlowAccount["groups"][number];
 type CashFlowLine = CashFlowAccount["lines"][number];
 type CashFlowCombinedFigures = NonNullable<CashFlowReport["combined"]>;
-type CashFlowReason = NonNullable<CashFlowReport["reason"]>;
-type Translate = (key: TranslationKey) => string;
-
-/** Exhaustive over the server's reason union: a new reason fails typecheck until it has a label. */
-export const CASH_FLOW_REASON_KEY: Record<CashFlowReason, TranslationKey> = {
-  OVER_LIMIT: "CashFlowReason_OVER_LIMIT",
-  PROOF_TOO_LARGE: "CashFlowReason_PROOF_TOO_LARGE",
-  UNATTRIBUTED_GL_ACTIVITY: "CashFlowReason_UNATTRIBUTED_GL_ACTIVITY",
-  BALANCE_HISTORY_INCOMPLETE: "CashFlowReason_BALANCE_HISTORY_INCOMPLETE",
-  CASH_ACCOUNT_AMBIGUOUS: "CashFlowReason_CASH_ACCOUNT_AMBIGUOUS",
-  BANK_ACCOUNT_AMBIGUOUS: "CashFlowReason_BANK_ACCOUNT_AMBIGUOUS",
-  NOT_RECONCILED: "CashFlowReason_NOT_RECONCILED",
-  ACCOUNT_WITHHELD: "CashFlowReason_ACCOUNT_WITHHELD",
-  RESET_IN_PROGRESS: "CashFlowReason_RESET_IN_PROGRESS",
-  UNAVAILABLE: "CashFlowReason_UNAVAILABLE",
-};
-
-/**
- * Families labelled by this report rather than by the journal's `JournalSource_<family>`: the two the report adds
- * (convex/accounting/cashFlowAssembly.ts), and OPENING_BALANCE, whose journal label would repeat the opening row's.
- */
-export const CASH_FLOW_OWN_FAMILY_KEY: Record<string, TranslationKey> = {
-  OWN_TRANSFER: "CashFlowFamily_OWN_TRANSFER",
-  UNCLASSIFIED: "CashFlowFamily_UNCLASSIFIED",
-  OPENING_BALANCE: "CashFlowFamily_OPENING_BALANCE",
-};
-
-const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
-
-export function cashFlowFamilyLabel(family: string, t: Translate): string {
-  if (hasOwn(CASH_FLOW_OWN_FAMILY_KEY, family)) return t(CASH_FLOW_OWN_FAMILY_KEY[family]);
-  const shared = `JournalSource_${family}`;
-  if (hasOwn(dictionaries.en, shared)) return t(shared as TranslationKey);
-  // A family this screen does not know yet: say so, with the server's code, rather than hide or rename it.
-  return interpolate(t("CashFlowFamilyUnknown"), { family });
-}
-
-function reasonText(reason: CashFlowReason | undefined, t: Translate): string {
-  return reason && hasOwn(CASH_FLOW_REASON_KEY, reason) ? t(CASH_FLOW_REASON_KEY[reason]) : t("CashFlowReasonUnknown");
-}
-
-function formatUtcDate(ms: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-JO" : "en-US", {
-    timeZone: "UTC",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(ms));
-}
-
-function Notice({ tone, children }: Readonly<{ tone: "warning" | "danger"; children: ReactNode }>) {
-  const toneClass = tone === "danger"
-    ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
-    : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200";
-  return (
-    <div role={tone === "danger" ? "alert" : "status"} className={`rounded-md border px-3 py-2.5 text-sm ${toneClass}`}>
-      {children}
-    </div>
-  );
-}
 
 function groupRows(groups: readonly CashFlowGroup[], side: "in" | "out", t: Translate): StatementRow[] {
   const listed = groups.filter((group) => (side === "in" ? group.inMinor : group.outMinor) !== 0);
@@ -309,6 +258,9 @@ export function CashReceiptsPaymentsReport({
 
   const currency = report.currency;
   const accounts = report.accounts ?? [];
+  // Absent when the whole report is withheld or the backend predates the statement view: the sections below remain.
+  const statements = report.statements ?? [];
+  const showStatements = statements.length > 0 && accounts.length > 0;
   const notYetPosted = report.notYetPosted ?? { count: 0, atLeast: false };
 
   return (
@@ -342,6 +294,15 @@ export function CashReceiptsPaymentsReport({
 
           {accounts.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("CashFlowNoAccounts")}</p>
+          ) : showStatements ? (
+            <CashFlowStatementView
+              views={statements}
+              accounts={accounts}
+              currency={currency}
+              locale={locale}
+              t={t}
+              formatMoney={formatMoney}
+            />
           ) : (
             accounts.map((account, index) => (
               <AccountSection
@@ -356,7 +317,9 @@ export function CashReceiptsPaymentsReport({
             ))
           )}
 
-          <CombinedSection combined={report.combined} currency={currency} t={t} formatMoney={formatMoney} />
+          {showStatements ? null : (
+            <CombinedSection combined={report.combined} currency={currency} t={t} formatMoney={formatMoney} />
+          )}
         </>
       )}
     </div>

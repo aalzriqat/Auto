@@ -12,8 +12,7 @@ import { saleEconomics, recordedConsignedMargin, recordedFinancedNetRevenue, rec
 import { vehicleCapitalizedCostFromExpenses } from "./vehicleCost";
 import { deriveVehicleCostBasis, deriveDealerPreparationExpenses, MAX_COST_BASIS_EXPENSES } from "./vehicleCostBasis";
 import { profitCommissionsFromRows, normalizeProfitExpenses } from "./dealProfitReads";
-import { deriveDealManagementCosts } from "./dealManagementNet";
-import { cashAccountingProfit } from "./cashDealFigures";
+import { cashDealDealerBorneCosts, cashReportFigures, isCashDealSale } from "./cashDealFigures";
 import { cockpitFeeSummary, cockpitManagementProfit, resolveDealRoute, resolveFinancierLeg, resolveFinancierObligation, resolveSupplierSettlementMinor,
   saleMarginEvidence, saleSupplierEvidence, supplierObligationFromRows } from "./dealSettlementFigures";
 import { customerInvoicePositionFromRows } from "./customerInvoiceObligation";
@@ -98,17 +97,6 @@ function overviewReportResult(base: ReportBase, figures: FinancedFigures): Repor
     salePriceUnavailableReason: unsafePrice ? "UNSAFE_AMOUNT" : "NOT_RECORDED" };
 }
 
-function cashReportResult(base: ReportBase, basis: ReturnType<typeof deriveVehicleCostBasis> | null,
-  preparation: ReturnType<typeof deriveDealerPreparationExpenses> | null,
-  commission: ReturnType<typeof profitCommissionsFromRows>): ReportDealFigures {
-  const { sale, vehicle, economics, currency } = base;
-  const showroomExpenses = vehicle?.sourceType !== "SOURCED" && basis && !basis.available
-    ? { available: false as const, reason: "VehicleCostBasisUnreadable" as const } : preparation ?? { available: false as const };
-  const management = deriveDealManagementCosts({ profit: cashAccountingProfit({ sale, economics, currency }), showroomExpenses, commissions: commission });
-  const salePriceMinor = toMinorSameCurrencyOrUndefined(sale.salePrice, currency, currency);
-  return { ...base, ...management, salePrice: salePriceMinor === undefined ? null : fromMinorUnits(salePriceMinor, currency),
-    salePriceUnavailableReason: salePriceMinor === undefined ? "UNSAFE_AMOUNT" : null };
-}
 type PendingFinance = {
     app: Doc<"financeApplications">;
     route: ReturnType<typeof resolveDealRoute>;
@@ -213,7 +201,7 @@ async function readReportDealFigures(ctx: QueryCtx, args: ReportInputs): Promise
       commissionsTotal: commission.available ? fromMinorUnits(commission.totalMinor, currency) : null,
       commissionPending: !commission.available && commission.reason === "CommissionsPending" };
     if (!sale.applicationId) {
-      return { kind: "READY", base, result: cashReportResult(base, basis, preparation, commission) };
+      return { kind: "READY", base, result: cashReportFigures({ base, basis, preparation, commissions: commission }) };
     }
     if (!app || !proven) {
       return { kind: "READY", base, result: { ...base, profit: { available: false, reason: "UnknownMargin" },
@@ -221,6 +209,11 @@ async function readReportDealFigures(ctx: QueryCtx, args: ReportInputs): Promise
     }
     const liveFees = feesByApp.get(app._id) ?? [];
     if (liveFees.length > MAX_LIVE_DEAL_FEE_LINES) refuseBatch();
+    // SCRUM-455 F-1: a completed cash deal is reported on the cash basis, as its standalone twin is; its handover costs join it.
+    if (isCashDealSale(sale, app)) {
+      const dealCosts = cashDealDealerBorneCosts(liveFees, currency);
+      return { kind: "READY", base, result: cashReportFigures({ base, basis, preparation, commissions: commission, dealCosts }) };
+    }
     const feeSummary = cockpitFeeSummary(app, liveFees, currency);
     const supplierClaim = (claimsBySale.get(sale._id) ?? []).find((c) => c.status !== "CANCELLED");
     const payableRows = payablesBySale.get(sale._id) ?? [];

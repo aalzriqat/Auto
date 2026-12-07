@@ -1,0 +1,65 @@
+{
+  "id": "an-approval-requested-with-no-treatment-covers-the-default-treatment-at-close",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "applicationId": "APPLICATION_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "APPROVER",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.decideBalanceApproval",
+      "input": {
+        "approvalId": "APPROVAL_ID",
+        "status": "APPROVED"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "applicationId": "APPLICATION_ID",
+        "depositResolution": {
+          "treatment": "APPLY_TO_DEALER_AMOUNT"
+        }
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approval.status",
+      "value": "CONSUMED"
+    }
+  ],
+  "matrixRow": "SCRUM968-default-treatment",
+  "impl": {
+    "file": "convex/scrum968ApprovedBalance.test.ts",
+    "testName": "F4: an approval requested with no treatment still covers a finalize that states APPLY_TO_DEALER_AMOUNT; a different treatment does not"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-completion-gates",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "64284e3509dbb6ad1376e47142df983d0d7bdcb377cba50afb9135439395ebe5"
+}

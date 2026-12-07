@@ -3,7 +3,9 @@
   "fingerprint": "affd7a9dee99d5a0fc62869dc0a7e235ea0435f24dc1a028031aa5c5d08d16cd",
   "domain": "money",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
+  "retiredReason": "Owner pre-approval 2026-12-02 (SCRUM-968): the sale-invoice receipt doors now ship open, so this refusal is gone from the shipped build. The bound test still proves it with the switch injected true (rollback). Shipped path is the cash-deal-with-approved-balance record.",
+  "retiredByRuling": "SCRUM-968#c26610",
   "source": {
     "hunter": "scripted",
     "runId": "scrum795-blocked-server-side-doors",
@@ -43,8 +45,8 @@
     }
   ],
   "impl": {
-    "file": "convex/pilotBlockedDoors.scrum795.test.ts",
-    "testName": "recordPayment bound to a sale invoice refuses the receipt without writes"
+    "file": "convex/pilotBlockedDoors.scrum968Rollback.test.ts",
+    "testName": "rollback: recordPayment bound to a sale invoice refuses the receipt without writes"
   },
   "matrixRow": "SCRUM-760-DECISION-B-BLOCKED-DOORS"
 }

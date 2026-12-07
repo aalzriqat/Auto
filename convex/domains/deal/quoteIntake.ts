@@ -6,6 +6,8 @@ import { mayRecordSubmittedQuotation } from "../../utils/financeApplicationProje
 import { notifyManagers, getActorName } from "../../utils/notifications";
 import { assertReservationAdoptableWithoutDeposit } from "../../utils/depositRequestGuards";
 import { assertOperatedDealMode } from "../../utils/dealModes";
+import { refuseCashDealOnSourcedVehicle, refuseQuoteIntake } from "../../utils/quoteIntakeRefusals";
+import { documentRuleAppliesToDeal, isCashDealApplication, refuseFinancierStepOnCashDeal } from "../../utils/cashDealApplication";
 import { allocateQuotedApplicationIdentity } from "../../utils/quotedCommercialDeal";
 import { getOrgCurrency } from "../../accounting/workflowHooks";
 import { assertSupportedDenomination } from "../../utils/money";
@@ -127,6 +129,10 @@ export async function executeCreateFromQuote(
   }
   // SCRUM-495: a quote left in a retired mode does not become an application.
   assertOperatedDealMode(quote.mode);
+  // SCRUM-455: the one classifier, asked of the deal this quote is about to become. A cash deal has no financier, so a
+  // confirmed financier quotation is refused before anything is written (and a cash deal gets no document rows below).
+  const cashDeal = isCashDealApplication({ companyId: quote.companyId }, quote.mode);
+  if (confirmedQuotation && cashDeal) refuseFinancierStepOnCashDeal();
   const customer = await ctx.db.get(quote.customerId);
   if (!customer || customer.orgId !== args.orgId) {
     throw new ConvexError("Quote customer not found in this organization.");
@@ -141,9 +147,7 @@ export async function executeCreateFromQuote(
   // wizard never produces this today (multi-vehicle is CASH-only), but
   // reject it defensively rather than relying on that never changing.
   if (quoteVehicleItems.length !== 1) {
-    throw new ConvexError(
-      "Finance applications currently support exactly one vehicle.",
-    );
+    refuseQuoteIntake("APPLICATION_SINGLE_VEHICLE_ONLY");
   }
   const lineVehicles = new Map<Id<"vehicles">, Doc<"vehicles">>();
   for (const item of quoteVehicleItems) {
@@ -157,6 +161,8 @@ export async function executeCreateFromQuote(
     }
     lineVehicles.set(item.vehicleId, lineVehicle);
   }
+  // SCRUM-1098: no cash deal exists for a consigned (SOURCED) car; the verdict is the one classifier above, refused before any write.
+  refuseCashDealOnSourcedVehicle(cashDeal, lineVehicles.values());
   // Kept for the rule snapshot below rather than re-fetched: this handler
   // already validates the company here, and reading it twice per application
   // buys nothing.
@@ -179,7 +185,7 @@ export async function executeCreateFromQuote(
     .first();
 
   if (existing) {
-    throw new ConvexError("An application already exists for this quote.");
+    refuseQuoteIntake("APPLICATION_ALREADY_EXISTS_FOR_QUOTE");
   }
 
   // Every vehicle on the quote should only have one in-flight application at
@@ -204,9 +210,7 @@ export async function executeCreateFromQuote(
       IN_FLIGHT_FINANCE_STATUSES.includes(r.status),
     );
     if (activeForVehicle) {
-      throw new ConvexError(
-        "This vehicle already has an active finance application. Cancel it before starting a new one.",
-      );
+      refuseQuoteIntake("VEHICLE_HAS_ACTIVE_APPLICATION");
     }
   }
 
@@ -507,8 +511,8 @@ export async function executeCreateFromQuote(
     .collect();
 
   for (const rule of rules) {
-    // If rule applies to ALL companies, or exactly to this quote's company
-    if (!rule.companyId || rule.companyId === quote.companyId) {
+    // If rule applies to ALL companies, or exactly to this quote's company - and never on a cash deal (c26716).
+    if (documentRuleAppliesToDeal(rule, quote, cashDeal)) {
       await ctx.db.insert("applicationDocuments", {
         orgId: args.orgId,
         applicationId: appId,

@@ -302,6 +302,35 @@ export const dealStageMessages = defineBilingualMessages({
     "A Manager records the finance company's decision.",
     "يسجّل المدير قرار شركة التمويل.",
   ],
+  // SCRUM-455: the server refuses REJECTED on a cash deal, so the dialog offers only the approval and says this.
+  CreditDecisionCashDealNoReject: [
+    "A cash deal has no lender, so it is not rejected. To stop it, cancel the deal.",
+    "لا توجد جهة تمويل في الصفقة النقدية، لذلك لا تُرفض. لإيقافها، ألغِ الصفقة.",
+  ],
+  /**
+   * SCRUM-455: the same dialog and cockpit step on a CASH deal. The dealership's manager approves the sale itself; no
+   * finance company decides anything, so none of these lines may name one.
+   */
+  ApproveCashDealAction: ["Approve this cash deal", "اعتماد الصفقة النقدية"],
+  CashDealApprovalTitle: ["Approve this cash deal", "اعتماد الصفقة النقدية"],
+  CashDealApprovalDesc: [
+    "A manager approves the sale before the car is handed over. The customer pays the dealership directly.",
+    "يعتمد المدير البيع قبل تسليم السيارة، والعميل يدفع للمعرض مباشرة.",
+  ],
+  CashDealApproveOption: ["Approve the sale", "اعتماد البيع"],
+  CashDealApproveHint: ["The deal moves on to the handover.", "بعد الاعتماد تنتقل الصفقة إلى تسليم السيارة."],
+  CashDealApproveConfirm: ["Approve", "اعتماد"],
+  CashDealApproveNeedsPermission: ["A Manager approves cash deals.", "يعتمد المدير الصفقات النقدية."],
+  // Owner ruling c26609: the salesperson may not approve their own deal; another Manager or an owner may. A genuine owner
+  // may approve even their own deal whose mode is CASH, so on one of those this note is not shown to them.
+  CashDealOwnDeal: [
+    "You opened this deal, so another Manager or an owner approves it.",
+    "أنت من فتح هذه الصفقة، لذا يعتمدها مدير آخر أو أحد المالكين.",
+  ],
+  CashDealDecisionNeedsPermission: [
+    "A Manager reviews and approves cash deals.",
+    "يراجع المدير الصفقات النقدية ويعتمدها.",
+  ],
 
   /**
    * Why the DISBURSEMENT step offers no button to this caller. The

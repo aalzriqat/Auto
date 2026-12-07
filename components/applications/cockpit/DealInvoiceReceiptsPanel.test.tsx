@@ -24,6 +24,7 @@ const stubs = vi.hoisted(() => ({
   status: undefined as unknown,
   cheques: [] as Array<Record<string, unknown>>,
   credits: [] as Array<Record<string, unknown>>,
+  receipts: undefined as unknown,
   queryArgs: new Map<string, unknown>(),
   mutations: new Map<string, ReturnType<typeof vi.fn>>(),
 }));
@@ -55,6 +56,11 @@ vi.mock("convex/react", async () => {
       if (name === "collections:listReceiptBankOptions") {
         return { banks: [{ _id: "bank1", name: "Operating bank", currency: "JOD" }], truncated: false };
       }
+      if (name === "saleInvoiceReceiptViews:listSaleInvoiceReceipts") {
+        // As the real hook does: a refused read throws during render.
+        if (stubs.receipts instanceof Error) throw stubs.receipts;
+        return stubs.receipts;
+      }
       return name === "collections:saleInvoiceReceiptStatus" ? stubs.status : undefined;
     },
     usePaginatedQuery: (reference: never, args: unknown) => {
@@ -83,12 +89,12 @@ const baseStatus = (over: Record<string, unknown>) => ({
   invoice: { currency: "JOD", originalAmountMinor: 100000, outstandingMinor: 100000, availableToReserveMinor: 100000 },
   ...over,
 });
-const DOORS_OPEN = { saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true };
+const DOORS_OPEN = { saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true, saleInvoiceChequeAvailable: true };
 const verifiedApplication = { applicationId: "a1", receiptMovementId: "m1", amountMinor: 1000, currency: "JOD",
   createdAt: 1, readiness: "ORIGINS_VERIFIED" };
 
 const credit = {
-  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true,
+  receiptMovementId: "m1", availableUnappliedMinor: 3000, currency: "JOD", receiptPosted: true, invoiceReceiptEligible: true,
   createdAt: 1, sourceChequeLabel: "Arab Bank #1", originatingSaleStatus: "CANCELLED",
 };
 const heldCheque = { chequeId: "q1", bank: "Arab Bank", chequeNumber: "1", chequeDate: 1, amount: 30, status: "HELD" };
@@ -116,6 +122,7 @@ afterEach(() => {
   stubs.status = undefined;
   stubs.cheques = [];
   stubs.credits = [];
+  stubs.receipts = undefined;
   stubs.queryArgs.clear();
   stubs.mutations.clear();
 });
@@ -162,12 +169,13 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
     renderPanel();
     const doors = screen.getByTestId("deal-invoice-doors-unavailable");
     const payout = screen.getByTestId("deal-credit-payout-unavailable");
+    const chequeNote = screen.getByTestId("deal-invoice-cheque-unavailable");
     expect(doors.textContent).toBe(EN.SaleInvoiceDoorsUnavailable);
     expect(payout.textContent).toBe(EN.RetainedCreditPayoutUnavailable);
     for (const key of ["DealReceiptRecordButton", "DealReceiptRegisterCheque", "DealReceiptChooseCredit",
       "DealReceiptTryActivateButton", "DealReceiptReleaseReservation"]) {
       expect(button(key).disabled, key).toBe(true);
-      expect(button(key).getAttribute("aria-describedby"), key).toBe(doors.id);
+      expect(button(key).getAttribute("aria-describedby"), key).toBe(key === "DealReceiptRegisterCheque" ? chequeNote.id : doors.id);
       fireEvent.click(button(key));
     }
     expect(button("RetainedCreditRequestRefund").disabled).toBe(true);
@@ -190,6 +198,24 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
     expect(button("DealReceiptRecordButton").disabled).toBe(true);
   });
 
+  // SCRUM-968 PR 4: the cash doors are open but the cheque door is shut (a cleared cheque cannot be returned yet).
+  test.each([
+    ["flag false", { saleInvoiceChequeAvailable: false }],
+    ["flag absent (older backend)", {}],
+  ])("receipt doors open, cheque %s: only the cheque action is disabled, tied to its own reason; a click calls nothing", (_label, chequeFlag) => {
+    stubs.status = baseStatus({ saleInvoiceDoorsAvailable: true, retainedCreditPayoutAvailable: true, ...chequeFlag });
+    renderPanel();
+    const note = screen.getByTestId("deal-invoice-cheque-unavailable");
+    expect(note.textContent).toBe(EN.SaleInvoiceChequeUnavailable);
+    expect(screen.queryByTestId("deal-invoice-doors-unavailable")).toBeNull();
+    expect(button("DealReceiptRegisterCheque").disabled).toBe(true);
+    expect(button("DealReceiptRegisterCheque").getAttribute("aria-describedby")).toBe(note.id);
+    expect(button("DealReceiptRecordButton").disabled).toBe(false);
+    fireEvent.click(button("DealReceiptRegisterCheque"));
+    expect(mutation("collections:registerSaleInvoiceCheque")?.mock.calls.length ?? 0).toBe(0);
+    expect(AR.SaleInvoiceChequeUnavailable).not.toBe(EN.SaleInvoiceChequeUnavailable);
+  });
+
   test("flags true: the actions are enabled (the panel is switch-driven, not hard-coded off)", () => {
     stubs.status = baseStatus({ ...DOORS_OPEN, page: [verifiedApplication] });
     stubs.credits = [credit];
@@ -200,6 +226,17 @@ describe("DealInvoiceReceiptsPanel under the SCRUM-724 pilot switches", () => {
       "DealReceiptTryActivateButton", "RetainedCreditRequestRefund"]) {
       expect(button(key).disabled, key).toBe(false);
       expect(button(key).hasAttribute("aria-describedby"), key).toBe(false);
+    }
+  });
+
+  test("a credit the server marks ineligible (cheque-sourced, or an absent flag from an older backend) is never offered for the invoice", () => {
+    for (const eligibility of [{ invoiceReceiptEligible: false }, { invoiceReceiptEligible: undefined }]) {
+      stubs.status = baseStatus({ ...DOORS_OPEN });
+      stubs.credits = [{ ...credit, ...eligibility }];
+      renderPanel();
+      expect(screen.queryByRole("button", { name: t("DealReceiptChooseCredit") })).toBeNull();
+      expect(button("RetainedCreditRequestRefund")).toBeTruthy();
+      cleanup();
     }
   });
 
@@ -391,6 +428,7 @@ const CODES_BY_HANDLER: Array<[string, string]> = [
   ["onReserve", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
   ["onActivate", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
   ["onRegisterCheque", "SALE_INVOICE_RECEIPT_DOORS_DISABLED"],
+  ["onRegisterCheque", "SALE_INVOICE_CHEQUE_DISABLED"],
   ["onAdvanceCheque", "CHEQUE_INVOICE_UNCOVERED_HELD"],
   ["onAdvanceCheque", "CHEQUE_SALE_CANCELLED_RETURN_TO_CUSTOMER"],
 ];
@@ -441,5 +479,77 @@ describe("CR-1: the five money handlers surface coded refusals in the user's lan
     const notice = await screen.findByRole("status");
     expect(notice.tagName).toBe("OUTPUT");
     expect(notice.textContent).toBe(EN.DealReceiptActivated);
+  });
+});
+
+// SCRUM-968 PR 3: the receipts recorded against this invoice (saleInvoiceReceiptViews.listSaleInvoiceReceipts, view:finance),
+// each with who recorded it and the server's void verdict, sit in the receipts panel next to the form that records them.
+describe("DealInvoiceReceiptsPanel: recorded receipts and their void action (SCRUM-968)", () => {
+  const LIST = "saleInvoiceReceiptViews:listSaleInvoiceReceipts";
+  const posted = {
+    collectionPaymentId: "p2", amountMinor: 250000, currency: "JOD", receivedAt: Date.UTC(2026, 11, 1), status: "POSTED",
+    voidMode: "MAY_VOID", voidedAsOwnerSelf: false, recordedByName: "Rami Haddad",
+  };
+  const voided = { ...posted, collectionPaymentId: "p1", status: "VOIDED", voidMode: "NOT_VOIDABLE", recordedByName: null };
+
+  test.each(["en", "ar"] as const)("lists each receipt with its recorder, status and the void action in %s", (locale) => {
+    stubs.locale = locale;
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [posted, voided], truncated: false };
+    renderPanel();
+
+    expect(stubs.queryArgs.get(LIST)).toEqual({ orgId: "org1", saleId: "sale1" });
+    const list = screen.getByRole("region", { name: t("SaleReceiptsTitle") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Rami Haddad");
+    expect(rows[0].textContent).toContain(t("SaleReceiptStatus_POSTED"));
+    expect(rows[1].textContent).toContain(t("SaleReceiptStatus_VOIDED"));
+    expect((within(rows[0]).getByRole("button", { name: t("SaleReceiptVoidAction") }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(rows[1]).queryByRole("button", { name: t("SaleReceiptVoidAction") })).toBeNull();
+    expect(within(list).queryByRole("note")).toBeNull();
+  });
+
+  // The server reads a bounded number of claims per status; past that it says `truncated` (and offers no void).
+  test.each(["en", "ar"] as const)("says older receipts are not shown when the server's list is truncated, in %s", (locale) => {
+    stubs.locale = locale;
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [{ ...posted, voidMode: "NOT_VOIDABLE" }], truncated: true };
+    renderPanel();
+    const list = screen.getByRole("region", { name: t("SaleReceiptsTitle") });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByRole("note").textContent).toBe(t("SaleReceiptsTruncated"));
+  });
+
+  test("says so when no receipt has been recorded against the invoice", () => {
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [], truncated: false };
+    renderPanel();
+    const list = screen.getByRole("region", { name: EN.SaleReceiptsTitle });
+    expect(list.textContent).toContain(EN.SaleReceiptsEmpty);
+    expect(within(list).queryByRole("listitem")).toBeNull();
+  });
+
+  test("a caller without view:finance never asks for the receipts", () => {
+    stubs.permissions = new Set();
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = { receipts: [posted], truncated: false };
+    renderPanel();
+    expect(stubs.queryArgs.has(LIST)).toBe(false);
+    expect(screen.queryByRole("region", { name: EN.SaleReceiptsTitle })).toBeNull();
+  });
+
+  test("a refused receipts read degrades to its own alert and the rest of the panel stays", () => {
+    stubs.status = baseStatus(DOORS_OPEN);
+    stubs.receipts = new Error("backend refused");
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      renderPanel();
+    } finally {
+      console.error = original;
+    }
+    expect(screen.getByRole("alert").textContent).toBe(EN.SaleReceiptsLoadFailed);
+    expect(screen.getByRole("region", { name: EN.DealReceiptChequeHeading })).toBeTruthy();
   });
 });

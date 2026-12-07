@@ -486,6 +486,31 @@
   "ruling": "owner ruling needed"
  },
  {
+  "door": "cashSaleBalanceApprovals.cancelBalanceApproval",
+  "class": "NON_FINANCIAL",
+  "reason": "marks a balance approval CANCELLED and posts nothing; stays available while the switch is on so a stranded approval can be withdrawn"
+ },
+ {
+  "door": "cashSaleBalanceApprovals.decideBalanceApproval",
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read. APPROVED is refused only if the switch is set back to true; REJECTED stays an exit."
+ },
+ {
+  "door": "cashSaleBalanceApprovals.requestBalanceApproval",
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
+ },
+ {
   "door": "openingPrepaidReclassification.requestPrepaidReclassification",
   "class": "ENABLED_CERTIFIED",
   "effect": "records a request to move opening prepaid into employee advances; posts nothing",
@@ -856,15 +881,13 @@
  },
  {
   "door": "collections.activateSaleInvoiceReceipt",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/collections/invoiceReceipts.ts",
-    "guard": "assertSaleInvoiceReceiptDoorsAllowed",
-    "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
-    "test": "convex/pilotBlockedDoors.scrum795.test.ts"
-   }
-  ]
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
  },
  {
   "door": "collections.applyRetainedCredit",
@@ -916,14 +939,14 @@
  {
   "door": "collections.recordPayment",
   "class": "UNCLASSIFIED",
-  "effect": "records a customer payment on a receivable and enqueues its receipt posting; the sale-invoice branch (invoiceSaleId) is refused",
+  "effect": "records a customer payment on a receivable and enqueues its receipt posting; the sale-invoice branch (invoiceSaleId) is open for a cash sale only since SCRUM-968 PR 4 (SCRUM-968#c26610, behaviour test convex/scrum968CashSwitchEnabled.test.ts, uncertified), and refused if the switch is set back to true",
   "ruling": "owner ruling needed",
   "blocks": [
    {
     "guardFile": "convex/collections/paymentRecording.ts",
     "guard": "assertSaleInvoiceReceiptDoorsAllowed",
     "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
-    "test": "convex/pilotBlockedDoors.scrum795.test.ts"
+    "test": "convex/pilotBlockedDoors.scrum968Rollback.test.ts"
    }
   ]
  },
@@ -940,17 +963,26 @@
   "blocks": [
    {
     "guardFile": "convex/collections/invoiceReceipts.ts",
-    "guard": "assertSaleInvoiceReceiptDoorsAllowed",
-    "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
+    "guard": "assertSaleInvoiceChequeAllowed",
+    "code": "SALE_INVOICE_CHEQUE_DISABLED",
     "test": "convex/pilotBlockedDoors.scrum795.test.ts"
    }
-  ]
+  ],
+  "note": "Stays refused with the receipt doors open (SCRUM-968 PR 4 review fix): a cleared cheque cannot be returned yet and a cheque receipt cannot be voided. Switch SALE_INVOICE_CHEQUE_PILOT_DISABLED; behaviour test convex/scrum968ChequeContainment.test.ts."
  },
  {
   "door": "collections.replaceCheque",
   "class": "UNCLASSIFIED",
-  "effect": "replaces a post-dated cheque with a new one on the same receivable",
-  "ruling": "owner ruling needed"
+  "effect": "replaces a post-dated cheque with a new one on the same receivable; a sale-invoice cheque's replacement is refused (SCRUM-968 PR 4 review fix)",
+  "ruling": "owner ruling needed",
+  "blocks": [
+   {
+    "guardFile": "convex/collections/chequeReplacement.ts",
+    "guard": "assertSaleInvoiceChequeAllowed",
+    "code": "SALE_INVOICE_CHEQUE_DISABLED",
+    "test": "convex/scrum968ChequeContainment.test.ts"
+   }
+  ]
  },
  {
   "door": "collections.requestApproval",
@@ -968,27 +1000,23 @@
  },
  {
   "door": "collections.releaseSaleInvoiceReceipt",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/collections/invoiceReceipts.ts",
-    "guard": "assertSaleInvoiceReceiptDoorsAllowed",
-    "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
-    "test": "convex/pilotBlockedDoors.scrum795.test.ts"
-   }
-  ]
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
  },
  {
   "door": "collections.reserveSaleInvoiceReceipt",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/collections/invoiceReceipts.ts",
-    "guard": "assertSaleInvoiceReceiptDoorsAllowed",
-    "code": "SALE_INVOICE_RECEIPT_DOORS_DISABLED",
-    "test": "convex/pilotBlockedDoors.scrum795.test.ts"
-   }
-  ]
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
  },
  {
   "door": "collections.respondToApproval",
@@ -1033,6 +1061,16 @@
   "class": "UNCLASSIFIED",
   "effect": "submits a cashier's daily reconciliation; owner ruling SCRUM-795#c22479 Q2 makes SCRUM-396 a prerequisite before relying on it",
   "ruling": "owner ruling needed"
+ },
+ {
+  "door": "collections.voidSaleInvoiceReceipt",
+  "class": "ENABLED_UNCERTIFIED",
+  "reopened": {
+   "ruling": "SCRUM-968#c26610",
+   "test": "convex/scrum968CashSwitchEnabled.test.ts",
+   "certified": false
+  },
+  "note": "Opened by the SCRUM-968 PR 4 switch flip (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Behaviour tests only (serial convex-test): the shipped-switch end-to-end run is convex/scrum968CashSwitchEnabled.test.ts, the other suites open the door through the pilotSwitchMock seam. The rollback refusal is convex/pilotBlockedDoors.scrum968Rollback.test.ts. No certification row has been executed on a real backend, and no production data was read."
  },
  {
   "door": "customerFinanceCompanyPayments.confirmFirstPayment",

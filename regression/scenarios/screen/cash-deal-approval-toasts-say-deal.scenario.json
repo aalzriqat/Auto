@@ -1,0 +1,63 @@
+{
+  "id": "cash-deal-approval-toasts-say-deal",
+  "fingerprint": "37d230285eca66776af009fadae6373dc735625f83ef299082d5ac52dccf3cd0",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1099-cash-rail",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.creditStatus.record",
+      "input": {
+        "renderer": "jsdom",
+        "cashDeal": true,
+        "status": "UNDER_REVIEW"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.creditStatus.record",
+      "input": {
+        "renderer": "jsdom",
+        "cashDeal": true,
+        "status": "APPROVED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "toast.underReview",
+      "value": "CashDealUnderReviewSuccess"
+    },
+    {
+      "observable": "toast.approved",
+      "value": "CashDealApprovedSuccess"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1099#c26767",
+      "digest": "766c71134876bd4d14f50cc1108a5ad721d3939c99d177fd02ebbc2c2112a2dc"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/useFinancedCreditDecision.test.ts",
+    "testName": "marking a cash deal under review and approving it toast the deal wording in English and Arabic"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/useFinancedCreditDecision.ts",
+    "components/applications/cockpit/DealCockpit.tsx",
+    "lib/i18n/domains/sales/financeApplications.ts"
+  ]
+}

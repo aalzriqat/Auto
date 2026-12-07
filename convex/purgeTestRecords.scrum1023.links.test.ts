@@ -161,7 +161,12 @@ describe("round 1 / R4 - a row joins only when nothing live still holds it", () 
     const first = await claim({ consumedBySaleId: purgedSale });
     const successor = await claim({ restoredFromClaimId: first, consumedBySaleId: liveSale });
     const m = await preview(w, { saleIds: [purgedSale] });
-    expect(codes(m)).toEqual(["SHARED_WITH_LIVE"]);
+    // Phase 1d: the lineage is ONE unit (all or nothing). A successor a live sale consumed keeps the whole unit, so the
+    // purged claim `first` no longer joins alone; the join guard still reports the successor (SHARED_WITH_LIVE).
+    // exact: the claims carry no depositId (COMMITMENT_ROW_UNREAD), the lineage stays whole (COMMITMENT_SHARED_LINEAGE), the closure holds the successor back (SHARED_WITH_LIVE)
+    expect(codes(m)).toEqual(["COMMITMENT_ROW_UNREAD", "COMMITMENT_SHARED_LINEAGE", "SHARED_WITH_LIVE"]);
+    expect(m.ok).toBe(false);
+    // `first` names the purged sale, so the closure still lists it; the refusal (not the listing) is what keeps ok false.
     expect(m.idsByTable.vehicleCommitmentClaims).toEqual([first]);
     expect(Object.values(m.idsByTable).flat()).not.toContain(successor);
   });
@@ -193,7 +198,8 @@ describe("round 1 / R5 - a reversed pair must be complete in both directions", (
     const outside = await cloneEntry(w, reversals[0]._id, "outside-reverser", true, {});
     await w.t.run((ctx) => ctx.db.patch(reversals[0]._id, { status: "REVERSED", reversedByEventId: outside.eventId }));
     const m = await preview(w, { applicationIds: [app] });
-    expect(codes(m)).toEqual(["INCOMPLETE_REVERSAL_PAIR"]);
+    // Round 5: the reverser is a KEPT event, so the outbound rule refuses the same fact once more (no covered entry for events).
+    expect(codes(m)).toEqual(["INCOMPLETE_REVERSAL_PAIR", "OUTBOUND_REFERENCE_KEPT"]);
   });
 
   test("an original and a reversal that do not point at each other are INCOMPLETE_REVERSAL_PAIR", async () => {
@@ -230,3 +236,5 @@ describe("round 1 / R5 - a reversed pair must be complete in both directions", (
     expect(codes(m)).toEqual(["JOURNAL_NOT_PAIRED"]);
   });
 });
+
+

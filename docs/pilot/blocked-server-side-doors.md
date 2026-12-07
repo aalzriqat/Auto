@@ -24,9 +24,9 @@ test that calls the public door and asserts a coded refusal with nothing written
 - **No policy is decided here.** A door classed UNCLASSIFIED is one that no ruling places. It stays as it is and
   needs an owner ruling, whatever it looks like.
 
-## Inventory: 454 public mutations
+## Inventory: 458 public mutations
 
-EXCLUDED_GUARDED 34 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 1 · UNCLASSIFIED 178 · NON_FINANCIAL 175.
+EXCLUDED_GUARDED 31 · ENABLED_CERTIFIED 66 · ENABLED_UNCERTIFIED 7 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
 
 SCRUM-635 records the first-payment confirmation and void commands against the named handover test in the
 SCRUM-486 oracle. The test exercises posted dealership receipts, independent finance-company evidence and closing
@@ -102,26 +102,42 @@ Code `CUSTOMER_CREDIT_PAYOUT_DISABLED`. Guard `assertCustomerCreditPayoutAllowed
 | `sales.update` (cancel path that would pay credit out) | `sales.ts:1264` | `accountingReceiptMovement.test.ts`, `chequeCancelledSaleCredit.test.ts`, `scrum486Certification.test.ts` |
 | cancel / teardown disposition `REFUND` (`invoiceReceiptDisposition`) | `accounting/invoiceReceiptDisposition.ts:55` | reached through `applications.cancelApplication` / `sales.update`; same suites |
 | `retainedCreditRefunds.cancelRetainedCreditRefund` | none, by design | an exit: it only marks a request CANCELLED and moves no money |
+| `cashSaleBalanceApprovals.requestBalanceApproval` (SCRUM-968: approving an unpaid balance on a cash application deal) | `cashSaleBalanceApprovals.ts` (`assertCashBalanceApprovalAllowed`, `CASH_SALE_APPROVED_BALANCE_PILOT_DISABLED`) | `scrum968ApprovedBalance.test.ts` (switch injected back to true for the rollback refusal; the shipped state is OPEN since SCRUM-968 PR 4, owner pre-approval 2026-12-02, ruling SCRUM-968#c26610). Both doors are ENABLED_UNCERTIFIED, opened by that ruling, shipped-switch end to end in `scrum968CashSwitchEnabled.test.ts`; not certified on a real backend |
+| `cashSaleBalanceApprovals.decideBalanceApproval` (APPROVED; REJECTED stays as an exit) | same guard | same test; ENABLED_UNCERTIFIED as above |
+| `cashSaleBalanceApprovals.cancelBalanceApproval` | none, by design | an exit: it only marks an approval CANCELLED and moves no money |
 
-### 2. Sale-invoice receipt application (`SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = true`)
+### 2. Sale-invoice receipt application (`SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED = false` since SCRUM-968 PR 4; cheque registration `SALE_INVOICE_CHEQUE_PILOT_DISABLED = true`)
 
-Code `SALE_INVOICE_RECEIPT_DOORS_DISABLED`. Guard `assertSaleInvoiceReceiptDoorsAllowed()`. Unlinked customer receipts
-and cheques are separately refused while a cash sale invoice is open (SCRUM-802,
-`UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED`).
+Owner pre-approval 2026-12-02, ruling SCRUM-968#c26610, opened the cash-sale receipt doors. They serve a CASH sale only
+(`SALE_INVOICE_RECEIPT_CASH_ONLY`). The doors below that SCRUM-968 opened are ENABLED_UNCERTIFIED: behaviour tests only
+(serial convex-test), no certification row executed on a real backend. Their refusal below (`SALE_INVOICE_RECEIPT_DOORS_DISABLED`,
+guard `assertSaleInvoiceReceiptDoorsAllowed()`) applies only if the switch is set back to `true`; that rollback is proven in
+`pilotBlockedDoors.scrum968Rollback.test.ts`, which injects the switch through `test-utils/pilotSwitchMock.ts` and is labelled
+NON-PILOT-CERTIFYING. Unlinked customer receipts and cheques are separately refused while a cash sale invoice is open
+(SCRUM-802, `UNLINKED_RECEIPT_OPEN_SALE_INVOICE_REFUSED`).
 
-| Door | Guard site | Test |
+Cheque registration stays shut with the receipt doors open (SCRUM-968 PR 4 review fix): a cleared cheque cannot be returned
+(`returnCheque` refuses `CHEQUE_NOT_RETURNABLE`, `returnClearedCheque` refuses `CLEARED_CHEQUE_RETURN_PILOT_DISABLED`) and a
+cheque receipt is not voidable, so a bounced cheque would leave a cash invoice settled with no way back. Code
+`SALE_INVOICE_CHEQUE_DISABLED`, guard `assertSaleInvoiceChequeAllowed()`, switch `SALE_INVOICE_CHEQUE_PILOT_DISABLED`.
+Clearing a pre-existing invoice cheque reserves its claim on the invoice only for a cash sale, and only while the cheque switch is not shipped on: with
+`SALE_INVOICE_CHEQUE_PILOT_DISABLED` true (the shipped value) the reservation is suppressed for cheque credit, and a direct
+reserve or activate of cheque-sourced credit refuses `SALE_INVOICE_CHEQUE_DISABLED` (`utils/chequeSourcedReceiptCredit.ts`,
+fail-closed: a missing movement, payment or position, a payment carrying a `chequeId` or cheque lineage, or a method other than
+CASH, BANK_TRANSFER, CARD or PAYMENT_LINK counts as cheque-sourced).
+
+| Door | Class and guard | Test |
 | --- | --- | --- |
-| `collections.registerSaleInvoiceCheque` | `collections.ts:1208` | **new** file (T+0W+EN/AR); `chequeCancelledSaleCredit.test.ts` P3 (mocked); `scrum802CashSaleContainment.test.ts` |
-| `collections.reserveSaleInvoiceReceipt` | `:1245` | **new** file; `chequeCancelledSaleCredit.test.ts` P3 |
-| `collections.activateSaleInvoiceReceipt` | `:1284` | **new** file; `chequeCancelledSaleCredit.test.ts` P3 |
-| `collections.releaseSaleInvoiceReceipt` | `collections/invoiceReceipts.ts` after `requireTenantAuth`, before any lookup (SCRUM-968; it frees reserved credit, so it ships dark with the lifecycle) | **new** file; `scrum571s2CashSettlement.test.ts` (production value refused, switch-off behaviour) |
-| `collections.recordPayment` with `invoiceSaleId` | `:1664` | **new** file; `scrum802CashSaleContainment.test.ts`; `scrum761CashReceiptDoors.test.ts` (sale-bound receipt, `SALE_DEBT_RECEIPT_REFUSED`) |
+| `collections.registerSaleInvoiceCheque` | EXCLUDED_GUARDED; `invoiceReceipts.ts`, `assertSaleInvoiceChequeAllowed()` right after the receipt guard, before any lookup | `pilotBlockedDoors.scrum795.test.ts` (shipped switches, no mock, T+0W+EN/AR); `scrum968ChequeContainment.test.ts` |
+| `collections.replaceCheque` with a sale-invoice cheque | UNCLASSIFIED door, blocked branch; `chequeReplacement.ts`, same guard, before any write | `scrum968ChequeContainment.test.ts` |
+| `collections.reserveSaleInvoiceReceipt` | ENABLED_UNCERTIFIED; refuses credit that came from a cheque (`SALE_INVOICE_CHEQUE_DISABLED`, source read in `utils/chequeSourcedReceiptCredit.ts`) | `scrum968CashSwitchEnabled.test.ts` (shipped switches, cash credit re-reserved); `scrum968ChequeContainment.test.ts` (shipped switches, cheque credit refused); `scrum968ReceiptVoid.test.ts` (open through the seam); rollback refusal in `pilotBlockedDoors.scrum968Rollback.test.ts` |
+| `collections.activateSaleInvoiceReceipt` | ENABLED_UNCERTIFIED; refuses a claim on cheque-sourced credit (`SALE_INVOICE_CHEQUE_DISABLED`) | `scrum968CashSwitchEnabled.test.ts` (shipped switches); `scrum968ChequeContainment.test.ts` (shipped switches, cheque credit refused); rollback refusal in `pilotBlockedDoors.scrum968Rollback.test.ts` |
+| `collections.releaseSaleInvoiceReceipt` | ENABLED_UNCERTIFIED (frees reserved credit; operator release door) | `scrum968CashSwitchEnabled.test.ts` (shipped switches); `scrum968ReceiptVoid.test.ts`, `scrum571s2CashSettlement.test.ts` (open through the seam); rollback refusal in `pilotBlockedDoors.scrum968Rollback.test.ts` |
+| `collections.voidSaleInvoiceReceipt` | ENABLED_UNCERTIFIED | `scrum968CashSwitchEnabled.test.ts` (shipped switches); `scrum968ReceiptVoid.test.ts` (open through the seam) |
+| `collections.recordPayment` with `invoiceSaleId` | UNCLASSIFIED door; the sale-invoice branch is open for a cash sale only | `scrum968CashSwitchEnabled.test.ts` (shipped switches, includes the financed-sale refusal); rollback refusal in `pilotBlockedDoors.scrum968Rollback.test.ts`; `scrum802CashSaleContainment.test.ts`; `scrum761CashReceiptDoors.test.ts` (sale-bound receipt, `SALE_DEBT_RECEIPT_REFUSED`) |
 | `collections.createReceivable`, `applyRetainedCredit`, `registerCheque`/`replaceCheque` aimed at a sale | `saleDebtContainment.ts` (`assertSourceIsNotSaleDebt`, `assertReceiptTargetNotSaleLinked`, …) | `scrum571s1Containment.test.ts`, `scrum571ReceiptContainment.test.ts`, `scrum802CashSaleContainment.test.ts` |
 
-The unmocked file also pins that both shipped constants are `true`; before this change that pin existed for the
-receipt switch (`utils/customerCreditPayoutContainment.test.ts`) and, for the payout switch, only inside
-`dealUnwind.test.ts`.
-
+The unmocked `pilotBlockedDoors.scrum795.test.ts` pins the shipped values: payout switch `true`, cheque switch `true`, receipt switch `false`.
 ### 3. Manual journals (`MANUAL_JOURNALS_PILOT_DISABLED = true`, `pilotSwitches.ts`)
 
 | Door | Guard | Test |
@@ -444,3 +460,7 @@ The three new opening-maintenance commands are recorded as UNCLASSIFIED for pilo
 `requestCorrection`, `dismissCorrection` and `approveCorrection` are ENABLED_CERTIFIED against `convex/openingExpenseToPrepaid.certification.scrum1054.test.ts` and the oracle section "SCRUM-1054 opening expense to prepaid evidence". Ruling: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design `docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md`. `approveCorrection` is the only door that posts. They were UNCLASSIFIED with "owner ruling needed" while the ruling was not cited; the ruling already existed, so no class, threshold, block or release gate is relaxed. The inventory contains 451 public mutations; the measured delta is three doors moving from UNCLASSIFIED to ENABLED_CERTIFIED. Backend evidence only: no screen exists yet.
 
 SCRUM-1057 stage B adds `requestManualJournalReversal`, `approveManualJournalReversal` and `dismissManualJournalReversal` as EXCLUDED_GUARDED (the manual journal is pilot-off). The inventory contains 454 public mutations after merging SCRUM-1054; the measured delta over SCRUM-1054's 451 is these three doors.
+
+SCRUM-968 PR 2 adds `collections.voidSaleInvoiceReceipt` as EXCLUDED_GUARDED: it refuses with `SALE_INVOICE_RECEIPT_DOORS_DISABLED` while the invoice-receipt switch is on, before any read or write (`convex/scrum968ReceiptVoid.test.ts`). The inventory contains 458 public mutations; the measured delta over the 457 above is this one door. Backend evidence only: no screen exists yet.
+
+SCRUM-968 PR 4 (owner pre-approval 2026-12-02, ruling SCRUM-968#c26610) opens the receipt doors and the balance-approval doors as ENABLED_UNCERTIFIED (`reopened.certified: false`, behaviour tests only) and keeps sale-invoice cheque registration EXCLUDED_GUARDED under `SALE_INVOICE_CHEQUE_DISABLED`. No door is added: the inventory still contains 458 public mutations; the measured change is six EXCLUDED_GUARDED rows moving to ENABLED_UNCERTIFIED (the receipt reserve, activate, release and void doors and the two balance-approval doors) and `collections.replaceCheque` gaining a block.

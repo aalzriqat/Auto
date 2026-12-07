@@ -1040,7 +1040,7 @@ test("a named opening deposit cannot sit on a custom liability account", async (
 
 test("release, forfeit and void of an opening deposit refuse server-side with a coded refusal before any write, and the pilot switches are unchanged", async () => {
   expect(CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED).toBe(true);
-  expect(SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED).toBe(true);
+  expect(SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED).toBe(false); // SCRUM-968 PR 4: receipt doors ship open
   expect(DEPOSIT_OTHER_TREATMENT_PILOT_DISABLED).toBe(true);
 
   const s = await seed();

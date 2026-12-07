@@ -8,6 +8,8 @@ import {
   requireOpeningSettlementBasis,
   type OpeningSettlementReader,
 } from "./openingSettlementBasis";
+import { verifiedClaimReduction } from "./openingSupplierClaimCorrectionProof";
+import { payableIncreaseInForce } from "./openingPayableIncreaseProof";
 const refuse = () =>
   new ConvexError(
     "The opening obligation cannot be verified. Ask finance to review it before settlement.",
@@ -83,13 +85,16 @@ export async function openingRecoveryBasis(
     "SUPPLIER_RECOVERABLE",
     reader,
   );
+  // SCRUM-1019: a verified claim correction lowers what the row may hold; a proof that fails is unavailable, never zero.
+  const reduction = basis.kind === "AVAILABLE" ? await verifiedClaimReduction(ctx, orgId, row, { basis, reader }) : 0;
+  if (reduction === null) throw refuse();
   if (
     basis.kind !== "AVAILABLE" ||
     basis.allocation.kind !== "SUPPLIER_RECOVERABLE" ||
     basis.result.kind !== "SUPPLIER_RECOVERABLE" ||
     basis.result.recoveryId !== row._id ||
     row.orgId !== orgId ||
-    row.amountDueMinor !== basis.amountMinor ||
+    row.amountDueMinor !== basis.amountMinor - reduction ||
     row.currency !== basis.currency ||
     row.title !== basis.allocation.title.trim() ||
     !sameOpeningSupplier(
@@ -99,13 +104,15 @@ export async function openingRecoveryBasis(
     row.purpose !== basis.allocation.purpose
   )
     throw refuse();
-  return basis;
+  // The basis carries the EFFECTIVE amount, so every receipt bound reads the corrected figure.
+  return reduction === 0 ? basis : { ...basis, amountMinor: basis.amountMinor - reduction };
 }
 export async function openingPayableBasis(
   ctx: Ctx,
   orgId: Id<"organizations">,
   row: Doc<"vehicleSupplierPayables">,
   reader?: OpeningSettlementReader,
+  asOf?: number,
 ) {
   const reference = await parentReference(ctx, orgId, row._id, "payable");
   if (row.origin !== "OPENING") {
@@ -143,9 +150,16 @@ export async function openingPayableBasis(
     (row.amountPaid ?? 0) > row.amountDue
   )
     throw refuse();
+  // SCRUM-1083: a verified increase raises what the row may hold; a proof that fails is unavailable, never zero.
+  const increase = await payableIncreaseInForce(ctx, orgId, row, basis);
+  if (increase === null) throw refuse();
   const scale = toMinorUnits(row.amountDue, row.currency);
-  if (scale !== basis.amountMinor) throw refuse();
-  return basis;
+  if (scale !== basis.amountMinor + increase.increaseMinor) throw refuse();
+  // The basis carries the EFFECTIVE amount (undated), so every payment bound reads the raised figure; the allocation and the
+  // dated increase stay apart for the as-of rebuild, which counts the increase only from its own date.
+  // `allocatedMinor`: the allocation plus the increase only from its own date, for an as-of rebuild (asOf given); else the effective amount.
+  const counted = asOf === undefined || increase.accountingDate <= asOf ? increase.increaseMinor : 0;
+  return { ...basis, baseAmountMinor: basis.amountMinor, amountMinor: basis.amountMinor + increase.increaseMinor, allocatedMinor: basis.amountMinor + counted, increase };
 }
 
 /** The one supplier identity rule for opening basis and posting checks.

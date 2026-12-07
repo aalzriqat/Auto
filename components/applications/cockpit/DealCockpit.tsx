@@ -25,13 +25,15 @@ export {
 } from "./DealStageFocusRow";
 import { useRecordedFeedback, type RecordedModel } from "./recordedFeedback";
 import { STAGE_PARAM, type StageDeepLink } from "./dealStepView";
-import { useFinancedDealDecision } from "./useFinancedDealDecision";
+import { useFinancedDealLetterDecision } from "./useFinancedDealLetterDecision";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/convex/utils/permissions";
 import { formatDealNumber } from "@/convex/utils/dealNumberFormat";
 import { isRt11DoorDisabled } from "@/convex/utils/rt11DoorContainment";
 import { SETTLED_FINANCE_STATUSES } from "@/convex/utils/financeStatuses";
 import { useFinancedCreditDecision } from "./useFinancedCreditDecision";
+import { isCashDealRail } from "./cashDealRail";
+import { useOwnDealApproval } from "./ownDealApproval";
 import { useDealExitActions } from "./useDealExitActions";
 import {
   useDealSupplierSettlementActions,
@@ -54,8 +56,7 @@ import { useCommandIdentity } from "@/hooks/useCommandIdentity";
 import { useStoppedDealDepositActions } from "./useStoppedDealDepositActions";
 import { useDealCostPresentation } from "./useDealCostPresentation";
 import { useDealClosingRecords } from "./useDealClosingRecords";
-import { CashNoCostCloseout } from "./CashNoCostCloseout";
-import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceErrorBoundary";
+import { DealCashCloseouts } from "./DealCashCloseouts";
 import { useFinancedClosingReadiness } from "./useClosingReadiness";
 import { useFinancedCockpitReads } from "./useFinancedCockpitReads";
 import { useDealFinalization } from "./useDealFinalization";
@@ -137,7 +138,7 @@ export function DealCockpit({
       canViewDealCosts,
     });
   const { economics, economicsApp, supplierBasis, financeDecision } =
-    useFinancedDealDecision({
+    useFinancedDealLetterDecision({
       orgId,
       applicationId,
       deal,
@@ -254,14 +255,9 @@ export function DealCockpit({
   // Mirrors `finalizeDeal`, which requires `confirm:finance_disbursement`.
   const canCloseDeal = canConfirmFinanceDisbursement;
 
-  const creditActions = useFinancedCreditDecision({
-    orgId,
-    applicationId,
-    trackRecorded,
-    t,
-  });
-  const isOwnDeal =
-    membership?.userId != null && membership.userId === app?.salespersonId;
+  // SCRUM-1099: a cash deal's approval toasts say "deal" (the server's cash verdict, read from the rail).
+  const creditActions = useFinancedCreditDecision({ orgId, applicationId, trackRecorded, cashDeal: isCashDealRail(deal?.stages), t });
+  const ownDeal = useOwnDealApproval(orgId, app); // B1: owner ruling c26609
   const exitActions = useDealExitActions({
     orgId,
     applicationId,
@@ -352,10 +348,12 @@ export function DealCockpit({
     applicationId,
     trackRecorded,
   });
+  const quoteMode = app?.quoteModeAtSubmission ?? app?.quote?.mode;
   const expectedPaymentActions = useExpectedPaymentActions({
     orgId,
     applicationId,
     deal,
+    chequeAllowed: quoteMode !== "CASH",
     trackRecorded,
     t,
   });
@@ -409,6 +407,9 @@ export function DealCockpit({
     t,
   });
   const { legalInvoice } = closingRecords;
+  const showNoCost = !!deal && (canCreateApplication || canResolveDeposits);
+  const showCashBalance =
+    !!deal && quoteMode === "CASH" && hasPermission(PERMISSIONS.VIEW_SALES);
 
   // Keep the redirect fallback below all hooks.
   if (finalizedSaleId) return <Skeleton className="h-64 w-full" />;
@@ -429,7 +430,7 @@ export function DealCockpit({
     deal,
     app,
     permissionsLoading,
-    isOwnDeal,
+    ownDeal,
     access: {
       canApproveApplication,
       canReviewApplication,
@@ -521,7 +522,7 @@ export function DealCockpit({
           ...creditActions.dialog,
           canApprove: canApproveApplication,
           canReject: canReviewApplication,
-          isOwnDeal,
+          isOwnDeal: ownDeal.selfApprovalRefused,
           documentsIncomplete: documentWorkflow.documentsIncomplete,
         }}
         cancel={exitActions.cancel}
@@ -568,17 +569,16 @@ export function DealCockpit({
         onCorrectSettlementAdvice={supplierSettlement.correctAdvice}
         onRecordSupplierReceipt={recordSupplierReceipt}
         noCostCloseout={
-          deal && (canCreateApplication || canResolveDeposits) ? (
-            <MoneySurfaceErrorBoundary
-              key={applicationId}
-              fallback={<p role="status">{t("CashNoCostUnavailable")}</p>}
-            >
-              <CashNoCostCloseout
-                orgId={orgId}
-                applicationId={applicationId}
-                t={t}
-              />
-            </MoneySurfaceErrorBoundary>
+          showNoCost || showCashBalance ? (
+            <DealCashCloseouts
+              orgId={orgId}
+              applicationId={applicationId}
+              noCost={showNoCost}
+              cashBalance={showCashBalance}
+              canRegisterPayment={canRegisterPayment}
+              mayRequest={canCreateApplication}
+              openPayment={expectedPaymentActions.payment.onOpenChange}
+            />
           ) : undefined
         }
         closingChecklist={

@@ -1,0 +1,68 @@
+{
+  "id": "a-cancelled-cash-sale-shows-no-profit-on-the-deal-page",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "sales.cancel",
+      "input": {
+        "saleStatus": "CANCELLED"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "page.profit.available",
+      "value": false
+    },
+    {
+      "observable": "page.profit.reason",
+      "value": "DealCancelled"
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a cancelled sale shows no profit on the deal page"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "ebe43010c44f2e17508ef46a80cccdf341873d7ea369902340a6c67e93682eba"
+}

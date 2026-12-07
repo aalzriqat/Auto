@@ -1,0 +1,45 @@
+{
+  "id": "a-receipt-of-a-financed-sale-is-refused-at-every-receipt-door",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_FINANCE",
+        "org": "A"
+      },
+      "action": "collections.recordPayment",
+      "input": {
+        "invoiceSaleId": "FINANCED_SALE_ID"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "REFUSED"
+    },
+    {
+      "observable": "payment.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM968-receipt-cash-only",
+  "impl": {
+    "file": "convex/scrum968ReceiptVoid.test.ts",
+    "testName": "a receipt of a financed sale is refused at every receipt door"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-pr2-receipt-void",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "925dc572e80503becc29c45af3f5f13f86febeafc2a4f012b7de4996a5b56bb1"
+}

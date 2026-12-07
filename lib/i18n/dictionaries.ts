@@ -29,6 +29,10 @@ import { openingExpensePrepaidEn, openingExpensePrepaidAr } from "./domains/open
 import { preSystemRecognitionErrorsEn, preSystemRecognitionErrorsAr } from "./domains/preSystemRecognitionErrors";
 import { preSystemRecognitionEn, preSystemRecognitionAr } from "./domains/preSystemRecognition";
 import { postCutoverCorrectionErrorsEn, postCutoverCorrectionErrorsAr } from "./domains/postCutoverCorrectionErrors";
+import { scrum1082ErrorsEn, scrum1082ErrorsAr } from "./domains/scrum1082Errors";
+import { scrum1083ErrorsEn, scrum1083ErrorsAr } from "./domains/scrum1083Errors";
+import { cashBalanceApprovalErrorsEn, cashBalanceApprovalErrorsAr } from "./domains/cashBalanceApprovalErrors";
+import { cashDealBalanceEn, cashDealBalanceAr } from "./domains/cashDealBalance";
 
 export type Locale = "en" | "ar";
 
@@ -64,6 +68,10 @@ const en = {
   ...openingExpensePrepaidErrorsEn,
   ...openingExpensePrepaidEn,
   ...postCutoverCorrectionErrorsEn,
+  ...scrum1082ErrorsEn,
+  ...scrum1083ErrorsEn,
+  ...cashBalanceApprovalErrorsEn,
+  ...cashDealBalanceEn,
 };
 
 /**
@@ -118,6 +126,10 @@ const ar: Record<keyof typeof en, string> = {
   ...openingExpensePrepaidErrorsAr,
   ...openingExpensePrepaidAr,
   ...postCutoverCorrectionErrorsAr,
+  ...scrum1082ErrorsAr,
+  ...scrum1083ErrorsAr,
+  ...cashBalanceApprovalErrorsAr,
+  ...cashDealBalanceAr,
 };
 
 export const dictionaries = {

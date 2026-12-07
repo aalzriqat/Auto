@@ -3,13 +3,17 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { readOpeningUnallocatedLiabilities } from "../utils/openingUnallocatedLiabilities";
 import { verifyOpeningRead, type OpeningReadCtx } from "../utils/openingSourceIdentity";
 import { getCumulativeBalancesAsOfBounded } from "./accountSnapshots";
+import { closeDifferenceIsOpen } from "./closeDifferenceWarning";
 import { manualControlMovementWarnings } from "./manualJournalAmounts";
+import { pendingInvoiceReceiptWarnings } from "./pendingInvoiceReceiptWarning";
 import {
   SUPPLIER_RECOVERABLES_RECON_FAMILY_WARNING,
   EMPLOYEE_ADVANCES_RECON_FAMILY_WARNING,
   OPENING_DIFFERENCE_WARNING_BY_FAMILY,
   OPENING_RECON_UNAVAILABLE_WARNING_BY_FAMILY,
   CUSTOMER_DEPOSITS_RECON_UNAVAILABLE_WARNING,
+  CLOSE_DIFFERENCE_OPEN_WARNING,
+  CLOSE_DIFFERENCE_UNAVAILABLE_WARNING,
   OPENING_SUSPENSE_OPEN_WARNING,
   OPENING_SUSPENSE_UNAVAILABLE_WARNING,
   MANUAL_JOURNAL_MOVEMENT_OVER_LIMIT_WARNING,
@@ -276,6 +280,10 @@ export async function buildPeriodCloseChecklist<Results extends PeriodCloseRecon
   const suspense = await readers.openingSuspenseIsOpen(openingCtx, orgId, period.endDate);
   if (suspense === "OPEN") warnings.push(OPENING_SUSPENSE_OPEN_WARNING);
   if (suspense === "UNAVAILABLE") warnings.push(OPENING_SUSPENSE_UNAVAILABLE_WARNING);
+  // SCRUM-1083: the owner-approved unexplained November 2026 difference stays visible at every close until it is reclassified.
+  const closeDifference = await closeDifferenceIsOpen(openingCtx, orgId, period.endDate);
+  if (closeDifference === "OPEN") warnings.push(CLOSE_DIFFERENCE_OPEN_WARNING);
+  if (closeDifference === "UNAVAILABLE") warnings.push(CLOSE_DIFFERENCE_UNAVAILABLE_WARNING);
   const heldOpeningLiabilities = await verifyOpeningRead(openingCtx,
     guarded => readOpeningUnallocatedLiabilities(guarded, orgId, period.endDate),
     () => ({ status: "UNAVAILABLE" as const, rows: [] }));
@@ -321,6 +329,8 @@ export async function buildPeriodCloseChecklist<Results extends PeriodCloseRecon
   // warning that must be acknowledged verbatim on every close is exactly how
   // people learn to click through the ones that matter.
   warnings.push(...commissionDivergenceWarnings(commissionRecognitionDivergence));
+  // SCRUM-968 PR 2: receipts recorded against a sale invoice and still waiting to be applied. Warning only.
+  warnings.push(...(await pendingInvoiceReceiptWarnings(ctx, orgId, period.endDate)));
   // SCRUM-1057 D5: manual movement on a control account is always named, even when the residual is zero.
   warnings.push(...(await verifyOpeningRead(openingCtx,
     guarded => manualControlMovementWarnings(guarded, orgId, period),

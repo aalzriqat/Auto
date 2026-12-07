@@ -1,0 +1,67 @@
+{
+  "id": "cash-deal-matches-standalone-sale",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr1-cash-deal-path",
+    "firstSeen": "2026-12-05"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "sales.completeFromQuote",
+      "input": {
+        "mode": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "applications.createFromQuote",
+      "input": {
+        "mode": "CASH"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "journalLines",
+      "value": "identical"
+    },
+    {
+      "observable": "reportFigures",
+      "value": "identical"
+    },
+    {
+      "observable": "commission",
+      "value": "identical"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25291",
+      "digest": "2d3993b17b87bc3384740635ef2809c1a2cd28409bb97ab5e272868659cf35a9"
+    }
+  ],
+  "impl": {
+    "file": "convex/scrum455CashDealParity.test.ts",
+    "testName": "same journal lines, report figures and commission to the same salesperson; cash cockpit never shows a document"
+  },
+  "matrixRow": "SCRUM-455-PR1-cash-deal-parity",
+  "fingerprint": "d4e6ea3de128ba98740da91d74f019124ea6f994028172d5e8ac6887a74d0b54"
+}

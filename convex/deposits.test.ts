@@ -1,6 +1,6 @@
 import { confirmCashNoCosts } from "../test-utils/cashCloseoutFixture";
-import { convexTestWithComponents } from "../test-utils/convexTest";
-import { registerHandover } from "../test-utils/convexTest";
+import { convexTestWithComponents, registerHandover } from "../test-utils/convexTest";
+import { financedQuote } from "../test-utils/financedQuoteTerms";
 import { expect, test, describe, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -916,7 +916,7 @@ describe("sales.create resolves deposits", () => {
 describe("applications deposit hooks", () => {
   test("rejecting an application releases the vehicle hold but leaves the deposit HELD", async () => {
     const { t, orgId, customerId, vehicleId, asUser } = await setup();
-    const quoteId = await makeQuote(t, asUser, orgId, customerId, vehicleId);
+    const quoteId = await financedQuote(t, asUser, { orgId, customerId, vehicleId, price: 22000 });
     const depositId = await asUser.mutation(api.deposits.create, { method: "CASH", idempotencyKey: crypto.randomUUID(), orgId, quoteId, amount: 1500 });
 
     const applicationId = await asUser.mutation(api.applications.createFromQuote, { orgId, quoteId });

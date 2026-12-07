@@ -1,0 +1,90 @@
+{
+  "id": "a-cash-deal-cost-still-awaiting-its-actual-withholds-the-profit-with-a-reason",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.recordDealFee",
+      "input": {
+        "feeType": "LICENSING",
+        "paidBy": "DEALER",
+        "estimatedAmountMinor": 5000,
+        "actualAmountMinor": null,
+        "afterFinalize": true
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "window": "SALE_DAY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.row.netProfit",
+      "value": null
+    },
+    {
+      "observable": "report.row.profitUnavailableReason",
+      "value": "ExpensesAwaitingActual"
+    },
+    {
+      "observable": "page.profit.reason",
+      "value": "ExpensesAwaitingActual"
+    },
+    {
+      "observable": "page.before.present",
+      "value": false
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a dealer-borne cost still awaiting its actual withholds the profit with a reason, on both screens"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "b9566ccda8dcb017c98e474fcc1664e497740c37f1d5f20a4ef899cb86e5e2ec"
+}

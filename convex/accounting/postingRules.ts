@@ -13,6 +13,14 @@ import { type CashDrawerDepositedPayload, ruleCashDrawerDeposited, ruleTreasuryT
 import { assertCustodyAmount, assertCustodyBankIdentity } from "./custodyRuleGuards";
 import { ruleLateBankOpening } from "./lateBankOpening";
 import { ruleCorrection } from "./postCutoverCorrection";
+import { ruleOpeningClaimCorrection } from "./openingSupplierClaimCorrection";
+import { ruleClaimWrittenOff, ruleProfitDistributed } from "./claimEquityRules";
+import { ruleCloseEntry } from "./scrum1083CloseEntry";
+import { ruleChequeClear, ruleChequeReceived, ruleChequeReturned } from "./chequeRules";
+import { ruleEstarRetired } from "./scrum1082EstarEvent";
+import { ruleOpeningPayableIncrease } from "./openingPayableIncrease";
+import type { DepositAppliedPayload, DepositForfeitedPayload, DepositReceivedPayload, DepositRefundedPayload } from "./postingPayloadTypes";
+export type { DepositAppliedPayload, DepositForfeitedPayload, DepositReceivedPayload, DepositRefundedPayload } from "./postingPayloadTypes";
 import { assertPayrollBankDimension } from "./payrollBankDimension";
 import { rulePrepaidReclassified } from "./prepaidReclassification";
 import { ruleVehiclePrepExpenseReclassified, type VehiclePrepExpenseReclassifiedPayload } from "./vehiclePrepExpenseRule";
@@ -89,7 +97,7 @@ export type EventType =
   | "CASH_DRAWER_DEPOSITED"
   | "TREASURY_TRANSFER"
   | "BANK_OPENING_BALANCE_LATE"
-  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION" | "OPENING_EXPENSE_MOVED_TO_PREPAID"
+  | "PREPAID_RECLASSIFIED_TO_ADVANCES" | "OPENING_PRE_SYSTEM_RESULT_RECOGNISED" | "OPENING_PRE_SYSTEM_RESULT_UNDONE" | "POST_CUTOVER_CORRECTION" | "OPENING_EXPENSE_MOVED_TO_PREPAID" | "OPENING_SUPPLIER_CLAIM_CORRECTED" | "SCRUM1083_CLOSE_ENTRY" | "OPENING_STOCK_DUPLICATE_RETIRED" | "OPENING_PAYABLE_INCREASED"
   | "MANUAL_JOURNAL_POSTED"
   | "VEHICLE_ACQUIRED"
   | "VEHICLE_LANDED_COST_CAPITALIZED"
@@ -138,7 +146,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "ASSET_CAPITALIZED", "DEPRECIATION_POSTED", "ASSET_IMPAIRED", "ASSET_DISPOSED",
   "CAPITAL_CONTRIBUTED", "PARTNER_DREW", "PROFIT_DISTRIBUTED",
   "CLAIM_SETTLED", "CLAIM_WRITTEN_OFF",
-  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION", "OPENING_EXPENSE_MOVED_TO_PREPAID",
+  "CASH_DRAWER_DEPOSITED", "TREASURY_TRANSFER", "BANK_OPENING_BALANCE_LATE", "PREPAID_RECLASSIFIED_TO_ADVANCES", "OPENING_PRE_SYSTEM_RESULT_RECOGNISED", "OPENING_PRE_SYSTEM_RESULT_UNDONE", "POST_CUTOVER_CORRECTION", "OPENING_EXPENSE_MOVED_TO_PREPAID", "OPENING_SUPPLIER_CLAIM_CORRECTED", "SCRUM1083_CLOSE_ENTRY", "OPENING_STOCK_DUPLICATE_RETIRED", "OPENING_PAYABLE_INCREASED",
   "MANUAL_JOURNAL_POSTED",
   "VEHICLE_ACQUIRED", "VEHICLE_LANDED_COST_CAPITALIZED", "VEHICLE_INVENTORY_OPENING_BALANCE",
   "VEHICLE_ACQUISITION_COST_CORRECTED", "VEHICLE_PREP_EXPENSE_RECLASSIFIED", "TRADE_IN_ACCEPTED",
@@ -179,7 +187,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false, OPENING_SUPPLIER_CLAIM_CORRECTED: false, SCRUM1083_CLOSE_ENTRY: false, OPENING_STOCK_DUPLICATE_RETIRED: false, OPENING_PAYABLE_INCREASED: true,
   MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: true, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: true, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
@@ -219,7 +227,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   ASSET_CAPITALIZED: false, DEPRECIATION_POSTED: false, ASSET_IMPAIRED: false, ASSET_DISPOSED: false,
   CAPITAL_CONTRIBUTED: false, PARTNER_DREW: false, PROFIT_DISTRIBUTED: false,
   CLAIM_SETTLED: false, CLAIM_WRITTEN_OFF: false,
-  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false,
+  CASH_DRAWER_DEPOSITED: false, TREASURY_TRANSFER: false, BANK_OPENING_BALANCE_LATE: false, PREPAID_RECLASSIFIED_TO_ADVANCES: false, OPENING_PRE_SYSTEM_RESULT_RECOGNISED: false, OPENING_PRE_SYSTEM_RESULT_UNDONE: false, POST_CUTOVER_CORRECTION: false, OPENING_EXPENSE_MOVED_TO_PREPAID: false, OPENING_SUPPLIER_CLAIM_CORRECTED: true, SCRUM1083_CLOSE_ENTRY: false, OPENING_STOCK_DUPLICATE_RETIRED: false, OPENING_PAYABLE_INCREASED: false,
   MANUAL_JOURNAL_POSTED: true,
   VEHICLE_ACQUIRED: false, VEHICLE_LANDED_COST_CAPITALIZED: false, VEHICLE_INVENTORY_OPENING_BALANCE: false,
   VEHICLE_ACQUISITION_COST_CORRECTED: false, VEHICLE_PREP_EXPENSE_RECLASSIFIED: false, TRADE_IN_ACCEPTED: false,
@@ -313,39 +321,6 @@ function line(
 }
 
 // ─── Payload interfaces ───────────────────────────────────────────────────────
-
-export interface DepositReceivedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-  customerId: string;
-}
-
-export interface DepositAppliedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-  saleId?: string;
-}
-
-export interface DepositRefundedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-  paymentMethod?: string;
-  bankAccountId?: string;
-}
-
-export interface DepositForfeitedPayload {
-  depositId: string;
-  amountMinor: number;
-  currency: string;
-  customerId: string;
-}
 
 /**
  * One classified line of a financed settlement, already resolved to an account.
@@ -2196,40 +2171,6 @@ export function rulePrepaidExpenseWrittenOff(p: PrepaidExpenseAmortizedPayload):
   };
 }
 
-export function ruleChequeReceived(p: ChequeReceivedPayload): RuleResult {
-  return {
-    lines: [
-      line(SYSTEM_KEYS.CHEQUES_IN_HAND, p.amountMinor, 0, "Cheque received", { customerId: p.customerId }),
-      line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_CUSTOMERS, 0, p.amountMinor, "AR settled", { customerId: p.customerId }),
-    ],
-    memo: "Cheque received",
-    category: "SYSTEM",
-  };
-}
-
-export function ruleChequeClear(p: ChequeClearedPayload): RuleResult {
-  return {
-    lines: [
-      line(SYSTEM_KEYS.BANK_ACCOUNT, p.amountMinor, 0, "Cheque cleared"),
-      line(SYSTEM_KEYS.CHEQUES_UNDER_COLLECTION, 0, p.amountMinor, "Cheque collection settled"),
-    ],
-    memo: "Cheque cleared",
-    category: "SYSTEM",
-  };
-}
-
-export function ruleChequeReturned(p: ChequeReturnedPayload): RuleResult {
-  const lines: LineSpec[] = [
-    line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_CUSTOMERS, p.amountMinor, 0, "AR reopened — cheque returned", { customerId: p.customerId }),
-    line(SYSTEM_KEYS.BANK_ACCOUNT, 0, p.amountMinor, "Bank reversal", { customerId: p.customerId }),
-  ];
-  if (p.bankFeeMinor && p.bankFeeMinor > 0) {
-    lines.push(line(SYSTEM_KEYS.GENERAL_EXPENSE, p.bankFeeMinor, 0, "Bank return fee"));
-    lines.push(line(SYSTEM_KEYS.BANK_ACCOUNT, 0, p.bankFeeMinor, "Bank fee paid"));
-  }
-  return { lines, memo: "Cheque returned", category: "SYSTEM" };
-}
-
 export function ruleCommissionAccrued(p: CommissionAccruedPayload): RuleResult {
   return {
     lines: [
@@ -2953,22 +2894,6 @@ export function rulePartnerDrew(p: PartnerEquityMovementPayload): RuleResult {
   };
 }
 
-export function ruleProfitDistributed(p: PartnerEquityMovementPayload): RuleResult {
-  // Pure equity reclassification — accumulated profit becomes partner
-  // capital; no cash moves until the partner later draws it.
-  if (p.paymentMethod || p.bankAccountId) {
-    throw new ConvexError("A profit distribution does not move cash or bank money.");
-  }
-  return {
-    lines: [
-      line(SYSTEM_KEYS.RETAINED_EARNINGS, p.amountMinor, 0, "Profit distributed to partner"),
-      line(SYSTEM_KEYS.PARTNER_CAPITAL, 0, p.amountMinor, "Partner capital increased"),
-    ],
-    memo: "Profit distributed to partner capital",
-    category: "SYSTEM",
-  };
-}
-
 // ─── GL Phase 13: claim receivables (payload types in ./postingPayloadTypes) ───
 
 export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
@@ -2986,17 +2911,6 @@ export function ruleClaimSettled(p: ClaimSettledPayload): RuleResult {
       line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES, 0, p.amountMinor, "Finance-company AR settled"),
     ],
     memo: "Finance-company claim settled",
-    category: "SYSTEM",
-  };
-}
-
-export function ruleClaimWrittenOff(p: ClaimWrittenOffPayload): RuleResult {
-  return {
-    lines: [
-      line(SYSTEM_KEYS.CLAIM_WRITE_OFF_EXPENSE, p.amountMinor, 0, "Rejected claim written off"),
-      line(SYSTEM_KEYS.ACCOUNTS_RECEIVABLE_FINANCE_COMPANIES, 0, p.amountMinor, "Finance-company AR written off"),
-    ],
-    memo: "Rejected claim written off",
     category: "SYSTEM",
   };
 }
@@ -3384,7 +3298,10 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "CASH_DRAWER_DEPOSITED": return ruleCashDrawerDeposited(payload as unknown as CashDrawerDepositedPayload);
     case "TREASURY_TRANSFER": return ruleTreasuryTransfer(payload);
     case "BANK_OPENING_BALANCE_LATE": return ruleLateBankOpening(payload);
-    case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload);
+    case "POST_CUTOVER_CORRECTION": return ruleCorrection(payload); case "OPENING_SUPPLIER_CLAIM_CORRECTED": return ruleOpeningClaimCorrection(payload);
+    case "SCRUM1083_CLOSE_ENTRY": return ruleCloseEntry(payload);
+    case "OPENING_STOCK_DUPLICATE_RETIRED": return ruleEstarRetired(payload);
+    case "OPENING_PAYABLE_INCREASED": return ruleOpeningPayableIncrease(payload);
     case "MANUAL_JOURNAL_POSTED": return ruleManualJournalPosted(payload);
     case "PREPAID_RECLASSIFIED_TO_ADVANCES": return rulePrepaidReclassified(payload);
     case "OPENING_PRE_SYSTEM_RESULT_RECOGNISED": return rulePreSystemRecognised(payload);

@@ -1,0 +1,71 @@
+{
+  "id": "cash-quote-opens-one-cash-deal",
+  "fingerprint": "00e6d35c7200960b82b218aa084ce5060eb6c7354ff6f1051448152ca24b09b3",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-cash-deal-screen",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "quoteWizard.step4.render",
+      "input": {
+        "renderer": "jsdom",
+        "mode": "CASH",
+        "vehicleCount": 1,
+        "sourceType": "STOCK",
+        "permission": "create:sales"
+      }
+    },
+    {
+      "actor": {
+        "role": "salesperson",
+        "org": "A"
+      },
+      "action": "quoteWizard.step4.openCashDeal.doubleClick",
+      "input": {
+        "clicks": 2
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "applications.createFromQuote.calls",
+      "value": 1
+    },
+    {
+      "observable": "openCashDeal.disabledWhileOpening",
+      "value": true
+    },
+    {
+      "observable": "router.push",
+      "value": "applicationDealCockpit"
+    },
+    {
+      "observable": "submitSale.offered",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25282",
+      "digest": "c38c6040bb3cf5f4e1fa43480c9f9dd824a83ad75116ee4a4e951fdeea042faf"
+    }
+  ],
+  "impl": {
+    "file": "components/sales/wizard/steps/Step4QuoteSuccess.test.tsx",
+    "testName": "two clicks open ONE deal, then navigate to its cockpit"
+  },
+  "sourceGlobs": [
+    "components/sales/wizard/steps/Step4QuoteSuccess.tsx",
+    "components/sales/wizard/steps/OpenCashDealAction.tsx",
+    "components/sales/wizard/steps/quoteCompletionLock.ts"
+  ]
+}

@@ -14,10 +14,10 @@ import {
 import { notifyManagers, getActorName } from "./utils/notifications";
 import { ConvexError } from "convex/values";
 import { maybeAutoPostToInstagram, maybeAutoPostToFacebook } from "./utils/socialAutoPost";
+import { assertStatusChangeAllowed } from "./accounting/scrum1082EstarEvent";
 import { Id } from "./_generated/dataModel";
 import {
   assertDirectVehicleCreateStatus,
-  assertDirectVehicleStatusTransition,
   normalizeVehicleStatus,
   trustPassportFieldValidators,
   type VehicleLifecycleStatus,
@@ -296,7 +296,7 @@ export const requestUpdate = mutation({
     // Preserve the amount refusal before SOURCED conflict checks or echo removal.
     assertVehicleCostPrecision(submittedPayload, await getOrgCurrency(ctx, args.orgId), vehicle);
     const payload = normalizeSourcedCostUpdate(vehicle, submittedPayload);
-    assertDirectVehicleStatusTransition(vehicle.status, payload.status);
+    await assertStatusChangeAllowed(ctx, vehicle, payload.status);
     await assertNoPendingBeforeAvailable(ctx, {
       orgId: args.orgId,
       vehicleId: vehicle._id,
@@ -587,7 +587,7 @@ export const resolve = mutation({
         const payload: NormalizedVehicleEditPayload = normalizeSourcedCostUpdate(previousVehicle, resolvedSourced
           ? { ...requestedPayload, sourcedFromName: resolvedSourced.name, sourcedSupplierId: resolvedSourced.supplierId }
           : requestedPayload);
-        assertDirectVehicleStatusTransition(previousVehicle.status, payload.status);
+        await assertStatusChangeAllowed(ctx, previousVehicle, payload.status);
         await assertNoPendingBeforeAvailable(ctx, {
           orgId: args.orgId,
           vehicleId: previousVehicle._id,

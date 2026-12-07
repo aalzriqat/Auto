@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { useCommandIdentity } from "@/hooks/useCommandIdentity";
+import { SaleInvoiceReceiptsSection } from "./SaleInvoiceReceiptsList";
 
 type ReceiptStatus = FunctionReturnType<typeof api.collections.saleInvoiceReceiptStatus>;
 export type PendingReceiptNotice = "DealReceiptActivated" | "DealReceiptReservationReleased";
@@ -49,41 +50,45 @@ export function DealPendingInvoiceReceipts({
   };
 
   return (
-    <section className="space-y-2" aria-label={t("DealReceiptPendingHeading")}>
-      <h3 className="font-medium">{t("DealReceiptPendingHeading")}</h3>
-      {status.page.length === 0 && <p className="text-sm text-muted-foreground">{t("DealReceiptNoPending")}</p>}
-      {status.page.map((application) => (
-        <div key={application.applicationId}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
-          <bdi dir="ltr" className="tabular-nums">{money(application.amountMinor, application.currency)}</bdi>
-          <span>{application.readiness === "ORIGINS_VERIFIED" ? t("DealReceiptOriginsVerified")
-            : t(`DealReceiptReason_${application.reason ?? "PROOF_UNAVAILABLE"}`)}</span>
-          {canManage && (
-            <div className="flex flex-wrap gap-2">
-              {application.readiness === "ORIGINS_VERIFIED" && status.saleStatus === "COMPLETED" && (
-                <Button size="sm" disabled={busy || !canActivate} aria-describedby={doorsReason}
-                  onClick={() => activateApplication(application.applicationId, application.amountMinor)}>
-                  {t("DealReceiptTryActivateButton")}
+    <>
+      <section className="space-y-2" aria-label={t("DealReceiptPendingHeading")}>
+        <h3 className="font-medium">{t("DealReceiptPendingHeading")}</h3>
+        {status.page.length === 0 && <p className="text-sm text-muted-foreground">{t("DealReceiptNoPending")}</p>}
+        {status.page.map((application) => (
+          <div key={application.applicationId}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+            <bdi dir="ltr" className="tabular-nums">{money(application.amountMinor, application.currency)}</bdi>
+            <span>{application.readiness === "ORIGINS_VERIFIED" ? t("DealReceiptOriginsVerified")
+              : t(`DealReceiptReason_${application.reason ?? "PROOF_UNAVAILABLE"}`)}</span>
+            {canManage && (
+              <div className="flex flex-wrap gap-2">
+                {application.readiness === "ORIGINS_VERIFIED" && status.saleStatus === "COMPLETED" && (
+                  <Button size="sm" disabled={busy || !canActivate} aria-describedby={doorsReason}
+                    onClick={() => activateApplication(application.applicationId, application.amountMinor)}>
+                    {t("DealReceiptTryActivateButton")}
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" disabled={busy || !canRelease} aria-describedby={doorsReason}
+                  onClick={() => releaseApplication(application.applicationId)}>
+                  {t("DealReceiptReleaseReservation")}
                 </Button>
-              )}
-              <Button size="sm" variant="outline" disabled={busy || !canRelease} aria-describedby={doorsReason}
-                onClick={() => releaseApplication(application.applicationId)}>
-                {t("DealReceiptReleaseReservation")}
-              </Button>
-            </div>
+              </div>
+            )}
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          {cursor !== null && (
+            <Button variant="outline" size="sm" onClick={() => moveToPage(null)}>{t("DealReceiptFirstPage")}</Button>
+          )}
+          {!status.isDone && (
+            <Button variant="outline" size="sm" onClick={() => moveToPage(status.continueCursor)}>
+              {t("DealReceiptNextPage")}
+            </Button>
           )}
         </div>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        {cursor !== null && (
-          <Button variant="outline" size="sm" onClick={() => moveToPage(null)}>{t("DealReceiptFirstPage")}</Button>
-        )}
-        {!status.isDone && (
-          <Button variant="outline" size="sm" onClick={() => moveToPage(status.continueCursor)}>
-            {t("DealReceiptNextPage")}
-          </Button>
-        )}
-      </div>
-    </section>
+      </section>
+      {/* SCRUM-968: the receipts recorded on this invoice, each with its void action, dark exactly when Activate is. */}
+      <SaleInvoiceReceiptsSection orgId={orgId} saleId={saleId} saleInvoiceDoorsAvailable={canActivate} />
+    </>
   );
 }

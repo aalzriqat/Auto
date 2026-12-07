@@ -1,0 +1,63 @@
+{
+  "id": "cash-deal-rail-hides-lender-stages",
+  "fingerprint": "cbe3afe67328d6c0cd8ffd0027c63c5bfe1b9b2793211b890d91ccd785cd4f25",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1099-cash-rail",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.stageRail.render",
+      "input": {
+        "renderer": "jsdom",
+        "locales": "en+ar",
+        "creditDecisionStage": "NOT_APPLICABLE",
+        "appraisalStage": "NOT_APPLICABLE",
+        "approvedPurchaseStage": "NOT_APPLICABLE",
+        "disbursementStage": "NOT_APPLICABLE",
+        "deliveryActionsStage": "NOT_APPLICABLE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "stageRail.lenderStageNodes",
+      "value": "absent"
+    },
+    {
+      "observable": "stageRail.nodeCount",
+      "value": 4
+    },
+    {
+      "observable": "stageRail.deliveryActionsNode",
+      "value": "notNeeded"
+    },
+    {
+      "observable": "focusRow.position",
+      "value": "3of4"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1099#c26767",
+      "digest": "766c71134876bd4d14f50cc1108a5ad721d3939c99d177fd02ebbc2c2112a2dc"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/cashDealRailHidden.test.tsx",
+    "testName": "a cash rail with the four lender stages NOT_APPLICABLE renders none of them, in English and Arabic"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/cashDealRail.ts",
+    "components/applications/cockpit/dealCockpitStageView.ts",
+    "components/applications/cockpit/DealStageRail.tsx"
+  ]
+}

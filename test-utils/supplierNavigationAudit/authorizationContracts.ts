@@ -168,7 +168,16 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // Superseded f02dc2a5...: re-measured from the analyser at this commit.
       // SCRUM-1067 adds MANUAL_FINANCE_QUOTATION_NOT_APPLICABLE, MANUAL_FINANCE_LETTER_NOT_APPROVED and MANUAL_FINANCIER_IS_CONFIGURED_COMPANY refusal codes to AppErrorCode (additive; no authorization helper or decision changes).
       // SCRUM-1054 adds the twelve EXP_PREPAID_* refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded ad8caa57...: re-measured from the analyser at this commit.
-      "6a043962006aaebdaaa7a4c7e86f683f12b0a3bf8d836a88f3c5e23888cdd1a7"
+      // SCRUM-968 adds fourteen CASH_BALANCE_* / CASH_HANDOVER_BALANCE_UNAPPROVED refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
+      // SCRUM-968 review round adds CASH_BALANCE_APPROVAL_LOCKED_AFTER_HANDOVER (refusal code only). Superseded def5c9a6...: re-measured from the analyser at this commit.
+      // SCRUM-968 PR 2 adds the receipt-void refusal codes to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6ffc400b...: re-measured from the analyser at this commit.
+      // SCRUM-968 round 8 re-measured the analyser: the branch pin was stale (no errors.ts text change; the round-7 refusal code was removed again). Superseded 5f8332dd...: re-measured from the analyser at this commit.
+      // SCRUM-1083 adds NOVEMBER_CLOSE_NOT_REVERSIBLE refusal code to AppErrorCode (additive; no authorization helper or decision changes). Superseded 6a043962...: re-measured from the analyser at this commit.
+      // SCRUM-1083 review round adds NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE (refusal code only; no authorization helper or decision changes). Superseded bb4eb835...: re-measured from the analyser at this commit.
+      // SCRUM-968 PR 4 adds SALE_INVOICE_CHEQUE_DISABLED to AppErrorCode (refusal code only; no authorization helper or decision changes). Superseded 1a68306d...: re-measured from the analyser at this commit.
+      // SCRUM-455 adds CASH_DEAL_NO_FINANCIER_STEP and CASH_DEAL_CANNOT_BE_REJECTED to AppErrorCode (refusal codes only; no authorization helper or decision changes). Superseded 17d7bfa0...: re-measured from the analyser at this commit.
+      // SCRUM-1098 adds CASH_DEAL_SOURCED_VEHICLE_REFUSED, APPLICATION_SINGLE_VEHICLE_ONLY, APPLICATION_ALREADY_EXISTS_FOR_QUOTE and VEHICLE_HAS_ACTIVE_APPLICATION to AppErrorCode (refusal codes only; no authorization helper or decision changes). Superseded 74138172...: re-measured from the analyser at this commit.
+      "3b60a30b3f18af621449d766fa59ef557a6a6e14eae49206d5033cf10f1ba340"
     ]
   },
   {

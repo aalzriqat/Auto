@@ -1,0 +1,65 @@
+{
+  "id": "scrum1083-apply-reaches-closing-balances-once",
+  "fingerprint": "898f1bf67ee5634e53ff519c50e9c87da9570b47f16589680929904b415c7119",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1083-november-close",
+    "firstSeen": "2026-12-02"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "apply"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1083NovemberClose.applyScrum1083",
+      "input": {
+        "confirm": "SCRUM-1083",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": 4762000,
+      "observable": "step1.profitMinor"
+    },
+    {
+      "value": 10363474,
+      "observable": "step1.cashAndBanksMinor"
+    },
+    {
+      "value": "ALREADY_APPLIED",
+      "observable": "step2.result"
+    },
+    {
+      "value": 0,
+      "observable": "step2.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "f08bab6d020435120f3fd731612d2ef3d41c8233f6870792c19b1af334aa1df0",
+      "id": "SCRUM-1083#c26611"
+    }
+  ],
+  "impl": {
+    "testName": "apply reaches the closing figures and a second apply is ALREADY_APPLIED with zero writes",
+    "file": "convex/scrum1083NovemberClose.test.ts"
+  },
+  "matrixRow": "SCRUM-1083-CLOSE"
+}

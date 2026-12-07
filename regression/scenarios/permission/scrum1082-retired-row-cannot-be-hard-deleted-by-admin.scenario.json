@@ -1,0 +1,57 @@
+{
+  "id": "scrum1082-retired-row-cannot-be-hard-deleted-by-admin",
+  "fingerprint": "9b564b268b7992d88c8194bf761b467d0bab2efec432fd59cd8f2112ba1edc32",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "apply"
+      }
+    },
+    {
+      "actor": {
+        "role": "super-admin",
+        "org": "A"
+      },
+      "action": "adminData.adminHardDelete",
+      "input": {
+        "table": "vehicles",
+        "id": "retired-row"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "ESTAR_RETIRED_VEHICLE_NOT_DELETABLE",
+      "observable": "step2.refusal"
+    },
+    {
+      "value": 0,
+      "observable": "step2.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "cannot hard-delete the retired row, and its opening allocation still reads back",
+    "file": "convex/scrum1082EstarRefusals.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

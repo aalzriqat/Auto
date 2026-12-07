@@ -1,0 +1,66 @@
+{
+  "id": "commission-of-a-balance-sale-is-paid-once-after-its-invoice-is-settled",
+  "domain": "money",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "payroll.createRun",
+      "input": {
+        "periodMonth": 12
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "payroll.approveRun",
+      "input": {
+        "runId": "RUN_ID"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "payroll.payRun",
+      "input": {
+        "runId": "RUN_ID",
+        "method": "CASH"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "run.items.count",
+      "value": 1
+    },
+    {
+      "observable": "sale.commissionPaidAt",
+      "value": "SET"
+    }
+  ],
+  "matrixRow": "SCRUM968-commission-release",
+  "impl": {
+    "file": "convex/scrum968BalanceCommissionHold.test.ts",
+    "testName": "once the invoice is settled the same commission is swept, approved and paid exactly once"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum968-commission-hold",
+    "firstSeen": "2026-12-02"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26605",
+      "digest": "92c77a1b572fb85390a8571d07382467d3ff2d2ab51a41ded3a333719e72a6ba"
+    }
+  ],
+  "fingerprint": "49fa2e69b92cee9dc4fd35c6bec8abeb56f5fec9963d6145dfc80080d7d5540c"
+}

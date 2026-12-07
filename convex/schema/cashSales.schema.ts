@@ -229,6 +229,13 @@ export const cashSalesTables = {
      * rollout backfill numbers the rows created before it. The `_id` stays the deal's identity.
      */
     dealNumber: v.optional(v.number()),
+    /**
+     * SCRUM-968: the balance approval this sale was completed under (a cash application finalized with an unpaid
+     * balance). Set in the completing mutation, together with the approval's CONSUMED status. Absent on every sale
+     * that closed paid in full, so nothing changes for those. Payroll holds the commission of a sale that carries it
+     * until its invoice is settled (convex/utils/commissionBalanceHold.ts).
+     */
+    cashBalanceApprovalId: v.optional(v.id("cashSaleBalanceApprovals")),
   })
     .index("by_org", ["orgId"])
     .index("by_org_dealNumber", ["orgId", "dealNumber"])
@@ -280,4 +287,65 @@ export const cashSalesTables = {
     .index("by_org", ["orgId"])
     .index("by_status", ["status"])
     .index("by_sale", ["saleId"]),
+
+  // SCRUM-968: a cash application deal may be handed over and finalized with an unpaid balance only under one of
+  // these approvals (docs/adr/2026-12-02-scrum968-cash-deal-approved-balance.md). One row records the server-computed
+  // terms (cashCompletionTerms) and the deal's single promised date; completion consumes it inside the completing
+  // mutation. `subjectKind` is APPLICATION only in this slice. Ids and `dealId` are derived on the server.
+  cashSaleBalanceApprovals: defineTable({
+    orgId: v.id("organizations"),
+    subjectKind: v.literal("APPLICATION"),
+    applicationId: v.id("financeApplications"),
+    dealId: v.optional(v.id("commercialDeals")),
+    quoteId: v.id("quotes"),
+    customerId: v.id("customers"),
+    vehicleId: v.id("vehicles"),
+    currency: v.string(),
+    invoiceMinor: v.number(),
+    quoteDepositMinor: v.number(),
+    openingDepositMinor: v.number(),
+    // SCRUM-968 round 8: the exact opening deposit rows the terms counted, recorded when the approval is APPROVED. The approved deal
+    // takes exactly these (never rows released or added later) and every other sale leaves them alone. Absent = a legacy row: it
+    // holds every row it could count against other sales (fail closed), never an empty list.
+    openingDepositIds: v.optional(v.array(v.id("deposits"))),
+    appliedMinor: v.number(),
+    balanceMinor: v.number(),
+    depositTreatment: v.optional(v.union(
+      v.literal("APPLY_TO_DEALER_AMOUNT"),
+      v.literal("APPLY_TO_TRANSACTION_SETTLEMENT"),
+      v.literal("REFUND_TO_CUSTOMER"),
+      v.literal("FORFEITED"),
+      v.literal("OTHER")
+    )),
+    // A copy of the application's `expectedPaymentDate`, used only to detect a change; the application stays the source.
+    promisedDate: v.number(),
+    termsFingerprint: v.string(),
+    reason: v.string(),
+    status: v.union(
+      v.literal("PENDING"),
+      v.literal("APPROVED"),
+      v.literal("REJECTED"),
+      v.literal("CANCELLED"),
+      v.literal("CONSUMED"),
+      v.literal("SUPERSEDED")
+    ),
+    requestedBy: v.id("users"),
+    requestedAt: v.number(),
+    decidedBy: v.optional(v.id("users")),
+    decidedAt: v.optional(v.number()),
+    decisionNotes: v.optional(v.string()),
+    // The system OWNER approved a balance on his own sale; recorded here and in the audit log.
+    selfApprovedAsOwner: v.optional(v.boolean()),
+    cancelledBy: v.optional(v.id("users")),
+    cancelledAt: v.optional(v.number()),
+    cancelledReason: v.optional(v.string()),
+    consumedBySaleId: v.optional(v.id("sales")),
+    consumedAt: v.optional(v.number()),
+    idempotencyKey: v.string(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_application_status", ["orgId", "applicationId", "status"])
+    .index("by_org_status", ["orgId", "status"])
+    // SCRUM-968 round 7: one customer's live approvals (and a sale's own) without reading the whole organisation's.
+    .index("by_org_customer_status_quote", ["orgId", "customerId", "status", "quoteId"]),
 };

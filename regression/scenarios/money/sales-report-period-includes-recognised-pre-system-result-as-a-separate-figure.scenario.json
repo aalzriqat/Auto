@@ -1,0 +1,78 @@
+{
+  "id": "sales-report-period-includes-recognised-pre-system-result-as-a-separate-figure",
+  "fingerprint": "8bf8919f78f3fca5a71278dd496cfe3f61d6b0b54646bba2f14eefa08574b4b5",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum997-report-pre-system-result",
+    "firstSeen": "2026-11-30"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.requestRecognition",
+      "input": {
+        "netResultMinor": 4393700
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "openingPreSystemRecognition.approveRecognition",
+      "input": {
+        "expectedNetResultMinor": 4393700
+      }
+    },
+    {
+      "actor": {
+        "role": "reviewer",
+        "org": "A"
+      },
+      "action": "reports.getSalesAndProfitReport",
+      "input": {
+        "periodContainsAccountingDate": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "report.preSystemResult.status",
+      "value": "AVAILABLE"
+    },
+    {
+      "observable": "report.preSystemResult.amountMinor",
+      "value": 4393700
+    },
+    {
+      "observable": "report.preSystemResult.basis",
+      "value": "NET_ONLY"
+    },
+    {
+      "observable": "report.totalProfit",
+      "value": "unchanged"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-997#c26459",
+      "digest": "6111ceb7fb11030cdefeb8231b46ef3bc20049a4f05d5e701e05ba089689550d"
+    }
+  ],
+  "impl": {
+    "file": "convex/reports.preSystemResult.scrum997.test.ts",
+    "testName": "one approved net-only recognition inside the period is returned with its exact amount and basis"
+  },
+  "matrixRow": "SCRUM997-pre-system",
+  "sourceGlobs": [
+    "convex/reports.ts",
+    "convex/utils/reportPreSystemResult.ts",
+    "convex/utils/preSystemRecognitionProof.ts"
+  ]
+}

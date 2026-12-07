@@ -1,0 +1,116 @@
+{
+  "id": "a-finance-viewer-without-cost-access-sees-the-sale-price-but-no-profit-or-cost",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.createFromQuote",
+      "input": {
+        "quoteMode": "CASH",
+        "quotePriceMajor": 20000
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "financeDealCosts.recordLegalInvoice",
+      "input": {
+        "legalInvoiceAmountMinor": 20500000,
+        "issuedTo": "CUSTOMER"
+      }
+    },
+    {
+      "actor": {
+        "role": "SALESPERSON",
+        "org": "A"
+      },
+      "action": "cashSaleBalanceApprovals.requestBalanceApproval",
+      "input": {
+        "balance": "PAID_ON_DELIVERY"
+      }
+    },
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "applications.finalizeDeal",
+      "input": {
+        "financingType": "CASH",
+        "salePriceMajor": 20000,
+        "vehicleCostMajor": 17000,
+        "costs": "NONE"
+      }
+    },
+    {
+      "actor": {
+        "role": "FINANCE_VIEWER",
+        "org": "A"
+      },
+      "action": "dealOverview.financedDealOverview",
+      "input": {
+        "subject": "FINALIZED_DEAL"
+      }
+    },
+    {
+      "actor": {
+        "role": "FINANCE_VIEWER",
+        "org": "A"
+      },
+      "action": "dealListRow.figures",
+      "input": {
+        "kind": "APPLICATION"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "page.customerSalePrice.amountMinor",
+      "value": 20000000
+    },
+    {
+      "observable": "page.customerSalePrice.basis",
+      "value": "SALE_PRICE"
+    },
+    {
+      "observable": "page.profit.reason",
+      "value": "CostAccessRequired"
+    },
+    {
+      "observable": "page.vehicleCostBasis.present",
+      "value": false
+    },
+    {
+      "observable": "row.sellingPriceMinor",
+      "value": 20000000
+    },
+    {
+      "observable": "row.netProfitReason",
+      "value": "CostAccessRequired"
+    }
+  ],
+  "matrixRow": "SCRUM968-cash-switch-on",
+  "impl": {
+    "file": "convex/scrum455CashDealReportFigures.test.ts",
+    "testName": "a finance viewer without cost access sees the sale price on the deal page and the list row, and still no profit or cost"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-f1-cash-deal-report-figures",
+    "firstSeen": "2026-12-05"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "72f796a429576b04daaa06ddf27d52b83255648bdbd04ea95b9b7db1f73c6085"
+}
