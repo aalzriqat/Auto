@@ -26,15 +26,27 @@ const CREDIT_STATUS_SUCCESS: Record<
   REJECTED: "AppRejectedSuccess",
 };
 
+/**
+ * SCRUM-1099: a cash deal has no application to a lender, so its two approval-stage toasts say "deal". The other two
+ * statuses are not offered on a cash deal (it is not rejected, and it is never sent for documents from here).
+ */
+const CASH_DEAL_STATUS_SUCCESS: Partial<Record<FinancedCreditStatus, string>> = {
+  UNDER_REVIEW: "CashDealUnderReviewSuccess",
+  APPROVED: "CashDealApprovedSuccess",
+};
+
 export function useFinancedCreditDecision({
   orgId,
   applicationId,
   trackRecorded,
+  cashDeal = false,
   t,
 }: Readonly<{
   orgId: Id<"organizations">;
   applicationId: Id<"financeApplications">;
   trackRecorded: ReturnType<typeof useRecordedFeedback>["track"];
+  /** The server's cash-deal verdict (`isCashDealRail`); only the toast wording reads it. */
+  cashDeal?: boolean;
   t: (key: string) => string;
 }>) {
   const updateStatus = useMutation(api.applications.updateStatus);
@@ -52,7 +64,7 @@ export function useFinancedCreditDecision({
     try {
       await trackRecorded(
         () => updateStatus({ orgId, applicationId, status }),
-        CREDIT_STATUS_SUCCESS[status],
+        (cashDeal ? CASH_DEAL_STATUS_SUCCESS[status] : undefined) ?? CREDIT_STATUS_SUCCESS[status],
         {
           reflectedWhen: creditStatusReflected(status),
         },

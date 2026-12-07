@@ -32,6 +32,7 @@ import { formatDealNumber } from "@/convex/utils/dealNumberFormat";
 import { isRt11DoorDisabled } from "@/convex/utils/rt11DoorContainment";
 import { SETTLED_FINANCE_STATUSES } from "@/convex/utils/financeStatuses";
 import { useFinancedCreditDecision } from "./useFinancedCreditDecision";
+import { isCashDealRail } from "./cashDealRail";
 import { useOwnDealApproval } from "./ownDealApproval";
 import { useDealExitActions } from "./useDealExitActions";
 import {
@@ -254,12 +255,8 @@ export function DealCockpit({
   // Mirrors `finalizeDeal`, which requires `confirm:finance_disbursement`.
   const canCloseDeal = canConfirmFinanceDisbursement;
 
-  const creditActions = useFinancedCreditDecision({
-    orgId,
-    applicationId,
-    trackRecorded,
-    t,
-  });
+  // SCRUM-1099: a cash deal's approval toasts say "deal" (the server's cash verdict, read from the rail).
+  const creditActions = useFinancedCreditDecision({ orgId, applicationId, trackRecorded, cashDeal: isCashDealRail(deal?.stages), t });
   const ownDeal = useOwnDealApproval(orgId, app); // B1: owner ruling c26609
   const exitActions = useDealExitActions({
     orgId,
