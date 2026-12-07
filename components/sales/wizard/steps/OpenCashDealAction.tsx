@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation } from "convex/react";
@@ -10,6 +9,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { getLocalizedErrorMessage } from "@/lib/errors";
+import type { QuoteCompletionLock } from "./quoteCompletionLock";
 
 /**
  * SCRUM-455 PR 2 (docs/adr/2026-12-05-scrum455-cash-deal-without-finance-steps.md): a CASH quote opened as a deal.
@@ -61,15 +61,16 @@ export const applicationDealHref = (orgId: Id<"organizations">, applicationId: I
  * first; the link covers a slow or interrupted navigation without offering a second create).
  *
  * `createFromQuote` is not idempotent per quote: a second call is refused ("An application already exists for this
- * quote"). So a ref guards the call synchronously — `disabled` only takes effect after React re-renders — and stays
- * set after a success, so this screen can never ask for a second deal. A refusal releases it for a retry.
+ * quote"), and it competes with the standalone completion. So it runs under the quote's ONE completion lock
+ * (`useQuoteCompletionLock`, shared with "Submit Sale"): set synchronously, held after a success so this screen can never
+ * ask for a second deal or a sale, released by a refusal for a retry.
  */
 export function OpenCashDealAction({
   orgId,
   quoteId,
   applicationId,
   offered,
-  disabled = false,
+  completion,
   t,
   onOpened,
 }: Readonly<{
@@ -78,15 +79,14 @@ export function OpenCashDealAction({
   /** The application this quote opened, once it exists. */
   applicationId: Id<"financeApplications"> | null;
   offered: boolean;
-  /** Another action on this quote is in flight (the standalone completion). */
-  disabled?: boolean;
+  /** The quote's one completion lock, shared with "Submit Sale". */
+  completion: QuoteCompletionLock;
   t: (key: string) => string;
   onOpened: (applicationId: Id<"financeApplications">) => void;
 }>) {
   const router = useRouter();
   const createApplication = useMutation(api.applications.createFromQuote);
-  const [opening, setOpening] = useState(false);
-  const inFlight = useRef(false);
+  const opening = completion.busy === "CASH_DEAL";
 
   if (applicationId && orgId) {
     return (
@@ -106,29 +106,22 @@ export function OpenCashDealAction({
   }
   if (!offered || !orgId) return null;
 
-  const handleOpen = async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setOpening(true);
-    try {
-      // No quotation: a cash deal has no financier (CASH_DEAL_NO_FINANCIER_STEP), so nothing is confirmed here.
-      const id = await createApplication({ orgId, quoteId });
-      onOpened(id);
-      toast.success(t("CashDealOpenedSuccess"));
-      router.push(applicationDealHref(orgId, id));
-    } catch (error) {
-      inFlight.current = false;
-      toast.error(getLocalizedErrorMessage(error, t));
-    } finally {
-      setOpening(false);
-    }
-  };
+  const handleOpen = () =>
+    completion
+      .run("CASH_DEAL", async () => {
+        // No quotation: a cash deal has no financier (CASH_DEAL_NO_FINANCIER_STEP), so nothing is confirmed here.
+        const id = await createApplication({ orgId, quoteId });
+        onOpened(id);
+        toast.success(t("CashDealOpenedSuccess"));
+        router.push(applicationDealHref(orgId, id));
+      })
+      .catch((error: unknown) => toast.error(getLocalizedErrorMessage(error, t)));
 
   return (
     <Button
       type="button"
       onClick={() => void handleOpen()}
-      disabled={opening || disabled}
+      disabled={completion.busy !== null}
       aria-busy={opening}
       // The INSTALLMENT path's "Start Finance Application" styling: a secondary action until the deal exists.
       variant="outline"

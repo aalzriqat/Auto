@@ -20,6 +20,8 @@ export function buildEarlyDealStep({
   liveStage,
   handoverStage,
   isOwnDeal,
+  // Fail closed: a caller that does not say otherwise is refused as the salesperson.
+  selfApprovalRefused = isOwnDeal,
   canApproveApplication,
   canReviewApplication,
   canViewApplications,
@@ -35,6 +37,8 @@ export function buildEarlyDealStep({
   liveStage?: FinancedDeal["stages"][number];
   handoverStage?: FinancedDeal["stages"][number];
   isOwnDeal: boolean;
+  /** `updateStatus(APPROVED)` refuses this caller as the deal's salesperson (`ownDealApproval`; a genuine owner on CASH is not). */
+  selfApprovalRefused?: boolean;
   canApproveApplication: boolean;
   canReviewApplication: boolean;
   canViewApplications: boolean;
@@ -201,6 +205,20 @@ export function buildEarlyDealStep({
           noteKey: "CreditApprovalNeedsDocuments",
           secondary: openCreditDialog,
           unavailableReasonKey: documentsStepReason,
+        };
+      }
+      // A cash deal's dialog offers ONLY the approval (no rejection, SCRUM-455), so the step is gated on what the server
+      // checks for it: the approve permission, then the self-approval rule. Otherwise the dialog would open with nothing
+      // the caller can choose. A financed deal keeps both outcomes, so a reviewer may still open it to record a rejection.
+      if (cashDealAwaitingApproval) {
+        return {
+          stageKey,
+          ...openCreditDialog,
+          unavailableReasonKey: !canApproveApplication
+            ? "CashDealApproveNeedsPermission"
+            : selfApprovalRefused
+              ? "CashDealOwnDeal"
+              : undefined,
         };
       }
       return {

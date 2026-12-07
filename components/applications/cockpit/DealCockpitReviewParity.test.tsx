@@ -4435,7 +4435,9 @@ describe("a cash deal's approval — who the server lets approve it", () => {
   function arrangeCashDeal({
     owner = true,
     ownDeal = true,
-    mode = "CASH" as string | undefined,
+    // null = no mode recorded (an explicit `undefined` would fall back to this default).
+    mode = "CASH" as string | null,
+    // "LOADING" = the impersonation read has not answered; null = no impersonation session.
     impersonation = null as unknown,
     approve = true,
     review = true,
@@ -4444,8 +4446,7 @@ describe("a cash deal's approval — who the server lets approve it", () => {
     stubs.membershipUserId = "user_owner";
     if (approve) permissions.add(PERMISSIONS.APPROVE_FINANCE_APPLICATION);
     if (review) permissions.add(PERMISSIONS.REVIEW_FINANCE_APPLICATION);
-    // `undefined` is the impersonation read still loading; null is "no impersonation session".
-    if (impersonation !== undefined) queryResults.set(IMPERSONATION_QUERY, impersonation);
+    if (impersonation !== "LOADING") queryResults.set(IMPERSONATION_QUERY, impersonation);
     queryResults.set(COCKPIT_QUERY, cockpit({ financeCompanyName: "", stages: cashStages }));
     queryResults.set(
       GET_QUERY,
@@ -4453,8 +4454,8 @@ describe("a cash deal's approval — who the server lets approve it", () => {
         salespersonId: ownDeal ? "user_owner" : "user_sales",
         companyId: undefined,
         hasExternalFinancier: false,
-        quoteModeAtSubmission: mode,
-        quote: { vehiclePrice: 17000, mode },
+        quoteModeAtSubmission: mode ?? undefined,
+        quote: { vehiclePrice: 17000, mode: mode ?? undefined },
         approvedDealerPurchaseAmountMinor: undefined,
       }),
     );
@@ -4474,9 +4475,9 @@ describe("a cash deal's approval — who the server lets approve it", () => {
 
   test.each([
     ["a Manager on their own deal", { owner: false }],
-    ["an owner on their own deal with no recorded mode", { mode: undefined }],
+    ["an owner on their own deal with no recorded mode", { mode: null }],
     ["an impersonated owner session", { impersonation: { targetName: "Owner", expiresAt: 0 } }],
-    ["an owner whose impersonation state is still loading", { impersonation: undefined }],
+    ["an owner whose impersonation state is still loading", { impersonation: "LOADING" }],
   ] as const)("%s is told who approves it, gets no button, and sends nothing", (_case, setup) => {
     arrangeCashDeal(setup);
     expect(within(focusRow()).queryByRole("button")).toBeNull();

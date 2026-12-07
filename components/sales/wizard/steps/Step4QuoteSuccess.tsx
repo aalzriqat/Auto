@@ -28,6 +28,7 @@ import { useMoneyDisplay } from "@/hooks/useMoneyDisplay";
 import { creationQuotationNoteKey } from "./creationQuotationNote";
 import { CompletedCashSaleLinks } from "./CompletedCashSaleLinks";
 import { OpenCashDealAction, cashDealOffered } from "./OpenCashDealAction";
+import { useQuoteCompletionLock } from "./quoteCompletionLock";
 
 interface Step4QuoteSuccessProps {
   paymentType: PaymentType;
@@ -112,7 +113,9 @@ export function Step4QuoteSuccess({
    */
   const [saleIds, setSaleIds] = useState<Id<"sales">[]>([]);
   const saleSubmitted = saleIds.length > 0;
-  const [isCompletingSale, setIsCompletingSale] = useState(false);
+  // SCRUM-455 (Seat 2): Submit Sale and Open cash deal finish this quote two ways; one lock keeps them one at a time.
+  const completion = useQuoteCompletionLock();
+  const isCompletingSale = completion.busy === "SALE";
   const completeSaleIdempotencyKeyRef = useRef<string | null>(null);
   const completeFromQuote = useMutation(api.sales.completeFromQuote);
   const markQuoteShared = useMutation(api.quotes.updateQuoteStatus);
@@ -217,10 +220,9 @@ export function Step4QuoteSuccess({
   const blockingLine = depositDecision.blockingLine;
   const sendDepositTreatment = depositDecision.sendTreatment;
 
-  const handleSubmitSale = async () => {
+  const handleSubmitSale = () => {
     if (!activeOrgId || !quote || !me) return;
-    setIsCompletingSale(true);
-    try {
+    void completion.run("SALE", async () => {
       completeSaleIdempotencyKeyRef.current ??= `submit-sale:${crypto.randomUUID()}`;
       const ids = await completeFromQuote({
         orgId: activeOrgId,
@@ -242,11 +244,9 @@ export function Step4QuoteSuccess({
       setSaleIds(ids);
       completeSaleIdempotencyKeyRef.current = null;
       toast.success(t("SaleCompletedSuccess" as any) ?? "Cash sale completed");
-    } catch (error) {
+    }).catch((error: unknown) => {
       toast.error(getLocalizedErrorMessage(error, t as (key: string) => string));
-    } finally {
-      setIsCompletingSale(false);
-    }
+    });
   };
 
   // The cars this quote will complete, in line order. A multi-vehicle quote
@@ -428,7 +428,7 @@ export function Step4QuoteSuccess({
               <Button
                 onClick={handleSubmitSale}
                 disabled={
-                  isCompletingSale ||
+                  completion.busy !== null ||
                   !quote ||
                   !me ||
                   // A car on this quote refuses the deposit treatment, or only
@@ -454,7 +454,7 @@ export function Step4QuoteSuccess({
           {paymentType === "CASH" && !saleSubmitted && (
             <OpenCashDealAction orgId={activeOrgId} quoteId={quoteId} applicationId={applicationId}
               offered={hasPermission(PERMISSIONS.CREATE_SALES) && cashDealOffered({ quote, selectedVehicle, selectedVehicles })}
-              disabled={isCompletingSale} t={t as (key: string) => string} onOpened={setApplicationId} />
+              completion={completion} t={t as (key: string) => string} onOpened={setApplicationId} />
           )}
 
           {/* SCRUM-404: what starting the application will record, stated before
@@ -542,7 +542,7 @@ export function Step4QuoteSuccess({
                     value: depositInSettlement,
                     onChange: handleDepositConfirm,
                     onEligibility: handleDepositEligibility,
-                    disabled: isCompletingSale,
+                    disabled: completion.busy !== null,
                   }
                 : undefined
             }

@@ -321,9 +321,11 @@ export const dealStageMessages = defineBilingualMessages({
   CashDealApproveHint: ["The deal moves on to the handover.", "بعد الاعتماد تنتقل الصفقة إلى تسليم السيارة."],
   CashDealApproveConfirm: ["Approve", "اعتماد"],
   CashDealApproveNeedsPermission: ["A Manager approves cash deals.", "يعتمد المدير الصفقات النقدية."],
+  // Owner ruling c26609: the salesperson may not approve their own deal; another Manager or an owner may. A genuine owner
+  // may approve even their own deal whose mode is CASH, so on one of those this note is not shown to them.
   CashDealOwnDeal: [
-    "You opened this deal, so another Manager approves it.",
-    "أنت من فتح هذه الصفقة، لذا يعتمدها مدير آخر.",
+    "You opened this deal, so another Manager or an owner approves it.",
+    "أنت من فتح هذه الصفقة، لذا يعتمدها مدير آخر أو أحد المالكين.",
   ],
   CashDealDecisionNeedsPermission: [
     "A Manager reviews and approves cash deals.",

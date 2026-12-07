@@ -80,7 +80,10 @@ export function CreditDecisionDialog({
   error: string | null;
   canApprove: boolean;
   canReject: boolean;
-  /** The server refuses the application's own salesperson approving it. */
+  /**
+   * The server refuses THIS caller's approval as the application's own salesperson. The cockpit passes
+   * `selfApprovalRefused` (`ownDealApproval.ts`): a genuine owner on their own CASH deal is not refused (ruling c26609).
+   */
   isOwnDeal: boolean;
   /**
    * The SERVER refuses an approval while a required document is neither
