@@ -767,8 +767,6 @@ async function reconcileSystemAccount(
     .unique();
 
   const glByCurrency = new Map<string, number>();
-  const accounts = new Set(account ? [account._id] : []);
-  const side = account?.normalBalance === "CREDIT" ? "CREDIT" : "DEBIT";
   let held: Doc<"journalLines">[] = [];
   if (account) {
     const posted = scopeGlToControls
@@ -780,7 +778,8 @@ async function reconcileSystemAccount(
       glByCurrency.set(l.currency, (glByCurrency.get(l.currency) ?? 0) + delta);
     }
   }
-  return combineGlAndSubledger(glByCurrency, subByCurrency, manualNetOfLines(held, accounts, side));
+  const manual = manualNetOfLines(held, new Set(account ? [account._id] : []), account?.normalBalance === "CREDIT" ? "CREDIT" : "DEBIT");
+  return combineGlAndSubledger(glByCurrency, subByCurrency, manual);
 }
 
 /**
