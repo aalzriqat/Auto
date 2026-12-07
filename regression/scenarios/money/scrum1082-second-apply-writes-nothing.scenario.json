@@ -1,0 +1,57 @@
+{
+  "id": "scrum1082-second-apply-writes-nothing",
+  "fingerprint": "66b77241d66dc472153c8606d1e14ea99824574d8c7b7468bd33af6199d8afdf",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "apply"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": "ALREADY_APPLIED",
+      "observable": "step2.result"
+    },
+    {
+      "value": 0,
+      "observable": "step2.rowsChanged"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "a second apply writes nothing and says it was already applied",
+    "file": "convex/scrum1082EstarRefusals.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

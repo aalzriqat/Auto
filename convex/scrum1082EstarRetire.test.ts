@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ConvexError } from "convex/values";
 import { dbSnapshot } from "../test-utils/dbSnapshot";
 import {
-  AMOUNT_MINOR, applyRef, DEC_6, newAllow, planRef, PRICE, seedEstarWorld, SOLD_AT, type EstarWorld,
+  AMOUNT_MINOR, applyRef, newAllow, planRef, seedEstarWorld, type EstarWorld,
 } from "../test-utils/scrum1082Fixture";
 import { estarGlCount, physicalEstarCount } from "../test-utils/scrum1082Oracle";
 import { api } from "./_generated/api";
@@ -88,7 +88,8 @@ async function applyDoor(suffix: string) {
   const after = await dbSnapshot(w.t, allTables);
   return { w, before, after, result };
 }
-const changedTables = (a: Record<string, unknown[]>, b: Record<string, unknown[]>) => Object.keys(a).filter((name) => JSON.stringify(a[name]) !== JSON.stringify(b[name])).sort();
+const byName = (a: string, b: string): number => a.localeCompare(b);
+const changedTables = (a: Record<string, unknown[]>, b: Record<string, unknown[]>) => Object.keys(a).filter((name) => JSON.stringify(a[name]) !== JSON.stringify(b[name])).sort(byName);
 const keys = (row: unknown) => Object.keys(row as object);
 const added = <T extends { _id: string }>(a: Record<string, unknown[]>, b: Record<string, unknown[]>, table: string) =>
   (b[table] as T[]).filter((row) => !(a[table] as T[]).some((old) => old._id === row._id));
@@ -115,7 +116,7 @@ describe("apply", () => {
 
   test("it writes the allow-listed rows and nothing else: one event, one journal of two lines, row A's status, one audit row", async () => {
     const { w, before, after, result } = await applyDoor("rows");
-    expect(changedTables(before, after)).toEqual(["accountBalanceSnapshots", "accountingEvents", "adminAuditLog", "financialAuditLog", "journalEntries", "journalLines", "vehicles"].sort());
+    expect(changedTables(before, after)).toEqual(["accountBalanceSnapshots", "accountingEvents", "adminAuditLog", "financialAuditLog", "journalEntries", "journalLines", "vehicles"].sort(byName));
     const [event] = added<Doc<"accountingEvents">>(before, after, "accountingEvents");
     expect(added(before, after, "accountingEvents")).toHaveLength(1);
     expect(event).toMatchObject({
@@ -137,12 +138,13 @@ describe("apply", () => {
     const rowAfter = (after.vehicles as Doc<"vehicles">[]).find((v) => v._id === w.rowA)!;
     expect(rowAfter).toMatchObject({ status: "ARCHIVED", updatedBy: w.ownerId });
     expect(rowAfter.isDeleted).toBeUndefined();
-    expect(keys(rowAfter).filter((k) => JSON.stringify((rowAfter as never)[k]) !== JSON.stringify((rowBefore as never)[k])).sort()).toEqual(["status", "updatedAt"].sort().concat(rowBefore.updatedBy === w.ownerId ? [] : ["updatedBy"]).sort());
+    const changedKeys = keys(rowAfter).filter((k) => JSON.stringify((rowAfter as never)[k]) !== JSON.stringify((rowBefore as never)[k])).sort(byName);
+    expect(changedKeys).toEqual((rowBefore.updatedBy === w.ownerId ? ["status", "updatedAt"] : ["status", "updatedAt", "updatedBy"]).sort(byName));
     expect((after.vehicles as Doc<"vehicles">[]).filter((v) => v._id !== w.rowA)).toEqual((before.vehicles as Doc<"vehicles">[]).filter((v) => v._id !== w.rowA));
     // The period snapshots (running balances) change for 1400 and 1900 only, in every period the entry reaches.
     const oldSnapshots = before.accountBalanceSnapshots as Doc<"accountBalanceSnapshots">[];
     const moved = (after.accountBalanceSnapshots as Doc<"accountBalanceSnapshots">[]).filter((row) => JSON.stringify(row) !== JSON.stringify(oldSnapshots.find((old) => old._id === row._id)));
-    expect([...new Set(moved.map((row) => accounts.get(row.accountId)))].sort()).toEqual(["OPENING_SUSPENSE", "VEHICLE_INVENTORY"]);
+    expect([...new Set(moved.map((row) => String(accounts.get(row.accountId))))].sort(byName)).toEqual(["OPENING_SUSPENSE", "VEHICLE_INVENTORY"]);
     expect(added(before, after, "financialAuditLog")).toHaveLength(1);
     const audit = added<Doc<"adminAuditLog">>(before, after, "adminAuditLog");
     expect(audit).toHaveLength(1);
@@ -152,7 +154,6 @@ describe("apply", () => {
   test("cash, deal 23's sale and its cost of sale, and every 30 Nov total are unchanged; only 1400 and 1900 move, and A1 plus the retirement net to zero on 1900", async () => {
     const w = await seed("totals");
     const sheetBefore = await balanceSheet(w, NOV_30);
-    const trialBefore = await w.asOwner.query(api.accountingReports.trialBalance, { orgId: w.orgId, toDate: NOV_30 });
     const snapBefore = await dbSnapshot(w.t, allTables);
     await w.t.mutation(applyRef, { actorId: w.ownerId, confirm: "SCRUM-1082", mode: "apply" });
     const snapAfter = await dbSnapshot(w.t, allTables);

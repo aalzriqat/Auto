@@ -64,8 +64,8 @@ import type * as accounting_receiptOccurrence from "../accounting/receiptOccurre
 import type * as accounting_reconciliationSourceFamilies from "../accounting/reconciliationSourceFamilies.js";
 import type * as accounting_retiredPostings from "../accounting/retiredPostings.js";
 import type * as accounting_reversals from "../accounting/reversals.js";
-import type * as accounting_scrum1082EstarRetired from "../accounting/scrum1082EstarRetired.js";
 import type * as accounting_scrum1082EstarEvent from "../accounting/scrum1082EstarEvent.js";
+import type * as accounting_scrum1082EstarRetired from "../accounting/scrum1082EstarRetired.js";
 import type * as accounting_scrum1083CloseEntry from "../accounting/scrum1083CloseEntry.js";
 import type * as accounting_scrum1083CloseOccurrence from "../accounting/scrum1083CloseOccurrence.js";
 import type * as accounting_sectionSignedBalance from "../accounting/sectionSignedBalance.js";
@@ -791,8 +791,8 @@ declare const fullApi: ApiFromModules<{
   "accounting/reconciliationSourceFamilies": typeof accounting_reconciliationSourceFamilies;
   "accounting/retiredPostings": typeof accounting_retiredPostings;
   "accounting/reversals": typeof accounting_reversals;
-  "accounting/scrum1082EstarRetired": typeof accounting_scrum1082EstarRetired;
   "accounting/scrum1082EstarEvent": typeof accounting_scrum1082EstarEvent;
+  "accounting/scrum1082EstarRetired": typeof accounting_scrum1082EstarRetired;
   "accounting/scrum1083CloseEntry": typeof accounting_scrum1083CloseEntry;
   "accounting/scrum1083CloseOccurrence": typeof accounting_scrum1083CloseOccurrence;
   "accounting/sectionSignedBalance": typeof accounting_sectionSignedBalance;

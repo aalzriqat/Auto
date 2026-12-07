@@ -65,7 +65,8 @@ const applied = async (): Promise<EstarWorld> => {
   return w;
 };
 type Refusal = { data?: { code?: string; message?: string } | string; message?: string };
-const textOf = (e: Refusal | null): string => `${typeof e?.data === "string" ? e.data : `${e?.data?.code ?? ""} ${e?.data?.message ?? ""}`} ${e?.message ?? ""}`;
+const dataText = (data: Refusal["data"]): string => (typeof data === "string" ? data : [data?.code, data?.message].join(" "));
+const textOf = (e: Refusal | null): string => [dataText(e?.data), e?.message].join(" ");
 
 /** The attempt must be refused (matching `pattern`) and leave every table exactly as it was. */
 async function refuses(w: EstarWorld, attempt: () => Promise<unknown>, pattern: RegExp | string): Promise<void> {
