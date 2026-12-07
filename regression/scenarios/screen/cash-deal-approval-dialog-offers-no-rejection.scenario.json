@@ -1,0 +1,63 @@
+{
+  "id": "cash-deal-approval-dialog-offers-no-rejection",
+  "fingerprint": "0bf0449b39411e043f1a1f17a0a07323865d64fe16f763b4870ff5fb06814b9d",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-cash-deal-screen",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.creditDecisionDialog.open",
+      "input": {
+        "renderer": "jsdom",
+        "creditDecisionStage": "NOT_APPLICABLE",
+        "canReject": true
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.creditDecisionDialog.open",
+      "input": {
+        "renderer": "jsdom",
+        "creditDecisionStage": "CURRENT",
+        "canReject": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "cashDeal.rejectOption",
+      "value": "absent"
+    },
+    {
+      "observable": "financedDeal.rejectOption",
+      "value": "present"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25291",
+      "digest": "2d3993b17b87bc3384740635ef2809c1a2cd28409bb97ab5e272868659cf35a9"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/CreditDecisionDialog.test.tsx",
+    "testName": "the cockpit passes the server's cash verdict: the CREDIT_DECISION stage NOT_APPLICABLE hides the rejection"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/CreditDecisionDialog.tsx",
+    "components/applications/cockpit/DealClosingDialogs.tsx",
+    "components/applications/cockpit/cashDealRail.ts"
+  ]
+}
