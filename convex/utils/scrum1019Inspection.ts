@@ -13,6 +13,7 @@ import {
   type PinnedJournal, type Scrum1019Item,
 } from "./scrum1019Items";
 import { requireOrgMember } from "./tenancy";
+import { hasEstarRetirement } from "./scrum1082EstarPayload";
 import { AppErrorCode } from "./errors";
 
 /**
@@ -182,6 +183,8 @@ export async function undoProblems(ctx: Ctx, orgId: Id<"organizations">, item: S
   const events = await itemEvents(ctx, orgId, item);
   if (events.apply?.status !== "POSTED") return [`${item.id} is not applied`];
   if (events.undo !== null) return [`${item.id} was already undone`];
+  // SCRUM-1082: the duplicate-row retirement stands on A1 (cash restored once); undoing A1 would leave the car retired and the cash gone.
+  if (item.id === "A1" && await hasEstarRetirement(ctx, orgId)) return ["A1 is stood on by the SCRUM-1082 duplicate opening stock retirement and cannot be undone"];
   const dependants = SCRUM1019_ITEMS.filter((other) => other.requires === item.id);
   for (const dependant of dependants) {
     if (await isApplied(ctx, orgId, dependant.id)) return [`${dependant.id} is applied and stands on ${item.id}; undo it first`];

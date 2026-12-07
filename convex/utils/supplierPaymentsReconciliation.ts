@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import { AP_AFFECTING_EVENT_TYPES, pendingAffectingPostingState } from "../accountingReports";
 // SCRUM-1083: the one-time close door reads these four reconciliations through this module, the existing utils-to-reports edge.
 export {
-  computeCommissionPayableReconciliation, computeEmployeeAdvancesReconciliation, computePartnerCapitalReconciliation, computeSupplierPayablesReconciliation,
+  computeCommissionPayableReconciliation, computeEmployeeAdvancesReconciliation, computePartnerCapitalReconciliation, computeSupplierPayablesReconciliation, computeVehicleInventoryReconciliation,
 } from "../accountingReports";
 import { SYSTEM_KEYS } from "./defaultChart";
 import { toMinorUnits } from "./money";

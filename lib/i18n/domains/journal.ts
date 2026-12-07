@@ -59,6 +59,7 @@ const messages = defineBilingualMessages({
   JournalEvent_OPENING_SUPPLIER_CLAIM_CORRECTED: ["Opening supplier claim corrected", "تصحيح مطالبة مورد افتتاحية"],
   JournalEvent_OPENING_PAYABLE_INCREASED: ["Opening supplier payable increased", "زيادة ذمة مورد افتتاحية"],
   JournalEvent_SCRUM1083_CLOSE_ENTRY: ["November 2026 close entry", "قيد إقفال نوفمبر 2026"],
+  JournalEvent_OPENING_STOCK_DUPLICATE_RETIRED: ["Duplicate opening stock row retired", "سحب صف مخزون افتتاحي مكرر"],
   JournalEvent_MANUAL_JOURNAL_POSTED: ["Manual journal", "قيد يدوي"],
   JournalEvent_POST_CUTOVER_CORRECTION: ["Post-cutover correction", "تصحيح ما بعد الإطلاق"],
   JournalEvent_OPENING_PRE_SYSTEM_RESULT_RECOGNISED: ["Sales and cost of sales before the system started", "مبيعات وتكلفة مبيعات الأيام السابقة لبدء النظام"],

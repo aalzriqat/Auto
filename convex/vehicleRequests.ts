@@ -6,7 +6,7 @@ import { requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS, isSystemOwnerRole } from "./utils/permissions";
 import { maybeAutoPostToInstagram, maybeAutoPostToFacebook } from "./utils/socialAutoPost";
 import { notifyManagers, notifyUser, getActorName } from "./utils/notifications";
-import { assertDirectVehicleStatusTransition } from "./utils/vehicleStatusGuards";
+import { assertStatusChangeAllowed } from "./accounting/scrum1082EstarEvent";
 import { syncVehicleHoldStatus } from "./utils/depositHelpers";
 import { assertNoPendingBeforeAvailable } from "./utils/depositCancellationPending";
 
@@ -51,7 +51,7 @@ export const create = mutation({
     if (vehicle.status === args.requestedStatus) {
       throw new ConvexError(`Vehicle is already marked as ${args.requestedStatus}.`);
     }
-    assertDirectVehicleStatusTransition(vehicle.status, args.requestedStatus);
+    await assertStatusChangeAllowed(ctx, vehicle, args.requestedStatus);
     // SCRUM-712: refuse a move to AVAILABLE while a cancelled-sale deposit share is undecided.
     await assertNoPendingBeforeAvailable(ctx, {
       orgId: args.orgId,
@@ -150,7 +150,7 @@ export const resolve = mutation({
       if (!vehicleToUpdate || vehicleToUpdate.orgId !== args.orgId || vehicleToUpdate.isDeleted) {
         throw new ConvexError("Vehicle not found in this organization.");
       }
-      assertDirectVehicleStatusTransition(vehicleToUpdate.status, request.requestedStatus);
+      await assertStatusChangeAllowed(ctx, vehicleToUpdate, request.requestedStatus);
       await assertNoPendingBeforeAvailable(ctx, {
         orgId: args.orgId,
         vehicleId: vehicleToUpdate._id,

@@ -8,6 +8,8 @@ import { AppErrorCode } from "../../utils/errors";
 import { OPENING_CLAIM_CORRECTION_EVENT } from "../../utils/openingSupplierClaimCorrectionPayload";
 import { isScrum1083Event } from "../../utils/scrum1083CloseEntryPayload";
 import { refuseNovemberCloseReversal } from "../scrum1083CloseEntry";
+import { isEstarRetiredEvent } from "../../utils/scrum1082EstarPayload";
+import { refuseEstarRetiredReversal } from "../scrum1082EstarEvent";
 import { assertNotNovemberCloseOccurrence } from "../scrum1083CloseOccurrence";
 import { enqueuePendingReversal, cancelPendingPostByKey } from "../outboxIngress";
 
@@ -126,6 +128,8 @@ export async function reverseEventIfPosted(
     if (originalEvent.eventType === OPENING_CLAIM_CORRECTION_EVENT) refusePostCutover(AppErrorCode.POST_CUTOVER_NOT_REVERSIBLE);
     // SCRUM-1083: the November 2026 close entries are never reversed or queued for reversal.
     if (isScrum1083Event(originalEvent.eventType)) refuseNovemberCloseReversal();
+    // SCRUM-1082: nor the retirement of the duplicated opening stock row.
+    if (isEstarRetiredEvent(originalEvent.eventType)) refuseEstarRetiredReversal();
     // SCRUM-1083: nor the payroll and advance events the close wrote through the ordinary hooks (engine refuses them too).
     await assertNotNovemberCloseOccurrence(ctx, originalEvent);
     const period = await getOpenPeriodForDate(ctx, args.orgId, args.reversalDate);

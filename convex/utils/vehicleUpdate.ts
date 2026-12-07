@@ -33,7 +33,8 @@ import {
   sourcedCostMirrorPatch,
   throwVehicleSourceShape,
 } from "./vehicleSourceShape";
-import { assertDirectVehicleStatusTransition, trustPassportFieldValidators } from "./vehicleStatusGuards";
+import { trustPassportFieldValidators } from "./vehicleStatusGuards";
+import { assertStatusChangeAllowed } from "../accounting/scrum1082EstarEvent";
 import {
   assertSupplierLinkChangeAllowed,
   refuseUnusedCreditorId,
@@ -113,7 +114,7 @@ export async function planVehicleUpdate(
   if (!statusLimit.ok) {
     throw new ConvexError(`Rate limit exceeded. Try again in ${Math.ceil(statusLimit.retryAfter / 1000)}s`);
   }
-  assertDirectVehicleStatusTransition(vehicle.status, args.status);
+  await assertStatusChangeAllowed(ctx, vehicle, args.status);
   await assertNoPendingBeforeAvailable(ctx, {
     orgId: args.orgId,
     vehicleId: vehicle._id,
