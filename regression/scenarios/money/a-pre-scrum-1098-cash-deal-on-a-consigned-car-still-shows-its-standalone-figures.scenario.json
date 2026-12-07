@@ -1,5 +1,5 @@
 {
-  "id": "a-consigned-car-sold-through-a-cash-deal-shows-its-standalone-figures",
+  "id": "a-pre-scrum-1098-cash-deal-on-a-consigned-car-still-shows-its-standalone-figures",
   "domain": "money",
   "level": "backend",
   "steps": [
@@ -16,7 +16,8 @@
         "vehicleSource": "SOURCED",
         "paidInFull": true,
         "commissionMode": "AUTO_MEMBER",
-        "commissionRatePct": 5
+        "commissionRatePct": 5,
+        "applicationOrigin": "PRE_SCRUM_1098_DIRECT_INSERT"
       }
     },
     {
@@ -61,7 +62,7 @@
   "matrixRow": "SCRUM968-cash-switch-on",
   "impl": {
     "file": "convex/scrum455CashDealReportFigures.test.ts",
-    "testName": "a consigned car completed through a cash deal reports and shows the figures the same consigned car shows completed standalone"
+    "testName": "a cash deal on a consigned car that existed before SCRUM-1098 (created directly, as legacy data) still reports and shows the standalone figures"
   },
   "status": "active",
   "source": {
@@ -73,7 +74,11 @@
     {
       "id": "SCRUM-760#description",
       "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    },
+    {
+      "id": "SCRUM-455#c25282",
+      "digest": "c38c6040bb3cf5f4e1fa43480c9f9dd824a83ad75116ee4a4e951fdeea042faf"
     }
   ],
-  "fingerprint": "e6a1a12b3bb1c46db7810fe95f1c314a4f632a34862297ebdb665ed4e0c3f567"
+  "fingerprint": "ee7403b5bbdae398d82d33f412675bafe6c72c9400055eeffc567f0346fce6c3"
 }
