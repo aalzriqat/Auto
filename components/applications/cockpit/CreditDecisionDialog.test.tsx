@@ -22,12 +22,19 @@ afterEach(cleanup);
 
 const identity = (key: string) => key;
 
-function renderDialog(cashDeal: boolean | undefined, t: (key: string) => string = identity) {
+function renderDialog(
+  cashDeal: boolean | undefined,
+  t: (key: string) => string = identity,
+  { canApprove = true, isOwnDeal = false }: { canApprove?: boolean; isOwnDeal?: boolean } = {},
+) {
   return render(
-    <CreditDecisionDialog open submitting={false} error={null} canApprove canReject isOwnDeal={false}
+    <CreditDecisionDialog open submitting={false} error={null} canApprove={canApprove} canReject isOwnDeal={isOwnDeal}
       cashDeal={cashDeal} t={t} onOpenChange={() => {}} onSubmit={() => {}} />,
   );
 }
+
+/** Words that name a lender or financing, in either language. None may appear on a cash deal's dialog. */
+const LENDER_WORDS = /financ|lender|تمويل/i;
 
 describe("CreditDecisionDialog — a cash deal is approved or cancelled, never rejected", () => {
   test("a financed deal still offers both outcomes", () => {
@@ -50,6 +57,43 @@ describe("CreditDecisionDialog — a cash deal is approved or cancelled, never r
     expect(screen.getAllByRole("radio").map((radio) => radio.dataset.testid)).toEqual(["credit-decision-APPROVED"]);
     expect(screen.queryByTestId("credit-decision-REJECTED")).toBeNull();
     expect(screen.getByText(dictionary.CreditDecisionCashDealNoReject)).toBeTruthy();
+  });
+
+  test.each(["en", "ar"] as const)("a cash deal is titled and worded as a cash approval, naming no lender (%s)", (locale) => {
+    const dictionary = dictionaries[locale] as Record<string, string>;
+    renderDialog(true, (key) => dictionary[key] ?? key);
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByRole("heading", { name: dictionary.CashDealApprovalTitle })).toBeTruthy();
+    expect(screen.getByText(dictionary.CashDealApprovalDesc)).toBeTruthy();
+    expect(screen.getByTestId("credit-decision-APPROVED").textContent).toBe(
+      dictionary.CashDealApproveOption + dictionary.CashDealApproveHint,
+    );
+    expect(screen.getByRole("button", { name: dictionary.CashDealApproveConfirm })).toBeTruthy();
+    // The note says the deal has no lender; every other line must not mention one at all.
+    const withoutNote = (dialog.textContent ?? "").replace(dictionary.CreditDecisionCashDealNoReject, "");
+    expect(withoutNote).not.toMatch(LENDER_WORDS);
+  });
+
+  test.each(["en", "ar"] as const)("a cash deal's refusal reasons name the approval, not a lender (%s)", (locale) => {
+    const dictionary = dictionaries[locale] as Record<string, string>;
+    const t = (key: string) => dictionary[key] ?? key;
+    const { unmount } = renderDialog(true, t, { canApprove: false });
+    expect(screen.getByTestId("credit-decision-APPROVED").textContent).toContain(dictionary.CashDealApproveNeedsPermission);
+    unmount();
+    renderDialog(true, t, { isOwnDeal: true });
+    expect(screen.getByTestId("credit-decision-APPROVED").textContent).toContain(dictionary.CashDealOwnDeal);
+    expect(dictionary.CashDealApproveNeedsPermission + dictionary.CashDealOwnDeal).not.toMatch(LENDER_WORDS);
+  });
+
+  test.each(["en", "ar"] as const)("a financed deal keeps the finance company's wording (%s)", (locale) => {
+    const dictionary = dictionaries[locale] as Record<string, string>;
+    renderDialog(false, (key) => dictionary[key] ?? key);
+    expect(screen.getByRole("heading", { name: dictionary.RecordCreditDecisionTitle })).toBeTruthy();
+    expect(screen.getByText(dictionary.RecordCreditDecisionDesc)).toBeTruthy();
+    expect(screen.getByTestId("credit-decision-APPROVED").textContent).toBe(
+      dictionary.CreditDecisionApproved + dictionary.CreditDecisionApprovedHint,
+    );
+    expect(screen.getByRole("button", { name: dictionary.RecordCreditDecisionConfirm })).toBeTruthy();
   });
 
   test("the cockpit passes the server's cash verdict: the CREDIT_DECISION stage NOT_APPLICABLE hides the rejection", () => {
