@@ -302,6 +302,11 @@ export const dealStageMessages = defineBilingualMessages({
     "A Manager records the finance company's decision.",
     "يسجّل المدير قرار شركة التمويل.",
   ],
+  // SCRUM-455: the server refuses REJECTED on a cash deal, so the dialog offers only the approval and says this.
+  CreditDecisionCashDealNoReject: [
+    "A cash deal has no lender, so it is not rejected. To stop it, cancel the deal.",
+    "لا توجد جهة تمويل في الصفقة النقدية، لذلك لا تُرفض. لإيقافها، ألغِ الصفقة.",
+  ],
 
   /**
    * Why the DISBURSEMENT step offers no button to this caller. The

@@ -5,6 +5,7 @@ import { nextManualLetterStep } from "./manualFinanceLetterActions";
 import type { FinanceDecisionWiring } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
 import type { FinancedCreditStatus } from "./useFinancedCreditDecision";
+import { isCashDealRail } from "./cashDealRail";
 
 type FinancedDeal = NonNullable<
   FunctionReturnType<typeof api.dealWorkspace.financedDealCockpit>
@@ -157,7 +158,7 @@ export function buildEarlyDealStep({
   const cashDealAwaitingApproval =
     liveStage?.key === "HANDOVER" &&
     (deal.status === "PENDING_DOCS" || deal.status === "UNDER_REVIEW") &&
-    deal.stages.some((stage) => stage.key === "CREDIT_DECISION" && stage.state === "NOT_APPLICABLE");
+    isCashDealRail(deal.stages);
   if (liveStage && (liveStage.key === "CREDIT_DECISION" || cashDealAwaitingApproval)) {
     const stageKey = liveStage.key;
     if (deal.status === "PENDING_DOCS") {
