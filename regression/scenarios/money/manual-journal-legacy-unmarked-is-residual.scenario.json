@@ -1,0 +1,58 @@
+{
+  "id": "manual-journal-legacy-unmarked-is-residual",
+  "fingerprint": "bbbe38be13aa6657547780df51b56a826f69661dac0d04fe5a1f6e1b93d3f19e",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3a",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "seed.legacyUnmarkedManualJournal",
+      "input": {
+        "amountMinor": 5000,
+        "currency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingReports.subledgerReconciliation",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reconciliation.isReconciled",
+      "value": false
+    },
+    {
+      "observable": "reconciliation.manualMinor",
+      "value": 0
+    },
+    {
+      "observable": "reconciliation.residualMinor",
+      "value": 5000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26788",
+      "digest": "03473cad5937aaeb530cc8fdbdbf74493b2c1810f901559c55ca8eb4c9bd652c"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalMark.scrum1057.test.ts",
+    "testName": "a legacy UNMARKED manual journal on its own leaves a residual equal to its amount (it is never excused)"
+  },
+  "matrixRow": "SCRUM-1057-manual-journal-mark"
+}

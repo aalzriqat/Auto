@@ -1,0 +1,70 @@
+{
+  "id": "manual-journal-engine-posted-reversal-nets-manual-to-zero",
+  "fingerprint": "9a4aac60a0f3e27e7638bb5dc5d96841bba883ec163349931938037ae02e1301",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3a",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financialAudit.postManualJournal",
+      "input": {
+        "amountMinor": 5000,
+        "currency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financialAudit.reverseManualJournal",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "accountingReports.subledgerReconciliation",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "mirrorLines.markedCount",
+      "value": 2
+    },
+    {
+      "observable": "reconciliation.manualMinor",
+      "value": 0
+    },
+    {
+      "observable": "snapshot.manualDebitMinor",
+      "value": 5000
+    },
+    {
+      "observable": "snapshot.manualCreditMinor",
+      "value": 5000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26788",
+      "digest": "03473cad5937aaeb530cc8fdbdbf74493b2c1810f901559c55ca8eb4c9bd652c"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalMark.scrum1057.test.ts",
+    "testName": "reversing an engine-posted, marked manual journal marks every mirror line and the snapshot amounts net to zero"
+  },
+  "matrixRow": "SCRUM-1057-manual-journal-mark"
+}
