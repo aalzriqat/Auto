@@ -149,7 +149,8 @@ export function DirectPaymentForm({
       }}
     >
       <p className="text-sm font-medium">
-        {t("RecordDirectPayment")} ·{" "}
+        {t("RecordDirectPayment")}
+        {" · "}
         {t(FEE_TYPE_LABEL[line.feeType] ?? line.feeType)}
         {pinnedMinor !== undefined && (
           <>

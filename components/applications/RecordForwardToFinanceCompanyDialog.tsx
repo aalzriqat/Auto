@@ -37,7 +37,6 @@ export type ForwardPaymentMethod = (typeof METHODS)[number];
 
 const MAX_REFERENCE_CHARS = 200;
 
-
 export type ForwardPaymentValues = {
   method: ForwardPaymentMethod;
   /** SCRUM-54: the physical bank, for a bank-account method only. */

@@ -66,7 +66,8 @@ export function ActualForm({
       }}
     >
       <p className="font-medium">
-        {t("RecordActualCost")} ·{" "}
+        {t("RecordActualCost")}
+        {" · "}
         {t(FEE_TYPE_LABEL[line.feeType] ?? line.feeType)}
       </p>
       {line.estimatedAmountMinor !== undefined && (

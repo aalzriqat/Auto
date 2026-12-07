@@ -143,7 +143,7 @@ export function ConfiguredFeeChecklist({
                     )}
                   </p>
                   {/* A div, not a p: `Badge` renders a div, and a div inside a p is
-                                  invalid HTML that the browser re-parents on hydration. */}
+                      invalid HTML that the browser re-parents on hydration. */}
                   <div className="text-xs text-muted-foreground">
                     <Badge variant="outline" className="me-1.5">
                       {row.actual

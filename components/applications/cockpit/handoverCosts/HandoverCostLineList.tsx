@@ -143,14 +143,15 @@ export function HandoverCostLineList({
                     </span>
                   )}
                 </p>
-                {/* A div, not a p — see the configured-fee row above. */}
+                {/* A div, not a p — see the configured-fee row in ConfiguredFeeChecklist.tsx. */}
                 <div className="text-xs text-muted-foreground">
                   <Badge variant="outline" className="me-1.5">
                     {t(STATUS_LABEL[line.status] ?? line.status)}
                   </Badge>
                   {line.receiptReference && (
                     <>
-                      {t("ReceiptReferenceLabel")}:{" "}
+                      {t("ReceiptReferenceLabel")}
+                      {": "}
                       <bdi dir="ltr">{line.receiptReference}</bdi>
                     </>
                   )}
