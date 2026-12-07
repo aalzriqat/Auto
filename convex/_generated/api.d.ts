@@ -595,6 +595,7 @@ import type * as utils_purgeTraceRows from "../utils/purgeTraceRows.js";
 import type * as utils_quoteDepositPosting from "../utils/quoteDepositPosting.js";
 import type * as utils_quoteDepositSettledAway from "../utils/quoteDepositSettledAway.js";
 import type * as utils_quoteEconomicsAnchor from "../utils/quoteEconomicsAnchor.js";
+import type * as utils_quoteIntakeRefusals from "../utils/quoteIntakeRefusals.js";
 import type * as utils_quotedCommercialDeal from "../utils/quotedCommercialDeal.js";
 import type * as utils_receiptVoidEligibility from "../utils/receiptVoidEligibility.js";
 import type * as utils_receiptVoidMessages from "../utils/receiptVoidMessages.js";
@@ -1322,6 +1323,7 @@ declare const fullApi: ApiFromModules<{
   "utils/quoteDepositPosting": typeof utils_quoteDepositPosting;
   "utils/quoteDepositSettledAway": typeof utils_quoteDepositSettledAway;
   "utils/quoteEconomicsAnchor": typeof utils_quoteEconomicsAnchor;
+  "utils/quoteIntakeRefusals": typeof utils_quoteIntakeRefusals;
   "utils/quotedCommercialDeal": typeof utils_quotedCommercialDeal;
   "utils/receiptVoidEligibility": typeof utils_receiptVoidEligibility;
   "utils/receiptVoidMessages": typeof utils_receiptVoidMessages;

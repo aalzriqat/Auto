@@ -268,6 +268,25 @@ describe("Step4QuoteSuccess — SCRUM-69 refusal is shown in the user's language
   });
 });
 
+describe("Step4QuoteSuccess — SCRUM-1098 a coded createFromQuote refusal is shown in the user's language", () => {
+  test("ar locale: Start Finance Application toasts the Arabic text of the consigned-car refusal, not the English server text", async () => {
+    const { dictionaries } = await import("@/lib/i18n/dictionaries");
+    stubs.dictionary = dictionaries.ar as Record<string, string>;
+    const { ConvexError } = await import("convex/values");
+    stubs.createError = new ConvexError({
+      code: "CASH_DEAL_SOURCED_VEHICLE_REFUSED",
+      message: "A consigned car cannot be sold through a cash deal. Use Submit Sale for this car. Nothing has been changed.",
+    });
+    render(<Step4QuoteSuccess paymentType="INSTALLMENT" wizardData={wizardData} selectedCustomer={customer}
+      quoteId={QUOTE} selectedResult={null} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: stubs.dictionary.StartFinanceApplication }));
+
+    await waitFor(() => expect(stubs.toastError).toHaveBeenCalledTimes(1));
+    expect(stubs.toastError).toHaveBeenCalledWith(dictionaries.ar.ServerError_CASH_DEAL_SOURCED_VEHICLE_REFUSED);
+  });
+});
+
 /**
  * SCRUM-455 PR 2 (docs/adr/2026-12-05-scrum455-cash-deal-without-finance-steps.md): a single-car CASH quote of a
  * showroom-owned car can open a cash deal, beside the standalone completion, which stays exactly as it was.

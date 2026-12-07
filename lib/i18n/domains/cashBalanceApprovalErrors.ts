@@ -102,6 +102,23 @@ const messages = defineBilingualMessages({
     "This cash deal still has an unpaid balance. Record the payment as a deposit, or get the balance approved, before handing over the vehicle. Nothing has been changed.",
     "ما زال في هذه الصفقة النقدية رصيد غير مدفوع. سجّل الدفعة كعربون أو احصل على موافقة الرصيد قبل تسليم المركبة. لم يتم تغيير أي شيء.",
   ],
+  // SCRUM-1098: createFromQuote refusals (convex/utils/quoteIntakeRefusals.ts).
+  ServerError_CASH_DEAL_SOURCED_VEHICLE_REFUSED: [
+    "A consigned car cannot be sold through a cash deal. Use Submit Sale for this car. Nothing has been changed.",
+    "لا يمكن بيع سيارة بالأمانة عبر صفقة نقدية. استخدم «إرسال البيع» لهذه السيارة. لم يتم تغيير أي شيء.",
+  ],
+  ServerError_APPLICATION_SINGLE_VEHICLE_ONLY: [
+    "Finance applications currently support exactly one vehicle.",
+    "تدعم طلبات التمويل حاليًا مركبة واحدة فقط.",
+  ],
+  ServerError_APPLICATION_ALREADY_EXISTS_FOR_QUOTE: [
+    "An application already exists for this quote.",
+    "يوجد طلب بالفعل لهذا العرض.",
+  ],
+  ServerError_VEHICLE_HAS_ACTIVE_APPLICATION: [
+    "This vehicle already has an active finance application. Cancel it before starting a new one.",
+    "لدى هذه المركبة طلب تمويل نشط بالفعل. ألغِه قبل بدء طلب جديد.",
+  ],
 });
 
 export const cashBalanceApprovalErrorsEn = messages.en;

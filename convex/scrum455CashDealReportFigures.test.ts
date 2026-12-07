@@ -53,6 +53,7 @@ type DealOptions = { commission?: "PENDING"; cost?: "PAID"; real?: true; legalIn
 
 async function readyCashDeal(tag: string, opts: DealOptions = {}) {
   // A consigned car has no unpaid-balance approval (stock vehicles only), so it is paid in full before the handover.
+  // A consigned deal models an application that existed before SCRUM-1098 (seeded directly, as legacy data): createFromQuote now refuses a cash deal for a SOURCED car.
   const s = await seedCashApplicationDeal(tag, MODULES, opts.consigned ? { depositJod: 20_000 } : {});
   if (opts.real) await replaceWithCreateFromQuoteApplication(s);
   await productionShaped(s);
@@ -314,7 +315,7 @@ describe("SCRUM-455 F-1: a completed cash deal reports the figures its standalon
     expect(row).toMatchObject({ sellingPriceMinor: 20_000 * SCALE, sellingPriceReason: null, netProfitMinor: null, netProfitReason: "CostAccessRequired" });
   });
 
-  test("a consigned car completed through a cash deal reports and shows the figures the same consigned car shows completed standalone", async () => {
+  test("a cash deal on a consigned car that existed before SCRUM-1098 (created directly, as legacy data) still reports and shows the standalone figures", async () => {
     const consign: Consign = async (s, userId) => {
       await s.t.run(async (ctx) => {
         const supplierId = await ctx.db.insert("suppliers", {

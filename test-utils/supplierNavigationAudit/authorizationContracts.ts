@@ -176,7 +176,8 @@ export const AUTH_MODULE_INITIALIZERS: readonly { file: string; hashes: readonly
       // SCRUM-1083 review round adds NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE (refusal code only; no authorization helper or decision changes). Superseded bb4eb835...: re-measured from the analyser at this commit.
       // SCRUM-968 PR 4 adds SALE_INVOICE_CHEQUE_DISABLED to AppErrorCode (refusal code only; no authorization helper or decision changes). Superseded 1a68306d...: re-measured from the analyser at this commit.
       // SCRUM-455 adds CASH_DEAL_NO_FINANCIER_STEP and CASH_DEAL_CANNOT_BE_REJECTED to AppErrorCode (refusal codes only; no authorization helper or decision changes). Superseded 17d7bfa0...: re-measured from the analyser at this commit.
-      "74138172448427506bf44bb7d6ff442a8e3855b26c4a11618b82d29671c502bc"
+      // SCRUM-1098 adds CASH_DEAL_SOURCED_VEHICLE_REFUSED, APPLICATION_SINGLE_VEHICLE_ONLY, APPLICATION_ALREADY_EXISTS_FOR_QUOTE and VEHICLE_HAS_ACTIVE_APPLICATION to AppErrorCode (refusal codes only; no authorization helper or decision changes). Superseded 74138172...: re-measured from the analyser at this commit.
+      "3b60a30b3f18af621449d766fa59ef557a6a6e14eae49206d5033cf10f1ba340"
     ]
   },
   {
