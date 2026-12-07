@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { economicDateInputToMs, economicTodayDateInput } from "@/lib/dateInput";
 import type { Id } from "@/convex/_generated/dataModel";
-import { BANK_PAYMENT_METHODS, type DirectPaymentBankOptions } from "./cockpit/HandoverCostsPanel";
+import { BANK_PAYMENT_METHODS } from "./cockpit/handoverCosts/constants";
+import type { DirectPaymentBankOptions } from "./cockpit/handoverCosts/types";
 
 /**
  * SCRUM-435 - record that the dealership paid the customer's deposit and its own
