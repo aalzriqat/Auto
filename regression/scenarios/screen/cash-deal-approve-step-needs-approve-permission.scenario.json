@@ -1,0 +1,52 @@
+{
+  "id": "cash-deal-approve-step-needs-approve-permission",
+  "fingerprint": "be7617dc205b6d7aa0233fa183f6d30e966f905704bbc605f161453c01e0e1f1",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-seat-r1",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "custom-reviewer",
+        "org": "A"
+      },
+      "action": "dealCockpit.cashDeal.nextStep",
+      "input": {
+        "renderer": "jsdom",
+        "status": "UNDER_REVIEW",
+        "creditDecisionStage": "NOT_APPLICABLE",
+        "reviewPermission": true,
+        "approvePermission": false
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approveCashDealAction.button",
+      "value": "absent"
+    },
+    {
+      "observable": "nextStep.reason",
+      "value": "CashDealApproveNeedsPermission"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-455#c25282",
+      "digest": "c38c6040bb3cf5f4e1fa43480c9f9dd824a83ad75116ee4a4e951fdeea042faf"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitReviewParity.test.tsx",
+    "testName": "a reviewer without the approve permission is told a Manager approves it, not handed an empty dialog"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/dealEarlyWorkflow.ts",
+    "components/applications/cockpit/financedDealWorkflow.ts"
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "impersonated-owner-not-self-approvable-on-screen",
+  "fingerprint": "47c956e26d2cb6bfef1d5b8c404187610eeeb5799363dc61fefab2bf3574f903",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-seat-r1",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "dealCockpit.selfApprovalRefused",
+      "input": {
+        "callerIsSalesperson": true,
+        "quoteMode": "CASH",
+        "impersonation": "active"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "dealCockpit.selfApprovalRefused",
+      "input": {
+        "callerIsSalesperson": true,
+        "quoteMode": "CASH",
+        "impersonation": "loading"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "selfApprovalRefused",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/ownDealApproval.test.ts",
+    "testName": "an impersonated owner session may not approve, nor one whose impersonation state is still loading"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/ownDealApproval.ts"
+  ]
+}

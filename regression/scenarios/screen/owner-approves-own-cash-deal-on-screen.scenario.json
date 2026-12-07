@@ -1,0 +1,59 @@
+{
+  "id": "owner-approves-own-cash-deal-on-screen",
+  "fingerprint": "6010639339501991c66db6b62e4fbbbafc6ebf1b1195bdc4228db4fe5c3aaa59",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum455-pr2-seat-r1",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "dealCockpit.cashDeal.approve",
+      "input": {
+        "renderer": "jsdom",
+        "status": "UNDER_REVIEW",
+        "creditDecisionStage": "NOT_APPLICABLE",
+        "callerIsSalesperson": true,
+        "quoteMode": "CASH",
+        "impersonated": false
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approveCashDealAction.available",
+      "value": true
+    },
+    {
+      "observable": "creditDecisionDialog.approveOption.enabled",
+      "value": true
+    },
+    {
+      "observable": "applications.updateStatus.args.status",
+      "value": "APPROVED"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-968#c26609",
+      "digest": "c332d81e09f747cd30d5e64fee445bc55ed4c8b09fb3e4781887d30b3435ea1b"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitReviewParity.test.tsx",
+    "testName": "a genuine owner approves their own CASH deal: the step opens, Approve is enabled, updateStatus(APPROVED) is sent"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/ownDealApproval.ts",
+    "components/applications/cockpit/dealEarlyWorkflow.ts",
+    "components/applications/cockpit/DealCockpit.tsx",
+    "components/applications/cockpit/CreditDecisionDialog.tsx"
+  ]
+}
