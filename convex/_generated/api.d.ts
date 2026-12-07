@@ -20,6 +20,7 @@ import type * as accounting_cashFlowStatement from "../accounting/cashFlowStatem
 import type * as accounting_chartAccountsProvision from "../accounting/chartAccountsProvision.js";
 import type * as accounting_chartAccountsRead from "../accounting/chartAccountsRead.js";
 import type * as accounting_chartLegacyAccounts from "../accounting/chartLegacyAccounts.js";
+import type * as accounting_chequeRules from "../accounting/chequeRules.js";
 import type * as accounting_claimEquityRules from "../accounting/claimEquityRules.js";
 import type * as accounting_closeDifferenceAccount from "../accounting/closeDifferenceAccount.js";
 import type * as accounting_closeDifferenceWarning from "../accounting/closeDifferenceWarning.js";
@@ -63,6 +64,8 @@ import type * as accounting_receiptOccurrence from "../accounting/receiptOccurre
 import type * as accounting_reconciliationSourceFamilies from "../accounting/reconciliationSourceFamilies.js";
 import type * as accounting_retiredPostings from "../accounting/retiredPostings.js";
 import type * as accounting_reversals from "../accounting/reversals.js";
+import type * as accounting_scrum1082EstarEvent from "../accounting/scrum1082EstarEvent.js";
+import type * as accounting_scrum1082EstarRetired from "../accounting/scrum1082EstarRetired.js";
 import type * as accounting_scrum1083CloseEntry from "../accounting/scrum1083CloseEntry.js";
 import type * as accounting_scrum1083CloseOccurrence from "../accounting/scrum1083CloseOccurrence.js";
 import type * as accounting_sectionSignedBalance from "../accounting/sectionSignedBalance.js";
@@ -313,6 +316,7 @@ import type * as saleInvoiceReceiptViews from "../saleInvoiceReceiptViews.js";
 import type * as sales from "../sales.js";
 import type * as scrum1019OpeningClaimCorrection from "../scrum1019OpeningClaimCorrection.js";
 import type * as scrum1019PostCutoverCorrection from "../scrum1019PostCutoverCorrection.js";
+import type * as scrum1082EstarRetire from "../scrum1082EstarRetire.js";
 import type * as scrum1083NovemberClose from "../scrum1083NovemberClose.js";
 import type * as scrum987CancelledDealReversal from "../scrum987CancelledDealReversal.js";
 import type * as search from "../search.js";
@@ -620,6 +624,9 @@ import type * as utils_scrum1019OpeningClaimItems from "../utils/scrum1019Openin
 import type * as utils_scrum1076Dated from "../utils/scrum1076Dated.js";
 import type * as utils_scrum1076Report from "../utils/scrum1076Report.js";
 import type * as utils_scrum1076Targets from "../utils/scrum1076Targets.js";
+import type * as utils_scrum1082EstarPayload from "../utils/scrum1082EstarPayload.js";
+import type * as utils_scrum1082Inspection from "../utils/scrum1082Inspection.js";
+import type * as utils_scrum1082Targets from "../utils/scrum1082Targets.js";
 import type * as utils_scrum1083CloseEntries from "../utils/scrum1083CloseEntries.js";
 import type * as utils_scrum1083CloseEntryPayload from "../utils/scrum1083CloseEntryPayload.js";
 import type * as utils_scrum1083DoorChecks from "../utils/scrum1083DoorChecks.js";
@@ -740,6 +747,7 @@ declare const fullApi: ApiFromModules<{
   "accounting/chartAccountsProvision": typeof accounting_chartAccountsProvision;
   "accounting/chartAccountsRead": typeof accounting_chartAccountsRead;
   "accounting/chartLegacyAccounts": typeof accounting_chartLegacyAccounts;
+  "accounting/chequeRules": typeof accounting_chequeRules;
   "accounting/claimEquityRules": typeof accounting_claimEquityRules;
   "accounting/closeDifferenceAccount": typeof accounting_closeDifferenceAccount;
   "accounting/closeDifferenceWarning": typeof accounting_closeDifferenceWarning;
@@ -783,6 +791,8 @@ declare const fullApi: ApiFromModules<{
   "accounting/reconciliationSourceFamilies": typeof accounting_reconciliationSourceFamilies;
   "accounting/retiredPostings": typeof accounting_retiredPostings;
   "accounting/reversals": typeof accounting_reversals;
+  "accounting/scrum1082EstarEvent": typeof accounting_scrum1082EstarEvent;
+  "accounting/scrum1082EstarRetired": typeof accounting_scrum1082EstarRetired;
   "accounting/scrum1083CloseEntry": typeof accounting_scrum1083CloseEntry;
   "accounting/scrum1083CloseOccurrence": typeof accounting_scrum1083CloseOccurrence;
   "accounting/sectionSignedBalance": typeof accounting_sectionSignedBalance;
@@ -1033,6 +1043,7 @@ declare const fullApi: ApiFromModules<{
   sales: typeof sales;
   scrum1019OpeningClaimCorrection: typeof scrum1019OpeningClaimCorrection;
   scrum1019PostCutoverCorrection: typeof scrum1019PostCutoverCorrection;
+  scrum1082EstarRetire: typeof scrum1082EstarRetire;
   scrum1083NovemberClose: typeof scrum1083NovemberClose;
   scrum987CancelledDealReversal: typeof scrum987CancelledDealReversal;
   search: typeof search;
@@ -1340,6 +1351,9 @@ declare const fullApi: ApiFromModules<{
   "utils/scrum1076Dated": typeof utils_scrum1076Dated;
   "utils/scrum1076Report": typeof utils_scrum1076Report;
   "utils/scrum1076Targets": typeof utils_scrum1076Targets;
+  "utils/scrum1082EstarPayload": typeof utils_scrum1082EstarPayload;
+  "utils/scrum1082Inspection": typeof utils_scrum1082Inspection;
+  "utils/scrum1082Targets": typeof utils_scrum1082Targets;
   "utils/scrum1083CloseEntries": typeof utils_scrum1083CloseEntries;
   "utils/scrum1083CloseEntryPayload": typeof utils_scrum1083CloseEntryPayload;
   "utils/scrum1083DoorChecks": typeof utils_scrum1083DoorChecks;

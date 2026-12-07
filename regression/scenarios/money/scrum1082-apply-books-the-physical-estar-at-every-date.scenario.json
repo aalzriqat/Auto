@@ -1,0 +1,46 @@
+{
+  "id": "scrum1082-apply-books-the-physical-estar-at-every-date",
+  "fingerprint": "1f903f3c9e65f99e641c411162f767f51f10205fa9698781317d359f5d208110",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1082-estar-retire",
+    "firstSeen": "2026-12-07"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "scrum1082EstarRetire.applyScrum1082",
+      "input": {
+        "confirm": "SCRUM-1082",
+        "mode": "apply"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "value": 0,
+      "observable": "step1.estarCountMinusPhysicalCount"
+    },
+    {
+      "value": 0,
+      "observable": "step1.cashChangeMinor"
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "03ff155b41af4c21b755de977a5fae0f83a220b6097bfcb97a16d3124123300e",
+      "id": "SCRUM-1082#c26750"
+    }
+  ],
+  "impl": {
+    "testName": "after the apply every as-of date shows exactly the cars that physically stood in stock",
+    "file": "convex/scrum1082EstarRetire.test.ts"
+  },
+  "matrixRow": "SCRUM-1082-ESTAR"
+}

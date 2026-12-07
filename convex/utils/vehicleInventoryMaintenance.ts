@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { COMMITMENT_MESSAGES, assertVehicleNotCommitted } from "../commitments";
+import { assertRetiredNotDeleted } from "../accounting/scrum1082EstarEvent";
 import { checkTenantWriteLimit } from "../rateLimit";
 import { assertNoPendingBeforeAvailable } from "./depositCancellationPending";
 import { syncVehicleHoldStatus } from "./depositHelpers";
@@ -48,6 +49,7 @@ export async function assertVehicleDeletionAllowed(
   // in-flight application sails past that guard. Deleting it strands the root
   // where no door can reach it: the car is gone from every listing, so nobody
   // can navigate to the deal to end it properly.
+  await assertRetiredNotDeleted(ctx, vehicle);
   await assertVehicleNotCommitted(ctx, {
     orgId: args.orgId,
     vehicleId: args.vehicleId,

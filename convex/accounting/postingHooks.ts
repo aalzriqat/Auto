@@ -7,6 +7,7 @@ import { OPENING_CLAIM_CORRECTION_EVENT, requireOpeningClaimCorrectionPosting } 
 import { POST_CUTOVER_EVENT, requirePostCutoverCorrectionPosting } from "./postCutoverCorrection";
 import { SCRUM1083_CLOSE_EVENT } from "../utils/scrum1083CloseEntryPayload";
 import { requireCloseEntryPosting } from "./scrum1083CloseEntry";
+import { ESTAR_RETIRED_EVENT, requireEstarRetiredPosting } from "./scrum1082EstarRetired";
 import { OPENING_PAYABLE_INCREASE_EVENT } from "../utils/openingPayableIncreasePayload";
 import { requireOpeningPayableIncreasePosting } from "./openingPayableIncrease";
 import { PREPAID_RECLASS_EVENT, requirePrepaidReclassPosting } from "./prepaidReclassification";
@@ -25,6 +26,7 @@ type HookCommand =
   & Parameters<typeof requireOpeningClaimCorrectionPosting>[1]
   & Parameters<typeof requireManualJournalPosting>[1]
   & Parameters<typeof requireCloseEntryPosting>[1]
+  & Parameters<typeof requireEstarRetiredPosting>[1]
   & Parameters<typeof requireOpeningPayableIncreasePosting>[1]
   & { eventType: string };
 
@@ -43,5 +45,6 @@ export async function requireEventPosting(ctx: MutationCtx, cmd: HookCommand): P
   if (cmd.eventType === OPENING_CLAIM_CORRECTION_EVENT) await requireOpeningClaimCorrectionPosting(ctx, cmd);
   if (cmd.eventType === MANUAL_JOURNAL_EVENT) await requireManualJournalPosting(ctx, cmd);
   if (cmd.eventType === SCRUM1083_CLOSE_EVENT) await requireCloseEntryPosting(ctx, cmd);
+  if (cmd.eventType === ESTAR_RETIRED_EVENT) await requireEstarRetiredPosting(ctx, cmd);
   if (cmd.eventType === OPENING_PAYABLE_INCREASE_EVENT) await requireOpeningPayableIncreasePosting(ctx, cmd);
 }
