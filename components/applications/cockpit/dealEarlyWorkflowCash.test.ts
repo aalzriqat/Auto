@@ -14,14 +14,21 @@ const cashStages = [
   { key: "HANDOVER", state: "CURRENT" },
 ];
 
-function step(status: string, stages: unknown[], liveKey: string, allowed = true) {
+function step(
+  status: string,
+  stages: unknown[],
+  liveKey: string,
+  allowed = true,
+  { approve = allowed, review = allowed, selfApprovalRefused = false } = {},
+) {
   return buildEarlyDealStep({
     deal: { status, stages, money: null } as never,
     app: undefined,
     liveStage: { key: liveKey, state: "CURRENT" } as never,
-    isOwnDeal: false,
-    canApproveApplication: allowed,
-    canReviewApplication: allowed,
+    isOwnDeal: selfApprovalRefused,
+    selfApprovalRefused,
+    canApproveApplication: approve,
+    canReviewApplication: review,
     canViewApplications: true,
     documentsIncomplete: false,
     openGap: vi.fn(),
@@ -37,10 +44,34 @@ describe("the cash deal's early steps", () => {
   test("under review: the approval dialog, on the handover stage, named as a cash approval", () => {
     expect(step("UNDER_REVIEW", cashStages, "HANDOVER")).toMatchObject({ stageKey: "HANDOVER", actionKey: "ApproveCashDealAction" });
   });
-  test("a caller who may not act is told who approves a cash deal, not who records a lender's decision", () => {
-    for (const status of ["PENDING_DOCS", "UNDER_REVIEW"]) {
-      expect(step(status, cashStages, "HANDOVER", false)).toMatchObject({ unavailableReasonKey: "CashDealDecisionNeedsPermission" });
-    }
+  test("a caller who may not act is told who reviews or approves a cash deal, not who records a lender's decision", () => {
+    expect(step("PENDING_DOCS", cashStages, "HANDOVER", false)).toMatchObject({ unavailableReasonKey: "CashDealDecisionNeedsPermission" });
+    expect(step("UNDER_REVIEW", cashStages, "HANDOVER", false)).toMatchObject({ unavailableReasonKey: "CashDealApproveNeedsPermission" });
+  });
+  // Seat 1 follow-up 1: a cash deal's dialog offers only the approval, so a reviewer without the approve permission would
+  // open a dialog with nothing to choose. The step says who approves instead.
+  test("under review, a cash deal's approval is gated on the approve permission, not on review", () => {
+    expect(step("UNDER_REVIEW", cashStages, "HANDOVER", true, { approve: false, review: true })).toMatchObject({
+      actionKey: "ApproveCashDealAction",
+      unavailableReasonKey: "CashDealApproveNeedsPermission",
+    });
+    expect(step("UNDER_REVIEW", cashStages, "HANDOVER", true, { approve: true, review: false })).toMatchObject({
+      actionKey: "ApproveCashDealAction",
+      unavailableReasonKey: undefined,
+    });
+  });
+  test("under review, a cash deal the server will not let this caller self-approve says who approves it instead", () => {
+    expect(step("UNDER_REVIEW", cashStages, "HANDOVER", true, { selfApprovalRefused: true })).toMatchObject({
+      actionKey: "ApproveCashDealAction",
+      unavailableReasonKey: "CashDealOwnDeal",
+    });
+  });
+  test("a financed deal still offers the decision to a reviewer, who may record a rejection", () => {
+    const financed = cashStages.map((s) => ({ ...s, state: s.key === "CREDIT_DECISION" ? "CURRENT" : "PENDING" }));
+    expect(step("UNDER_REVIEW", financed, "CREDIT_DECISION", true, { approve: false, review: true, selfApprovalRefused: true })).toMatchObject({
+      actionKey: "RecordCreditDecisionAction",
+      unavailableReasonKey: undefined,
+    });
   });
   test("a financed deal keeps the finance company's action and reason", () => {
     const financed = cashStages.map((s) => ({ ...s, state: s.key === "CREDIT_DECISION" ? "CURRENT" : "PENDING" }));

@@ -85,6 +85,17 @@ describe("CreditDecisionDialog — a cash deal is approved or cancelled, never r
     expect(dictionary.CashDealApproveNeedsPermission + dictionary.CashDealOwnDeal).not.toMatch(LENDER_WORDS);
   });
 
+  // B1 (owner ruling c26609): the server lets another Manager OR an owner approve it (a genuine owner even their own CASH
+  // deal), so the refusal must not say a Manager is the only way.
+  test.each([
+    ["en", /\bManager\b/, /\bowner\b/i],
+    ["ar", /مدير/, /مالك/],
+  ] as const)("the own-deal refusal states the real rule: another Manager or an owner (%s)", (locale, manager, owner) => {
+    const text = (dictionaries[locale] as Record<string, string>).CashDealOwnDeal;
+    expect(text).toMatch(manager);
+    expect(text).toMatch(owner);
+  });
+
   test.each(["en", "ar"] as const)("a financed deal keeps the finance company's wording (%s)", (locale) => {
     const dictionary = dictionaries[locale] as Record<string, string>;
     renderDialog(false, (key) => dictionary[key] ?? key);

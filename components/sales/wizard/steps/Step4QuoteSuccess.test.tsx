@@ -4,7 +4,7 @@
  * list where the operator had to find it again. Nothing navigates on its own.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { WizardData } from "../types";
 import { formatMoneyDisplay } from "@/lib/moneyDisplay";
@@ -41,6 +41,9 @@ const stubs = vi.hoisted(() => ({
   createCalls: [] as unknown[],
   createError: null as unknown,
   createGate: null as Promise<void> | null,
+  /** Every `sales:completeFromQuote` call; it waits on `completeGate` when set, then rejects with `completeError` or resolves one sale. */
+  completeCalls: [] as unknown[],
+  completeGate: null as Promise<void> | null,
 }));
 
 vi.mock("@/components/providers/LanguageProvider", () => ({
@@ -94,7 +97,12 @@ vi.mock("convex/react", async () => {
     useMutation: (reference: never) => {
       const name = getFunctionName(reference);
       return async (args: unknown) => {
-        if (name === "sales:completeFromQuote" && stubs.completeError) throw stubs.completeError;
+        if (name === "sales:completeFromQuote") {
+          stubs.completeCalls.push(args);
+          if (stubs.completeGate) await stubs.completeGate;
+          if (stubs.completeError) throw stubs.completeError;
+          return ["sale_1"];
+        }
         if (name !== "applications:createFromQuote") return null;
         stubs.createCalls.push(args);
         if (stubs.createGate) await stubs.createGate;
@@ -140,6 +148,8 @@ afterEach(() => {
   stubs.createCalls = [];
   stubs.createError = null;
   stubs.createGate = null;
+  stubs.completeCalls = [];
+  stubs.completeGate = null;
 });
 
 describe("Step4QuoteSuccess — the started application opens its own deal", () => {
@@ -370,5 +380,79 @@ describe("Step4QuoteSuccess — a single-car cash quote opens a cash deal (SCRUM
     expect(stubs.toastError).toHaveBeenCalledWith(dictionaries.ar.ServerError_CASH_DEAL_NO_FINANCIER_STEP);
     expect(stubs.push).not.toHaveBeenCalled();
     await waitFor(() => expect(openButton()).toHaveProperty("disabled", false));
+  });
+
+  /**
+   * Seat 2 round 1: the two ways to finish this quote compete. Once either is in flight the other must be neither
+   * enabled nor called: the server would refuse the loser (SALE_COMPLETES_THROUGH_FINANCE_APPLICATION, or the quote
+   * already completed), so offering it is offering a refusal. One lock covers both, set synchronously.
+   */
+  describe("one completion at a time: Open cash deal and Submit Sale share one in-flight lock", () => {
+    const submitButton = () =>
+      screen.getByRole("button", { name: /^(SubmitSale|Saving)$/ }) as HTMLButtonElement;
+    const gate = () => {
+      let release: () => void = () => {};
+      const promise = new Promise<void>((resolve) => { release = resolve; });
+      return { promise, release: () => release() };
+    };
+
+    test("open, then submit: Submit Sale is disabled while the deal opens, and is not called", async () => {
+      const held = gate();
+      stubs.createGate = held.promise;
+      renderStep();
+      fireEvent.click(openButton()!);
+      expect(submitButton().disabled).toBe(true);
+      fireEvent.click(submitButton());
+      expect(stubs.completeCalls).toHaveLength(0);
+      held.release();
+      await waitFor(() => expect(stubs.push).toHaveBeenCalledTimes(1));
+      expect(stubs.completeCalls).toHaveLength(0);
+    });
+
+    test("submit, then open: Open cash deal is disabled while the sale completes, and is not called", async () => {
+      const held = gate();
+      stubs.completeGate = held.promise;
+      renderStep();
+      fireEvent.click(submitButton());
+      expect(openButton()).toHaveProperty("disabled", true);
+      fireEvent.click(openButton()!);
+      expect(stubs.createCalls).toHaveLength(0);
+      held.release();
+      await waitFor(() => expect(stubs.completeCalls).toHaveLength(1));
+      await waitFor(() => expect(openButton()).toBeNull());
+      expect(stubs.createCalls).toHaveLength(0);
+    });
+
+    // Both clicks inside one act: no re-render between them, so `disabled` cannot help. Only the synchronous lock can.
+    test("two clicks in the same tick, either order, start exactly one completion", () => {
+      stubs.createGate = gate().promise;
+      stubs.completeGate = gate().promise;
+      const { unmount } = renderStep();
+      act(() => {
+        fireEvent.click(openButton()!);
+        fireEvent.click(submitButton());
+      });
+      expect([stubs.createCalls.length, stubs.completeCalls.length]).toEqual([1, 0]);
+      unmount();
+      stubs.createCalls = [];
+      renderStep();
+      act(() => {
+        fireEvent.click(submitButton());
+        fireEvent.click(openButton()!);
+      });
+      expect([stubs.createCalls.length, stubs.completeCalls.length]).toEqual([0, 1]);
+    });
+
+    test.each(["open", "submit"] as const)("after a refused %s, both actions are enabled again", async (first) => {
+      const { ConvexError } = await import("convex/values");
+      const refusal = new ConvexError({ code: "CASH_DEAL_NO_FINANCIER_STEP", message: "refused" });
+      if (first === "open") stubs.createError = refusal;
+      else stubs.completeError = refusal;
+      renderStep();
+      fireEvent.click(first === "open" ? openButton()! : submitButton());
+      await waitFor(() => expect(stubs.toastError).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(submitButton().disabled).toBe(false));
+      expect(openButton()).toHaveProperty("disabled", false);
+    });
   });
 });
