@@ -47,7 +47,7 @@
     }
   ],
   "impl": {
-    "file": "components/applications/cockpit/DealCockpitReviewParity.test.tsx",
+    "file": "components/applications/cockpit/DealCockpitCashApproval.test.tsx",
     "testName": "a genuine owner approves their own CASH deal: the step opens, Approve is enabled, updateStatus(APPROVED) is sent"
   },
   "sourceGlobs": [

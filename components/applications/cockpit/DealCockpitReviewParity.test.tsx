@@ -70,8 +70,6 @@ const stubs = vi.hoisted(() => ({
   /** What a mutation resolves to, where the caller uses the result (default null). */
   mutationReturns: new Map<string, unknown>(),
   membershipUserId: "user_manager",
-  /** `usePermissions().isOwner`: the caller's role is the qualified system owner. */
-  isOwner: false,
 }));
 
 vi.mock("@/hooks/use-permissions", () => ({
@@ -79,7 +77,6 @@ vi.mock("@/hooks/use-permissions", () => ({
     hasPermission: (permission: string) => stubs.permissions.has(permission),
     isLoading: false,
     membership: { userId: stubs.membershipUserId },
-    isOwner: stubs.isOwner,
   }),
 }));
 
@@ -263,7 +260,6 @@ afterEach(() => {
   permissions.clear();
   mutationCalls.clear();
   stubs.membershipUserId = "user_manager";
-  stubs.isOwner = false;
   stubs.t = (key: string) => key;
 });
 
@@ -4408,92 +4404,5 @@ describe("SCRUM-54: the finance-company receipt names the physical bank", () => 
     fireEvent.click(screen.getByRole("button", { name: "ConfirmReceipt" }));
     await waitFor(() => expect(confirmCalls()).toHaveLength(1));
     expect(Object.keys(confirmCalls()[0])).not.toContain("bankAccountId");
-  });
-});
-
-/**
- * SCRUM-455 PR 2, B1 and Seat 1 follow-up 1: a cash deal under review, approved from the cockpit.
- *
- * `updateStatus(APPROVED)` refuses the deal's own salesperson unless the caller is the system OWNER, not impersonated,
- * and the deal's mode is exactly CASH (owner ruling c26609, convex/domains/deal/applicationStatus.ts:342-346). A cash
- * deal's dialog offers only the approval, so the step is gated on the approve permission and on that rule: otherwise the
- * caller opens a dialog with nothing they can choose.
- */
-describe("a cash deal's approval — who the server lets approve it", () => {
-  const IMPERSONATION_QUERY = "adminImpersonation:getMyActiveImpersonation";
-  const cashStages = [
-    { key: "APPLICATION", state: "COMPLETE", authority: "DEALER" },
-    { key: "CREDIT_DECISION", state: "NOT_APPLICABLE", authority: "MIRROR" },
-    { key: "APPRAISAL", state: "NOT_APPLICABLE", authority: "MIRROR" },
-    { key: "APPROVED_PURCHASE", state: "NOT_APPLICABLE", authority: "MIRROR" },
-    { key: "DELIVERY_ACTIONS", state: "NOT_APPLICABLE", authority: "DEALER" },
-    { key: "DISBURSEMENT", state: "NOT_APPLICABLE", authority: "MIRROR" },
-    { key: "HANDOVER", state: "CURRENT", authority: "DEALER" },
-    { key: "SETTLEMENT", state: "PENDING", authority: "DEALER" },
-  ];
-
-  function arrangeCashDeal({
-    owner = true,
-    ownDeal = true,
-    // null = no mode recorded (an explicit `undefined` would fall back to this default).
-    mode = "CASH" as string | null,
-    // "LOADING" = the impersonation read has not answered; null = no impersonation session.
-    impersonation = null as unknown,
-    approve = true,
-    review = true,
-  } = {}) {
-    stubs.isOwner = owner;
-    stubs.membershipUserId = "user_owner";
-    if (approve) permissions.add(PERMISSIONS.APPROVE_FINANCE_APPLICATION);
-    if (review) permissions.add(PERMISSIONS.REVIEW_FINANCE_APPLICATION);
-    if (impersonation !== "LOADING") queryResults.set(IMPERSONATION_QUERY, impersonation);
-    queryResults.set(COCKPIT_QUERY, cockpit({ financeCompanyName: "", stages: cashStages }));
-    queryResults.set(
-      GET_QUERY,
-      application({
-        salespersonId: ownDeal ? "user_owner" : "user_sales",
-        companyId: undefined,
-        hasExternalFinancier: false,
-        quoteModeAtSubmission: mode ?? undefined,
-        quote: { vehiclePrice: 17000, mode: mode ?? undefined },
-        approvedDealerPurchaseAmountMinor: undefined,
-      }),
-    );
-    renderCockpit();
-  }
-
-  test("a genuine owner approves their own CASH deal: the step opens, Approve is enabled, updateStatus(APPROVED) is sent", async () => {
-    arrangeCashDeal();
-    fireEvent.click(within(focusRow()).getByRole("button", { name: "ApproveCashDealAction" }));
-    const approve = screen.getByTestId("credit-decision-APPROVED") as HTMLButtonElement;
-    expect(approve.disabled).toBe(false);
-    fireEvent.click(approve);
-    fireEvent.click(screen.getByRole("button", { name: "CashDealApproveConfirm" }));
-    await waitFor(() => expect(mutationCalls.get("applications:updateStatus")).toHaveLength(1));
-    expect(mutationCalls.get("applications:updateStatus")![0]).toEqual({ orgId: ORG, applicationId: APP, status: "APPROVED" });
-  });
-
-  test.each([
-    ["a Manager on their own deal", { owner: false }],
-    ["an owner on their own deal with no recorded mode", { mode: null }],
-    ["an impersonated owner session", { impersonation: { targetName: "Owner", expiresAt: 0 } }],
-    ["an owner whose impersonation state is still loading", { impersonation: "LOADING" }],
-  ] as const)("%s is told who approves it, gets no button, and sends nothing", (_case, setup) => {
-    arrangeCashDeal(setup);
-    expect(within(focusRow()).queryByRole("button")).toBeNull();
-    expect(within(focusRow()).getByText("CashDealOwnDeal")).toBeTruthy();
-    expect(mutationCalls.size).toBe(0);
-  });
-
-  test("a Manager approves another salesperson's cash deal", () => {
-    arrangeCashDeal({ owner: false, ownDeal: false });
-    fireEvent.click(within(focusRow()).getByRole("button", { name: "ApproveCashDealAction" }));
-    expect((screen.getByTestId("credit-decision-APPROVED") as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  test("a reviewer without the approve permission is told a Manager approves it, not handed an empty dialog", () => {
-    arrangeCashDeal({ owner: false, ownDeal: false, approve: false });
-    expect(within(focusRow()).queryByRole("button")).toBeNull();
-    expect(within(focusRow()).getByText("CashDealApproveNeedsPermission")).toBeTruthy();
   });
 });

@@ -42,7 +42,7 @@
     }
   ],
   "impl": {
-    "file": "components/applications/cockpit/DealCockpitReviewParity.test.tsx",
+    "file": "components/applications/cockpit/DealCockpitCashApproval.test.tsx",
     "testName": "a reviewer without the approve permission is told a Manager approves it, not handed an empty dialog"
   },
   "sourceGlobs": [
