@@ -1,5 +1,5 @@
 // Static signed-off scope of resetOrgFinancialData: the table list (its order IS the deletion order),
-// the parent -> child deferral edges, the batch limits and the per-table index. Plain data, moved verbatim from convex/orgFinancialReset.ts (SCRUM-1108).
+// the parent -> child deferral edges, the batch limits and the per-table index. Plain data.
 export const OPENING_RESULT_REFERENCE_TABLES: ReadonlySet<string> = new Set([
   "openingCommissionLiabilities", "supplierCostRecoveries", "vehicleSupplierPayables",
 ]);

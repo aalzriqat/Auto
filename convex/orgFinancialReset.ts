@@ -20,8 +20,7 @@ import {
   type ResetTable,
 } from "./utils/orgFinancialReset/resetTables";
 
-// The hard-coded table list, its ordering rules, child edges and batch limits live in ./utils/orgFinancialReset/resetTables.ts (see "Why the table list is hard-coded" there).
-export type { ResetTable };
+// Table list, deletion order, child edges and batch limits: ./utils/orgFinancialReset/resetTables.ts
 
 /**
  * Up to `max` of this org's rows in `table`, read through its orgId-leading
