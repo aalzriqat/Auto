@@ -148,6 +148,21 @@ describe("a cash deal's rail draws only the steps that happen", () => {
   });
 });
 
+describe("the painted cash rail (bridge for playwright/visual/cash-deal-rail.visual.spec.ts)", () => {
+  test.each(["en", "ar"] as const)("writes the %s cash rail for the visual gate", async (locale) => {
+    const dictionary = LOCALES[locale];
+    renderRail(CASH_LIVE, (key: string) => dictionary[key] ?? key);
+    expect(within(screen.getByTestId("deal-stage-rail")).getAllByRole("button")).toHaveLength(4);
+    const directory = process.env.CASH_RAIL_VISUAL_FIXTURE_DIR;
+    if (directory) {
+      const { mkdirSync, writeFileSync } = await import("node:fs");
+      const { resolve } = await import("node:path");
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(resolve(directory, `cash-rail-${locale}.html`), document.body.innerHTML);
+    }
+  });
+});
+
 describe("control: a financed rail is unchanged", () => {
   test("a financed rail with a NOT_APPLICABLE stage still renders it exactly as today", () => {
     const en = LOCALES.en;
