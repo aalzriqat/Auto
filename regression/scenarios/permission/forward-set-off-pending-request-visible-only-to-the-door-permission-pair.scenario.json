@@ -1,0 +1,49 @@
+{
+  "id": "forward-set-off-pending-request-visible-only-to-the-door-permission-pair",
+  "fingerprint": "696f9baff0f5d1bafd46f7d037d8e0f4774a96c4bab3a1445d778961135dc379",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-pending-request-read",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "forwardSetOff.request",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "viewer-without-pair",
+        "org": "A"
+      },
+      "action": "dealCockpit.read",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.pendingForwardSetOff",
+      "value": "null"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOffPending.scrum1068.test.ts",
+    "testName": "null for a viewer without the permission pair, even though the request exists"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}
