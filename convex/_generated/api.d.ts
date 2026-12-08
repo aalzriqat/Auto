@@ -603,6 +603,12 @@ import type * as utils_postDeliveryDoorContainment from "../utils/postDeliveryDo
 import type * as utils_postingPeriod from "../utils/postingPeriod.js";
 import type * as utils_preSystemChart from "../utils/preSystemChart.js";
 import type * as utils_preSystemRecognitionProof from "../utils/preSystemRecognitionProof.js";
+import type * as utils_prepaidExpenses_applyScheduleCorrection from "../utils/prepaidExpenses/applyScheduleCorrection.js";
+import type * as utils_prepaidExpenses_correctionGuards from "../utils/prepaidExpenses/correctionGuards.js";
+import type * as utils_prepaidExpenses_correctionHandlers from "../utils/prepaidExpenses/correctionHandlers.js";
+import type * as utils_prepaidExpenses_recognition from "../utils/prepaidExpenses/recognition.js";
+import type * as utils_prepaidExpenses_scheduleLifecycle from "../utils/prepaidExpenses/scheduleLifecycle.js";
+import type * as utils_prepaidExpenses_scheduleReads from "../utils/prepaidExpenses/scheduleReads.js";
 import type * as utils_prepaidReclassificationProof from "../utils/prepaidReclassificationProof.js";
 import type * as utils_prepaidRecognitionEvents from "../utils/prepaidRecognitionEvents.js";
 import type * as utils_prepaidSourceLedger from "../utils/prepaidSourceLedger.js";
@@ -1365,6 +1371,12 @@ declare const fullApi: ApiFromModules<{
   "utils/postingPeriod": typeof utils_postingPeriod;
   "utils/preSystemChart": typeof utils_preSystemChart;
   "utils/preSystemRecognitionProof": typeof utils_preSystemRecognitionProof;
+  "utils/prepaidExpenses/applyScheduleCorrection": typeof utils_prepaidExpenses_applyScheduleCorrection;
+  "utils/prepaidExpenses/correctionGuards": typeof utils_prepaidExpenses_correctionGuards;
+  "utils/prepaidExpenses/correctionHandlers": typeof utils_prepaidExpenses_correctionHandlers;
+  "utils/prepaidExpenses/recognition": typeof utils_prepaidExpenses_recognition;
+  "utils/prepaidExpenses/scheduleLifecycle": typeof utils_prepaidExpenses_scheduleLifecycle;
+  "utils/prepaidExpenses/scheduleReads": typeof utils_prepaidExpenses_scheduleReads;
   "utils/prepaidReclassificationProof": typeof utils_prepaidReclassificationProof;
   "utils/prepaidRecognitionEvents": typeof utils_prepaidRecognitionEvents;
   "utils/prepaidSourceLedger": typeof utils_prepaidSourceLedger;

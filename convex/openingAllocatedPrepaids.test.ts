@@ -4,7 +4,8 @@ import type { FunctionArgs } from "convex/server";
 import { convexTestWithComponents, registerRateLimiter } from "../test-utils/convexTest";
 import { settleOutbox, withFrozenScheduler } from "../test-utils/outboxWork";
 import { api, internal } from "./_generated/api";
-import { cancelPrepaidScheduleForExpense, catchUpPrepaidSchedule, createPrepaidScheduleForExpense } from "./prepaidExpenses";
+import { cancelPrepaidScheduleForExpense, createPrepaidScheduleForExpense } from "./utils/prepaidExpenses/scheduleLifecycle";
+import { catchUpPrepaidSchedule } from "./utils/prepaidExpenses/recognition";
 import schema from "./schema";
 
 // Synthetic amounts and the offset account establish only test arithmetic.
