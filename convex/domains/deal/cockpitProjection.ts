@@ -31,7 +31,7 @@ import { settlementPayerForApplication } from "./settlementRouting";
 export async function projectApplicationCockpit(
   ctx: QueryCtx,
   app: Doc<"financeApplications">,
-  auth: Pick<TenantAuthContext, "user" | "role" | "membership">,
+  auth: Pick<TenantAuthContext, "user" | "role">,
   approvedAmountIsFarFromEvidenceFor: ApprovalAnomaly,
   getReceivableOutstandingMinor: ReadReceivableOutstanding,
 ) {

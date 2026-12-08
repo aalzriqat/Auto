@@ -35,9 +35,9 @@ export interface PendingForwardSetOff {
 export async function readPendingForwardSetOff(
   ctx: QueryCtx,
   app: Doc<"financeApplications">,
-  auth: Pick<TenantAuthContext, "user" | "role" | "membership">,
+  auth: Pick<TenantAuthContext, "user" | "role">,
 ): Promise<PendingForwardSetOff | null> {
-  const { user, role, membership } = auth;
+  const { user, role } = auth;
   const mayAct = isSystemOwnerRole(role) || NEEDS_SET_OFF_PERMS.every((permission) => role.permissions.includes(permission));
   if (!mayAct) return null;
 
@@ -51,6 +51,11 @@ export async function readPendingForwardSetOff(
 
   const requester = await ctx.db.get(request.requestedBy);
   const viewerIsRequester = request.requestedBy === user._id;
+  // The same membership row `requireTenantAuth` loaded for this viewer (one indexed read); the approve door refuses a support session on it.
+  const membership = await ctx.db
+    .query("memberships")
+    .withIndex("by_org_user", (q) => q.eq("orgId", app.orgId).eq("userId", user._id))
+    .unique();
   return {
     requestId: request._id,
     amountMinor: request.amountMinor,
@@ -60,6 +65,6 @@ export async function readPendingForwardSetOff(
     requestedByName: requester?.name ?? "",
     requestedAt: request.requestedAt,
     viewerIsRequester,
-    viewerMayApprove: !viewerIsRequester && !membership.impersonationGrantId,
+    viewerMayApprove: !viewerIsRequester && membership !== null && !membership.impersonationGrantId,
   };
 }
