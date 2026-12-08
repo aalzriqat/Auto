@@ -1,0 +1,50 @@
+{
+  "id": "forward-set-off-server-refusal-shown-in-arabic",
+  "fingerprint": "6883c15a0e1c9755396fc577ee719093c6ec55ca81b3d33119594de0ba27c57b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve",
+      "input": {
+        "locale": "ar",
+        "refusal": "FORWARD_SET_OFF_SECOND_PERSON"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.alert",
+      "value": "ServerError_FORWARD_SET_OFF_SECOND_PERSON"
+    },
+    {
+      "observable": "dialog.open",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: the server's refusal is shown in the dialog, in Arabic too"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx",
+    "components/applications/cockpit/DealForwardSetOffSection.tsx",
+    "lib/i18n/domains/sales/financeSetOff.ts"
+  ]
+}

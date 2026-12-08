@@ -1,0 +1,48 @@
+{
+  "id": "forward-set-off-approve-hidden-for-the-requester",
+  "fingerprint": "4f9035b5acb9f482c2f1d73e247b5173880bd8a1a952c5535d9fa352a42a66c0",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.render",
+      "input": {
+        "viewerIsRequester": true,
+        "viewerMayApprove": false
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "pending.approveShown",
+      "value": false
+    },
+    {
+      "observable": "pending.cancelShown",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: approve is hidden for the requester, who may still cancel"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx"
+  ]
+}

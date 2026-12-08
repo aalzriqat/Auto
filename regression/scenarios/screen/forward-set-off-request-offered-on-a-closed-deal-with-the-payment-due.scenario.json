@@ -1,0 +1,50 @@
+{
+  "id": "forward-set-off-request-offered-on-a-closed-deal-with-the-payment-due",
+  "fingerprint": "e602407e4dc9fa957ab7a594219c8c67b4d775bb96bb405ae3be6c43ed5a7625",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "forwardSetOff.requestDialog.submit",
+      "input": {
+        "forwardDueMinor": 1200000,
+        "purchaseMinor": 11900000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.netAfterMinor",
+      "value": 10700000
+    },
+    {
+      "observable": "door.request.expectedAmountMinor",
+      "value": 1200000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: the set-off request is offered on a closed deal whose payment to the finance company is due"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx",
+    "components/applications/cockpit/DealForwardSetOffSection.tsx",
+    "components/applications/cockpit/forwardSetOffFigures.ts"
+  ]
+}
