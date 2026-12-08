@@ -898,7 +898,7 @@ export const AUTOFLOW_INVARIANTS: readonly InvariantDefinition[] = [
       "convex/financeDealCosts.ts",
       "convex/utils/financeDealCosts/**",
       "convex/utils/handoverFeeProjection.ts",
-      "convex/commitments.ts",
+      "convex/commitments.ts", "convex/utils/commitments/**", "convex/utils/commitmentWriters.ts",
       // SCRUM-350 fee-void isolates its posting, shares its dispatcher with ACC-1, and shares seeds with financed and consigned sales.
       "scripts/intelligence/browserSwarmFeeVoid*",
       "scripts/intelligence/browserSwarmMoneyBoundaryAttack.ts",

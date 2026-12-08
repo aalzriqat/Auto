@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { registerHandover, legacyFinancingMinor } from "../test-utils/convexTest";
 import { finalizeAsOwner, newApplication, seedFinancedDealership } from "../test-utils/financedDealFixture";
 import { api } from "./_generated/api";
-import { resolveOwnership } from "./commitments";
+import { resolveOwnership } from "./utils/commitments/ownership";
 
 const modules = import.meta.glob("./**/*.ts");
 

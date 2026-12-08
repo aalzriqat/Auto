@@ -21,13 +21,10 @@ import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import {
-  attachEpisode,
-  evidenceForDepositHold,
-  reservationIsLive,
-  resolveActingRoot,
-  resolveOwnership,
-} from "./commitments";
+import { attachEpisode } from "./utils/commitmentWriters";
+import { evidenceForDepositHold } from "./utils/commitments/evidence";
+import { reservationIsLive, resolveOwnership } from "./utils/commitments/ownership";
+import { resolveActingRoot } from "./utils/commitments/actingRoot";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }) },

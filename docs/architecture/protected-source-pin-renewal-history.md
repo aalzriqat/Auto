@@ -799,6 +799,9 @@ The owner directed this change in Jira SCRUM-1067 (ruling 2026-11-30, comment 26
 // SCRUM-963 moves the protected implementation behind the existing doors.
 // Keep the facade and moved source covered as one change-control scope until
 // required behavior guards replace the pin under the Deal domain ADR.
+// SCRUM-1120, 2026-12-08: verbatim split of convex/commitments.ts. Only the import lines of this file changed, because symbols moved from ./commitments to ./utils/commitments/* and ./utils/commitmentWriters. No executable statement in this file changed.
+// Owner standing approval (2026-12-05) covers pin postimages in seat-certified, green PRs. Independent review seats still apply to the exact head.
+// Previous postimage: 22782 bytes, sha256 47c6675ef3b7afd792136a5a2707a69c900f427dfbd65ae56d46bed9425d702b.
 ~~~~
 
 ## convex/dealWorkspace.ts

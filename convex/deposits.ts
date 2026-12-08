@@ -1,10 +1,8 @@
-import {
-  acquireVehicle,
-  assertNoLiveBasisHolds,
-  COMMITMENT_MESSAGES,
-  evidenceForDepositHold,
-  releaseRootIfNoLiveBasis,
-} from "./commitments";
+import { acquireVehicle } from "./commitments";
+import { assertNoLiveBasisHolds } from "./utils/commitments/liveBasis";
+import { COMMITMENT_MESSAGES } from "./utils/commitments/messages";
+import { evidenceForDepositHold } from "./utils/commitments/evidence";
+import { releaseRootIfNoLiveBasis } from "./utils/commitmentWriters";
 import { ConvexError, v } from "convex/values";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";

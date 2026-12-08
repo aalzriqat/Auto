@@ -284,11 +284,8 @@ import { financedQuote } from "../test-utils/financedQuoteTerms";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import {
-  COMMITMENT_MESSAGES,
-  consumeRootForSale,
-  releaseRootIfNoLiveBasis,
-} from "./commitments";
+import { COMMITMENT_MESSAGES } from "./utils/commitments/messages";
+import { consumeRootForSale, releaseRootIfNoLiveBasis } from "./utils/commitmentWriters";
 
 // SCRUM-802 legacy-cash-lifecycle opt-out: this suite uses a cash completion only as a FIXTURE (it completes a cash sale, then collects or
 // cancels it, to test something else), so it runs with the SCRUM-802 pilot containment off. The containment

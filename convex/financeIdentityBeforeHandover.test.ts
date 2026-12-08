@@ -4,7 +4,7 @@ import { registerHandover, legacyFinancingMinor } from "../test-utils/convexTest
 import { pendingFinanceIdentityDeal } from "../test-utils/financeIdentityBeforeHandoverFixture";
 import { expectFinanceIdentityLenderReturn } from "../test-utils/financeIdentityLenderReturnCase";
 import { api } from "./_generated/api";
-import { resolveOwnership } from "./commitments";
+import { resolveOwnership } from "./utils/commitments/ownership";
 import { economicsStamp, handoverStatusForFacts } from "./utils/financingEconomics";
 
 const modules = import.meta.glob("./**/*.ts");

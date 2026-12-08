@@ -21,9 +21,9 @@ import { reverseDepositApplicationsForSale } from "./depositApplications";
 import {
   DeferredAuthorityOutcome,
   authorityOutcomeDetail,
-  restoreAuthorityAfterReversal,
   worstAuthorityOutcome,
-} from "../commitments";
+} from "./commitments/authorityOutcomes";
+import { restoreAuthorityAfterReversal } from "./commitments/authorityAfterReversal";
 import { beginUserRun } from "./commitmentKernel";
 import { assertNoSaleLinkedLegacyReceivable } from "./saleDebtContainment";
 import { auditLog } from "../financialAudit";

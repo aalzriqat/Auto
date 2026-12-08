@@ -61,8 +61,8 @@ vi.mock("./utils/depositOtherContainment", async (importOriginal) => {
 });
 
 // SCRUM-801: consumeRootForSale is the first call of applySaleCompletionSideEffects, which runs after the sale insert.
-vi.mock("./commitments", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./commitments")>();
+vi.mock("./utils/commitmentWriters", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./utils/commitmentWriters")>();
   return {
     ...actual,
     consumeRootForSale: ((...args: Parameters<typeof actual.consumeRootForSale>) => {

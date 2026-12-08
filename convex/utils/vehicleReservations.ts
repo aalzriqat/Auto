@@ -2,7 +2,10 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { getOrgCurrency } from "../accounting/workflowHooks";
-import { acquireVehicle, assertAcquirable, releaseRootIfNoLiveBasis, resolveOwnership } from "../commitments";
+import { acquireVehicle } from "../commitments";
+import { assertAcquirable } from "./commitments/actingRoot";
+import { releaseRootIfNoLiveBasis } from "./commitmentWriters";
+import { resolveOwnership } from "./commitments/ownership";
 import { releaseReservationDepositHold } from "./commitmentWriters";
 import { getDefaultReservationExpiry, hasActiveDepositHoldExact, syncVehicleHoldStatus } from "./depositHelpers";
 import {

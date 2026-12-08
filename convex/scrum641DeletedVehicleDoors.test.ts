@@ -26,7 +26,7 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
 import { assertProfitApproved } from "./utils/profitApproval";
-import { acquireVehicle, assertAcquirable } from "./commitments";
+import { acquireVehicle } from "./commitments"; import { assertAcquirable } from "./utils/commitments/actingRoot";
 
 // SCRUM-802 legacy-cash-lifecycle opt-out: this suite uses a cash completion only as a FIXTURE (it completes a cash sale, then collects or
 // cancels it, to test something else), so it runs with the SCRUM-802 pilot containment off. The containment
