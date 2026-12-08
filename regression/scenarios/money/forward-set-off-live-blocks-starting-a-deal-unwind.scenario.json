@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-live-blocks-starting-a-deal-unwind",
-  "fingerprint": "9e508dd5c9a1ba8ccfb7f5f6c0abed9a192225149e145dd93114b70be9d7fd54",
+  "fingerprint": "ded3201d02224c3d58d56dea28c5b13c02dc893d929ab6bd6a132ab1c8d8b37b",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -35,13 +35,23 @@
         "role": "owner",
         "org": "A"
       },
+      "action": "applications.confirmDisbursement",
+      "input": {
+        "amountMinor": 10925000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
       "action": "dealUnwind.startDealUnwind",
       "input": {}
     }
   ],
   "expected": [
     {
-      "observable": "step3.refusal",
+      "observable": "step4.refusal",
       "value": "DEAL_UNWIND_SET_OFF_UNSUPPORTED"
     },
     {

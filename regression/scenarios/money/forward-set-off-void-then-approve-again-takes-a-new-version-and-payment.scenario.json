@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-void-then-approve-again-takes-a-new-version-and-payment",
-  "fingerprint": "816f2c947bcd7565f99ae399bd5e00dcf6e7cb7bb6c75633502ce7ccabde4a4e",
+  "fingerprint": "9210db614f1d6d14bcb3e37fd2e95e882c952b244502fc247740b7024e187680",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -32,7 +32,7 @@
     },
     {
       "actor": {
-        "role": "approver",
+        "role": "owner",
         "org": "A"
       },
       "action": "financeCompanyForward.reverseFinanceCompanyForward",
