@@ -49,6 +49,13 @@ overrides:
   # Pinned exact to the patched release.
   # NOT added to auditConfig.ignoreGhsas: a patched, compatible release exists.
   decode-uri-component: 0.5.1
+  # SCRUM-1113: GHSA-2756-j7rr-9464 (HIGH, Zip Slip in unzipper extraction).
+  # Vulnerable <=0.12.3, patched in 0.12.4. Reached only through exceljs 4.4.0
+  # (latest release; declares unzipper ^0.10.11, so no maintained exceljs upgrade
+  # exists). exceljs calls only unzipper.Parse in its streaming reader; 0.12.x
+  # keeps that export. NOT added to auditConfig.ignoreGhsas: a patched,
+  # compatible release exists. Pinned exact to the patched release.
+  unzipper: 0.12.4
   # GHSA-rgj7-g3m4-5g8c: libheif vulnerabilities (GHSA-g89c-p67h-r497,
   # GHSA-2jg2-4ch7-h545) reachable through sharp's bundled libvips. Patched
   # >=0.35.4. Reached only through next’s OPTIONAL dependency — next 16.3.4
