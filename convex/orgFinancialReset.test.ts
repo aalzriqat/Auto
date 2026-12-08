@@ -640,8 +640,9 @@ describe("resetOrgFinancialData", () => {
     // exact new result references; this does not add legacy supplier AP or change
     // inventory/CRM/people/config retention. payrollItems moved, not duplicated.
     // SCRUM-455 D-3 deletes the deal parent with its sales and applications.
-    expect(RESET_TABLES_FOR_TEST).toHaveLength(75);
-    expect(new Set(RESET_TABLES_FOR_TEST).size).toBe(75);
+    // 75 -> 76 (SCRUM-1068): `financeCompanyForwardSetOffRequests`, a per-deal record whose parent `financeApplications` the reset clears.
+    expect(RESET_TABLES_FOR_TEST).toHaveLength(76);
+    expect(new Set(RESET_TABLES_FOR_TEST).size).toBe(76);
     expect(RESET_TABLES_FOR_TEST).toContain("commercialDeals");
     expect(RESET_TABLES_FOR_TEST).toContain("openingCommissionLiabilities");
     expect(RESET_TABLES_FOR_TEST).toContain("openingPayablePayments");
