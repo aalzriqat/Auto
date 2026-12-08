@@ -35,7 +35,7 @@ export const financeSetOffScreenMessages = defineBilingualMessages({
   // --- pending -----------------------------------------------------------------------------------------------
   SetOffPendingTitle: ["Set-off waiting for approval", "مقاصة بانتظار الاعتماد"],
   SetOffAmountLabel: ["Set off", "مبلغ المقاصة"],
-  SetOffRequestedBy: ["Requested by", "طلبها"],
+  SetOffRequestedBy: ["Requested by", "مقدّم الطلب"],
   SetOffRequestedAt: ["Requested on", "تاريخ الطلب"],
   SetOffAdviceShort: ["Settlement advice", "إشعار التسوية"],
   SetOffRequesterUnknown: ["Unknown user", "مستخدم غير معروف"],
