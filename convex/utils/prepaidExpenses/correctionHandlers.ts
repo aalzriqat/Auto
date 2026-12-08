@@ -5,7 +5,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
 import { requireOwnedRow, requireTenantAuth } from "../tenancy";
 import { PERMISSIONS, isSystemOwnerRole } from "../permissions";
-import { requirePlanFeature as requireFeature } from "../subscriptionFeatures";
+import { requirePlanFeature } from "../subscriptionFeatures";
 import { auditLog } from "../financialAuditWriter";
 import { notifyFinanceManagers, notifyUser, getActorName } from "../notifications";
 import type { PaymentMethod } from "../paymentMethods";
@@ -23,7 +23,7 @@ import { applyScheduleCorrection } from "./applyScheduleCorrection";
 
 export async function getRemainingRefundableTaxMinorHandler(ctx: QueryCtx, args: { orgId: Id<"organizations">; scheduleId: Id<"prepaidExpenseSchedules"> }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const schedule = await ctx.db.get(args.scheduleId);
   if (!schedule || schedule.orgId !== args.orgId) {
@@ -35,7 +35,7 @@ export async function getRemainingRefundableTaxMinorHandler(ctx: QueryCtx, args:
 
 export async function listRefundBankOptionsHandler(ctx: QueryCtx, args: { orgId: Id<"organizations">; scheduleId: Id<"prepaidExpenseSchedules"> }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
   const schedule = await requireOwnedRow(ctx, args.orgId, "prepaidExpenseSchedules", args.scheduleId, "Prepaid schedule not found in this organization.");
   await requireExpenseBackedCorrection(ctx, schedule);
   return await listEligibleBanks(ctx, args.orgId, schedule.currency);
@@ -56,7 +56,7 @@ export async function correctScheduleHandler(ctx: MutationCtx, args: {
     idempotencyKey: string;
   }) {
   const { user, role } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const reason = args.reason.trim();
   if (!reason) throw new ConvexError("A reason is required for a schedule correction.");
@@ -191,7 +191,7 @@ export async function correctScheduleHandler(ctx: MutationCtx, args: {
 
 export async function listPendingCorrectionRequestsHandler(ctx: QueryCtx, args: { orgId: Id<"organizations"> }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const requests = await ctx.db
     .query("prepaidCorrectionRequests")
@@ -216,7 +216,7 @@ export async function listPendingCorrectionRequestsHandler(ctx: QueryCtx, args: 
 
 export async function approveCorrectionRequestHandler(ctx: MutationCtx, args: { orgId: Id<"organizations">; requestId: Id<"prepaidCorrectionRequests">; decisionNote?: string }) {
   const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const request = await requireOwnedRow(ctx, args.orgId, "prepaidCorrectionRequests", args.requestId, "Correction request not found in this organization.");
   if (request.status !== "PENDING") {
@@ -271,7 +271,7 @@ export async function approveCorrectionRequestHandler(ctx: MutationCtx, args: { 
 
 export async function rejectCorrectionRequestHandler(ctx: MutationCtx, args: { orgId: Id<"organizations">; requestId: Id<"prepaidCorrectionRequests">; decisionNote?: string }) {
   const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const request = await ctx.db.get(args.requestId);
   if (!request || request.orgId !== args.orgId) {
@@ -309,7 +309,7 @@ export async function rejectCorrectionRequestHandler(ctx: MutationCtx, args: { o
 
 export async function listCorrectionsHandler(ctx: QueryCtx, args: { orgId: Id<"organizations">; scheduleId: Id<"prepaidExpenseSchedules"> }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const rows = await ctx.db
     .query("prepaidScheduleCorrections")

@@ -6,8 +6,6 @@ import type { Id } from "../../_generated/dataModel";
 import { toYearMonth } from "../expenseAmortization";
 import { resolvePrepaidScheduleSource } from "../openingPrepaidBasis";
 
-// ─── Schedule lifecycle helpers (called from expenses.ts, mutation context) ───
-
 /**
  * Creates the amortization schedule for a freshly-posted prepaid expense.
  * Idempotent per expense: a retry (e.g. a re-posted expense) reuses the

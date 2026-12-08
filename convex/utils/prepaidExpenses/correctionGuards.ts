@@ -121,8 +121,6 @@ export async function requireUsableCorrectionAccountingDate(
   }
 }
 
-// ─── Corrections: partial refund / non-refundable write-off / term change ────
-
 /**
  * How much input VAT is still eligible to be refunded against this schedule:
  * the source expense's own original taxAmount, minus whatever VAT this

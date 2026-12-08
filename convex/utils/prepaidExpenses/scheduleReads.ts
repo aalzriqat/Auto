@@ -8,12 +8,12 @@ import { postedAmortizationByScheduleId } from "../prepaidRecognitionEvents";
 import { resolvePrepaidScheduleSource } from "../openingPrepaidBasis";
 import { requireTenantAuth } from "../tenancy";
 import { PERMISSIONS } from "../permissions";
-import { requirePlanFeature as requireFeature } from "../subscriptionFeatures";
+import { requirePlanFeature } from "../subscriptionFeatures";
 import { catchUpPrepaidSchedule } from "./recognition";
 
 export async function retryAmortizationFailureHandler(ctx: MutationCtx, args: { orgId: Id<"organizations">; scheduleId: Id<"prepaidExpenseSchedules"> }) {
   const { user } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const schedule = await ctx.db.get(args.scheduleId);
   if (!schedule || schedule.orgId !== args.orgId) {
@@ -54,7 +54,7 @@ export async function retryAmortizationFailureHandler(ctx: MutationCtx, args: { 
 
 export async function listOpenFailuresHandler(ctx: QueryCtx, args: { orgId: Id<"organizations">; scheduleId: Id<"prepaidExpenseSchedules"> }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const rows = await ctx.db
     .query("prepaidAmortizationFailures")
@@ -67,7 +67,7 @@ export async function listOpenFailuresHandler(ctx: QueryCtx, args: { orgId: Id<"
 
 export async function listSchedulesHandler(ctx: QueryCtx, args: { orgId: Id<"organizations">; status?: "ACTIVE" | "FULLY_AMORTIZED" | "CANCELLED" }) {
   await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.VIEW_FINANCE]);
-  await requireFeature(ctx, args.orgId, "accounting");
+  await requirePlanFeature(ctx, args.orgId, "accounting");
 
   const rows = await ctx.db
     .query("prepaidExpenseSchedules")
