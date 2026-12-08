@@ -36,7 +36,8 @@ import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { acquireVehicle, consumeRootForSale } from "./commitments";
+import { acquireVehicle } from "./commitments";
+import { consumeRootForSale } from "./utils/commitmentWriters";
 import { COMMITMENT_AUTHORITY_V1 } from "./utils/commitmentKernel";
 import { ORGANIZATION_DELETION_STEPS } from "./adminOrgs";
 import {

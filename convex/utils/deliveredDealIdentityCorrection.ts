@@ -1,7 +1,8 @@
 import { ConvexError } from "convex/values";
-import {
-  acquireVehicle, hasLiveCommitmentBasis, releaseRootForDeliveredIdentityCorrection, resolveOwnership,
-} from "../commitments";
+import { acquireVehicle } from "../commitments";
+import { hasLiveCommitmentBasis } from "./commitments/liveBasis";
+import { releaseRootForDeliveredIdentityCorrection } from "./commitmentWriters";
+import { resolveOwnership } from "./commitments/ownership";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { beginUserRun, requireDecisionContext } from "./commitmentKernel";

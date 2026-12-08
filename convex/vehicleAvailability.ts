@@ -3,7 +3,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS } from "./utils/permissions";
-import { resolveOwnership } from "./commitments";
+import { resolveOwnership } from "./utils/commitments/ownership";
 import { IN_FLIGHT_FINANCE_STATUSES } from "./utils/financeStatuses";
 import { isVehicleDeleted, isVehicleHeldOutOfSale } from "./utils/vehicleLiveness";
 

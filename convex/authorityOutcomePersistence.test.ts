@@ -20,7 +20,7 @@ import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { acquireVehicle, consumeRootForSale } from "./commitments";
+import { acquireVehicle } from "./commitments"; import { consumeRootForSale } from "./utils/commitmentWriters";
 import { observeClaimed, makeDue } from "../test-utils/outboxWork";
 import { COMMITMENT_AUTHORITY_V1 } from "./utils/commitmentKernel";
 

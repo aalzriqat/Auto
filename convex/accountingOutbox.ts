@@ -52,10 +52,12 @@ import {
   AUTHORITY_SEVERITY,
   authorityOutcomeDetail,
   DeferredAuthorityOutcome,
-  probeCanonicalHold,
+} from "./utils/commitments/authorityOutcomes";
+import { probeCanonicalHold } from "./utils/commitments/liveBasis";
+import {
   restoreAuthorityAfterReversal,
   settleAuthorityAfterReversal,
-} from "./commitments";
+} from "./utils/commitments/authorityAfterReversal";
 import { beginSystemRun, tryDecisionContext } from "./utils/commitmentKernel";
 import { reinstateDirectDepositHold } from "./utils/commitmentWriters";
 import { checkPostingAllowed } from "./accountingPeriods";
@@ -926,9 +928,7 @@ async function summariseAuthorityOnEvent(
 // defect returning.
 
 /**
- * Re-exported from `commitments.ts`, where it is DEFINED, beside the taxonomy
- * it ranks. Both cancellation paths need this order and two copies of it would
- * be two opinions about which condition is worse.
+ * Re-exported from `utils/commitments/authorityOutcomes.ts`, where it is DEFINED, beside the taxonomy it ranks. Both cancellation paths need this order and two copies of it would be two opinions about which condition is worse.
  */
 export { AUTHORITY_SEVERITY };
 

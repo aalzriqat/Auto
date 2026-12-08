@@ -16,7 +16,7 @@ import { convexTestWithComponents } from "../test-utils/convexTest";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { Id } from "./_generated/dataModel";
-import { acquireVehicle, IN_FLIGHT_FINANCE_STATUSES } from "./commitments";
+import { acquireVehicle } from "./commitments";
 import {
   AuthorityDecisionContext,
   beginUserRun,
@@ -24,7 +24,6 @@ import {
   requireDecisionContext,
 } from "./utils/commitmentKernel";
 import { resolveCanonicalBinding, SourceRef } from "./utils/commitmentSources";
-import { IN_FLIGHT_FINANCE_STATUSES as SHARED_STATUSES } from "./utils/financeStatuses";
 
 vi.mock("./rateLimit", () => ({
   rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }) },
@@ -137,15 +136,6 @@ async function holdRow(
     })
   );
 }
-
-describe("one finance-status definition", () => {
-  test("the authority re-exports the shared list rather than copying it", () => {
-    // ⚠️ IDENTITY, NOT EQUALITY. Two arrays with the same contents is exactly
-    // the state a drift test reports after the damage is done; the same array
-    // object cannot drift at all.
-    expect(IN_FLIGHT_FINANCE_STATUSES).toBe(SHARED_STATUSES);
-  });
-});
 
 describe("initial acquisition stamps its pointer", () => {
   test("a reservation names its episode as soon as the claim exists", async () => {

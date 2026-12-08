@@ -43,10 +43,8 @@ import { amountExcludingApprovedBalance, approvedBalanceForCompletion, settleApp
 import { IN_FLIGHT_FINANCE_STATUSES } from "./financeStatuses";
 import { assertNoPendingDepositRequest } from "./depositRequestGuards";
 import { assertOperatedDealMode, FINANCED_SALE_REQUIRES_DEAL_MESSAGE } from "./dealModes";
-import {
-  assertSaleMayCompleteForVehicle,
-  consumeRootForSale,
-} from "../commitments";
+import { assertSaleMayCompleteForVehicle } from "./commitments/liveBasis";
+import { consumeRootForSale } from "./commitmentWriters";
 import {
   hookSaleCompleted,
   hookCommissionAccrued,
