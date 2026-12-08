@@ -41,14 +41,18 @@ export function findOnBooks(proof: ForwardProof, forwardId: Id<"financeCompanyFo
  * whole mutation, queue row included, rolls back. Only then is the allocation reversed, the payment voided and
  * `reversedAt` stamped.
  */
-async function settleSetOffVoid(
-  ctx: MutationCtx,
-  args: { app: Doc<"financeApplications">; row: Doc<"financeCompanyForwards">; actorId: Id<"users">; now: number }
-): Promise<void> {
-  const { app, row, actorId, now } = args;
-  const proof = await deriveForwardState(ctx, app);
-  if (findOnBooks(proof, row._id)?.state !== "REVERSED") refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
+type SetOffShape = { payment: Doc<"canonicalPayments">; active: Doc<"paymentAllocations">[] };
 
+/**
+ * The payment and allocations a VOID would reverse must be exactly the set-off's own: the versioned payment, settled,
+ * for this amount, allocated in full. Read BEFORE any write, so a shape that is not provable is refused with the named
+ * code and nothing is attempted (never a plain sentence from a later helper).
+ */
+async function proveSetOffShape(
+  ctx: MutationCtx,
+  app: Doc<"financeApplications">,
+  row: Doc<"financeCompanyForwards">
+): Promise<SetOffShape> {
   const payment = await ctx.db
     .query("canonicalPayments")
     .withIndex("by_org_idempotency", (q) => q.eq("orgId", app.orgId).eq("idempotencyKey", setOffPaymentKey(app._id, row.version)))
@@ -65,6 +69,17 @@ async function settleSetOffVoid(
   if (active.length === 0 || active.reduce((sum, allocation) => sum + allocation.amountMinor, 0) !== row.amountMinor) {
     refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
   }
+  return { payment, active };
+}
+
+async function settleSetOffVoid(
+  ctx: MutationCtx,
+  args: { app: Doc<"financeApplications">; row: Doc<"financeCompanyForwards">; shape: SetOffShape; actorId: Id<"users">; now: number }
+): Promise<void> {
+  const { app, row, shape, actorId, now } = args;
+  const { payment, active } = shape;
+  const proof = await deriveForwardState(ctx, app);
+  if (findOnBooks(proof, row._id)?.state !== "REVERSED") refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
   for (const allocation of active) {
     await reverseAllocation(ctx, { orgId: app.orgId, allocationId: allocation._id, actorId });
   }
@@ -106,6 +121,7 @@ export async function reverseForward(
   const proof = await deriveForwardState(ctx, app, isUnfinalized(app) ? FORWARD_VERSIONS_ONLY : undefined);
   const version = findOnBooks(proof, row._id);
   const allowed = args.kind === "RETURNED" || setOff ? ["ON_BOOKS"] : ["ON_BOOKS", "POSTING_PENDING", "POSTING_FAILED"];
+  if (setOff && (version === undefined || !allowed.includes(version.state))) refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
   if (version === undefined || !allowed.includes(version.state)) {
     throw new ConvexError(
       args.kind === "RETURNED"
@@ -113,6 +129,7 @@ export async function reverseForward(
         : "Only a payment that is recorded and not yet reversed can be taken back. An accountant reviews the deal."
     );
   }
+  const shape = setOff ? await proveSetOffShape(ctx, app, row) : undefined;
   const now = Date.now();
   await ctx.db.patch(row._id, {
     reversalRequestedAt: now,
@@ -132,8 +149,8 @@ export async function reverseForward(
     // A late reversal posts on the first open day; the actual date stays on the row.
     reversalDate: now,
   });
-  if (setOff) {
-    await settleSetOffVoid(ctx, { app, row: { ...row, reverseReason: args.reason }, actorId: args.actorId, now });
+  if (shape !== undefined) {
+    await settleSetOffVoid(ctx, { app, row: { ...row, reverseReason: args.reason }, shape, actorId: args.actorId, now });
     return row._id;
   }
   if (outcome === "REVERSED" || outcome === "NOT_POSTED") {

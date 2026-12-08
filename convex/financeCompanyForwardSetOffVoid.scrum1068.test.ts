@@ -84,6 +84,28 @@ describe("SCRUM-1068 D7 - VOID of a set-off is one person, one transaction, and 
     expect(await dbSnapshot(d.s.t, WRITES)).toEqual(before);
   });
 
+  test("a VOID whose payment or allocation is not exactly the set-off's own is refused with the named code before any write", async () => {
+    const d = await approvedSetOffDeal("v3b", MODULES);
+    const key = setOffPaymentKey(d.applicationId, 2);
+    const receivable = (await financeReceivableOf(d.s, d.applicationId))!;
+    const [allocation] = await activeAllocationsOf(d.s, receivable._id);
+    const before = await dbSnapshot(d.s.t, WRITES);
+    // 1. the payment is not settled any more
+    const payment = (await paymentByKey(d.s, key))!;
+    await d.s.t.run((ctx) => ctx.db.patch(payment._id, { status: "VOIDED" }));
+    const voided = await dbSnapshot(d.s.t, WRITES);
+    expect(await refusalCode(voidForward(d.s, d.applicationId, d.approved.forwardId))).toBe("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
+    expect(await dbSnapshot(d.s.t, WRITES)).toEqual(voided);
+    // 2. the payment is right but its allocation is already reversed
+    await d.s.t.run(async (ctx) => {
+      await ctx.db.patch(payment._id, { status: "SETTLED" });
+      await ctx.db.patch(allocation._id, { status: "REVERSED" });
+    });
+    const reversed = await dbSnapshot(d.s.t, WRITES);
+    expect(await refusalCode(voidForward(d.s, d.applicationId, d.approved.forwardId))).toBe("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
+    expect(await dbSnapshot(d.s.t, WRITES)).toEqual(reversed);
+    expect(reversed).not.toEqual(before); // the tampering itself is what the two snapshots differ by
+  });
   test("a set-off is never 'returned': refused through the report-returned door, the state unchanged", async () => {
     const d = await approvedSetOffDeal("v4", MODULES);
     const before = await dbSnapshot(d.s.t, WRITES);
