@@ -92,7 +92,6 @@
     "convex/aggregates.ts": 1060,
     "convex/applications.ts": 6640,
     "convex/changelog.ts": 1648,
-    "convex/commitments.ts": 2944,
     "convex/crons.ts": 1229,
     "convex/customers.ts": 901,
     "convex/dashboard.ts": 1769,
