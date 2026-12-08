@@ -10,7 +10,7 @@ import { dbSnapshot } from "../test-utils/dbSnapshot";
 import { downgradeToV2, finalizeAsOwner, payForwardAsOwner, readyDeal, refusalDataOf } from "../test-utils/financedDealFixture";
 import {
   FORWARD, G, RECEIPT, activeAllocationsOf, approveSetOff, approvedSetOffDeal, cancelSetOffRequest, dueSetOffDeal, financeReceivableOf,
-  forwardRowsOf, netByAccount, paymentByKey, putFinanceCheque, receiveFromFinanceCompany, requestSetOff, seedSetOffDealership,
+  forwardRowsOf, netByAccount, paymentByKey, putFinanceCheque, receiveFromFinanceCompany, registerFinanceCheque, requestSetOff, seedSetOffDealership, voidForward,
 } from "../test-utils/financeSetOffFixture";
 import { postDomainEvent } from "./accounting/workflow/posting";
 import { forwardPostKey, deriveForwardState } from "./utils/financeCompanyForward";
@@ -344,24 +344,63 @@ describe("SCRUM-1068 D6 - the receipt after a set-off is exactly G - F", () => {
     expect(await refusalCode(receiveFromFinanceCompany(s, applicationId, RECEIPT))).toBe("FORWARD_SET_OFF_RECEIPT_SHAPE");
   });
 
-  test("a returned cheque reverses only the receipt: the set-off survives and a new receipt of G - F is accepted", async () => {
+  test("a set-off payment under a foreign key is not the set-off: the receipt is refused with the shape error", async () => {
+    const { s, applicationId } = await approvedSetOffDeal("d3k", MODULES);
+    const receivable = (await financeReceivableOf(s, applicationId))!;
+    const [own] = await activeAllocationsOf(s, receivable._id);
+    await s.t.run(async (ctx) => {
+      // The set-off's own allocation is gone; a stranger of the same method and amount sits in its place under another key.
+      await ctx.db.patch(own._id, { status: "REVERSED" });
+      const strangerId = await ctx.db.insert("canonicalPayments", {
+        orgId: s.orgId, direction: "IN", method: "FINANCE_SET_OFF", amountMinor: FORWARD, currency: "JOD", scale: 1_000, status: "SETTLED",
+        idempotencyKey: "finance_set_off_stranger_v2", createdBy: s.owner.userId, createdAt: Date.now(),
+      });
+      await ctx.db.insert("paymentAllocations", {
+        orgId: s.orgId, paymentId: strangerId, receivableDocumentId: receivable._id, amountMinor: FORWARD, currency: "JOD", scale: 1_000,
+        allocationDate: Date.now(), status: "ACTIVE", createdBy: s.owner.userId, createdAt: Date.now(),
+      });
+    });
+    expect(await refusalCode(receiveFromFinanceCompany(s, applicationId, RECEIPT))).toBe("FORWARD_SET_OFF_RECEIPT_SHAPE");
+    expect((await s.t.run((ctx) => ctx.db.get(applicationId)))?.disbursedAt).toBeUndefined();
+  });
+
+  test("a returned cheque reverses only the receipt: the set-off survives, and the replacement goes VOID, correct, register G - F, set off again, receive", async () => {
     const d = await dueSetOffDeal("d4", MODULES);
-    const chequeId = await putFinanceCheque(d.s, d.applicationId, RECEIPT);
+    const chequeId = await registerFinanceCheque(d.s, d.applicationId, "CHQ-1068-1");
     const requestId = await requestSetOff(d.s, d.applicationId);
-    await approveSetOff(d.s, requestId);
+    const approved = await approveSetOff(d.s, requestId);
     await receiveFromFinanceCompany(d.s, d.applicationId, RECEIPT);
     await d.s.owner.as.mutation(api.applications.returnFinanceDisbursementCheque, {
       orgId: d.s.orgId, applicationId: d.applicationId, chequeId, returnReason: "Bank returned: insufficient funds", idempotencyKey: crypto.randomUUID(),
     });
     const receivable = (await financeReceivableOf(d.s, d.applicationId))!;
-    const live = await activeAllocationsOf(d.s, receivable._id);
-    expect(live.map((a) => a.amountMinor)).toEqual([FORWARD]);
+    expect((await activeAllocationsOf(d.s, receivable._id)).map((a) => a.amountMinor)).toEqual([FORWARD]);
     expect(receivable.status).toBe("PARTIALLY_PAID");
     const proof = await d.s.t.run(async (ctx) => deriveForwardState(ctx, (await ctx.db.get(d.applicationId))!));
     expect(proof.state).toBe("SETTLED");
-    await putFinanceCheque(d.s, d.applicationId, RECEIPT, "CHQ-1068-2");
+    // The replacement cheque cannot be registered directly: the live set-off allocation refuses the correction.
+    const correct = () =>
+      d.s.owner.as.mutation(api.applications.correctExpectedPayment, { orgId: d.s.orgId, applicationId: d.applicationId, reason: "Replace the returned cheque" });
+    expect(await refused(correct())).toBe(true);
+    // The path through the real doors: VOID the set-off, correct the expected payment, register G - F, set off again, receive G - F.
+    await voidForward(d.s, d.applicationId, approved.forwardId);
+    await registerFinanceCheque(d.s, d.applicationId, "CHQ-1068-2");
+    const again = await approveSetOff(d.s, await requestSetOff(d.s, d.applicationId));
+    expect(again.version).toBeGreaterThan(approved.version);
+    expect(setOffPaymentKey(d.applicationId, again.version)).not.toBe(setOffPaymentKey(d.applicationId, approved.version));
     await receiveFromFinanceCompany(d.s, d.applicationId, RECEIPT, undefined, 2);
     expect((await financeReceivableOf(d.s, d.applicationId))?.status).toBe("PAID");
+  });
+
+  test("cancelling a CLOSED deal with a live set-off is refused, and nothing changes", async () => {
+    const { s, applicationId } = await approvedSetOffDeal("d5", MODULES);
+    const before = await dbSnapshot(s.t, [...WRITES, "financeApplications", "sales"]);
+    const cancel = s.owner.as.mutation(api.applications.cancelApplication, {
+      orgId: s.orgId, applicationId, reason: "Customer withdrew.", idempotencyKey: crypto.randomUUID(),
+    });
+    expect(await refusalCode(cancel)).toBe("FORWARD_CANCEL_ON_BOOKS");
+    expect(await dbSnapshot(s.t, [...WRITES, "financeApplications", "sales"])).toEqual(before);
+    expect((await s.t.run((ctx) => ctx.db.get(applicationId)))?.status).toBe("CLOSED");
   });
 });
 

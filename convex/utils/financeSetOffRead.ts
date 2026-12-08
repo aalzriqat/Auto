@@ -17,7 +17,7 @@ import { SET_OFF_PAYMENT_METHOD, isSetOffMethod, setOffPaymentKey } from "./fina
  */
 
 /** The most allocations one finance receivable may carry before the set-off shape is "cannot tell". */
-const MAX_RECEIVABLE_ALLOCATIONS = 50;
+export const MAX_RECEIVABLE_ALLOCATIONS = 50;
 
 /** The set-off version that is on the books or unsettled (a REVERSED version is gone). */
 export function liveSetOffVersion(proof: ForwardProof): ForwardVersionProof | undefined {

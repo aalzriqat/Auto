@@ -99,7 +99,7 @@ export async function hookFinanceCompanyForwardReversed(
 }
 
 /**
- * SCRUM-1068: posts the SET-OFF of forward version ersion - Dr AP-Finance F / Cr AR-Finance F, no cash line.
+ * SCRUM-1068: posts the SET-OFF of forward version version - Dr AP-Finance F / Cr AR-Finance F, no cash line.
  * Dated at the approval instant (occurredAt). Both accounts are REQUIRED system keys, so an unmapped one QUEUES
  * the event instead of throwing; the caller must read the books back and refuse unless it is POSTED.
  */

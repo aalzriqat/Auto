@@ -106,7 +106,14 @@ The screen change ships in the screen PR, after the backend is deployed.
   - its allocated amount equals the version amount, which equals the forward due.
 - **What it accepts and posts.** It accepts, posts and allocates exactly G − F (10,700 for D-000024).
 - **Afterwards.** The receivable's `originalAmountMinor` stays G, and its outstanding is 0.
-- **Returned cheque.** A returned finance-company cheque reverses only the receipt payment's allocations (existing behaviour), so the set-off survives a returned cheque. The receivable is then PARTIALLY_PAID in the set-off shape again, and a new receipt of G − F is accepted.
+- **Returned cheque.** A returned finance-company cheque reverses only the receipt payment's allocations (existing behaviour), so the set-off survives and the receivable is PARTIALLY_PAID in the set-off shape again. The replacement cheque cannot be registered directly: `correctExpectedPayment` refuses while any allocation is active, the set-off's included. The path through the real doors is:
+  1. VOID the set-off;
+  2. correct the expected payment;
+  3. register the replacement at G − F;
+  4. request and approve the set-off again, under a new version and a new payment;
+  5. confirm the receipt of G − F.
+
+  This is recorded as a decision (seat round 1, B2). It is rare, because it needs a cheque deal with a set-off, and every step is recoverable. Letting `correctExpectedPayment` accept the exact set-off shape is left as a follow-up. No money state is wrong on the detour.
 
 ### D7. Reversal lives inside `reverseForward`
 

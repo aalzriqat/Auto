@@ -163,6 +163,23 @@ export async function putFinanceCheque(
   });
 }
 
+/**
+ * The cheque as an operator puts it on file through the real doors: the expected payment is withdrawn first when one is
+ * already registered, then a finance-company cheque of face G - F is registered. Returns the new cheque's id.
+ */
+export async function registerFinanceCheque(s: SetOffSeed, applicationId: Id<"financeApplications">, chequeNumber: string) {
+  const app = await s.t.run((ctx) => ctx.db.get(applicationId));
+  if (app?.expectedPaymentRegisteredAt || app?.expectedPaymentMethod) {
+    await s.owner.as.mutation(api.applications.correctExpectedPayment, { orgId: s.orgId, applicationId, reason: "Replace the expected payment." });
+  }
+  await s.owner.as.mutation(api.applications.registerExpectedPayment, {
+    orgId: s.orgId, applicationId, method: "CHEQUE", expectedDate: Date.now(), chequeDetails: { bank: "Arab Bank", chequeNumber },
+    faceAmount: (RECEIPT / 1_000).toFixed(3),
+  });
+  const cheques = await s.t.run((ctx) => ctx.db.query("postDatedCheques").collect());
+  return cheques.find((c) => c.applicationId === applicationId && c.chequeNumber === chequeNumber && c.status === "HELD")!._id;
+}
+
 /** Net debit-positive movement per system account across EVERY journal line of the org (zeroes dropped). */
 export async function glNet(s: SetOffSeed) {
   return await s.t.run(async (ctx) => {

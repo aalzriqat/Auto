@@ -7,6 +7,7 @@ import { isServerDerivedPlanVersion, planVersionOf } from "../../utils/financedS
 import { MAX_FORWARD_VERSIONS, deriveForwardState, forwardPostKey } from "../../utils/financeCompanyForward";
 import { SET_OFF_EVENT, SET_OFF_PAYMENT_METHOD, setOffPaymentKey } from "../../utils/financeSetOffKeys";
 import { refuseSetOff } from "../../utils/financeSetOffMessages";
+import { MAX_RECEIVABLE_ALLOCATIONS } from "../../utils/financeSetOffRead";
 import { chequesForApplication, isLiveFcCheque } from "../../utils/fcCheque";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
 import { isMinorAmount } from "../../utils/financingEconomics";
@@ -72,16 +73,17 @@ export async function assertSetOffEligible(ctx: QueryCtx, app: Doc<"financeAppli
       q.eq("orgId", app.orgId).eq("sourceType", FINANCE_APP_RECEIVABLE_SOURCE).eq("sourceId", app._id)
     )
     .unique();
-  const allocations =
+  // Every allocation is read, reversed ones included, so an active one cannot hide behind them; too many to read is refused.
+  const read =
     receivable === null
       ? []
-      : (
-          await ctx.db
-            .query("paymentAllocations")
-            .withIndex("by_receivable", (q) => q.eq("receivableDocumentId", receivable._id))
-            .take(2)
-        ).filter((allocation) => allocation.status === "ACTIVE");
+      : await ctx.db
+          .query("paymentAllocations")
+          .withIndex("by_receivable", (q) => q.eq("receivableDocumentId", receivable._id))
+          .take(MAX_RECEIVABLE_ALLOCATIONS + 1);
+  const allocations = read.filter((allocation) => allocation.status === "ACTIVE");
   if (
+    read.length > MAX_RECEIVABLE_ALLOCATIONS ||
     receivable === null ||
     receivable.status !== "OPEN" ||
     receivable.originalAmountMinor !== recognisedMinor ||

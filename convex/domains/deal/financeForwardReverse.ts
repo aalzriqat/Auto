@@ -11,6 +11,7 @@ import {
 } from "../../utils/financeCompanyForward";
 import { SET_OFF_PAYMENT_METHOD, isSetOffMethod, setOffPaymentKey } from "../../utils/financeSetOffKeys";
 import { refuseSetOff } from "../../utils/financeSetOffMessages";
+import { MAX_RECEIVABLE_ALLOCATIONS } from "../../utils/financeSetOffRead";
 import { auditLog } from "../../utils/financialAuditWriter";
 import { reverseAllocation } from "../../utils/subledgerAllocations";
 
@@ -60,13 +61,12 @@ async function proveSetOffShape(
   if (payment === null || payment.method !== SET_OFF_PAYMENT_METHOD || payment.status !== "SETTLED" || payment.amountMinor !== row.amountMinor) {
     refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
   }
-  const active = (
-    await ctx.db
-      .query("paymentAllocations")
-      .withIndex("by_payment", (q) => q.eq("paymentId", payment._id))
-      .take(10)
-  ).filter((allocation) => allocation.status === "ACTIVE");
-  if (active.length === 0 || active.reduce((sum, allocation) => sum + allocation.amountMinor, 0) !== row.amountMinor) {
+  const read = await ctx.db
+    .query("paymentAllocations")
+    .withIndex("by_payment", (q) => q.eq("paymentId", payment._id))
+    .take(MAX_RECEIVABLE_ALLOCATIONS + 1);
+  const active = read.filter((allocation) => allocation.status === "ACTIVE");
+  if (read.length > MAX_RECEIVABLE_ALLOCATIONS || active.length === 0 || active.reduce((sum, allocation) => sum + allocation.amountMinor, 0) !== row.amountMinor) {
     refuseSetOff("FORWARD_SET_OFF_REVERSAL_UNPROVEN");
   }
   return { payment, active };
