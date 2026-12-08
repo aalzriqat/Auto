@@ -108,3 +108,51 @@ describe("SCRUM-1068 D13 - pending request read on the cockpit", () => {
     expect((await cockpitAs(d, d.s.owner.as))?.pendingForwardSetOff).toBeNull();
   });
 });
+
+/** A member of the deal's org holding `permissions`, optionally flagged as the system owner role. */
+async function memberWith(d: Deal, tag: string, permissions: string[], ownerFlag: boolean): Promise<Viewer> {
+  const clerkId = `p_${tag}`;
+  await d.s.t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId, email: `${clerkId}@example.com`, name: tag });
+    const roleId = await ctx.db.insert("roles", { orgId: d.s.orgId, name: `P_${tag}`, permissions, isSystemOwnerRole: ownerFlag });
+    await ctx.db.insert("memberships", { orgId: d.s.orgId, userId, roleId });
+  });
+  return d.s.t.withIdentity({ subject: clerkId, clerkId });
+}
+
+describe("SCRUM-1068 D13 - the owner branches and door parity (mutation-proof)", () => {
+  test("an owner-flagged role whose stored permissions lack the pair requests through the door and is shown the request as the requester", async () => {
+    const d = await dueSetOffDeal("q1", MODULES);
+    const thinOwner = await memberWith(d, "thinowner", ["view:sales"], true);
+    const requestId = await requestSetOff(d.s, d.applicationId, { as: thinOwner });
+    const seen = (await cockpitAs(d, thinOwner))?.pendingForwardSetOff;
+    expect(seen?.requestId).toBe(requestId);
+    expect(seen?.viewerIsRequester).toBe(true);
+  });
+
+  test("the fixture owner who requested is told viewerIsRequester is true (no owner exemption from the second-person hint)", async () => {
+    const d = await dueSetOffDeal("q2", MODULES);
+    await requestSetOff(d.s, d.applicationId);
+    expect((await cockpitAs(d, d.s.owner.as))?.pendingForwardSetOff?.viewerIsRequester).toBe(true);
+  });
+
+  test("cockpit visibility equals whether the cancel door accepts the role, over owner flag x confirm x view finance", async () => {
+    const d = await dueSetOffDeal("q3", MODULES);
+    let combo = 0;
+    for (const ownerFlag of [true, false]) {
+      for (const confirm of [true, false]) {
+        for (const viewFinance of [true, false]) {
+          combo += 1;
+          const permissions = ["view:sales", ...(confirm ? ["confirm:finance_disbursement"] : []), ...(viewFinance ? ["view:finance"] : [])];
+          const member = await memberWith(d, `combo${combo}`, permissions, ownerFlag);
+          const requestId = await requestSetOff(d.s, d.applicationId);
+          const visible = (await cockpitAs(d, member))?.pendingForwardSetOff !== null;
+          const accepted = await cancelSetOffRequest(d.s, requestId, member).then(() => true, () => false);
+          expect({ ownerFlag, confirm, viewFinance, visible }).toEqual({ ownerFlag, confirm, viewFinance, visible: accepted });
+          expect(visible).toBe(ownerFlag || (confirm && viewFinance));
+          if (!accepted) await cancelSetOffRequest(d.s, requestId);
+        }
+      }
+    }
+  });
+});
