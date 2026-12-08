@@ -133,6 +133,7 @@ export const RESET_TABLES = [
   "depositCancellationPendings",
   "depositApplications",
   "financeCompanyForwardSlices",
+  "financeCompanyForwardSetOffRequests",
   "financeCompanyForwards",
   "depositVehicleHolds",
   "depositRequests",
@@ -245,7 +246,7 @@ export type ResetTable = (typeof RESET_TABLES)[number];
  */
 export const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   depositApplications: ["depositCancellationPendings"],
-  financeCompanyForwards: ["financeCompanyForwardSlices"],
+  financeCompanyForwards: ["financeCompanyForwardSlices", "financeCompanyForwardSetOffRequests"],
   depositVehicleHolds: ["commitmentAuthorityWork", "financeCompanyForwardSlices", "depositApplications", "depositCancellationPendings"],
   vehicleReservations: ["commitmentAuthorityWork"],
   vehicleCommitmentClaims: ["vehicleReservations", "depositVehicleHolds"],
@@ -261,7 +262,7 @@ export const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
     "depositCancellationPendings", "receivables", "collectionPayments", "postDatedCheques", "transactions",
     "socialPosts", "profitApprovalRequests"],
 
-  financeApplications: ["cashSaleBalanceApprovals", "vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwards",
+  financeApplications: ["cashSaleBalanceApprovals", "vehicleCommitmentClaims", "financeCompanyForwardSlices", "financeCompanyForwardSetOffRequests", "financeCompanyForwards",
     "financeAppraisals",
     "financeApplicationOverrides",
     "financeDealCustodyEntries",
@@ -396,6 +397,7 @@ export const RESET_ORG_INDEX: Record<ResetTable, string> = {
   depositApplications: "by_org",
   financeCompanyForwards: "by_org_application",
   financeCompanyForwardSlices: "by_org_forward",
+  financeCompanyForwardSetOffRequests: "by_org_application_status",
   vehicles: "by_org",
   vehicleLandedCosts: "by_org_vehicle",
   vehicleCostCorrections: "by_org_vehicle",

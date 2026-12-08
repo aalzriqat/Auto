@@ -18,6 +18,10 @@ export const dealUnwindMessages = defineBilingualMessages({
     "Only a finalized deal whose finance-company payment was received by bank transfer or cash can be unwound here. Nothing has been changed.",
     "لا يمكن التراجع من هنا إلا عن صفقة مكتملة استُلمت دفعة شركة التمويل فيها بتحويل بنكي أو نقداً. لم يتم تغيير أي شيء.",
   ],
+  ServerError_DEAL_UNWIND_SET_OFF_UNSUPPORTED: [
+    "This deal's payment to the finance company was settled by set-off, which cannot be unwound here yet. An accountant reviews the deal. Nothing has been changed.",
+    "تمت تسوية دفعة هذه الصفقة لشركة التمويل بالمقاصة، ولا يمكن التراجع عنها من هنا بعد. يراجع المحاسب الصفقة. لم يتم تغيير أي شيء.",
+  ],
   ServerError_DEAL_UNWIND_CHEQUE_DEAL: [
     "This deal was paid by cheque. Record the returned cheque from the deal page instead. Nothing has been changed.",
     "دُفعت هذه الصفقة بشيك. سجّل الشيك المرتجع من صفحة الصفقة بدلاً من ذلك. لم يتم تغيير أي شيء.",

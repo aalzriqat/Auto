@@ -17,8 +17,8 @@ import { FINANCE_EVIDENCE_DELETION_STEPS, PRE_DRAIN_TABLES } from "./utils/orgRe
 import { deletionRequestStatusValidator } from "./utils/orgDeletionStatus";
 import { countDeletedRows, type DeletedCounts, mergeDeletedCounts } from "./utils/orgDeletionCounts";
 import { addStorageCount, deleteStorageIds } from "./utils/orgDeletionStorage";
+import { ORG_DELETION_BATCH_SIZE, deleteDmConversationBatch, deleteLiveChatThreadBatch } from "./utils/orgDeletionChatBatches";
 
-const ORG_DELETION_BATCH_SIZE = 50;
 
 type DeletionRequestStatus = Doc<"organizationDeletionRequests">["status"];
 type OrgScopedDeletionStep = { kind: "orgRows"; table: TableNames; index: string };
@@ -226,6 +226,7 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   // SCRUM-724: standalone retained-credit refund requests. Appended last because
   // the order is pinned; nothing references these rows, so no pre-drain needed.
   { kind: "orgRows", table: "retainedCreditRefundRequests", index: "by_org" },
+  { kind: "orgRows", table: "financeCompanyForwardSetOffRequests", index: "by_org_application_status" },
   // SCRUM-411 P2-02: per-deposit provenance of a forward payment. Appended last
   // because the order is pinned; the index leads with orgId, so the read is a
   // prefix scan, and nothing references these rows.
@@ -622,96 +623,6 @@ async function deleteSocialPostsWithStorageBatch(ctx: MutationCtx, orgId: Id<"or
     counts.socialPosts = posts.length;
   }
   return counts;
-}
-
-async function deleteDmConversationBatch(ctx: MutationCtx, orgId: Id<"organizations">) {
-  const conversation = await ctx.db
-    .query("dmConversations")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .first();
-  if (!conversation) {
-    return {};
-  }
-
-  const counts: DeletedCounts = {};
-  let remaining = ORG_DELETION_BATCH_SIZE;
-
-  const messages = await ctx.db
-    .query("dmMessages")
-    .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
-    .take(remaining);
-  for (const message of messages) {
-    await ctx.db.delete(message._id);
-  }
-  if (messages.length > 0) {
-    counts.dmMessages = messages.length;
-    remaining -= messages.length;
-  }
-
-  if (remaining > 0) {
-    const participantStates = await ctx.db
-      .query("dmParticipantState")
-      .withIndex("by_conversation_user", (q) => q.eq("conversationId", conversation._id))
-      .take(remaining);
-    for (const state of participantStates) {
-      await ctx.db.delete(state._id);
-    }
-    if (participantStates.length > 0) {
-      counts.dmParticipantState = participantStates.length;
-    }
-  }
-
-  if (countDeletedRows(counts) > 0) {
-    return counts;
-  }
-
-  await ctx.db.delete(conversation._id);
-  return { dmConversations: 1 };
-}
-
-async function deleteLiveChatThreadBatch(ctx: MutationCtx, orgId: Id<"organizations">) {
-  const thread = await ctx.db
-    .query("liveChatThreads")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .first();
-  if (!thread) {
-    return {};
-  }
-
-  const counts: DeletedCounts = {};
-  let remaining = ORG_DELETION_BATCH_SIZE;
-
-  const messages = await ctx.db
-    .query("liveChatMessages")
-    .withIndex("by_thread", (q) => q.eq("threadId", thread._id))
-    .take(remaining);
-  for (const message of messages) {
-    await ctx.db.delete(message._id);
-  }
-  if (messages.length > 0) {
-    counts.liveChatMessages = messages.length;
-    remaining -= messages.length;
-  }
-
-  if (remaining > 0) {
-    const presenceRows = await ctx.db
-      .query("liveChatPresence")
-      .withIndex("by_thread_side", (q) => q.eq("threadId", thread._id))
-      .take(remaining);
-    for (const presence of presenceRows) {
-      await ctx.db.delete(presence._id);
-    }
-    if (presenceRows.length > 0) {
-      counts.liveChatPresence = presenceRows.length;
-    }
-  }
-
-  if (countDeletedRows(counts) > 0) {
-    return counts;
-  }
-
-  await ctx.db.delete(thread._id);
-  return { liveChatThreads: 1 };
 }
 
 async function runDeletionStep(ctx: MutationCtx, step: DeletionStep, orgId: Id<"organizations">, deletionProgress: { deferred: boolean }) {

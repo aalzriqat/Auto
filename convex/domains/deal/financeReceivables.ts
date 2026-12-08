@@ -4,6 +4,9 @@ import { type MutationCtx, type QueryCtx } from "../../_generated/server";
 import { type Doc, type Id } from "../../_generated/dataModel";
 import { toMinorUnits, assertSupportedDenomination } from "../../utils/money";
 import { manualPayerOf } from "../../utils/manualFinancePayer";
+import { deriveForwardState } from "../../utils/financeCompanyForward";
+import { liveSetOffVersion, readSetOffShape } from "../../utils/financeSetOffRead";
+import { refuseSetOff } from "../../utils/financeSetOffMessages";
 /** Source type for the canonical receivable owed by the finance company. */
 export const FINANCE_APP_RECEIVABLE_SOURCE = "finance_application";
 
@@ -156,9 +159,20 @@ export async function proveFinanceReceiptAuthority(
       "This deal carries no recorded figure for what the financing company owes the dealership, so a payment from the company cannot be checked against it and is not received.",
     );
   }
-  if (args.callerAmountMinor !== recognisedMinor) {
+  // SCRUM-1068 (D6): a forward settled by SET-OFF has already cleared F of what the company owes, so the
+  // company remits exactly G - F. Proven from the set-off's own allocation shape, never assumed: any other
+  // shape on the receivable is refused before a single write.
+  const setOff = liveSetOffVersion(await deriveForwardState(ctx, app));
+  let dueMinor = recognisedMinor;
+  if (setOff !== undefined) {
+    const shape =
+      setOff.state === "ON_BOOKS" ? await readSetOffShape(ctx, app, receivable, setOff) : null;
+    if (shape === null || receivable.status !== "PARTIALLY_PAID") refuseSetOff("FORWARD_SET_OFF_RECEIPT_SHAPE");
+    dueMinor = recognisedMinor - shape.amountMinor;
+  }
+  if (args.callerAmountMinor !== dueMinor) {
     throw new ConvexError(
-      `The amount received (${args.callerAmountMinor}) is not what this financing company owes the dealership on this deal (${recognisedMinor}).`,
+      `The amount received (${args.callerAmountMinor}) is not what this financing company owes the dealership on this deal (${dueMinor}).`,
     );
   }
   if (receivable.originalAmountMinor !== recognisedMinor) {
@@ -166,7 +180,7 @@ export async function proveFinanceReceiptAuthority(
       `The receivable recorded for this deal (${receivable.originalAmountMinor}) does not match what the sale recognised as owed by the financing company (${recognisedMinor}). The deal's records disagree with each other and must be corrected before the company's payment is received.`,
     );
   }
-  if (receivable.status !== "OPEN") {
+  if (setOff === undefined && receivable.status !== "OPEN") {
     throw new ConvexError(
       `The finance-company receivable for this deal is ${receivable.status}, not open, so this payment cannot settle it.`,
     );
@@ -179,14 +193,14 @@ export async function proveFinanceReceiptAuthority(
     ctx,
     receivable._id,
   );
-  if (activeAllocations.length > 0) {
+  if (setOff === undefined && activeAllocations.length > 0) {
     throw new ConvexError(
       "Part of this deal's finance-company receivable has already been settled, so it cannot be received as a single full payment. Review the existing allocation before recording this receipt.",
     );
   }
   return {
     receivable,
-    receiptMinor: recognisedMinor,
+    receiptMinor: dueMinor,
     currency: receivable.currency,
   };
 }

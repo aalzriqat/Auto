@@ -34,3 +34,5 @@ export { transferFinancedAmountFromCustomerReceivable } from "./financeReceivabl
 export { resolveLinkedChequesForCancellation } from "./cancellationTeardown";
 export { cancelClosedApplicationTeardown } from "./cancellationTeardown";
 export { prospectiveForwardPlan } from "./closingReadiness";
+export { approveSetOff, assertSetOffEligible } from "./financeSetOff";
+export { isUnfinalized, reverseForward } from "./financeForwardReverse";
