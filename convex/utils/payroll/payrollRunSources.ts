@@ -6,7 +6,7 @@ import { saleHasActiveDealUnwind } from "../dealUnwindGuard";
 import { commissionHeldForUnsettledBalance } from "../commissionBalanceHold";
 import { assertSameCurrency } from "../payrollRunGuards";
 
-// What a payroll run sweeps: salaries, sale commissions and extra deal commission lines. Moved verbatim out of convex/payroll.ts (SCRUM-1112 size split); behavior unchanged.
+// What a payroll run sweeps: salaries, sale commissions and extra deal commission lines.
 
 /**
  * Salary (minor units) applicable to a period, per active member. Picks the

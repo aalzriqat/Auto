@@ -3,7 +3,7 @@ import type { Id } from "../../_generated/dataModel";
 import { isSystemOwnerRole } from "../permissions";
 import type { TenantAuthContext } from "../tenancy";
 
-// Separation of duties for payroll actions. Moved verbatim out of convex/payroll.ts (SCRUM-1112 size split); behavior unchanged.
+// Separation of duties for payroll actions.
 
 /**
  * Separation of duties: a non-owner with manage:payroll must not be the

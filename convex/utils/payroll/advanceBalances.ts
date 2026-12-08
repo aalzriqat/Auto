@@ -4,7 +4,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { accrualStillQueued, assertSameCurrency } from "../payrollRunGuards";
 import { openingAdvanceBasis } from "../openingAdvanceBasis";
 
-// Employee advance balances, issuance-posted guards and payroll recovery. Moved verbatim out of convex/payroll.ts (SCRUM-1112 size split); behavior unchanged.
+// Employee advance balances, issuance-posted guards and payroll recovery.
 
 /**
  * Total outstanding advance (minor units) for one employee — used by the

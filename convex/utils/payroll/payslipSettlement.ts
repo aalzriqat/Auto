@@ -11,7 +11,7 @@ import type { OpeningSettlementReader } from "../openingSettlementBasis";
 import { outstandingAdvanceMinor, recoverItemAdvances } from "./advanceBalances";
 import { isDealLineOwed } from "./payrollRunSources";
 
-// Settling one payslip: live commission re-derivation, drift preview and payment. Moved verbatim out of convex/payroll.ts (SCRUM-1112 size split); behavior unchanged.
+// Settling one payslip: live commission re-derivation, drift preview and payment.
 
 /**
  * Re-derives the commission actually payable for a payslip from CURRENT sale
@@ -19,7 +19,7 @@ import { isDealLineOwed } from "./payrollRunSources";
  * or deleted since drafting is skipped, so a commission is never paid twice and
  * a dead sale never clears a payable that no longer exists.
  */
-export async function settleItemCommissions(
+async function settleItemCommissions(
   ctx: MutationCtx,
   item: Doc<"payrollItems">
 ): Promise<{ commissionMinor: number; saleIdsToSettle: Id<"sales">[]; lineIdsToSettle: Id<"dealCommissionLines">[] }> {

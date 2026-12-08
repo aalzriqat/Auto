@@ -5,7 +5,7 @@ import { toMinorUnits } from "../money";
 import { accrualStillQueued } from "../payrollRunGuards";
 import { commissionEntriesOutstandingStatus, recognizedCommissionMinor, safeAdjustmentSeq } from "../../accounting/workflowHooks";
 
-// Payment guard: every accrual a run clears must already be posted. Moved verbatim out of convex/payroll.ts (SCRUM-1112 size split); behavior unchanged.
+// Payment guard: every accrual a run clears must already be posted.
 
 /**
  * Guards payment: every salary and still-settleable commission accrual for the
