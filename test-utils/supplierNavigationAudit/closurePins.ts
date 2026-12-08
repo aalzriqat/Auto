@@ -326,9 +326,9 @@ export const EXECUTABLE_CLOSURE: readonly ClosurePin[] = [
     "file": "test-utils/supplierNavigationAudit/externalClosurePins.ts",
     "hashes": [
       "b32fe8fdb23bc83f8f3304e0578733c78afa702c4511ae840def5992c42a56b7",
-      "8a87cb37074cdf113bf842eb94b8b0455aeff36465b73a2117688e1e7e517104"
+      "085bd7b1ecf3880a96eb96db2a48a137032b5c4b318cfa46aee9b4ba39ea0e96"
     ],
-    "textHash": "9d3b2992929eb7c2c64752820828f32f626fafd1baf7f72fb58906530a450027"
+    "textHash": "bad8450a842f2e17972a49abdb6672751c2c3d8ddd5b92fc769a3f9b5f2429a0"
   },
   {
     "file": "test-utils/supplierNavigationAudit/fingerprints.ts",
