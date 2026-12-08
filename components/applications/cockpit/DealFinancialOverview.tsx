@@ -1,6 +1,7 @@
 "use client";
 
 import type { api } from "@/convex/_generated/api";
+import { Fact } from "./DealOverviewFact";
 
 /** The overview payload exactly as `dealOverview.financedDealOverview` serves it. */
 export type FinancedDealOverviewData = NonNullable<
@@ -12,66 +13,6 @@ export type DealerPreparationData = NonNullable<FinancedDealOverviewData["dealer
 
 type Formatter = (minor: number, currency: string) => string;
 type T = (key: string) => string;
-
-/**
- * Money semantics as a SECOND channel (SCRUM-372): the label already says what
- * the figure is; the tone only lets the eye group receipts, outlays, dealer
- * commitments and the result. Teal is for money actually received, never for a
- * plan; red is for a loss, never for an ordinary cost.
- */
-export type FactTone = "in" | "out" | "dealer" | "profit" | "loss";
-const TONE_CLASS: Record<FactTone, string> = {
-  in: "text-money-in",
-  out: "text-money-out",
-  dealer: "text-dealer-side",
-  profit: "text-profit-positive",
-  loss: "text-profit-negative",
-};
-
-/**
- * One overview fact as a ROW: the label and its one quiet note at the start,
- * the served figure at the end, LTR-isolated and tabular. A row, not a tile: a
- * two-column grid wrapped every Arabic label under its own figure. A `null`
- * figure is a dash with the reason under the label — never a zero.
- */
-function Fact({
-  label,
-  value,
-  note,
-  emphasis,
-  tone,
-  testId,
-}: Readonly<{
-  label: string;
-  /** Already formatted; `null` renders a dash and the note says why. */
-  value: string | null;
-  note?: string;
-  emphasis?: boolean;
-  tone?: FactTone;
-  testId: string;
-}>) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5" data-testid={testId}>
-      <dt className={`min-w-0 text-sm ${emphasis ? "font-medium" : "text-muted-foreground"}`}>
-        {label}
-        {note && <span className="block text-xs font-normal text-muted-foreground">{note}</span>}
-      </dt>
-      <dd className="shrink-0 whitespace-nowrap">
-        {value === null ? (
-          <span className="text-sm text-muted-foreground">—</span>
-        ) : (
-          <bdi
-            dir="ltr"
-            className={`tabular-nums ${emphasis ? "text-base font-semibold" : "text-sm font-medium"} ${tone ? TONE_CLASS[tone] : ""}`}
-            data-tone={tone}
-          >
-            {value}
-          </bdi>
-        )}
-      </dd>
-    </div>
-  );
-}
 
 const BASIS_KEY: Record<NonNullable<FinancialSummaryData["customerSalePrice"]>["basis"], string> = {
   LEGAL_INVOICE: "OverviewBasisLegalInvoice",
@@ -92,14 +33,10 @@ export function DealFinancialOverview({
   money,
   setOffMinor = null,
   t,
-}: Readonly<{
-  summary: FinancialSummaryData;
-  money: Formatter;
-  /** SCRUM-1068 D11: the part of the purchase amount settled by set-off (no cash), from the deal cockpit. */
-  setOffMinor?: number | null;
-  t: T;
-}>) {
+}: Readonly<{ summary: FinancialSummaryData; money: Formatter; setOffMinor?: number | null; t: T }>) {
   const cur = summary.currency;
+  // SCRUM-1068 D11: part of the purchase amount was settled by set-off (no cash); the received note says so.
+  const setOffNote = setOffMinor !== null && setOffMinor > 0 ? ` · ${t("OverviewFinancierSetOffNote")}: ${money(setOffMinor, cur)}` : "";
   const m = (minor: number | null): string | null => (minor === null ? null : money(minor, cur));
   // A figure the server WITHHELD because the stored value could not be read
   // is a different fact from one never recorded, and says so. Older payloads
@@ -307,13 +244,7 @@ export function DealFinancialOverview({
             label={t("OverviewFinancierReceived")}
             value={m(received)}
             tone="in"
-            note={
-              received === null
-                ? t("OverviewAmountUnreadable")
-                : setOffMinor !== null && setOffMinor > 0
-                  ? `${t("OverviewFinancierReceivedNote")} · ${t("OverviewFinancierSetOffNote")}: ${money(setOffMinor, cur)}`
-                  : t("OverviewFinancierReceivedNote")
-            }
+            note={received === null ? t("OverviewAmountUnreadable") : `${t("OverviewFinancierReceivedNote")}${setOffNote}`}
           />
         )}
         <Fact
