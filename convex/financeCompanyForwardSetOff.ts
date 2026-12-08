@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./functions";
 import { requireOwnedRow, requireTenantAuth } from "./utils/tenancy";
-import { PERMISSIONS } from "./utils/permissions";
+import { NEEDS_SET_OFF_PERMS } from "./utils/financeSetOffRead";
 import { assertNoFinancierStepOnCashDeal } from "./utils/cashDealApplication";
 import { refuseSetOff } from "./utils/financeSetOffMessages";
 import { auditLog } from "./utils/financialAuditWriter";
@@ -16,7 +16,6 @@ import { approveSetOff, assertSetOffEligible } from "./domains/deal";
  * a caught failure would still commit.
  */
 
-const NEEDS_SET_OFF_PERMS = [PERMISSIONS.CONFIRM_FINANCE_DISBURSEMENT, PERMISSIONS.VIEW_FINANCE];
 const APPLICATION_NOT_FOUND = "Finance application not found in this organization.";
 const REQUEST_NOT_FOUND = "Set-off request not found in this organization.";
 const MAX_TEXT_CHARS = 500;

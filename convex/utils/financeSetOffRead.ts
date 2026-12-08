@@ -8,6 +8,7 @@ import {
   type ForwardProof,
   type ForwardVersionProof,
 } from "./financeCompanyForward";
+import { PERMISSIONS } from "./permissions";
 import { SET_OFF_PAYMENT_METHOD, isSetOffMethod, setOffPaymentKey } from "./financeSetOffKeys";
 
 /**
@@ -15,6 +16,9 @@ import { SET_OFF_PAYMENT_METHOD, isSetOffMethod, setOffPaymentKey } from "./fina
  * Every consumer (the receipt authority, the cockpit, the unwind guard, the approval and the VOID)
  * asks THESE functions, so none of them can disagree about what a set-off is.
  */
+
+/** What the request, approve and cancel doors require; the cockpit read follows them (the owner role is exempt, as in requireTenantAuth). */
+export const NEEDS_SET_OFF_PERMS = [PERMISSIONS.CONFIRM_FINANCE_DISBURSEMENT, PERMISSIONS.VIEW_FINANCE];
 
 /** The most allocations one finance receivable may carry before the set-off shape is "cannot tell". */
 export const MAX_RECEIVABLE_ALLOCATIONS = 50;
