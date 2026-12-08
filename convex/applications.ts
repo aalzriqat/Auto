@@ -35,11 +35,9 @@ export {
   resolveSettlement,
 } from "./domains/deal";
 
-import {
-  acquireVehicle,
-  assertAcquirable,
-  releaseRootIfNoLiveBasis,
-} from "./commitments";
+import { acquireVehicle } from "./commitments";
+import { assertAcquirable } from "./utils/commitments/actingRoot";
+import { releaseRootIfNoLiveBasis } from "./utils/commitmentWriters";
 import { v, ConvexError } from "convex/values";
 import { assertRt11DoorAllowed } from "./utils/rt11DoorContainment";
 import { MutationCtx, query } from "./_generated/server";

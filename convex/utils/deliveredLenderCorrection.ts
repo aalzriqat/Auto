@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { resolveOwnership } from "../commitments";
+import { resolveOwnership } from "./commitments/ownership";
 import {
   resolveCreationEconomicsInputs,
   resolveCreationRuleSnapshot,

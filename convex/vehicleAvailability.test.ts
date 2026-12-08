@@ -28,8 +28,8 @@ vi.mock("./rateLimit", () => ({
 
 // Cars whose ownership read is made to throw, to drive the per-car catch.
 const failingReads = vi.hoisted(() => new Set<string>());
-vi.mock("./commitments", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./commitments")>();
+vi.mock("./utils/commitments/ownership", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./utils/commitments/ownership")>();
   return {
     ...actual,
     resolveOwnership: (async (ctx, orgId, vehicleId) => {

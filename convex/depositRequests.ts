@@ -21,7 +21,7 @@ import {
   readQuoteDepositHistoryForIntake,
   readQuoteDepositIntake,
 } from "./utils/depositRequestGuards";
-import { assertAcquirable } from "./commitments";
+import { assertAcquirable } from "./utils/commitments/actingRoot";
 import { getActorName, notifyByPermission, notifyUser } from "./utils/notifications";
 
 /**

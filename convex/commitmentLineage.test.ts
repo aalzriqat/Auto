@@ -16,13 +16,10 @@ import { convexTestWithComponents } from "../test-utils/convexTest";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { Doc, Id } from "./_generated/dataModel";
-import {
-  acquireVehicle,
-  consumeRootForSale,
-  resolveRestorationDecision,
-  restoreCommitment,
-  settleAuthorityAfterReversal,
-} from "./commitments";
+import { acquireVehicle, restoreCommitment } from "./commitments";
+import { consumeRootForSale } from "./utils/commitmentWriters";
+import { resolveRestorationDecision } from "./utils/commitments/restoration";
+import { settleAuthorityAfterReversal } from "./utils/commitments/authorityAfterReversal";
 import { AUTHORITY_SEVERITY } from "./accountingOutbox";
 import { settleSources } from "../test-utils/authorityWork";
 import {

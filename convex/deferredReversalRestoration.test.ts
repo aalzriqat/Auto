@@ -17,7 +17,7 @@ import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { Id } from "./_generated/dataModel";
 import { completeDeferredReversal } from "./utils/depositApplications";
-import { reinstateDirectDepositHold } from "./utils/commitmentWriters";
+import { consumeRootForSale, reinstateDirectDepositHold } from "./utils/commitmentWriters";
 import { AUTHORITY_SEVERITY } from "./accountingOutbox";
 import {
   readAttempts,
@@ -26,7 +26,7 @@ import {
   settleThroughWorkers,
   type SettleSource,
 } from "../test-utils/authorityWork";
-import { acquireVehicle, consumeRootForSale } from "./commitments";
+import { acquireVehicle } from "./commitments";
 import { cancelCompletedSaleOperationalRecords } from "./utils/saleCancellation";
 import { COMMITMENT_AUTHORITY_V1 } from "./utils/commitmentKernel";
 

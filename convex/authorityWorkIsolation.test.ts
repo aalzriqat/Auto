@@ -31,7 +31,8 @@ import { convexTestWithComponents } from "../test-utils/convexTest";
 import { describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { Id } from "./_generated/dataModel";
-import { acquireVehicle, consumeRootForSale } from "./commitments";
+import { acquireVehicle } from "./commitments";
+import { consumeRootForSale } from "./utils/commitmentWriters";
 import { COMMITMENT_AUTHORITY_V1 } from "./utils/commitmentKernel";
 import {
   readAttempts,

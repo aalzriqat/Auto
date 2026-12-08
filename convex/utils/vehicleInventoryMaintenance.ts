@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { COMMITMENT_MESSAGES, assertVehicleNotCommitted } from "../commitments";
+import { COMMITMENT_MESSAGES } from "./commitments/messages";
+import { assertVehicleNotCommitted } from "./commitments/liveBasis";
 import { assertRetiredNotDeleted } from "../accounting/scrum1082EstarEvent";
 import { checkTenantWriteLimit } from "../rateLimit";
 import { assertNoPendingBeforeAvailable } from "./depositCancellationPending";
