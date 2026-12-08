@@ -147,6 +147,7 @@ function financedDeal(): FinancedDealCockpitData {
     ],
     forward: { planV2: false, applies: false, state: "NOT_DUE" as const, returnedExceptionOpen: false, onBooksForwardId: null, transferConfirmed: false, mayRecord: false, mayCancelFinalized: false },
     disbursementReturn: { mayReturn: false, chequeId: null, lastReturnedChequeId: null },
+    pendingForwardSetOff: null,
     documents: [
       {
         ruleId: "r1" as Id<"companyDocumentRules">,
