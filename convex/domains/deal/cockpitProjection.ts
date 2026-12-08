@@ -14,6 +14,7 @@ import { projectDealVehicleProfile } from "../../utils/dealVehicleProfile";
 import { manualPayerLabel } from "../../utils/manualFinancePayer";
 import type { TenantAuthContext } from "../../utils/tenancy";
 import { readCockpitWorkflow } from "./cockpitWorkflow";
+import { readPendingForwardSetOff } from "./cockpitSetOffRequest";
 import {
   projectCockpitMoney,
   type ReadReceivableOutstanding,
@@ -465,6 +466,8 @@ export async function projectApplicationCockpit(
       lastReturnedChequeId:
         latestReturnedAfterClearing(linkedCheques)?._id ?? null,
     },
+    /** SCRUM-1068 D13: the pending set-off request, only for a viewer holding the doors' permission pair. */
+    pendingForwardSetOff: await readPendingForwardSetOff(ctx, app, auth),
     documents,
     timeline: timeline
       .slice()
