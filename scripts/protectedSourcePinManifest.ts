@@ -9,8 +9,8 @@
 export const PINS = [
   {
     file: "convex/applications.ts",
-    bytes: 22892,
-    sha256: "28df426dd20e5b46c367381f6626718993bb12f127dc8ac79a5a95aeac131e6f",
+    bytes: 22848,
+    sha256: "f4da4d072e8badf9ac13bad93db98a385972b8758a8f7ae68b20615d296109ad",
   },
   {
     file: "convex/domains/deal/applicationReads.ts",
