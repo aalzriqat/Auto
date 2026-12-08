@@ -40,7 +40,7 @@ Evidence.
   | `>=` to `>` in the FULLY_AMORTIZED status test (`recognition.ts`) | 5 | 5, same tests |
 
   Each mutated file was restored from its git blob and the blob hash was checked.
-- **Full `scripts/` and `test-utils/` sets.** FULL_PENDING
+- **Full `scripts/` and `test-utils/` sets.** Both ran on `git archive` exports, base 69b8685ce and head, one after the other: 245 files, 8,614 tests each. Base and head both fail 113 tests in the same 15 files, with the same count per file, and none is a pin, census, permission, guard or contract-skew-baseline test. They are this PC's local-only failures: Windows shebang parsing, git and symlink behaviour inside an export, and release-script environment tests. Zero tests fail only at head. The pin suites (`protectedSourcePins`, the economic census, permission matrix, tenant write guard, supplier navigation pins, `pilotConfigParity`, the invariant catalog) all pass at head.
 - **Contract skew.** 25 entries whose door file changed (`prepaidExpenses.ts` split, `expenses.ts` one import line) were renewed append-only with the new evidence-blobs pair. 940 entries match on identity, 0 stale.
 
 Consequences.
