@@ -10,6 +10,7 @@ import {
   isConvexError,
 } from "@/lib/errors";
 import type { DealCockpitViewProps } from "./DealCockpitViewProps";
+import { receiptDueAfterSetOff } from "./forwardSetOffFigures";
 import {
   disbursementReturnReflected,
   financeDisbursementReflected,
@@ -516,11 +517,23 @@ export function buildDealDisbursementPresentation({
             ),
         }
       : undefined;
+  // SCRUM-1068 D6: the same server figure `buildFinancedDealMoney` sends, split into what it is made of.
+  const setOffMinor =
+    receiptDueAfterSetOff(app?.financedSaleNetReceivableMinor, deal)
+      ?.setOffMinor ?? 0;
   const disbursement: DealCockpitViewProps["disbursement"] = app
     ? {
         financeCompany: {
           ...disbursementActions.financeCompany,
           amountLabel: expectedDisbursementLabel,
+          ...(setOffMinor > 0 && app.financedSaleNetReceivableMinor !== undefined
+            ? {
+                setOff: {
+                  grossLabel: formatEconomics(app.financedSaleNetReceivableMinor),
+                  setOffLabel: formatEconomics(setOffMinor),
+                },
+              }
+            : {}),
           onConfirm: () =>
             disbursementActions.confirmFinanceReceipt(
               expectedDisbursementMinor,

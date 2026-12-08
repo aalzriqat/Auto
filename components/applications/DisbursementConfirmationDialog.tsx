@@ -40,6 +40,11 @@ type DisbursementConfirmationDialogProps = {
   disabled: boolean;
   submitting: boolean;
   amountLabel: string;
+  /**
+   * SCRUM-1068 D6, DEALERSHIP mode only. Present when part of what the company owed was settled by set-off:
+   * `amountLabel` is then the net it still remits, and these are the two figures it is made of.
+   */
+  setOff?: Readonly<{ grossLabel: string; setOffLabel: string }>;
   mode?: DisbursementConfirmationMode;
   /** Substituted into the SUPPLIER copy, which names him. */
   supplierName?: string;
@@ -83,6 +88,7 @@ export function DisbursementConfirmationDialog({
   disabled,
   submitting,
   amountLabel,
+  setOff,
   mode = "DEALERSHIP",
   supplierName,
   onConfirmSupplier,
@@ -193,9 +199,29 @@ export function DisbursementConfirmationDialog({
         </DialogHeader>
         {isReceipt ? (
           <div className="space-y-3">
-            <div className="rounded-md border bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">{copy.amountLabel}</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums">{amountLabel}</p>
+            <div className="rounded-md border bg-muted/50 p-3" data-testid="disbursement-amount">
+              <p className="text-xs text-muted-foreground">
+                {setOff ? t("DisbursementDueAfterSetOff") : copy.amountLabel}
+              </p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">
+                <bdi dir="ltr">{amountLabel}</bdi>
+              </p>
+              {setOff && (
+                <dl className="mt-2 space-y-1 border-t pt-2 text-xs text-muted-foreground" data-testid="disbursement-set-off">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt>{t("DisbursementSetOffGross")}</dt>
+                    <dd className="shrink-0 tabular-nums">
+                      <bdi dir="ltr">{setOff.grossLabel}</bdi>
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt>{t("DisbursementSetOffLess")}</dt>
+                    <dd className="shrink-0 tabular-nums">
+                      <bdi dir="ltr">− {setOff.setOffLabel}</bdi>
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </div>
             {needsBank && (
               <div className="space-y-1.5">

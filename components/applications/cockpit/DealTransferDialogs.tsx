@@ -17,6 +17,7 @@ export function DealTransferCorrections({
       <ForwardCorrectionDialog
         open={forwardCorrection.open !== null}
         kind={forwardCorrection.open ?? "RETURNED"}
+        setOff={forwardCorrection.setOff}
         submitting={forwardCorrection.submitting}
         t={t}
         onOpenChange={(next) => {
@@ -75,6 +76,7 @@ export function DealTransferConfirmations({
           disabled={disbursement.financeCompany.submitting}
           submitting={disbursement.financeCompany.submitting}
           amountLabel={disbursement.financeCompany.amountLabel}
+          setOff={disbursement.financeCompany.setOff}
           bank={disbursement.financeCompany.bank}
           t={t}
           onOpenChange={disbursement.financeCompany.onOpenChange}
