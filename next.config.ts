@@ -16,6 +16,18 @@ const nextConfig: NextConfig = {
   output:
     process.env.AUTOFLOW_SWARM_STANDALONE === "1" ? "standalone" : undefined,
   transpilePackages: ["@autoflow/shared"],
+  // SCRUM-1113 / GHSA-2756-j7rr-9464: unzipper is pinned to 0.12.4 (exceljs
+  // dependency). Its S3 helper (Open.s3_v3) lazily require()s
+  // '@aws-sdk/client-s3', an undeclared devDependency that is not installed.
+  // Node only runs that require when the helper is called (we never call it),
+  // but Turbopack resolves every require at build time and fails. Alias the
+  // package to an empty module so no S3 code is bundled and the SDK is not added.
+  // https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#resolving-aliases
+  turbopack: {
+    resolveAlias: {
+      "@aws-sdk/client-s3": "./lib/stubs/empty-module.ts",
+    },
+  },
   // Baked into the client bundle at build time — compared at runtime against
   // /api/build-id (read fresh on every request) to detect when a tab is
   // running an older build than what's currently deployed. Falls back to a
