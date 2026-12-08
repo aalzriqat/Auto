@@ -42,6 +42,7 @@ describe("SCRUM-1068 D13 - pending request read on the cockpit", () => {
       requestedByName: owner!.name,
       requestedAt: row!.requestedAt,
       viewerIsRequester: false,
+      viewerMayApprove: true,
     });
   });
 
@@ -128,6 +129,7 @@ describe("SCRUM-1068 D13 - the owner branches and door parity (mutation-proof)",
     const seen = (await cockpitAs(d, thinOwner))?.pendingForwardSetOff;
     expect(seen?.requestId).toBe(requestId);
     expect(seen?.viewerIsRequester).toBe(true);
+    expect(seen?.viewerMayApprove).toBe(false);
   });
 
   test("the fixture owner who requested is told viewerIsRequester is true (no owner exemption from the second-person hint)", async () => {
@@ -154,5 +156,36 @@ describe("SCRUM-1068 D13 - the owner branches and door parity (mutation-proof)",
         }
       }
     }
+  });
+});
+
+describe("SCRUM-1068 D13 - viewerMayApprove repeats the approve door's own refusals", () => {
+  test("true for the second person, false for the requester, and the door agrees with both", async () => {
+    const d = await dueSetOffDeal("m1", MODULES);
+    const requestId = await requestSetOff(d.s, d.applicationId);
+    expect((await cockpitAs(d, d.s.approver.as))?.pendingForwardSetOff).toMatchObject({ viewerIsRequester: false, viewerMayApprove: true });
+    expect((await cockpitAs(d, d.s.owner.as))?.pendingForwardSetOff).toMatchObject({ viewerIsRequester: true, viewerMayApprove: false });
+    await expect(approveSetOff(d.s, requestId, { as: d.s.owner.as })).rejects.toThrow();
+    await expect(approveSetOff(d.s, requestId, { as: d.s.approver.as })).resolves.toBeDefined();
+  });
+
+  test("a support session impersonating a second person still sees the request, but viewerMayApprove is false and the door refuses", async () => {
+    const d = await dueSetOffDeal("m2", MODULES);
+    const requestId = await requestSetOff(d.s, d.applicationId);
+    expect((await cockpitAs(d, d.s.second.as))?.pendingForwardSetOff?.viewerMayApprove).toBe(true);
+    await d.s.t.run(async (ctx) => {
+      const membership = (await ctx.db
+        .query("memberships")
+        .withIndex("by_org_user", (q) => q.eq("orgId", d.s.orgId).eq("userId", d.s.second.userId))
+        .unique())!;
+      const grantId = await ctx.db.insert("impersonationGrants", {
+        actorUserId: d.s.second.userId, targetUserId: d.s.approver.userId, orgId: d.s.orgId, membershipId: membership._id,
+        reason: "Support session", grantedAt: Date.now(), expiresAt: Date.now() + 60_000,
+      });
+      await ctx.db.patch(membership._id, { impersonationGrantId: grantId });
+    });
+    const seen = (await cockpitAs(d, d.s.second.as))?.pendingForwardSetOff;
+    expect(seen).toMatchObject({ requestId, viewerIsRequester: false, viewerMayApprove: false });
+    await expect(approveSetOff(d.s, requestId, { as: d.s.second.as })).rejects.toThrow();
   });
 });

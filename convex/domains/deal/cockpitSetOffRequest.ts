@@ -15,6 +15,8 @@ export interface PendingForwardSetOff {
   requestedAt: number;
   /** Computed here from the viewer's identity, never by the client. */
   viewerIsRequester: boolean;
+  /** Computed here: may act, is not the requester, and is not in a support (impersonation) session - the approve door's own refusals. */
+  viewerMayApprove: boolean;
 }
 
 /**
@@ -25,14 +27,17 @@ export interface PendingForwardSetOff {
  * says nothing about whether a request exists. The doors remain the real block; this only decides what is drawn.
  *
  * One indexed read (`by_org_application_status`, `.first()` - the request door allows one PENDING row per deal)
- * plus one `get` for the requester's name. Both reads are scoped by the application's own org.
+ * plus one `get` for the requester's name (a `users` row is not org-scoped; only the name is read).
+ *
+ * `viewerMayApprove` repeats the approve door's own refusals: the requester, and a support session (`membership.impersonationGrantId`).
+ * The object is NOT hidden in a support session; only that flag changes.
  */
 export async function readPendingForwardSetOff(
   ctx: QueryCtx,
   app: Doc<"financeApplications">,
-  auth: Pick<TenantAuthContext, "user" | "role">,
+  auth: Pick<TenantAuthContext, "user" | "role" | "membership">,
 ): Promise<PendingForwardSetOff | null> {
-  const { user, role } = auth;
+  const { user, role, membership } = auth;
   const mayAct = isSystemOwnerRole(role) || NEEDS_SET_OFF_PERMS.every((permission) => role.permissions.includes(permission));
   if (!mayAct) return null;
 
@@ -45,6 +50,7 @@ export async function readPendingForwardSetOff(
   if (request === null) return null;
 
   const requester = await ctx.db.get(request.requestedBy);
+  const viewerIsRequester = request.requestedBy === user._id;
   return {
     requestId: request._id,
     amountMinor: request.amountMinor,
@@ -53,6 +59,7 @@ export async function readPendingForwardSetOff(
     reason: request.reason,
     requestedByName: requester?.name ?? "",
     requestedAt: request.requestedAt,
-    viewerIsRequester: request.requestedBy === user._id,
+    viewerIsRequester,
+    viewerMayApprove: !viewerIsRequester && !membership.impersonationGrantId,
   };
 }

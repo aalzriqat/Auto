@@ -160,7 +160,7 @@ export const dealCockpit = query({
     applicationId: v.id("financeApplications"),
   },
   handler: async (ctx, args) => {
-    const { user, role } = await requireTenantAuth(ctx, args.orgId, [
+    const { user, role, membership } = await requireTenantAuth(ctx, args.orgId, [
       PERMISSIONS.VIEW_SALES,
     ]);
 
@@ -170,7 +170,7 @@ export const dealCockpit = query({
     return projectApplicationCockpit(
       ctx,
       app,
-      { user, role },
+      { user, role, membership },
       (app, appraisals, visible) =>
         approvedAmountIsFarFromEvidenceFor(app, appraisals, visible),
       (tx, receivableId) => getReceivableOutstandingMinor(tx, receivableId),
