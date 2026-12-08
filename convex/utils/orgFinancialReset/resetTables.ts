@@ -68,6 +68,8 @@ export const RESET_TABLES = [
   "retainedCreditRefundRequests",
   // SCRUM-968: names its application, quote, vehicle, deal and sale, so it drains before them; only an optional sales field points back.
   "cashSaleBalanceApprovals",
+  // SCRUM-1068: a set-off request names its event, payment and allocation, so it drains before all three.
+  "financeCompanyForwardSetOffRequests",
   "invoiceReceiptApplications",
   "accountingEvents",
   // ⚠️ SCRUM-549: `journalLines.journalEntryId` and `.accountId` are REQUIRED, so
@@ -133,7 +135,6 @@ export const RESET_TABLES = [
   "depositCancellationPendings",
   "depositApplications",
   "financeCompanyForwardSlices",
-  "financeCompanyForwardSetOffRequests",
   "financeCompanyForwards",
   "depositVehicleHolds",
   "depositRequests",
@@ -299,11 +300,11 @@ export const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // SCRUM-559 (E1). `collectionPayments.canonicalPaymentId`:
   // `collections.returnClearedCheque` patches `clearedPayment.canonicalPaymentId`
   // to VOIDED, and a patch on a deleted row throws.
-  canonicalPayments: ["receiptMovements", "paymentAllocations", "deposits", "collectionPayments", "retainedCreditRefundRequests"],
+  canonicalPayments: ["receiptMovements", "paymentAllocations", "deposits", "collectionPayments", "retainedCreditRefundRequests", "financeCompanyForwardSetOffRequests"],
   // `receiptMovements.initialAllocationIds[]` is REQUIRED; `collectionPayments.
   // paymentAllocationId` is optional but listed so no payment points at a
   // deleted allocation.
-  paymentAllocations: ["invoiceReceiptApplications", "receiptApplications", "receiptMovements", "collectionPayments"],
+  paymentAllocations: ["invoiceReceiptApplications", "receiptApplications", "receiptMovements", "collectionPayments", "financeCompanyForwardSetOffRequests"],
   // `receivables` and `sales` carry `canonicalReceivableDocumentId` (optional,
   // but `paymentIntents.create` refuses a missing document).
   receivableDocuments: ["invoiceReceiptApplications", "receiptApplications", "paymentAllocations", "receivables", "sales"],
@@ -334,7 +335,7 @@ export const CHILD_TABLES: Partial<Record<ResetTable, readonly string[]>> = {
   // `reverseAccountingEvent`, which throws "Accounting event not found" when the
   // event is gone. `pendingAccountingEvents` is therefore listed first.
   // SCRUM-813: plus `invoiceReceiptApplications.activationEventId` (see RESET_TABLES).
-  accountingEvents: ["pendingAccountingEvents", "invoiceReceiptApplications"],
+  accountingEvents: ["pendingAccountingEvents", "invoiceReceiptApplications", "financeCompanyForwardSetOffRequests"],
   // SCRUM-559 (E4). `financeDealFees.custodyId` and `.custodyPosted.custodyId`:
   // `financeDealCosts.requireLinkedCustody` (`ctx.db.get`, refuses on null) loads
   // the custody record a fee names.

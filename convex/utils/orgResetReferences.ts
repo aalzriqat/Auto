@@ -24,6 +24,7 @@ export const FINANCE_EVIDENCE_DELETION_STEPS = [
   { kind: "orgRows", table: "openingPrepaidReclassifications", index: "by_org" },
   { kind: "orgRows", table: "openingPreSystemRecognitions", index: "by_org" },
   { kind: "orgRows", table: "manualJournalReversalRequests", index: "by_org" }, // SCRUM-1057 D4: points at the manual journal, its event and the mirror, so it goes before those.
+  { kind: "orgRows", table: "financeCompanyForwardSetOffRequests", index: "by_org_application_status" }, // SCRUM-1068: points at its event, payment and allocation, so it goes before those.
   // SCRUM-1054: a correction row points at the event and journal it created, so it goes before those.
   { kind: "orgRows", table: "openingExpensePrepaidCorrections", index: "by_org" },
 ] as const;

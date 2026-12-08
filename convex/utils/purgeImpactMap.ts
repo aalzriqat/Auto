@@ -437,6 +437,7 @@ export const PURGE_LIVE_STATES: Readonly<Record<string, PurgeLiveRule>> = {
   dealUnwinds: { field: "status", values: ["ACTIVE"] },
   depositApplications: { field: "status", values: ["APPLIED", "REVERSING"] },
   depositCancellationPendings: { field: "status", values: ["PENDING", "QUARANTINED", "FORFEITED"] },
+  financeCompanyForwardSetOffRequests: { field: "status", values: ["PENDING"] },
   financeDealCustody: { field: "status", values: ["OPEN"] },
   paymentAllocations: { field: "status", values: ["ACTIVE"] },
   receivableDocuments: { field: "status", values: ["OPEN", "PARTIALLY_PAID", "PAID", "WRITTEN_OFF"] },

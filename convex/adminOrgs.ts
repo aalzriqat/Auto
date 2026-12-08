@@ -226,7 +226,6 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   // SCRUM-724: standalone retained-credit refund requests. Appended last because
   // the order is pinned; nothing references these rows, so no pre-drain needed.
   { kind: "orgRows", table: "retainedCreditRefundRequests", index: "by_org" },
-  { kind: "orgRows", table: "financeCompanyForwardSetOffRequests", index: "by_org_application_status" },
   // SCRUM-411 P2-02: per-deposit provenance of a forward payment. Appended last
   // because the order is pinned; the index leads with orgId, so the read is a
   // prefix scan, and nothing references these rows.
@@ -271,6 +270,8 @@ export const ORGANIZATION_DELETION_STEPS: DeletionStep[] = [
   // SCRUM-968: cash balance approvals. Appended before the retention marker because the order is pinned; nothing references
   // these rows except the optional `sales.cashBalanceApprovalId`, and sales are deleted earlier in this list.
   { kind: "orgRows", table: "cashSaleBalanceApprovals", index: "by_org" },
+  // SCRUM-1068: set-off requests, also drained first (FINANCE_EVIDENCE_DELETION_STEPS); the order is pinned, so the manifest entry sits here.
+  { kind: "orgRows", table: "financeCompanyForwardSetOffRequests", index: "by_org_application_status" },
   // Keep the last step as a retention marker. Task alarm delivery history must survive org deletion.
   { kind: "retainTaskAlarmHistory" },
 ];
