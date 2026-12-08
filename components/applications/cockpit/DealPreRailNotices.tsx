@@ -3,6 +3,7 @@ import { DealPendingDepositRequests } from "@/components/deposits/DepositRequest
 import { DealSettlementAdviceNotice } from "./DealSettlementAdviceNotice";
 import { StoppedDealDepositsPanel } from "./StoppedDealDepositsPanel";
 import { FcChequePanel } from "./FcChequePanel";
+import { DealForwardSetOffSection } from "./DealForwardSetOffSection";
 import type { DealCockpitViewProps } from "./DealCockpitViewProps";
 import type { DealCockpitData } from "./DealStagePresentation";
 
@@ -18,6 +19,7 @@ export function DealPreRailNotices({
   canCorrectAdvice,
   canRegisterPayment,
   onRegisterCheque,
+  formatDealMoney,
   t,
 }: Pick<DealCockpitViewProps, "depositRequests" | "depositAwaitingResolution" | "deposits" | "orgId" | "fcCheque"> &
   Readonly<{
@@ -27,6 +29,8 @@ export function DealPreRailNotices({
     canCorrectAdvice: boolean;
     canRegisterPayment: boolean;
     onRegisterCheque: () => void;
+    /** The deal's own money formatter; the set-off section is drawn only with it. */
+    formatDealMoney?: (minor: number) => string;
     t: (key: string) => string;
   }>) {
   return (
@@ -117,6 +121,13 @@ export function DealPreRailNotices({
           onCorrect={fcCheque.onCorrect}
           onRegister={onRegisterCheque}
         />
+      )}
+
+      {/* --- SCRUM-1068: the payment to the finance company settled by set-off ----
+          Beside the cheque panel: both are what the disbursement stage waits on. A
+          pending request needs a SECOND person, so it is the first thing read. */}
+      {orgId && formatDealMoney && "pendingForwardSetOff" in deal && (
+        <DealForwardSetOffSection orgId={orgId} deal={deal} money={formatDealMoney} t={t} />
       )}
     </>
   );
