@@ -215,6 +215,7 @@ import type * as domains_deal_cancellationTeardown from "../domains/deal/cancell
 import type * as domains_deal_closingReadiness from "../domains/deal/closingReadiness.js";
 import type * as domains_deal_cockpitMoney from "../domains/deal/cockpitMoney.js";
 import type * as domains_deal_cockpitProjection from "../domains/deal/cockpitProjection.js";
+import type * as domains_deal_cockpitSetOffRequest from "../domains/deal/cockpitSetOffRequest.js";
 import type * as domains_deal_cockpitSettlement from "../domains/deal/cockpitSettlement.js";
 import type * as domains_deal_cockpitWorkflow from "../domains/deal/cockpitWorkflow.js";
 import type * as domains_deal_dealDeposits from "../domains/deal/dealDeposits.js";
@@ -982,6 +983,7 @@ declare const fullApi: ApiFromModules<{
   "domains/deal/closingReadiness": typeof domains_deal_closingReadiness;
   "domains/deal/cockpitMoney": typeof domains_deal_cockpitMoney;
   "domains/deal/cockpitProjection": typeof domains_deal_cockpitProjection;
+  "domains/deal/cockpitSetOffRequest": typeof domains_deal_cockpitSetOffRequest;
   "domains/deal/cockpitSettlement": typeof domains_deal_cockpitSettlement;
   "domains/deal/cockpitWorkflow": typeof domains_deal_cockpitWorkflow;
   "domains/deal/dealDeposits": typeof domains_deal_dealDeposits;
