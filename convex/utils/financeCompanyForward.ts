@@ -281,7 +281,7 @@ export type ForwardCancelRefusal = { code: AppErrorCode; message: string };
 const CANCEL_REFUSAL_ON_BOOKS: ForwardCancelRefusal = {
   code: AppErrorCode.FORWARD_CANCEL_ON_BOOKS,
   message:
-    "The deposit and the dealership's contribution have already been paid to the finance company. A manager reports the payment as returned by the company, or an accountant records the correction, before this deal can be cancelled.",
+    "The payment to the finance company is already on the books. If it was settled by set-off, a manager voids the set-off; if it was paid, a manager reports it as returned by the company, or an accountant records the correction. Then this deal can be cancelled.",
 };
 const CANCEL_REFUSAL_POSTING_UNSETTLED: ForwardCancelRefusal = {
   code: AppErrorCode.FORWARD_CANCEL_POSTING_UNSETTLED,

@@ -90,8 +90,15 @@ const BASIS_KEY: Record<NonNullable<FinancialSummaryData["customerSalePrice"]>["
 export function DealFinancialOverview({
   summary,
   money,
+  setOffMinor = null,
   t,
-}: Readonly<{ summary: FinancialSummaryData; money: Formatter; t: T }>) {
+}: Readonly<{
+  summary: FinancialSummaryData;
+  money: Formatter;
+  /** SCRUM-1068 D11: the part of the purchase amount settled by set-off (no cash), from the deal cockpit. */
+  setOffMinor?: number | null;
+  t: T;
+}>) {
   const cur = summary.currency;
   const m = (minor: number | null): string | null => (minor === null ? null : money(minor, cur));
   // A figure the server WITHHELD because the stored value could not be read
@@ -300,7 +307,13 @@ export function DealFinancialOverview({
             label={t("OverviewFinancierReceived")}
             value={m(received)}
             tone="in"
-            note={received === null ? t("OverviewAmountUnreadable") : t("OverviewFinancierReceivedNote")}
+            note={
+              received === null
+                ? t("OverviewAmountUnreadable")
+                : setOffMinor !== null && setOffMinor > 0
+                  ? `${t("OverviewFinancierReceivedNote")} · ${t("OverviewFinancierSetOffNote")}: ${money(setOffMinor, cur)}`
+                  : t("OverviewFinancierReceivedNote")
+            }
           />
         )}
         <Fact

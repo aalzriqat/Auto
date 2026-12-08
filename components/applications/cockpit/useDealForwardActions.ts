@@ -96,6 +96,8 @@ export function useDealForwardActions({
     deal?.forward?.onBooksForwardId ??
     preFinalizeForward?.onBooksForwardId ??
     null;
+  /** SCRUM-1068 D1: the payment on the books was settled by set-off - void only, never "report returned". */
+  const onBooksIsSetOff = deal?.forward?.onBooksMethod === "SET_OFF";
   const mayCorrectForward =
     deal?.forward?.planV2 === true
       ? deal.forward.mayRecord === true
@@ -108,8 +110,9 @@ export function useDealForwardActions({
   ): Promise<void> {
     const kind = forwardCorrection;
     if (!forwardId || !kind) return;
-    // A VOID dialog opened before the transfer was confirmed must not submit after it.
-    if (kind === "VOID" && transferConfirmed === true) {
+    // A VOID dialog opened before the transfer was confirmed must not submit after it. A set-off is left to the
+    // server's own refusal: this notice would tell the operator to report it returned, which a set-off never is.
+    if (kind === "VOID" && transferConfirmed === true && !onBooksIsSetOff) {
       toast.error(t("ForwardVoidAfterTransfer"));
       setForwardCorrection(null);
       return;
@@ -203,9 +206,14 @@ export function useDealForwardActions({
         }
       : undefined,
     correction:
-      mayCorrectForward && forwardCorrectionTargetId && !unwindBars
+      mayCorrectForward &&
+      forwardCorrectionTargetId &&
+      !unwindBars &&
+      // A set-off after the transfer can neither be voided (the receipt is confirmed) nor reported returned.
+      !(onBooksIsSetOff && deal?.forward?.transferConfirmed === true)
         ? {
             canVoid: deal?.forward?.transferConfirmed !== true,
+            setOff: onBooksIsSetOff,
             open: forwardCorrection,
             submitting: forwardCorrectionSubmitting,
             onOpen: setForwardCorrection,

@@ -241,6 +241,8 @@ export function DealMoneyPanel({
     loading: boolean;
     moneyIn: (minor: number, currency: string) => string;
     formatDate: (ms: number) => string;
+    /** SCRUM-1068 D11: the set-off on the books, so the received figure says what was not received in cash. */
+    setOffMinor?: number | null;
   };
   /**
    * The party row, or `null` when there is nobody to list — an OWNED cash sale
@@ -337,6 +339,7 @@ export function DealMoneyPanel({
           <DealFinancialOverview
             summary={overview.data.financialSummary}
             money={overview.moneyIn}
+            setOffMinor={overview.setOffMinor}
             t={t}
           />
         )}
