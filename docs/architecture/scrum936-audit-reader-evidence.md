@@ -53,6 +53,10 @@ The audit reader itself requires `manage:finance` in every case.
 | deposits.allocateToVehicles 741 | ALLOCATE_DEPOSIT | Vehicle allocations and remainder | quoteAllocation 1096, view:sales | Sales policy |
 | deposits.resolveReleasedAllocation 1071 | RESOLVE_DEPOSIT_ALLOCATION | Amount/vehicle/refund details | Same | Sales policy |
 | deposits.releaseVehicleAllocation 1296 | RESOLVE_DEPOSIT_ALLOCATION | Amount/quote/reason | Same | Sales policy |
+| financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff | REQUEST_FINANCE_FORWARD_SET_OFF | Amount, settlement-advice reference, free reason | applications.get: view:sales, then financeApplicationProjection: F | Application base gate and finance tier both retained |
+| financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff | APPROVE_FINANCE_FORWARD_SET_OFF | Amount, ids of the version, payment, allocation and event | Same, view:sales plus F | Application base gate and finance tier both retained |
+| financeCompanyForwardSetOff.cancelFinanceCompanyForwardSetOffRequest | CANCEL_FINANCE_FORWARD_SET_OFF_REQUEST | Amount and request id | Same, view:sales plus F | Application base gate and finance tier both retained |
+| financeCompanyForward.reverseFinanceCompanyForward (set-off VOID) | VOID_FINANCE_FORWARD_SET_OFF | Amount, ids and free reason | Same, view:sales plus F | Application base gate and finance tier both retained |
 | financialAudit.createManualJournal 427 | CREATE_MANUAL_JOURNAL_DRAFT | Memo and count | listPendingManualJournals 647, manage:finance only | Broad manual-draft policy, positive control |
 | financialAudit.approveManualJournal 584 | POST_MANUAL_JOURNAL | Total, draft id and memo | accountingLedger.listJournalEntries/getJournalEntry 90/194, S | Confirmed retained-row sibling; public pilot posting remains blocked |
 | financialAudit.rejectManualJournal 632 | REJECT_MANUAL_JOURNAL | Memo/reason/creator | Manual-draft audience, manage:finance | Resource-specific policy |
