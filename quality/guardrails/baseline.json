@@ -113,7 +113,6 @@
     "convex/marketplaceWhatsAppIntake.ts": 669,
     "convex/memberships.ts": 1720,
     "convex/paymentIntents.ts": 1331,
-    "convex/prepaidExpenses.ts": 1849,
     "convex/quotes.ts": 670,
     "convex/reports.ts": 1750,
     "convex/retainedCreditRefunds.ts": 602,
@@ -881,11 +880,6 @@
     {
       "rule": "no-door-import",
       "from": "convex/expenses.ts",
-      "to": "convex/prepaidExpenses"
-    },
-    {
-      "rule": "no-door-import",
-      "from": "convex/expenses.ts",
       "to": "convex/subscriptions"
     },
     {
@@ -1097,16 +1091,6 @@
       "rule": "no-door-import",
       "from": "convex/prepaidExpenses.ts",
       "to": "convex/accountingOutbox"
-    },
-    {
-      "rule": "no-door-import",
-      "from": "convex/prepaidExpenses.ts",
-      "to": "convex/accountingPeriods"
-    },
-    {
-      "rule": "no-door-import",
-      "from": "convex/prepaidExpenses.ts",
-      "to": "convex/financialAudit"
     },
     {
       "rule": "no-door-import",

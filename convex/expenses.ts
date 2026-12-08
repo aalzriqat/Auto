@@ -22,7 +22,7 @@ import {
   markSupplierCostRecoveryReversed,
 } from "./supplierCostRecoveries";
 import { paymentMethodValidator } from "./utils/paymentMethods";
-import { createPrepaidScheduleForExpense, cancelPrepaidScheduleForExpense } from "./prepaidExpenses";
+import { createPrepaidScheduleForExpense, cancelPrepaidScheduleForExpense } from "./utils/prepaidExpenses/scheduleLifecycle";
 import { expenseCategoryValidator as expenseCategory } from "./utils/expenseCategories";
 import {
   listExpensesHandler,

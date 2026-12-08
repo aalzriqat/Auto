@@ -22,9 +22,8 @@ vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOr
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { recognizedThroughMonthsMinor, monthAmountMinor } from "./utils/expenseAmortization";
+import { recognizedThroughMonthsMinor, monthAmountMinor, toYearMonth } from "./utils/expenseAmortization";
 import { computePrepaidRecognitionShortfall } from "./accountingReports";
-import { toYearMonth } from "./prepaidExpenses";
 import { seedBank } from "../test-utils/bankFixture";
 
 import { settleOutbox, heldRows, makeDue } from "../test-utils/outboxWork";
