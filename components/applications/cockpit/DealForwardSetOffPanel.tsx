@@ -42,8 +42,6 @@ export type DealForwardSetOffPanelProps = Readonly<{
   onRequest: (values: { adviceReference: string; reason: string }) => Outcome;
   onApprove: () => Outcome;
   onCancel: () => Outcome;
-  /** Opens a dialog on first render; the visual bridge only. */
-  initialDialog?: DialogKind;
 }>;
 
 function Figure({ label, value, strong, testId }: Readonly<{ label: string; value: string; strong?: boolean; testId?: string }>) {
@@ -82,9 +80,8 @@ export function DealForwardSetOffPanel({
   onRequest,
   onApprove,
   onCancel,
-  initialDialog,
 }: DealForwardSetOffPanelProps) {
-  const [dialog, setDialog] = useState<DialogKind | null>(initialDialog ?? null);
+  const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [advice, setAdvice] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
