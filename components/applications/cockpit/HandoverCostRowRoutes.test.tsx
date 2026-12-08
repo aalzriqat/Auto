@@ -11,13 +11,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { salesAr, salesEn } from "@/lib/i18n/domains/sales";
-import {
-  FEE_TYPE_LABEL,
-  HandoverCostsPanel,
-  type HandoverCostLine,
-  type HandoverCostsData,
-  type HandoverExecutionFee,
-} from "./HandoverCostsPanel";
+import { FEE_TYPE_LABEL } from "./handoverCosts/constants";
+import { HandoverCostsPanel } from "./HandoverCostsPanel";
+import type { HandoverCostLine, HandoverCostsData, HandoverExecutionFee } from "./handoverCosts/types";
 
 const t = (key: string) => (salesEn as Record<string, string>)[key] ?? key;
 const money = (minor: number, currency: string) => `${(minor / 1000).toLocaleString("en-US")} ${currency}`;

@@ -8,7 +8,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { salesEn } from "@/lib/i18n/domains/sales";
-import { HandoverCostsPanel, type HandoverCostLine, type HandoverCostsData, type HandoverExecutionFee } from "./HandoverCostsPanel";
+import { HandoverCostsPanel } from "./HandoverCostsPanel";
+import type { HandoverCostLine, HandoverCostsData, HandoverExecutionFee } from "./handoverCosts/types";
 
 const t = (key: string) => (salesEn as Record<string, string>)[key] ?? key;
 

@@ -10,7 +10,7 @@ import {
   type DirectHandoverPayment,
   type ExpectedHandoverRow,
   type NewHandoverCost,
-} from "./HandoverCostsPanel";
+} from "./handoverCosts/types";
 
 export function useHandoverCostActions({
   orgId,

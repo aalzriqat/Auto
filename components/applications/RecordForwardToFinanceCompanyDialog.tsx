@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { economicDateInputToMs, economicTodayDateInput } from "@/lib/dateInput";
 import type { Id } from "@/convex/_generated/dataModel";
-import { BANK_PAYMENT_METHODS, type DirectPaymentBankOptions } from "./cockpit/HandoverCostsPanel";
+import { BANK_PAYMENT_METHODS, selectClass } from "./cockpit/handoverCosts/constants";
+import type { DirectPaymentBankOptions } from "./cockpit/handoverCosts/types";
 
 /**
  * SCRUM-435 - record that the dealership paid the customer's deposit and its own
@@ -35,9 +36,6 @@ const METHODS = ["BANK_TRANSFER", "CASH", "CHEQUE", "CARD"] as const;
 export type ForwardPaymentMethod = (typeof METHODS)[number];
 
 const MAX_REFERENCE_CHARS = 200;
-
-const selectClass =
-  "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export type ForwardPaymentValues = {
   method: ForwardPaymentMethod;

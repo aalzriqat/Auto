@@ -6,11 +6,11 @@ import type { CommandIdentity } from "@/hooks/useCommandIdentity";
 import { formatMinorAmount } from "@/lib/moneyDisplay";
 import { CustodyMovementsList } from "./CustodyMovementsList";
 import type { DealCustodyActions, DealCustodyWiring } from "./DealCustodyPanel";
-import {
-  FEE_TYPE_LABEL,
-  type HandoverCostsData,
-  type HandoverCostSource,
-} from "./HandoverCostsPanel";
+import { FEE_TYPE_LABEL } from "./handoverCosts/constants";
+import type {
+  HandoverCostsData,
+  HandoverCostSource,
+} from "./handoverCosts/types";
 import { renderMoment } from "./dealCockpitDate";
 import type { ClosingReadinessRead } from "./useClosingReadiness";
 import { useDealCustodyActions } from "./useDealCustodyActions";
