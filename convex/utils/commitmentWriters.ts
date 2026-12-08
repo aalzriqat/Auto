@@ -6,7 +6,7 @@
  * The Phase-3 writer matrix, enumerated from source rather than assumed, is
  * lopsided in a way that explains four rounds of review findings:
  *
- *   commitmentRoots.status        3 writers, ALL in commitments.ts (in this file since SCRUM-1120)
+ *   commitmentRoots.status        3 writers, then ALL in commitments.ts (the closers are in this file since SCRUM-1120)
  *   vehicleCommitmentClaims       1 writer  (insert-only)
  *   financeApplications.status    1 writer
  *   ---------------------------------------------------------------
