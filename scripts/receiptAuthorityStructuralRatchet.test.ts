@@ -87,7 +87,7 @@ const realSource: SourceProvider = (() => {
 const SCHEMA = "convex/schema.ts";
 const MERGE = "convex/utils/mergeHelpers.ts";
 const ADMIN_DATA = "convex/adminData.ts";
-const RESET = "convex/orgFinancialReset.ts";
+const RESET = "convex/utils/orgFinancialReset/resetTables.ts";
 const ADMIN_ORGS = "convex/adminOrgs.ts";
 
 /**

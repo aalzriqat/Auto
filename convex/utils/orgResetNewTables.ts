@@ -1,4 +1,4 @@
-import type { ResetTable } from "../orgFinancialReset";
+import type { ResetTable } from "./orgFinancialReset/resetTables";
 
 // Moved out of convex/orgFinancialReset.ts (SCRUM-963 size ceiling); unchanged.
 export const NEW_RESET_TABLES = [

@@ -151,7 +151,9 @@ export const AUTHORITY_INSERT_FIXTURE_EXCLUSIONS: readonly string[] = [
 export const MERGE_HELPERS_MODULE = "convex/utils/mergeHelpers.ts";
 export const SCHEMA_MODULE = "convex/schema.ts";
 export const ADMIN_DATA_MODULE = "convex/adminData.ts";
-export const ORG_FINANCIAL_RESET_MODULE = "convex/orgFinancialReset.ts";
+export const ORG_FINANCIAL_RESET_MODULE = "convex/utils/orgFinancialReset/resetTables.ts";
+/** Where RESET_TABLES lived before SCRUM-1108; read only for revisions without ORG_FINANCIAL_RESET_MODULE. */
+export const LEGACY_ORG_FINANCIAL_RESET_MODULE = "convex/orgFinancialReset.ts";
 export const ADMIN_ORGS_MODULE = "convex/adminOrgs.ts";
 
 export const REWRITE_REGISTRY = "CUSTOMER_REFERENCING_TABLES";
@@ -1100,12 +1102,10 @@ export function checkStructuralRatchet(source: SourceProvider): RatchetReport {
 
   /* ---- R5: present in BOTH destructive lifecycle manifests (ratcheted) ---- */
   if (surface === "PRESENT") {
-    const resetText = source.read(ORG_FINANCIAL_RESET_MODULE);
+    const currentResetText = source.read(ORG_FINANCIAL_RESET_MODULE);
+    const [resetModule, resetText] = currentResetText === null ? [LEGACY_ORG_FINANCIAL_RESET_MODULE, source.read(LEGACY_ORG_FINANCIAL_RESET_MODULE)] : [ORG_FINANCIAL_RESET_MODULE, currentResetText];
     const deletionText = source.read(ADMIN_ORGS_MODULE);
-    const resetRead =
-      resetText === null
-        ? null
-        : stringArrayManifest(parseModule(resetText, ORG_FINANCIAL_RESET_MODULE), RESET_MANIFEST);
+    const resetRead = resetText === null ? null : stringArrayManifest(parseModule(resetText, resetModule), RESET_MANIFEST);
     const deletionRead =
       deletionText === null
         ? null
@@ -1118,7 +1118,7 @@ export function checkStructuralRatchet(source: SourceProvider): RatchetReport {
     if (resetRead === null || resetRead.kind !== "ok") {
       violations.push(
         resetRead === null
-          ? `cannot prove the property: ${ORG_FINANCIAL_RESET_MODULE} is unreadable`
+          ? `cannot prove the property: ${resetModule} is unreadable`
           : manifestFailure(resetRead)
       );
     } else {
@@ -1155,13 +1155,13 @@ export function checkStructuralRatchet(source: SourceProvider): RatchetReport {
         ? satisfied(
             "R5",
             "authority tables are named in both destructive lifecycle manifests",
-            `${ORG_FINANCIAL_RESET_MODULE} :: ${RESET_MANIFEST} + ${ADMIN_ORGS_MODULE} :: ${DELETION_MANIFEST}`,
+            `${resetModule} :: ${RESET_MANIFEST} + ${ADMIN_ORGS_MODULE} :: ${DELETION_MANIFEST}`,
             proved
           )
         : violated(
             "R5",
             "authority tables are named in both destructive lifecycle manifests",
-            `${ORG_FINANCIAL_RESET_MODULE} :: ${RESET_MANIFEST} + ${ADMIN_ORGS_MODULE} :: ${DELETION_MANIFEST}`,
+            `${resetModule} :: ${RESET_MANIFEST} + ${ADMIN_ORGS_MODULE} :: ${DELETION_MANIFEST}`,
             proved,
             violations
           )
