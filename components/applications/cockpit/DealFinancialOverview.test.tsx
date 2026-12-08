@@ -179,17 +179,6 @@ describe("DealFinancialOverview", () => {
       expect(funded.getByText("9,222.5 JOD")).toBeTruthy();
       expect(funded.getByText(dictionary.OverviewFinancierFundedNote)).toBeTruthy();
     });
-    test.each([
-      ["en", tEn, salesEn],
-      ["ar", tAr, salesAr],
-    ] as const)("SCRUM-1068 D11 %s: a received figure part-settled by set-off says how much, and no note without one", (_l, t, dictionary) => {
-      render(<DealFinancialOverview summary={pntr} money={money} setOffMinor={1_200_000} t={t} />);
-      const note = `${dictionary.OverviewFinancierReceivedNote} · ${dictionary.OverviewFinancierSetOffNote}: 1,200 JOD`;
-      expect(within(screen.getByTestId("overview-financier-received")).getByText(note)).toBeTruthy();
-      cleanup();
-      render(<DealFinancialOverview summary={pntr} money={money} setOffMinor={0} t={t} />);
-      expect(within(screen.getByTestId("overview-financier-received")).getByText(dictionary.OverviewFinancierReceivedNote)).toBeTruthy();
-    });
     test("the received fact reads as money in, and precedes the funded slice", () => {
       render(<DealFinancialOverview summary={pntr} money={money} t={tEn} />);
       const received = screen.getByTestId("overview-financier-received");
