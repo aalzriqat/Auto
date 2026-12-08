@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — authority settlement and restoration after a reversal, moved verbatim
- * from `convex/commitments.ts`.
- */
+/** Authority settlement and restoration after a reversal. */
 
 import { resolveHoldTargetStatus, syncVehicleHoldStatus } from "../depositHelpers";
 import {

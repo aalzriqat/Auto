@@ -6,7 +6,7 @@
  * The Phase-3 writer matrix, enumerated from source rather than assumed, is
  * lopsided in a way that explains four rounds of review findings:
  *
- *   commitmentRoots.status        3 writers, ALL in commitments.ts
+ *   commitmentRoots.status        3 writers, ALL in commitments.ts (in this file since SCRUM-1120)
  *   vehicleCommitmentClaims       1 writer  (insert-only)
  *   financeApplications.status    1 writer
  *   ---------------------------------------------------------------
@@ -346,6 +346,17 @@ export async function consumeRootForSale(
   });
 }
 
+/**
+ * OPEN -> RELEASED, but ONLY when nothing else still holds the car.
+ *
+ * Call this at the END of a door's handler, after that door's own writes have
+ * ended its own basis. Evaluated any earlier it would read a basis the same
+ * mutation is about to retire and leave the root open forever — which is the
+ * compound case `releaseHoldForApplicationQuote` produces, ending a FINANCE and
+ * a RESERVATION basis in one call.
+ *
+ * A release is not a sale: `consumedBySaleId` is never written here.
+ */
 export async function releaseRootIfNoLiveBasis(
   ctx: MutationCtx,
   args: {

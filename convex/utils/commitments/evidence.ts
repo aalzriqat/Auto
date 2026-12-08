@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — the tagged commitment evidence union and its readers, moved verbatim
- * from `convex/commitments.ts`.
- */
+/** The tagged commitment evidence union and its readers. */
 
 import { ConvexError } from "convex/values";
 import { Doc, Id } from "../../_generated/dataModel";

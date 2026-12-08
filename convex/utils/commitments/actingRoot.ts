@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — the single acting-root decision (M1) and the acquirability check,
- * moved verbatim from `convex/commitments.ts`.
- */
+/** The single acting-root decision (M1) and the acquirability check. */
 
 import { ConvexError } from "convex/values";
 import { assertAcquisitionTargetLive } from "../vehicleLiveness";

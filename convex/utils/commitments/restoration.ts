@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — the restoration decision (pure read side of `restoreCommitment`),
- * moved verbatim from `convex/commitments.ts`.
- */
+/** The restoration decision (pure read side of `restoreCommitment`). */
 
 import {
   AuthorityDecisionContext,

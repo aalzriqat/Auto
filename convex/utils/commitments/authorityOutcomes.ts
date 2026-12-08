@@ -1,21 +1,7 @@
-/**
- * SCRUM-1120 — deferred authority outcomes and their severity order, moved verbatim
- * from `convex/commitments.ts`.
- */
+/** Deferred authority outcomes and their severity order. */
 
 import { Id } from "../../_generated/dataModel";
 
-/**
- * OPEN -> RELEASED, but ONLY when nothing else still holds the car.
- *
- * Call this at the END of a door's handler, after that door's own writes have
- * ended its own basis. Evaluated any earlier it would read a basis the same
- * mutation is about to retire and leave the root open forever — which is the
- * compound case `releaseHoldForApplicationQuote` produces, ending a FINANCE and
- * a RESERVATION basis in one call.
- *
- * A release is not a sale: `consumedBySaleId` is never written here.
- */
 /**
  * SCRUM-208 — WHAT THE VEHICLE AUTHORITY DID AFTER A REVERSAL POSTED.
  *

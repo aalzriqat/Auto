@@ -37,6 +37,9 @@
  *   I7  a reacquisition is a NEW row on the same root + vehicle + evidence,
  *       carrying a typed predecessor link
  *   I10 a claim pointing at a non-OPEN root is stale bookkeeping, not ownership
+ *
+ * The claim insert and the root CONSUMED/RELEASED writers are in
+ * `utils/commitmentWriters.ts`; the read helpers are in `utils/commitments/`.
  */
 
 import { ConvexError } from "convex/values";

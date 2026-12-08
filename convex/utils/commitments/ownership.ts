@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — reading who holds a vehicle, plus the lineage and acting-root types,
- * moved verbatim from `convex/commitments.ts`.
- */
+/** Reading who holds a vehicle, plus the lineage and acting-root types. */
 
 import { Doc, Id } from "../../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../../_generated/server";

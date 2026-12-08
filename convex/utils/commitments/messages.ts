@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — refusal messages of the vehicle commitment authority, moved verbatim
- * from `convex/commitments.ts`.
- */
+/** Refusal messages of the vehicle commitment authority. */
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Refusal messages. Deliberately in the dealership's language: whoever hits one

@@ -1,7 +1,4 @@
-/**
- * SCRUM-1120 — live-basis probes and the vehicle-committed refusals, moved verbatim
- * from `convex/commitments.ts`.
- */
+/** Live-basis probes and the vehicle-committed refusals. */
 
 import { ConvexError } from "convex/values";
 import { hasActiveDepositHold, hasActiveDepositHoldExact } from "../depositHelpers";
