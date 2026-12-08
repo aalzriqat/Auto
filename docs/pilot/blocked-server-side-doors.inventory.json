@@ -328,7 +328,8 @@
   "certification": {
    "test": "convex/scrum486Certification.test.ts",
    "row": "owned configured financier × held 200 first payment: contribution, forward, partial refusal and full receipt"
-  }
+  },
+  "note": "SCRUM-1068: after a set-off the receipt is exactly G - F (convex/financeCompanyForwardSetOff.scrum1068.test.ts, G is refused and G - F accepted)"
  },
  {
   "door": "applications.confirmSupplierDisbursement",
@@ -341,7 +342,7 @@
  {
   "door": "applications.correctExpectedPayment",
   "class": "UNCLASSIFIED",
-  "effect": "corrects the registered expected-payment method or amount before payout; after a dealer or supplier payout it is refused",
+  "effect": "corrects the registered expected-payment method or amount before payout; after a dealer or supplier payout it is refused; while a set-off allocation sits on the finance receivable it is refused until the set-off is voided (SCRUM-1068)",
   "ruling": "owner ruling needed",
   "blocks": [
    {
@@ -1180,7 +1181,7 @@
    "test": "convex/scrum486Certification.test.ts",
    "row": "U-RET owned financed unwind × held 200 deposit × zero credit (%s): start, forward return, finish restore the pre-sale books"
   },
-  "note": "enabled: oracle:256 deal unwind of a financed deal"
+  "note": "enabled: oracle:256 deal unwind of a financed deal; SCRUM-1068: refused with DEAL_UNWIND_SET_OFF_UNSUPPORTED while a set-off is on the books"
  },
  {
   "door": "deliveredDealIdentityCorrections.approve",
@@ -1488,14 +1489,41 @@
  {
   "door": "financeCompanyForward.reportFinanceCompanyForwardReturned",
   "class": "UNCLASSIFIED",
-  "effect": "reverses a forward on the books after the finance company returned the money (looks like a deferred correction)",
+  "effect": "reverses a forward on the books after the finance company returned the money (looks like a deferred correction); a SET_OFF forward is never returnable and is refused with FORWARD_SET_OFF_NOT_RETURNABLE (SCRUM-1068)",
   "ruling": "owner ruling needed"
  },
  {
   "door": "financeCompanyForward.reverseFinanceCompanyForward",
   "class": "UNCLASSIFIED",
-  "effect": "takes back a forward payment recorded to the finance company before the transfer is confirmed (looks like a deferred correction)",
+  "effect": "takes back a forward payment recorded to the finance company before the transfer is confirmed (looks like a deferred correction); a SET_OFF forward is voided only when its journal reversal is proven POSTED, and then its non-cash payment and allocation are reversed too (SCRUM-1068)",
   "ruling": "owner ruling needed"
+ },
+ {
+  "door": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/financeCompanyForwardSetOff.scrum1068.test.ts",
+   "row": "the journal, the non-cash payment, the allocation and the forward version agree, and the books reconcile"
+  },
+  "note": "SCRUM-1068: a second person approves; one transaction posts Dr 2220 / Cr 1210 and allocates a non-cash payment"
+ },
+ {
+  "door": "financeCompanyForwardSetOff.cancelFinanceCompanyForwardSetOffRequest",
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/financeCompanyForwardSetOff.scrum1068.test.ts",
+   "row": "a second PENDING request is refused; cancelling frees the deal; a decided request cannot be decided again"
+  },
+  "note": "SCRUM-1068: withdraws a pending set-off request; writes no money"
+ },
+ {
+  "door": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/financeCompanyForwardSetOff.scrum1068.test.ts",
+   "row": "a retried request replays by its key; the same key for other content is refused; blank or overlong text is refused"
+  },
+  "note": "SCRUM-1068: records a pending set-off request only; the books move at approval"
  },
  {
   "door": "financeDealCosts.adoptCompanyFeeTemplates",

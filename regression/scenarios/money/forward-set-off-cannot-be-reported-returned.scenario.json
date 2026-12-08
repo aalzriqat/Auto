@@ -1,0 +1,65 @@
+{
+  "id": "forward-set-off-cannot-be-reported-returned",
+  "fingerprint": "eb3e073d056c38a1450893fbe5cd58c1e5c03304fbae5d2e788ffec5f10a9622",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "forwardSetOff.request",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financeCompanyForward.reportFinanceCompanyForwardReturned",
+      "input": {
+        "version": 2
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "FORWARD_SET_OFF_NOT_RETURNABLE"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOffVoid.scrum1068.test.ts",
+    "testName": "a set-off is never 'returned': refused through the report-returned door, the state unchanged"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}

@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { FINANCE_SET_OFF_CODES } from "./financeSetOffCodes";
 
 export const AppErrorCode = {
   CUTOVER_UNSAFE_TOTAL: "CUTOVER_UNSAFE_TOTAL",
@@ -531,15 +532,14 @@ export const AppErrorCode = {
   POST_CUTOVER_OFFSET_ACTIVE: "POST_CUTOVER_OFFSET_ACTIVE",
   NOVEMBER_CLOSE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_NOT_REVERSIBLE",
   NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE: "NOVEMBER_CLOSE_OCCURRENCE_NOT_REVERSIBLE",
+  ...FINANCE_SET_OFF_CODES,
 } as const;
 
 export type AppErrorCode = typeof AppErrorCode[keyof typeof AppErrorCode];
 
 /**
- * The one structured `ConvexError` payload: a machine code plus the English
- * message `lib/errors.ts` `getErrorMessage` shows. A domain with its own code
- * vocabulary (e.g. the closing-readiness reasons, SCRUM-414) widens `C`
- * rather than defining another shape.
+ * The one structured `ConvexError` payload: a machine code plus the English message `lib/errors.ts` `getErrorMessage` shows.
+ * A domain with its own code vocabulary (e.g. the closing-readiness reasons, SCRUM-414) widens `C` rather than another shape.
  */
 export type AppErrorData<C extends string = AppErrorCode> = {
   code: C;

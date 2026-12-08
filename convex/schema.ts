@@ -125,6 +125,7 @@ export default defineSchema({
   deliveredLenderCorrections: dealCorrectionsTables.deliveredLenderCorrections,
   deliveredDealIdentityCorrections: dealCorrectionsTables.deliveredDealIdentityCorrections,
   financeCompanyForwardSlices: financingSettlementTables.financeCompanyForwardSlices,
+  financeCompanyForwardSetOffRequests: financingSettlementTables.financeCompanyForwardSetOffRequests,
   dealUnwinds: dealCorrectionsTables.dealUnwinds,
   financeDealCustody: financingSettlementTables.financeDealCustody,
   financeDealCustodyEntries: financingSettlementTables.financeDealCustodyEntries,

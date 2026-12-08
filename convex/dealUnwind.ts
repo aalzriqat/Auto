@@ -1,15 +1,12 @@
 /**
  * SCRUM-693: unwind an already-paid finance deal from the deal page.
  *
- * A CLOSED v2 deal whose finance-company remittance was received by bank
- * transfer or cash reaches CANCELLED only through one server-owned
- * `dealUnwinds` record, in three steps: start, record the forward the financier
- * returned, then record the remittance refund and close the deal. Every money
- * leg is evidenced, and its reversal is proven POSTED (not queued) in an OPEN
- * period. The last step reverses the receipt and runs the existing closed-deal
- * teardown in one transaction, so a teardown refusal leaves nothing refunded.
- * While the record is ACTIVE, `assertNoActiveDealUnwind` keeps every other
- * command from moving the deal's money around it.
+ * A CLOSED v2 deal whose finance-company remittance was received by bank transfer or cash reaches CANCELLED only
+ * through one server-owned `dealUnwinds` record, in three steps: start, record the forward the financier returned,
+ * then record the remittance refund and close the deal. Every money leg is evidenced, and its reversal is proven
+ * POSTED (not queued) in an OPEN period. The last step reverses the receipt and runs the existing closed-deal
+ * teardown in one transaction, so a teardown refusal leaves nothing refunded. While the record is ACTIVE,
+ * `assertNoActiveDealUnwind` keeps every other command from moving the deal's money around it.
  *
  * Design: E:/tmp/scrum693-design.md. Rulings: Jira SCRUM-693 c22112 (v1),
  * c22118 (v2, D1-D6), c22129 (ruling B: refund and close are one step) and
@@ -31,6 +28,7 @@ import { runWithIdempotency } from "./utils/idempotency";
 import { isForwardPlanVersion, planVersionOf } from "./utils/financedSalePostingPlan";
 import { deriveForwardState, forwardCancelRefusal } from "./utils/financeCompanyForward";
 import { reverseForward } from "./financeCompanyForward";
+import { assertNoLiveSetOff } from "./utils/financeSetOffRead";
 import { disbursementVersionOf, financeDisbursementKeys } from "./utils/financeDisbursementKeys";
 import { loadCustodyRecords } from "./utils/settlementDeductions";
 import { assertNoPendingDepositRequest } from "./utils/depositRequestGuards";
@@ -224,7 +222,7 @@ async function assertStartable(
 ): Promise<{ sale: Doc<"sales">; method: "BANK_TRANSFER" | "CASH"; version: number; disbursedAmountMinor: number }> {
   if ((await activeDealUnwindFor(ctx, orgId, app._id)) !== null) refuse("DEAL_UNWIND_ALREADY_ACTIVE");
   if (app.disbursedAt === undefined || app.disbursedAmountMinor === undefined) refuse("DEAL_UNWIND_NOT_ELIGIBLE");
-
+  await assertNoLiveSetOff(ctx, app); // SCRUM-1068 D8: a set-off must be VOIDed first (the unwind learns to in SCRUM-1118)
   // A cheque deal reverses through the existing returned-cheque path.
   const route = await paidDealReversalRoute(ctx, app);
   if (route.route === "CHEQUE") refuse("DEAL_UNWIND_CHEQUE_DEAL");

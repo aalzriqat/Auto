@@ -12,7 +12,7 @@ export async function createCanonicalPayment(
     customerId?: Id<"customers">;
     financeCompanyId?: Id<"financeCompanies">;
     payerNameSnapshot?: string;
-    method: "CASH" | "BANK_TRANSFER" | "CARD" | "PAYMENT_LINK" | "CHEQUE" | "INTERNAL_TRANSFER" | "TRADE_IN" | "OTHER";
+    method: "CASH" | "BANK_TRANSFER" | "CARD" | "PAYMENT_LINK" | "CHEQUE" | "INTERNAL_TRANSFER" | "TRADE_IN" | "FINANCE_SET_OFF" | "OTHER";
     amountMinor: number;
     currency: string;
     idempotencyKey: string;

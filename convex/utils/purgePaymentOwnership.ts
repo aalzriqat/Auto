@@ -7,6 +7,7 @@
  * Typed bindings and their writers are listed in docs/architecture/scrum1023-purge-invariants.md (section 13, B3).
  */
 import type { PurgeSet, Row, TokenIndex } from "./purgeSurvivors";
+import { setOffPaymentKeyPrefix } from "./financeSetOffKeys";
 
 type Tables = ReadonlyMap<string, Row[]>;
 
@@ -63,6 +64,8 @@ export function ownPayments(set: PurgeSet, tableRows: Tables, tok: TokenIndex): 
     }
     for (const a of applications) {
       if (p.direction === "IN" && reference === `Finance disbursement for application ${a._id}`) owners.set(a._id, { customerId: a.customerId, strict: false });
+      // SCRUM-1068: the non-cash payment a finance-company forward set-off allocates (versioned key, one per set-off).
+      if (p.direction === "IN" && p.method === "FINANCE_SET_OFF" && typeof p.idempotencyKey === "string" && p.idempotencyKey.startsWith(setOffPaymentKeyPrefix(a._id))) owners.set(a._id, { customerId: a.customerId, strict: false });
     }
     for (const s of sales) {
       if (p.idempotencyKey === `trade_in_payment_${s._id}`) owners.set(s._id, { customerId: s.customerId, strict: false });

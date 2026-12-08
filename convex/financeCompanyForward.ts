@@ -8,7 +8,7 @@ import { PERMISSIONS, isSystemOwnerRole } from "./utils/permissions";
 import { disbursementAccountKey } from "./accounting/postingRules";
 import { SYSTEM_KEYS } from "./utils/defaultChart";
 import { listEligibleBanks, requireActiveBankInCurrency } from "./utils/bankAccountGuards";
-import { hookFinanceCompanyForwardPaid, hookFinanceCompanyForwardReversed } from "./accounting/workflowHooks";
+import { hookFinanceCompanyForwardPaid } from "./accounting/workflowHooks";
 import { checkPostingAllowed } from "./accountingPeriods";
 import { directPaymentMethodValidator } from "./utils/handoverCostPayment";
 import { isMinorAmount } from "./utils/financingEconomics";
@@ -28,13 +28,16 @@ import {
   deriveForwardState,
   forwardCancelRefusal,
   forwardFinalizeBlock,
-  forwardReversalKey,
   type ForwardFinalizeBlock,
   type ForwardProof,
 } from "./utils/financeCompanyForward";
 import { assertNoActiveDealUnwind } from "./utils/dealUnwindGuard";
 import { AppErrorCode, throwAppError } from "./utils/errors";
 import { assertNoFinancierStepOnCashDeal } from "./utils/cashDealApplication";
+import { isUnfinalized, reverseForward } from "./domains/deal";
+
+// SCRUM-1068: the reversal (and the set-off VOID inside it) lives in its own module; this re-export keeps `dealUnwind.ts` unchanged.
+export { reverseForward };
 
 /**
  * SCRUM-435 - the three commands that move the customer's deposit and the
@@ -69,10 +72,6 @@ function cleanReason(raw: string): string {
   return reason;
 }
 
-/** No sale has been created for the deal, so no plan fields are frozen on it. */
-const isUnfinalized = (app: Doc<"financeApplications">): boolean =>
-  app.finalizedSaleId === undefined && app.status !== "CLOSED";
-
 /**
  * The finance company's transfer is confirmed: to the dealership (`disbursedAt`) on the through
  * route, or by a supplier advice on file on the direct route. The advice counts by its amount as
@@ -99,22 +98,6 @@ async function loadV2Application(
     );
   }
   return app;
-}
-
-async function loadForwardRow(
-  ctx: MutationCtx,
-  app: Doc<"financeApplications">,
-  forwardId: Id<"financeCompanyForwards">
-): Promise<Doc<"financeCompanyForwards">> {
-  const row = await requireOwnedRow(ctx, app.orgId, "financeCompanyForwards", forwardId, "Forward record not found in this organization.");
-  if (row.applicationId !== app._id) {
-    throw new ConvexError("That payment record belongs to a different deal. Nothing has been changed.");
-  }
-  return row;
-}
-
-function findOnBooks(proof: ForwardProof, forwardId: Id<"financeCompanyForwards">) {
-  return proof.versions.find((version) => version.forwardId === forwardId);
 }
 
 /** A deposit has a handful of hold rows on one car at most (re-allocations); more cannot be attributed. */
@@ -371,58 +354,6 @@ export const recordFinanceCompanyForward = mutation({
     );
   },
 });
-
-/** Also the forward-return step of a deal unwind (SCRUM-693, `dealUnwind.ts`). */
-export async function reverseForward(
-  ctx: MutationCtx,
-  args: {
-    orgId: Id<"organizations">;
-    applicationId: Id<"financeApplications">;
-    forwardId: Id<"financeCompanyForwards">;
-    reason: string;
-    kind: "VOID" | "RETURNED";
-    actorId: Id<"users">;
-  },
-  app: Doc<"financeApplications">
-): Promise<Id<"financeCompanyForwards">> {
-  const row = await loadForwardRow(ctx, app, args.forwardId);
-  if (row.reversalRequestedAt !== undefined) {
-    throw new ConvexError("This payment is already being taken back. Nothing has been changed.");
-  }
-  // A deal not finalized yet has no frozen plan: list its versions without judging them against one.
-  const proof = await deriveForwardState(ctx, app, isUnfinalized(app) ? FORWARD_VERSIONS_ONLY : undefined);
-  const version = findOnBooks(proof, row._id);
-  const allowed = args.kind === "RETURNED" ? ["ON_BOOKS"] : ["ON_BOOKS", "POSTING_PENDING", "POSTING_FAILED"];
-  if (version === undefined || !allowed.includes(version.state)) {
-    throw new ConvexError(
-      args.kind === "RETURNED"
-        ? "Only a payment that is on the books can be reported as returned by the finance company. An accountant reviews the deal."
-        : "Only a payment that is recorded and not yet reversed can be taken back. An accountant reviews the deal."
-    );
-  }
-  const now = Date.now();
-  await ctx.db.patch(row._id, {
-    reversalRequestedAt: now,
-    reversalIdempotencyKey: forwardReversalKey(app._id, row.version),
-    reversalKind: args.kind,
-    reverseReason: args.reason,
-    reversalActorId: args.actorId,
-  });
-  const outcome = await hookFinanceCompanyForwardReversed(ctx, {
-    orgId: args.orgId,
-    applicationId: app._id,
-    forwardId: row._id,
-    version: row.version,
-    reason: args.reason,
-    actorId: args.actorId,
-    // A late reversal posts on the first open day; the actual date stays on the row.
-    reversalDate: now,
-  });
-  if (outcome === "REVERSED" || outcome === "NOT_POSTED") {
-    await ctx.db.patch(row._id, { reversedAt: now });
-  }
-  return row._id;
-}
 
 /**
  * Takes a payment back BEFORE the finance company's transfer is confirmed

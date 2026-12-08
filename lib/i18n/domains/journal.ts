@@ -76,6 +76,10 @@ const messages = defineBilingualMessages({
     "Deposit and dealership contribution forwarded to the finance company",
     "تحويل العربون ومساهمة المعرض إلى شركة التمويل",
   ],
+  JournalEvent_FINANCE_COMPANY_FORWARD_SET_OFF: [
+    "Forward to the finance company settled by set-off against its receivable",
+    "تسوية مبلغ التحويل إلى شركة التمويل بالمقاصة مع ذمتها المدينة",
+  ],
   JournalEvent_FI_COMMISSION_RECOGNIZED: ["F&I commission recognized", "إثبات عمولة التمويل والتأمين"],
   JournalEvent_CLAIM_SETTLED: ["Finance-company claim settled", "تسوية مطالبة شركة التمويل"],
   JournalEvent_CLAIM_WRITTEN_OFF: ["Rejected claim written off", "شطب مطالبة مرفوضة"],

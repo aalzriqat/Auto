@@ -76,6 +76,8 @@ export const accountsReceivableTables = {
       v.literal("CHEQUE"),
       v.literal("INTERNAL_TRANSFER"),
       v.literal("TRADE_IN"),
+      // SCRUM-1068: the non-cash payment a finance-company forward set-off allocates to the finance receivable.
+      v.literal("FINANCE_SET_OFF"),
       v.literal("OTHER"),
     ),
     amountMinor: v.number(),
