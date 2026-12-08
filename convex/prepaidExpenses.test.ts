@@ -24,7 +24,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { recognizedThroughMonthsMinor, monthAmountMinor } from "./utils/expenseAmortization";
 import { computePrepaidRecognitionShortfall } from "./accountingReports";
-import { toYearMonth } from "./prepaidExpenses";
+import { toYearMonth } from "./utils/expenseAmortization";
 import { seedBank } from "../test-utils/bankFixture";
 
 import { settleOutbox, heldRows, makeDue } from "../test-utils/outboxWork";
