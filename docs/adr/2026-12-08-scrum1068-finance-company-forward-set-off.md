@@ -179,6 +179,15 @@ The screen change ships in the screen PR, after the backend is deployed.
 - The per-company rule `fundsNetOfFirstPayment` and a plan version that opens future deals net. That is SCRUM-1119. Until it lands, this door is how a net-funding company's deal is settled.
 - The unwind of a set-off deal (D8 follow-up).
 
+### D13. Pending request read
+
+- **The field.** `applications.dealCockpit` carries `pendingForwardSetOff`: `null`, or `{ requestId, amountMinor, currency, adviceReference, reason, requestedByName, requestedAt, viewerIsRequester }`.
+- **How it is read.** One indexed read on `by_org_application_status` (status `PENDING`, `.first()`; the request door allows one PENDING row per deal), plus one `get` for the requester's name. Nothing is scanned.
+- **Permission.** Returned only to a viewer holding CONFIRM_FINANCE_DISBURSEMENT and VIEW_FINANCE (the owner role holds both), the pair every door requires. Everyone else gets `null`, which says nothing about whether a request exists. The doors stay the real block: they re-check permissions, the second person and the amount.
+- **`viewerIsRequester`** is computed on the server by comparing the request's `requestedBy` with the viewer's user id, the way the approve door identifies the actor, so the screen never decides who "I" am. It is a display hint: the approve door still refuses the requester and any support session.
+- **Why on the cockpit.** The screen already holds one live subscription to the cockpit. Putting the request there means the dialog and the pending banner update together when it is approved or cancelled, and no new public function has to be authorized, rate-limited, registered and census-pinned.
+- **Forward due F** needs no change: `money.forward.dueMinor` already carries it (VIEW_FINANCE tier), and `forward.financeReceiptDueMinor` is G while no set-off is on the books.
+
 ## Delivery
 
 1. **Backend PR**, D1–D10:
