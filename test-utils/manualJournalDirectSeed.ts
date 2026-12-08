@@ -10,7 +10,8 @@ const nextKey = () => `direct1057_${(counter += 1)}`;
 
 /**
  * A manual journal written straight to the tables with the provenance the door writes: its MANUAL_JOURNAL_POSTED event points at
- * it and it points at the event. Used because the manual-journal pilot switch is on in the shipped build and because the door
+ * it and it points at the event; its lines carry the part 3a mark and its snapshot rows the manual amount, as the posting engine
+ * writes them. Used because the manual-journal pilot switch is on in the shipped build and because the door
  * cannot produce some shapes (several currencies, two lines on one account). Test-only.
  */
 export async function seedManualJournal(w: SeededWorld, legs: SeedLeg[], date: number) {
@@ -29,8 +30,8 @@ export async function seedManualJournal(w: SeededWorld, legs: SeedLeg[], date: n
       const amount = leg.amount ?? 5_000;
       const currency = leg.currency ?? "JOD";
       const [debitMinor, creditMinor] = leg.side === "DEBIT" ? [amount, 0] : [0, amount];
-      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: leg.accountId, debitMinor, creditMinor, currency, scale: currency === "JOD" ? 3 : 2, accountingDate: date });
-      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: leg.accountId, currency, periodId: period._id, debitMinor, creditMinor });
+      await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: leg.accountId, debitMinor, creditMinor, currency, scale: currency === "JOD" ? 3 : 2, accountingDate: date, manualJournal: true });
+      await incrementAccountSnapshot(ctx, { orgId: w.orgId, accountId: leg.accountId, currency, periodId: period._id, debitMinor, creditMinor, manual: true });
     }
     return journalId;
   });

@@ -8,6 +8,8 @@ import { z } from "zod";
 export const MANUAL_JOURNAL_EVENT = "MANUAL_JOURNAL_POSTED";
 export const MANUAL_JOURNAL_SOURCE = "manual";
 export const MANUAL_JOURNAL_VERSION = 1;
+/** SCRUM-1057 3a (H2): the most lines one manual journal may have; refused by `resolveManualJournalCurrency` at create, approve and the engine hook. */
+export const MANUAL_JOURNAL_MAX_LINES = 100;
 
 /** The one idempotency key a draft may post under: derived from the draft id, never chosen by the caller. */
 export function manualJournalKey(draftId: string): string {

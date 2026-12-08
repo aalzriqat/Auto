@@ -18,7 +18,6 @@ import { seedManualJournal, type SeedLeg } from "../test-utils/manualJournalDire
 import { supplierIdFor } from "../test-utils/supplierFixture";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { computeSubledgerReconciliation } from "./accountingReports";
-import { MANUAL_EVENT_LIMIT, loadManualJournals } from "./accounting/manualJournalAmounts";
 import { manualJournalMovementWarning } from "./utils/closeWarnings";
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
@@ -61,7 +60,7 @@ async function seedSystemJournal(w: World, over: { accountId: Id<"chartOfAccount
 
 async function exceedEventBound(w: World) {
   await w.t.run(async (ctx) => {
-    for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
+    for (let i = 0; i <= 150; i += 1) {
       await ctx.db.insert("accountingEvents", {
         orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
         occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
@@ -95,20 +94,17 @@ describe("SCRUM-1057 B2: an unknown manual amount is never reported reconciled",
     expect(out.warnings.filter((text) => VEHICLE_WARNING.test(text) || COMMISSION_WARNING.test(text))).toEqual([]);
   });
 
-  test("past the read bound none of the four reports reconciled, and the close stands behind it", async () => {
+  // Part 3a (re-bound): this test pinned the removed 150-event loader bound ("past it, none of the four reports reconciled").
+  // The manual amount now rides on the same rows the reader sums, so there is no bound to pass and no unknown manual amount.
+  test("past the old 150-event bound the four reports still reconcile and the close names nothing", async () => {
     const w = await world("unkBound");
     await seedNetZeroOnFourControls(w);
     await exceedEventBound(w);
     const results = await readers(w);
-    expect(results.map((out) => out.isReconciled)).toEqual([false, false, false, false]);
-    for (const out of results) {
-      expect(out.currencies.length).toBeGreaterThan(0);
-      for (const currency of out.currencies) expect(out.byCurrency[currency]).toMatchObject({ manualMinor: 0, residualMinor: 0, isReconciled: false });
-    }
+    expect(results.map((out) => out.isReconciled)).toEqual([true, true, true, true]);
     const checked = await checklist(w);
-    expect(checked.blockers.filter((text) => AR_BLOCKER.test(text))).toHaveLength(1);
-    expect(checked.warnings.filter((text) => VEHICLE_WARNING.test(text))).toHaveLength(1);
-    expect(checked.warnings.filter((text) => COMMISSION_WARNING.test(text))).toHaveLength(1);
+    expect(checked.blockers.filter((text) => AR_BLOCKER.test(text))).toEqual([]);
+    expect(checked.warnings.filter((text) => VEHICLE_WARNING.test(text) || COMMISSION_WARNING.test(text))).toEqual([]);
   });
 
   test("past the read bound an organization with no ledger movement on these accounts is still reconciled", async () => {
@@ -134,47 +130,20 @@ describe("SCRUM-1057 B2 under exhausted read headroom: only an organization WITH
     expect(await readAr(w, true)).toEqual(normal);
   });
 
-  test("one manual journal: past the headroom the manual amount is unknown, so not reconciled", async () => {
+  // Part 3a (re-bound): these two pinned "no headroom left means the manual amount is UNKNOWN" because the manual amount came
+  // from a separate load. It now comes from the rows the reader already summed, so there is nothing separate to run short of.
+  test("one manual journal: the result with no headroom left equals the result with headroom", async () => {
     const w = await world("shortSome");
     await seedManualJournal(w, both(w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS")), JOURNAL_DATE);
-    expect((await readAr(w, false)).isReconciled).toBe(true);
-    const short = await readAr(w, true);
-    expect(short.isReconciled).toBe(false);
-    expect(Object.values(short.byCurrency).every((row) => !row.isReconciled)).toBe(true);
+    const normal = await readAr(w, false);
+    expect(normal.isReconciled).toBe(true);
+    expect(await readAr(w, true)).toEqual(normal);
   });
-
-  test("a legacy manual journal (no event) counts as a manual journal for the probe too", async () => {
-    const w = await world("shortLegacy");
-    await w.t.run(async (ctx) => {
-      const period = (await ctx.db.query("accountingPeriods").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).collect())[0];
-      const journalId = await ctx.db.insert("journalEntries", {
-        orgId: w.orgId, periodId: period._id, journalNumber: "LEG-1", accountingDate: JOURNAL_DATE, sourceType: "manual", sourceId: "legacy",
-        category: "MANUAL", memo: "legacy", status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
-      });
-      for (const [i, [debitMinor, creditMinor]] of [[5_000, 0], [0, 5_000]].entries()) {
-        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: journalId, lineNumber: i + 1, accountId: w.id("ACCOUNTS_RECEIVABLE_CUSTOMERS"), debitMinor, creditMinor, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE });
-      }
-    });
-    expect((await readAr(w, true)).isReconciled).toBe(false);
-  });
+  // The legacy (no event) manual journal case moved to the readers suite: a legacy line is not marked and stays a residual (no backfill in part 3a).
 });
 
-describe("SCRUM-1057 read cost: the legacy scan does not prove an event-backed journal again", () => {
-  test("loading N event-backed manual journals reads each journal and its event once, not twice", async () => {
-    const w = await world("readCost");
-    const count = 5;
-    for (let i = 0; i < count; i += 1) await seedManualJournal(w, [{ accountId: w.id("ACCOUNTS_PAYABLE_SUPPLIERS"), side: "CREDIT" }, { accountId: w.miscellaneous, side: "DEBIT" }], JOURNAL_DATE);
-    const { gets, journals } = await w.t.run(async (ctx) => {
-      let gets = 0;
-      const db = new Proxy(ctx.db, { get: (target, prop) => (prop === "get" ? (...args: unknown[]) => { gets += 1; return (target.get as (...a: unknown[]) => unknown)(...args); } : Reflect.get(target, prop, target)) });
-      const loaded = await loadManualJournals({ ...ctx, db } as never, w.orgId);
-      return { gets, journals: loaded.status === "OK" ? loaded.journals.length : -1 };
-    });
-    expect(journals).toBe(count);
-    // Per journal: the journal itself and its event. Before the change the legacy scan fetched each event a second time (3 per journal).
-    expect(gets).toBe(count * 2);
-  });
-});
+// Part 3a: the loader this block measured (`loadManualJournals`) is removed; the readers no longer load manual journals at all,
+// so the "reads each journal and its event once" test is retired with it. What replaces it is the mark (manualJournalMark suite).
 
 describe("SCRUM-1057 D5: shapes of manual movement the readers and the close warning handle", () => {
   test("one journal on two control families is named once per family", async () => {

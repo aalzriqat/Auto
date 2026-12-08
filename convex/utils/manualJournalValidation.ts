@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { BANK_NOT_FOUND_MESSAGE, requireActiveBankInCurrency } from "./bankAccountGuards";
 import { SYSTEM_KEYS } from "./defaultChart";
 import { scaleForCurrency } from "./money";
+import { MANUAL_JOURNAL_MAX_LINES } from "./manualJournalPayload";
 
 export type ManualJournalLine = {
   accountId: Id<"chartOfAccounts">;
@@ -62,6 +63,9 @@ export async function resolveManualJournalCurrency(
   orgId: Id<"organizations">,
   lines: ReadonlyArray<ManualJournalLine>,
 ): Promise<{ currency: string; scale: number }> {
+  if (lines.length > MANUAL_JOURNAL_MAX_LINES) {
+    throw new ConvexError(`A manual journal has at most ${MANUAL_JOURNAL_MAX_LINES} lines. Split it into more than one journal.`);
+  }
   let journalCurrency: string | null = null;
   const restrict = (currency: string | null | undefined): void => {
     if (!currency) return;

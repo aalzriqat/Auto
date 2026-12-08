@@ -32,6 +32,7 @@ import { auditLog } from "../utils/financialAuditWriter";
 import { incrementAccountSnapshot } from "./accountSnapshots";
 import { requireEventPosting } from "./postingHooks";
 import { resolveAccountIdLines } from "./manualJournalProof";
+import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
 import { retiredPostingRefusal } from "./retiredPostings";
 import {
   ReceiptOccurrenceIdentity,
@@ -112,10 +113,8 @@ export function proveReservedReceiptAuthority(
     isReservedReceiptTuple(cmd.eventType, cmd.sourceType) ||
     isReservedReceiptKey(cmd.idempotencyKey);
   if (!reserved) {
-    // An authority carried on a non-reserved command would mean the tuple and
-    // the identity disagree, which `assertOccurrenceAuthorizes` would catch —
-    // but reaching here at all is a programming error, not a caller's, so say
-    // so rather than letting it look like a refused attack.
+    // An authority on a non-reserved command means the tuple and the identity disagree. Reaching here
+    // is a programming error, not a caller's: say so rather than look like a refused attack.
     if (cmd.receiptAuthority) {
       throw new Error(
         `receipt occurrence authority supplied for a non-reserved posting ` +
@@ -243,11 +242,8 @@ export function assertExistingRowIsSameOccurrence(
     divergent.push(`currency ${String(existing.currency)} != ${cmd.currency}`);
   }
   if (existing.accountingDate !== cmd.accountingDate) {
-    // Says what it KNOWS. An earlier wording called this "(different period)",
-    // which this function cannot establish — it has not resolved a period, and
-    // two timestamps milliseconds apart produced that message during testing.
-    // A different accounting date MAY select a different period; the refusal
-    // reports the fact and leaves the inference to the reader.
+    // Says what it KNOWS: no period has been resolved here, so the refusal reports the
+    // differing date and does not claim a "different period".
     divergent.push(`accountingDate ${String(existing.accountingDate)} != ${cmd.accountingDate}`);
   }
   if (existing.occurredAt !== cmd.occurredAt) {
@@ -539,10 +535,10 @@ export async function postAccountingEvent(
     );
   }
 
-  // Verify physical bank attribution before any direct or queued posting writes.
-  // A caller that catches this refusal cannot leave an unattributed ledger line.
-  // SCRUM-1057: account-id lines (manual journal only) are proven to belong to the org and be active, and the bank check keys on the resolved account's system key.
+  // Verify physical bank attribution before any posting write (a caller that catches the refusal leaves no unattributed line).
+  // SCRUM-1057: account-id lines (manual journal only) are proven to belong to the org and be active; the bank check keys on the resolved system key.
   const accountIdLines = await resolveAccountIdLines(ctx, cmd, ruleResult.lines);
+  const bankIds = new Map<number, Id<"bankAccounts">>(); // H3: lines store the loaded row's own id, never the payload spelling
   for (const [lineIdx, spec] of ruleResult.lines.entries()) {
     if ((accountIdLines.get(lineIdx)?.systemKey ?? spec.accountSystemKey) !== SYSTEM_KEYS.BANK_ACCOUNT) {
       if (spec.bankAccountId !== undefined) {
@@ -558,6 +554,7 @@ export async function postAccountingEvent(
     if (!bank || bank.orgId !== cmd.orgId || bank.currency.toUpperCase() !== currency) {
       throw new ConvexError("The bank posting's physical account cannot be verified. Nothing was posted.");
     }
+    bankIds.set(lineIdx, bank._id);
   }
 
   validateBalance(ruleResult.lines);
@@ -633,9 +630,9 @@ export async function postAccountingEvent(
   const journalNumber = `JE-${journalEntryId.toString().replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase()}`;
   await ctx.db.patch(journalEntryId, { journalNumber });
 
-  // 11. Create journal lines atomically, keeping each account's running
-  // balance snapshot (GL Phase 18) synchronously up to date so reports never
-  // need to re-scan this org's full posting history.
+  // 11. Create journal lines atomically, keeping each account's running balance snapshot (GL Phase 18) up to date in the same mutation.
+  // SCRUM-1057 3a: only a manual journal that passed requireEventPosting above is marked; never read from the payload.
+  const manual = cmd.eventType === MANUAL_JOURNAL_EVENT;
   for (const l of resolvedLines) {
     await ctx.db.insert("journalLines", {
       orgId: cmd.orgId,
@@ -654,8 +651,9 @@ export async function postAccountingEvent(
       financeCompanyId: (l.financeCompanyId || undefined) as Id<"financeCompanies"> | undefined,
       // SCRUM-27: a manual finance company's name, so its lines are attributable.
       payerNameSnapshot: l.payerNameSnapshot || undefined,
-      bankAccountId: (l.bankAccountId || undefined) as Id<"bankAccounts"> | undefined,
+      bankAccountId: bankIds.get(l.lineNumber - 1),
       description: l.description,
+      ...(manual ? { manualJournal: true as const } : {}),
     });
     await incrementAccountSnapshot(ctx, {
       orgId: cmd.orgId,
@@ -664,6 +662,7 @@ export async function postAccountingEvent(
       periodId,
       debitMinor: l.debitMinor,
       creditMinor: l.creditMinor,
+      manual,
     });
   }
 

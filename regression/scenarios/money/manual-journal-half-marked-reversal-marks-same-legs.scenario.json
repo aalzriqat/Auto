@@ -1,0 +1,70 @@
+{
+  "id": "manual-journal-half-marked-reversal-marks-same-legs",
+  "fingerprint": "87a9eb415f9f91224efa00f05c545654191e880c48a8b8085b867e28b71c32a9",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3a",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "seed.halfMarkedManualJournal",
+      "input": {
+        "amountMinor": 5000,
+        "markedLegs": 1
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financialAudit.reverseManualJournal",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "mirrorControlLine.marked",
+      "value": true
+    },
+    {
+      "observable": "mirrorCounterLine.marked",
+      "value": false
+    },
+    {
+      "observable": "controlSnapshot.manualDebitMinor",
+      "value": 5000
+    },
+    {
+      "observable": "controlSnapshot.manualCreditMinor",
+      "value": 5000
+    },
+    {
+      "observable": "counterSnapshot.manualDebitMinor",
+      "value": 0
+    },
+    {
+      "observable": "counterSnapshot.manualCreditMinor",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26788",
+      "digest": "03473cad5937aaeb530cc8fdbdbf74493b2c1810f901559c55ca8eb4c9bd652c"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalMark.scrum1057.test.ts",
+    "testName": "per line: a half-marked original gets a mirror marked on exactly the same legs, snapshot amounts included"
+  },
+  "matrixRow": "SCRUM-1057-manual-journal-mark"
+}

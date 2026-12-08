@@ -5,8 +5,10 @@
  * fact of the proof on an otherwise valid journal (or mirror) and expects the journal to stop being manual. A door-posted
  * journal and its door-posted mirror are the valid controls. The free-text source type proves nothing.
  *
- * Also the loader's own contract: bounds give OVER_LIMIT (never a partial sum), the load is per organization and shared
- * inside one transaction context, and the amounts are cut at the cutoff the reader asks for.
+ * Part 3a: the loader this file used to test (bounds, per-organization load, cutoff cut) is removed. The readers take their
+ * manual amount from the mark on the lines and the manual fields on the snapshot rows (manualJournalMark suite); `isManualJournal`
+ * stays as the read-time PROOF the legacy backfill uses. The amount, sign and period tests below are re-bound to the new
+ * primitives (`manualNetOfLines`, the close warning).
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
 import { describe, expect, test, vi } from "vitest";
@@ -14,11 +16,8 @@ import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
-import {
-  MANUAL_EVENT_LIMIT, MANUAL_LEGACY_SCAN_LIMIT, MANUAL_LINE_LIMIT, combineGlAndSubledger, isManualJournal, loadManualJournals,
-  manualMinorByCurrency, manualMovementInPeriod, manualControlMovementWarnings, combineWithManualOrExhaust, combineWithManualOrUnnamed,
-} from "./accounting/manualJournalAmounts";
-import { ReadHeadroomExhausted } from "./accounting/accountSnapshots";
+import { combineGlAndSubledger, isManualJournal, manualControlMovementWarnings } from "./accounting/manualJournalAmounts";
+import { manualNetOfLines } from "./accounting/manualMark";
 import { reconciledCurrencyFields } from "./accounting/manualJournalReaderBridge";
 
 vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
@@ -130,186 +129,32 @@ describe("SCRUM-1057 D5 provenance: the mirror of a reversed manual journal", ()
   });
 });
 
-describe("SCRUM-1057 D5 loader: discovery, org scoping, bounds", () => {
-  // convex-test only returns Convex values, so the id Set crosses the boundary as an array.
-  const load = (w: World, orgId: Id<"organizations"> = w.orgId) => w.t.run(async (ctx) => {
-    const out = await loadManualJournals(ctx as never, orgId);
-    return out.status === "OK" ? { status: "OK" as const, journals: out.journals, ids: [...out.ids] } : out;
-  });
+// Part 3a: the former "loader" and "combine when the manual journals cannot be read in full" describes are retired with the
+// loader (`loadManualJournals`, `manualMinorByCurrency`, `manualMovementInPeriod`, `combineWithManualOrExhaust/OrUnnamed`).
+// Their bound, per-organization and unknown-amount contracts have no counterpart: nothing is loaded, so nothing can run over.
 
-  test("posted, mirror and legacy journals are found, each once, and nothing else", async () => {
-    const w = await world("load1");
-    const plain = await post(w);
-    const reversed = await post(w);
-    await reverse(w, reversed);
-    await w.t.run(async (ctx) => {
-      const period = (await ctx.db.query("accountingPeriods").first())!;
-      const base = { orgId: w.orgId, periodId: period._id, accountingDate: JOURNAL_DATE, memo: "seeded", status: "POSTED" as const, currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now() };
-      await ctx.db.insert("journalEntries", { ...base, journalNumber: "L-1", sourceType: "manual", sourceId: "legacy", category: "MANUAL" });
-      await ctx.db.insert("journalEntries", { ...base, journalNumber: "L-2", sourceType: "manual", sourceId: "sys", category: "SYSTEM" });
-    });
-    const out = await load(w);
-    if (out.status !== "OK") throw new Error("expected OK");
-    expect(out.journals.map((j) => j.kind).sort()).toEqual(["LEGACY", "MIRROR", "POSTED", "POSTED"]);
-    expect(out.ids).toContain(plain);
-    expect(out.journals).toHaveLength(out.ids.length);
-  });
+describe("SCRUM-1057 D5 amounts: the sign and the mark (re-bound to manualNetOfLines)", () => {
+  const line = (accountId: Id<"chartOfAccounts">, debitMinor: number, creditMinor: number, manualJournal?: true) => ({ accountId, currency: "JOD", debitMinor, creditMinor, manualJournal });
 
-  test("another organization's journals are not in this organization's load", async () => {
-    const w = await world("load2");
-    await post(w);
-    const other = await load(w, w.otherOrg);
-    expect(other).toEqual({ status: "OK", journals: [], ids: [] });
-  });
-
-  test("a foreign-organization line leaves the journal unattributed", async () => {
-    const w = await world("load3");
-    const id = await post(w);
-    await w.t.run(async (ctx) => {
-      const line = (await ctx.db.query("journalLines").withIndex("by_journal_entry", (q) => q.eq("journalEntryId", id)).first())!;
-      await ctx.db.patch(line._id, { orgId: w.otherOrg });
-    });
-    const out = await load(w);
-    if (out.status !== "OK") throw new Error("expected OK");
-    expect(out.ids).not.toContain(id);
-  });
-
-  test("one transaction context loads once and per organization", async () => {
-    const w = await world("load4");
-    await post(w);
-    const same = await w.t.run(async (ctx) => {
-      const a = loadManualJournals(ctx as never, w.orgId);
-      const b = loadManualJournals(ctx as never, w.orgId);
-      const c = loadManualJournals(ctx as never, w.otherOrg);
-      return { shared: a === b, perOrg: a !== c, own: (await a).status, other: (await c).status };
-    });
-    expect(same).toEqual({ shared: true, perOrg: true, own: "OK", other: "OK" });
-  });
-
-  test("more posted manual events than the bound gives OVER_LIMIT, not a partial sum", async () => {
-    const w = await world("load5");
-    await w.t.run(async (ctx) => {
-      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
-        await ctx.db.insert("accountingEvents", {
-          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `bulk${i}`, eventVersion: 1, idempotencyKey: `bulk_${i}`,
-          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
-        });
-      }
-    });
-    expect(await load(w)).toEqual({ status: "OVER_LIMIT" });
-  });
-
-  test("more journals of source type manual than the legacy scan bound gives OVER_LIMIT", async () => {
-    const w = await world("load6");
-    await w.t.run(async (ctx) => {
-      const period = (await ctx.db.query("accountingPeriods").first())!;
-      for (let i = 0; i <= MANUAL_LEGACY_SCAN_LIMIT; i += 1) {
-        await ctx.db.insert("journalEntries", {
-          orgId: w.orgId, periodId: period._id, journalNumber: `LS-${i}`, accountingDate: JOURNAL_DATE, sourceType: "manual", sourceId: `s${i}`, category: "SYSTEM", memo: "seeded",
-          status: "POSTED", currency: "JOD", postedBy: w.posterId, postedAt: Date.now(), createdAt: Date.now(),
-        });
-      }
-    });
-    expect(await load(w)).toEqual({ status: "OVER_LIMIT" });
-  });
-
-  test("a journal with more lines than the line bound gives OVER_LIMIT", async () => {
-    const w = await world("load7");
-    const id = await post(w);
-    await w.t.run(async (ctx) => {
-      for (let i = 0; i <= MANUAL_LINE_LIMIT; i += 1) {
-        await ctx.db.insert("journalLines", { orgId: w.orgId, journalEntryId: id, lineNumber: 10 + i, accountId: w.payables._id, debitMinor: 0, creditMinor: 0, currency: "JOD", scale: 3, accountingDate: JOURNAL_DATE });
-      }
-    });
-    expect(await load(w)).toEqual({ status: "OVER_LIMIT" });
+  test("only marked lines on the asked accounts count, in the reader's sign", () => {
+    const a = "a" as Id<"chartOfAccounts">;
+    const b = "b" as Id<"chartOfAccounts">;
+    const lines = [line(a, 0, 5_000, true), line(a, 0, 700), line(b, 5_000, 0, true)];
+    expect(Object.fromEntries(manualNetOfLines(lines, new Set([a]), "CREDIT"))).toEqual({ JOD: 5_000 });
+    expect(Object.fromEntries(manualNetOfLines(lines, new Set([a]), "DEBIT"))).toEqual({ JOD: -5_000 });
+    expect(Object.fromEntries(manualNetOfLines(lines, new Set([b]), "CREDIT"))).toEqual({ JOD: -5_000 });
+    expect(Object.fromEntries(manualNetOfLines(lines, new Set(), "CREDIT"))).toEqual({});
   });
 });
 
-describe("SCRUM-1057 D5 amounts: the cutoff, the sign, the period", () => {
-  const amountOf = (w: World, accounts: Id<"chartOfAccounts">[], sign: "DEBIT" | "CREDIT" | "ACCOUNT", cutoff?: number) =>
-    w.t.run(async (ctx) => {
-      const out = await manualMinorByCurrency(ctx as never, w.orgId, new Set(accounts), sign, cutoff);
-      return out instanceof Map ? Object.fromEntries(out) : out;
-    });
-
-  test("a journal dated exactly on the cutoff counts; one day later does not", async () => {
-    const w = await world("amt1");
-    await post(w);
-    expect(await amountOf(w, [w.payables._id], "CREDIT", JOURNAL_DATE)).toEqual({ JOD: AMOUNT });
-    expect(await amountOf(w, [w.payables._id], "CREDIT", JOURNAL_DATE - 1)).toEqual({});
-    expect(await amountOf(w, [w.payables._id], "CREDIT", undefined)).toEqual({ JOD: AMOUNT });
-  });
-
-  test("the sign is the reader's: CREDIT counts a credit as plus, DEBIT as minus, ACCOUNT follows the account's own normal side", async () => {
-    const w = await world("amt2");
-    await post(w);
-    expect(await amountOf(w, [w.payables._id], "DEBIT")).toEqual({ JOD: -AMOUNT });
-    // payables is credit-normal; the counter account (MISCELLANEOUS_INCOME) is credit-normal too, with a debit line
-    expect(await amountOf(w, [w.payables._id], "ACCOUNT")).toEqual({ JOD: AMOUNT });
-    expect(await amountOf(w, [w.counterAccount._id], "ACCOUNT")).toEqual({ JOD: -AMOUNT });
-  });
-
-  test("an account of another organization is not read", async () => {
-    const w = await world("amt3");
-    await post(w);
-    const foreign = await w.t.run((ctx) => ctx.db.insert("chartOfAccounts", {
-      orgId: w.otherOrg, code: "9999", name: "Foreign", type: "LIABILITY", normalBalance: "CREDIT", isControlAccount: false, active: true, allowManualPosting: true, createdAt: Date.now(), updatedAt: Date.now(),
-    } as never));
-    expect(await amountOf(w, [foreign], "ACCOUNT")).toEqual({});
-  });
-
-  test("manual movement in a period is inclusive at both ends and only on the asked accounts", async () => {
+describe("SCRUM-1057 D5 close warning: the period is inclusive at both ends and only control accounts count", () => {
+  test("a manual journal on the payables control is named for a period that contains its date, inclusive, and not outside it", async () => {
     const w = await world("amt4");
     await post(w, JOURNAL_DATE);
-    const move = (from: number, to: number, accounts = [w.payables._id]) => w.t.run((ctx) => manualMovementInPeriod(ctx as never, { orgId: w.orgId, accountIds: new Set(accounts), fromDate: from, toDate: to }));
-    const one = [{ accountId: w.payables._id, currency: "JOD", debitMinor: 0, creditMinor: AMOUNT }];
-    expect(await move(JOURNAL_DATE, JOURNAL_DATE)).toEqual(one);
-    expect(await move(JOURNAL_DATE + 1, JOURNAL_DATE + 5)).toEqual([]);
-    expect(await move(JOURNAL_DATE - 5, JOURNAL_DATE - 1)).toEqual([]);
-    expect(await move(JOURNAL_DATE - 5, JOURNAL_DATE + 5, [w.counterAccount._id])).toEqual([{ accountId: w.counterAccount._id, currency: "JOD", debitMinor: AMOUNT, creditMinor: 0 }]);
-  });
-});
-
-describe("SCRUM-1057 D5 combine: when the manual journals cannot be read in full", () => {
-  async function overLimitWorld() {
-    const w = await world(`over_${nextKey()}`);
-    await w.t.run(async (ctx) => {
-      for (let i = 0; i <= MANUAL_EVENT_LIMIT; i += 1) {
-        await ctx.db.insert("accountingEvents", {
-          orgId: w.orgId, eventType: "MANUAL_JOURNAL_POSTED", sourceType: "manual", sourceId: `o${i}`, eventVersion: 1, idempotencyKey: `over_${i}`,
-          occurredAt: JOURNAL_DATE, accountingDate: JOURNAL_DATE, currency: "JOD", payload: {}, status: "POSTED", createdBy: w.posterId, createdAt: Date.now(),
-        });
-      }
-    });
-    return w;
-  }
-  const request = (w: World) => ({ orgId: w.orgId, accounts: new Set([w.payables._id]), sign: "ACCOUNT" as const, cutoff: undefined });
-
-  test("a reader under verifyOpeningRead is refused, not given a zero manual amount", async () => {
-    const w = await overLimitWorld();
-    const outcome = await w.t.run(async (ctx) => combineWithManualOrExhaust(ctx as never, request(w), new Map([["JOD", 9]]), new Map()).then(() => "returned", (error: unknown) => error instanceof ReadHeadroomExhausted ? "exhausted" : "other"));
-    expect(outcome).toBe("exhausted");
-  });
-
-  test("a reader with no unavailable state shows the whole difference as the residual", async () => {
-    const w = await overLimitWorld();
-    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map([["JOD", 9]]), new Map()));
-    expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 9, subledgerBalanceMinor: 0, discrepancyMinor: 9, manualMinor: 0, residualMinor: 9, isReconciled: false });
-  });
-
-  // Seat 2 B2: ledger equal to sub-ledger proves nothing while the manual amount is unknown, because a manual line may be
-  // the very thing that makes an unposted sub-ledger amount look posted.
-  test("an unknown manual amount is never reported reconciled, even when the two sides agree", async () => {
-    const w = await overLimitWorld();
-    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map([["JOD", 5_000]]), new Map([["JOD", 5_000]])));
-    expect(out.byCurrency.JOD).toEqual({ glBalanceMinor: 5_000, subledgerBalanceMinor: 5_000, discrepancyMinor: 0, manualMinor: 0, residualMinor: 0, isReconciled: false });
-    expect(out.isReconciled).toBe(false);
-  });
-
-  test("with nothing on the ledger side at all there is nothing a manual line could hide", async () => {
-    const w = await overLimitWorld();
-    const out = await w.t.run((ctx) => combineWithManualOrUnnamed(ctx as never, request(w), new Map(), new Map()));
-    expect(out).toEqual({ currencies: [], byCurrency: {}, isReconciled: true });
+    const warn = (from: number, to: number) => w.t.run((ctx) => manualControlMovementWarnings(ctx as never, w.orgId, { startDate: from, endDate: to }));
+    expect(await warn(JOURNAL_DATE, JOURNAL_DATE)).toEqual([expect.stringContaining("supplier payables")]);
+    expect(await warn(JOURNAL_DATE + 1, JOURNAL_DATE + 5)).toEqual([]);
+    expect(await warn(JOURNAL_DATE - 5, JOURNAL_DATE - 1)).toEqual([]);
   });
 });
 

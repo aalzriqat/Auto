@@ -1,6 +1,7 @@
 import { openingDatabase, type OpeningReadCtx } from "../utils/openingSourceIdentity";
 import { inTurn } from "../utils/transactionReadHeadroom";
 import { addBalanceMinor, isUnsafeBalanceError } from "../utils/money";
+import { addLineRow, addSnapshotRow, balanceAdder, manualSnapshotFields, type BalanceAdder, type CumulativeBalance } from "./manualMark";
 /**
  * GL Phase 18 — running account balance snapshots.
  *
@@ -47,6 +48,8 @@ export async function incrementAccountSnapshot(
     periodId: Id<"accountingPeriods">;
     debitMinor: number;
     creditMinor: number;
+    /** SCRUM-1057 3a: true only for the engine's manual post and the reversal engine's manual mirror (see manualMark.ts). */
+    manual?: boolean;
   }
 ): Promise<void> {
   const shard = randomShard();
@@ -66,11 +69,15 @@ export async function incrementAccountSnapshot(
   // mutation so all earlier journal/native/audit/scheduler writes roll back.
   const runningDebitMinor = addBalanceMinor(existing?.runningDebitMinor ?? 0, args.debitMinor);
   const runningCreditMinor = addBalanceMinor(existing?.runningCreditMinor ?? 0, args.creditMinor);
+  const manualFields = manualSnapshotFields(existing, args);
   const now = Date.now();
   if (existing) {
+    // A non-manual increment clears manualOnly; a manual one leaves it as it was.
     await ctx.db.patch(existing._id, {
       runningDebitMinor,
       runningCreditMinor,
+      ...manualFields,
+      ...(args.manual ? {} : { manualOnly: undefined }),
       updatedAt: now,
     });
   } else {
@@ -82,17 +89,13 @@ export async function incrementAccountSnapshot(
       shard,
       runningDebitMinor,
       runningCreditMinor,
+      ...manualFields,
       updatedAt: now,
     });
   }
 }
 
-export interface CumulativeBalance {
-  accountId: Id<"chartOfAccounts">;
-  currency: string;
-  debitMinor: number;
-  creditMinor: number;
-}
+export type { CumulativeBalance } from "./manualMark";
 
 /**
  * Sums snapshots for every period that ends on/before asOfDate (safe in
@@ -215,7 +218,6 @@ export async function getCumulativeBalancesAsOfChecked(
   }
 }
 
-type BalanceAdder = (accountId: Id<"chartOfAccounts">, currency: string, debitMinor: number, creditMinor: number) => void;
 type ReadOutcome = "OK" | "INCONSISTENT_REFERENCE" | "OVER_LIMIT";
 /** The accounts whose lines and parent entries are verified, and the caller's document and byte caps for that verification. */
 type LedgerCheck = { accountIds: ReadonlyArray<Id<"chartOfAccounts">>; readLimit: number; readBytesLimit: number };
@@ -388,7 +390,7 @@ async function addPeriodSnapshots(
     budget,
   );
   for (const s of snapshots) {
-    addTo(s.accountId, s.currency, s.runningDebitMinor, s.runningCreditMinor);
+    addSnapshotRow(addTo, s);
   }
 }
 
@@ -410,7 +412,7 @@ async function addEntryLines(
     );
     for (const line of lines) {
       if (checkLineOrg && line.orgId !== orgId) return false;
-      addTo(line.accountId, line.currency, line.debitMinor, line.creditMinor);
+      addLineRow(addTo, line);
     }
   }
   return true;
@@ -493,16 +495,6 @@ async function resolveParentEntry(
   const parent = await openingDatabase(ctx).get(entryId);
   if (!parent || parent.orgId !== orgId) return "INCONSISTENT_REFERENCE";
   return budget.chargeParentBytes(parent) ? "OK" : "OVER_LIMIT";
-}
-
-function balanceAdder(totals: Map<string, CumulativeBalance>): BalanceAdder {
-  return (accountId, currency, debitMinor, creditMinor) => {
-    const key = `${accountId}__${currency}`;
-    const existing = totals.get(key) ?? { accountId, currency, debitMinor: 0, creditMinor: 0 };
-    existing.debitMinor = addBalanceMinor(existing.debitMinor, debitMinor);
-    existing.creditMinor = addBalanceMinor(existing.creditMinor, creditMinor);
-    totals.set(key, existing);
-  };
 }
 
 async function readCumulativeBalances(
@@ -719,7 +711,7 @@ async function addControlAccountBalance(reader: ControlBalanceReader, accountId:
     .withIndex("by_org_account_currency_period_shard", (q) => q.eq("orgId", orgId).eq("accountId", accountId)), reader.remaining() + 1, budget);
   if (!charge(snapshots.length)) return "OVER_LIMIT";
   for (const snapshot of snapshots) {
-    if (snapshotPeriods.has(snapshot.periodId)) addTo(snapshot.accountId, snapshot.currency, snapshot.runningDebitMinor, snapshot.runningCreditMinor);
+    if (snapshotPeriods.has(snapshot.periodId)) addSnapshotRow(addTo, snapshot);
   }
   if (!journalPeriod) return "OK";
   const lines = await readControlDocuments(openingDatabase(ctx).query("journalLines").withIndex("by_org_account_date", (q) =>
@@ -730,12 +722,12 @@ async function addControlAccountBalance(reader: ControlBalanceReader, accountId:
 
 async function addControlJournalLines(
   reader: ControlBalanceReader,
-  lines: ReadonlyArray<{ journalEntryId: Id<"journalEntries">; accountId: Id<"chartOfAccounts">; currency: string; debitMinor: number; creditMinor: number }>,
+  lines: ReadonlyArray<{ journalEntryId: Id<"journalEntries">; accountId: Id<"chartOfAccounts">; currency: string; debitMinor: number; creditMinor: number; manualJournal?: boolean }>,
 ): Promise<ReadOutcome> {
   for (const line of lines) {
     const counts = await controlEntryCounts(reader, line.journalEntryId);
     if (typeof counts !== "boolean") return counts;
-    if (counts) reader.addTo(line.accountId, line.currency, line.debitMinor, line.creditMinor);
+    if (counts) addLineRow(reader.addTo, line);
   }
   return "OK";
 }
