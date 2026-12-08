@@ -277,6 +277,11 @@ export const generalLedgerTables = {
       v.literal("DEAL_UNWIND_REMITTANCE_REFUNDED"),
       v.literal("DEAL_UNWIND_COMPLETED"),
       v.literal("DEAL_UNWIND_ABANDONED"),
+      // SCRUM-1068: settling the finance-company forward by set-off (two-person) and taking it back.
+      v.literal("REQUEST_FINANCE_FORWARD_SET_OFF"),
+      v.literal("APPROVE_FINANCE_FORWARD_SET_OFF"),
+      v.literal("CANCEL_FINANCE_FORWARD_SET_OFF_REQUEST"),
+      v.literal("VOID_FINANCE_FORWARD_SET_OFF"),
       // Registered employee commission lines on a deal (sale / purchase / execution).
       v.literal("ADD_DEAL_COMMISSION_LINE"),
       v.literal("REMOVE_DEAL_COMMISSION_LINE"),

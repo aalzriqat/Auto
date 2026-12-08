@@ -409,7 +409,7 @@ describe("pre-finalize status - what the deal screen shows before the sale", () 
     const proof = (state: ForwardState, versions: ForwardVersionState[] = []): ForwardProof => ({
       applies: true, dueMinor: FORWARD, state, onBooksForwardId: null, returnedExceptionOpen: false,
       versions: versions.map((versionState, index) => ({
-        forwardId: `f${index}` as Id<"financeCompanyForwards">, version: index + 1, state: versionState, amountMinor: FORWARD,
+        forwardId: `f${index}` as Id<"financeCompanyForwards">, version: index + 1, state: versionState, amountMinor: FORWARD, method: "BANK_TRANSFER" as const,
       })),
     });
     expect(forwardFinalizeBlock(proof("NOT_DUE"))).toBeNull();

@@ -4,6 +4,7 @@ import { quoteWizardQaMessages, quotationUnavailableMessages } from "./sales/quo
 import { settlementErrorMessages } from "./sales/settlementErrors";
 import { manualFinanceLetterMessages } from "./sales/manualFinanceLetter";
 import { dealUnwindMessages } from "./sales/dealUnwind";
+import { financeSetOffMessages } from "./sales/financeSetOff";
 import { dealStageMessages, dealDepositMessages } from "./sales/dealStages";
 import { dealNavigationMessages } from "./sales/dealNavigation";
 import { handoverCostStatusMessages, handoverCostMessages } from "./sales/handoverCosts";
@@ -32,6 +33,7 @@ export const salesEn = {
   ...settlementErrorMessages.en,
   ...manualFinanceLetterMessages.en,
   ...dealUnwindMessages.en,
+  ...financeSetOffMessages.en,
   ...dealStageMessages.en,
   ...dealNavigationMessages.en,
   ...handoverCostStatusMessages.en,
@@ -63,6 +65,7 @@ export const salesAr = {
   ...settlementErrorMessages.ar,
   ...manualFinanceLetterMessages.ar,
   ...dealUnwindMessages.ar,
+  ...financeSetOffMessages.ar,
   ...dealStageMessages.ar,
   ...dealNavigationMessages.ar,
   ...handoverCostStatusMessages.ar,

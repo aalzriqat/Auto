@@ -1,0 +1,97 @@
+{
+  "id": "forward-set-off-void-then-approve-again-takes-a-new-version-and-payment",
+  "fingerprint": "9210db614f1d6d14bcb3e37fd2e95e882c952b244502fc247740b7024e187680",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "forwardSetOff.request",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "financeCompanyForward.reverseFinanceCompanyForward",
+      "input": {
+        "version": 2
+      }
+    },
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "forwardSetOff.request",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve",
+      "input": {
+        "amountMinor": 1575000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.payment.status",
+      "value": "VOIDED"
+    },
+    {
+      "observable": "step5.version",
+      "value": 3
+    },
+    {
+      "observable": "step5.payment.status",
+      "value": "SETTLED"
+    },
+    {
+      "observable": "payment.keysShared",
+      "value": 0
+    },
+    {
+      "observable": "forward.state",
+      "value": "SETTLED"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOffVoid.scrum1068.test.ts",
+    "testName": "VOID then re-approve takes version 3 under a NEW payment key; the VOIDED payment is never reused"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}

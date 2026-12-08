@@ -4,19 +4,18 @@ import { assertCashBalanceTermsNotLocked } from "./cashBalanceTermsLock";
 import { AppErrorCode, throwAppError } from "./errors";
 import { forwardTransferRefusal } from "./financeCompanyForwardGate";
 import { isForwardPlanVersion, planVersionOf } from "./financedSalePostingPlan";
+import { forwardEventTypeFor, type ForwardMethod } from "./financeSetOffKeys";
 
 /**
- * SCRUM-435 - the ONE proof that the dealership has (or has not) forwarded the
- * customer's deposit and its own contribution to the finance company.
+ * SCRUM-435 - the ONE proof that the dealership has (or has not) forwarded the customer's deposit and its own
+ * contribution to the finance company.
  *
- * Every consumer asks THIS: the transfer gate in `confirmDisbursement`, the
- * CLOSED cancellation gate, replacement eligibility, the deal cockpit query,
- * closing readiness and the stage rail. There is no second implementation, so
- * no two screens can disagree about whether the forward happened.
+ * Every consumer asks THIS: the transfer gate in `confirmDisbursement`, the CLOSED cancellation gate, replacement
+ * eligibility, the deal cockpit query, closing readiness and the stage rail. There is no second implementation, so no
+ * two screens can disagree about whether the forward happened.
  *
- * The state is DERIVED from the exact versioned accounting events read by their
- * stored idempotency keys - never from a label on the forward row, never from
- * `.first()` on a source. The row carries facts and reversal INTENT only.
+ * The state is DERIVED from the exact versioned accounting events read by their stored idempotency keys - never from a
+ * label on the forward row, never from `.first()` on a source. The row carries facts and reversal INTENT only.
  */
 
 /** The most forward versions one deal may carry; beyond it the proof refuses. */
@@ -49,6 +48,8 @@ export interface ForwardVersionProof {
   forwardId: Id<"financeCompanyForwards">;
   version: number;
   state: ForwardVersionState;
+  /** SCRUM-1068: how it was settled; a SET_OFF is a non-cash version with its own journal. */
+  method: ForwardMethod;
   amountMinor: number;
   /** The sale plan fingerprint this payment was recorded against (SCRUM-411 P2-01), when stamped. */
   planFingerprint?: string;
@@ -79,9 +80,7 @@ export interface ForwardProof {
   /** The version currently ON_BOOKS, if any. */
   onBooksForwardId: Id<"financeCompanyForwards"> | null;
   /**
-   * True from the moment a return is REPORTED (the row carries the RETURNED
-   * intent) until a replacement is SETTLED - whether its reversal is queued,
-   * failed or posted. A take-back before the transfer never opens it.
+   * True from a REPORTED return (RETURNED intent) until a replacement is SETTLED, whether its reversal is queued, failed or posted. A take-back before the transfer never opens it.
    */
   returnedExceptionOpen: boolean;
 }
@@ -144,7 +143,7 @@ async function versionState(
     return "NEEDS_REPAIR";
   }
 
-  if (original.eventType !== "FINANCE_COMPANY_FORWARD_PAID" || original.orgId !== row.orgId) {
+  if (original.eventType !== forwardEventTypeFor(row.method) || original.orgId !== row.orgId) {
     return "NEEDS_REPAIR";
   }
 
@@ -231,6 +230,7 @@ export async function deriveForwardState(
   const versions: ForwardVersionProof[] = [];
   for (const row of [...rows].sort((a, b) => a.version - b.version)) {
     versions.push({
+      method: row.method,
       forwardId: row._id,
       version: row.version,
       state: await versionState(ctx, row),

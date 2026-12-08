@@ -264,7 +264,9 @@ export const financingSettlementTables = {
       v.literal("CASH"),
       v.literal("BANK_TRANSFER"),
       v.literal("CHEQUE"),
-      v.literal("CARD")
+      v.literal("CARD"),
+      // SCRUM-1068: settled against the finance receivable, no cash. `paidAt` is the approval instant.
+      v.literal("SET_OFF")
     ),
     paidAt: v.number(),
     reference: v.optional(v.string()),
@@ -283,6 +285,33 @@ export const financingSettlementTables = {
     reversalActorId: v.optional(v.id("users")),
   })
     .index("by_org_application", ["orgId", "applicationId"]),
+
+  /**
+   * SCRUM-1068: the two-person request to settle the forward by set-off. One PENDING row per deal; approval writes the
+   * forward version, the journal and the non-cash payment in one transaction and stamps their ids here.
+   */
+  financeCompanyForwardSetOffRequests: defineTable({
+    orgId: v.id("organizations"),
+    applicationId: v.id("financeApplications"),
+    status: v.union(v.literal("PENDING"), v.literal("APPROVED"), v.literal("CANCELLED")),
+    amountMinor: v.number(),
+    currency: v.string(),
+    /** The finance company's settlement advice that states the net funding. */
+    adviceReference: v.string(),
+    reason: v.string(),
+    idempotencyKey: v.string(),
+    requestedBy: v.id("users"),
+    requestedAt: v.number(),
+    decidedBy: v.optional(v.id("users")),
+    decidedAt: v.optional(v.number()),
+    forwardId: v.optional(v.id("financeCompanyForwards")),
+    version: v.optional(v.number()),
+    paymentId: v.optional(v.id("canonicalPayments")),
+    allocationId: v.optional(v.id("paymentAllocations")),
+    eventId: v.optional(v.id("accountingEvents")),
+  })
+    .index("by_org_application_status", ["orgId", "applicationId", "status"])
+    .index("by_org_idempotency", ["orgId", "idempotencyKey"]),
 
   /**
    * SCRUM-766 PR-B: evidence that the CUSTOMER paid the finance company directly

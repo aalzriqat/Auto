@@ -29,6 +29,8 @@ import { rulePreSystemRecognised } from "./preSystemRecognition";
 import { rulePreSystemUndone } from "./preSystemUndo";
 import { ruleManualJournalPosted } from "./manualJournalPosting";
 import { financePayerDims } from "./financePayerDims";
+import { ruleFinanceCompanyForwardPaid, ruleFinanceCompanyForwardSetOff, type FinanceCompanyForwardPaidPayload } from "./financeCompanyForwardSetOffRule";
+export { type FinanceCompanyForwardPaidPayload, ruleFinanceCompanyForwardPaid } from "./financeCompanyForwardSetOffRule";
 import { expenseAccountKeyForCategory } from "./expenseAccountKey";
 import type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
 export type { ClaimSettledPayload, ClaimWrittenOffPayload, PartnerEquityMovementPayload } from "./postingPayloadTypes";
@@ -129,6 +131,7 @@ export type EventType =
   // SCRUM-443: a handover cost the DEALERSHIP paid directly (not out of an
   // employee's custody), one event per (fee line, version).
   | "HANDOVER_COST_PAID_DIRECT"
+  | "FINANCE_COMPANY_FORWARD_SET_OFF" // SCRUM-1068: set-off, no cash
   // SCRUM-435: the dealership forwards the customer deposit + its own
   // contribution to the finance company (clears AP-Finance).
   | "FINANCE_COMPANY_FORWARD_PAID"
@@ -158,6 +161,7 @@ export const ALL_EVENT_TYPES = new Set<string>([
   "CONSIGNED_SALE_RECLASSIFIED",
   "EMPLOYEE_ADVANCE_PAID", "EMPLOYEE_ADVANCE_RECOVERED", "PAYROLL_ACCRUED", "PAYROLL_PAID",
   "CUSTODY_CASH_ISSUED", "CUSTODY_CASH_RETURNED", "CUSTODY_REIMBURSED", "CUSTODY_FEE_PAID", "CUSTODY_WRITTEN_OFF",
+  "FINANCE_COMPANY_FORWARD_SET_OFF",
   "CUSTODY_PAYABLE_RECLASSIFIED",
   "HANDOVER_COST_PAID_DIRECT",
   "FINANCE_COMPANY_FORWARD_PAID",
@@ -197,6 +201,7 @@ export const AP_AFFECTING_BY_EVENT_TYPE = {
   CONSIGNED_SALE_RECLASSIFIED: false,
   EMPLOYEE_ADVANCE_PAID: false, EMPLOYEE_ADVANCE_RECOVERED: false, PAYROLL_ACCRUED: false, PAYROLL_PAID: false,
   CUSTODY_CASH_ISSUED: false, CUSTODY_CASH_RETURNED: false, CUSTODY_REIMBURSED: false,
+  FINANCE_COMPANY_FORWARD_SET_OFF: false, // 2220 / 1210, not AP-Suppliers
   CUSTODY_FEE_PAID: false, CUSTODY_WRITTEN_OFF: false,
   CUSTODY_PAYABLE_RECLASSIFIED: false,
   HANDOVER_COST_PAID_DIRECT: false,
@@ -236,6 +241,7 @@ export const SUPPLIER_RECEIVABLE_AFFECTING_BY_EVENT_TYPE = {
   RECEIVABLE_CREATED: false,
   CONSIGNED_SALE_RECLASSIFIED: false,
   EMPLOYEE_ADVANCE_PAID: false, EMPLOYEE_ADVANCE_RECOVERED: false, PAYROLL_ACCRUED: false, PAYROLL_PAID: false,
+  FINANCE_COMPANY_FORWARD_SET_OFF: false, // 2220 / 1210, not 1240
   CUSTODY_CASH_ISSUED: false, CUSTODY_CASH_RETURNED: false, CUSTODY_REIMBURSED: false,
   CUSTODY_FEE_PAID: false, CUSTODY_WRITTEN_OFF: false,
   CUSTODY_PAYABLE_RECLASSIFIED: false,
@@ -310,7 +316,7 @@ export function disbursementAccountKey(method: string | undefined): SystemKey {
   return SYSTEM_KEYS.CASH_ON_HAND;
 }
 
-function line(
+export function line(
   accountSystemKey: SystemKey,
   debitMinor: number,
   creditMinor: number,
@@ -3194,65 +3200,6 @@ export function ruleHandoverCostPaidDirect(p: HandoverCostPaidDirectPayload): Ru
   };
 }
 
-/** The dealership pays the finance company what it forwards for the customer (SCRUM-435). */
-export interface FinanceCompanyForwardPaidPayload {
-  forwardId: string;
-  applicationId: string;
-  financeCompanyId?: string;
-  payerNameSnapshot?: string;
-  amountMinor: number;
-  currency: string;
-  /** How the money left: REQUIRED, never defaulted. */
-  paymentMethod: string;
-  /**
-   * SCRUM-54: the physical bank a BANK_ACCOUNT payment left. Optional only
-   * for old queued payload shapes; missing identity refuses posting.
-   */
-  bankAccountId?: string;
-}
-
-/**
- * Dr AP-Finance-companies (H + C) / Cr the OUTBOUND cash or bank account. The
- * amount is exactly what the v2 sale posted as owed onward, so 2220 nets to
- * zero. `disbursementAccountKey`, not `cashAccountKey`: this money LEAVES.
- */
-export function ruleFinanceCompanyForwardPaid(p: FinanceCompanyForwardPaidPayload): RuleResult {
-  if (!Number.isInteger(p.amountMinor) || p.amountMinor <= 0) {
-    throw new Error("FINANCE_COMPANY_FORWARD_PAID needs a positive whole amount - refusing to post.");
-  }
-  if (
-    p.paymentMethod !== "CASH" &&
-    p.paymentMethod !== "BANK_TRANSFER" &&
-    p.paymentMethod !== "CHEQUE" &&
-    p.paymentMethod !== "CARD"
-  ) {
-    throw new Error(
-      `FINANCE_COMPANY_FORWARD_PAID carries a payment method that is not CASH, BANK_TRANSFER, CHEQUE or CARD (${String(p.paymentMethod)}) - refusing to post.`
-    );
-  }
-  const cashKey = disbursementAccountKey(p.paymentMethod);
-  if (cashKey === SYSTEM_KEYS.BANK_ACCOUNT && !p.bankAccountId) {
-    throw new Error("A physical bank account is required for a finance-company forward bank payment.");
-  }
-  if (cashKey !== SYSTEM_KEYS.BANK_ACCOUNT && p.bankAccountId) {
-    throw new Error("A cash finance-company forward cannot name a bank account.");
-  }
-  return {
-    lines: [
-      line(SYSTEM_KEYS.ACCOUNTS_PAYABLE_FINANCE_COMPANIES, p.amountMinor, 0, "Forwarded to the finance company", financePayerDims(p)),
-      line(
-        cashKey,
-        0,
-        p.amountMinor,
-        "Paid to the finance company",
-        cashKey === SYSTEM_KEYS.BANK_ACCOUNT ? { bankAccountId: p.bankAccountId } : undefined
-      ),
-    ],
-    memo: "Deposit and dealership contribution forwarded to the finance company",
-    category: "SYSTEM",
-  };
-}
-
 export function applyPostingRule(eventType: string, payload: Record<string, unknown>): RuleResult {
   switch (eventType as EventType) {
     case "DEPOSIT_RECEIVED": return ruleDepositReceived(payload as unknown as DepositReceivedPayload);
@@ -3317,6 +3264,7 @@ export function applyPostingRule(eventType: string, payload: Record<string, unkn
     case "VEHICLE_INVENTORY_OPENING_BALANCE": return ruleVehicleInventoryOpeningBalance(payload as unknown as VehicleInventoryOpeningBalancePayload);
     case "VEHICLE_ACQUISITION_COST_CORRECTED": return ruleVehicleAcquisitionCostCorrected(payload as unknown as VehicleAcquisitionCostCorrectedPayload);
     case "VEHICLE_PREP_EXPENSE_RECLASSIFIED": return ruleVehiclePrepExpenseReclassified(payload as unknown as VehiclePrepExpenseReclassifiedPayload);
+    case "FINANCE_COMPANY_FORWARD_SET_OFF": return ruleFinanceCompanyForwardSetOff(payload);
     case "RECEIVABLE_CREATED": return ruleReceivableCreated(payload as unknown as ReceivableCreatedPayload);
     case "CUSTODY_CASH_ISSUED": return ruleCustodyCashIssued(payload as unknown as CustodyCashPayload);
     case "CUSTODY_CASH_RETURNED": return ruleCustodyCashReturned(payload as unknown as CustodyCashPayload);

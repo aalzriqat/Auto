@@ -59,6 +59,8 @@ export const DEAL_UNWIND_MESSAGES = {
     "The finance company's payment is not allocated exactly to this deal's receivable, so it cannot be reversed safely. Nothing has been changed. An accountant reviews the deal.",
   DEAL_UNWIND_REVERSAL_UNPROVEN:
     "The finance company's receipt could not be confirmed as reversed on the books, so the refund was not recorded. Nothing has been changed. An accountant reviews the deal.",
+  DEAL_UNWIND_SET_OFF_UNSUPPORTED:
+    "This deal's payment to the finance company was settled by set-off, which cannot be unwound here yet. An accountant reviews the deal. Nothing has been changed.",
   DEAL_UNWIND_DISPOSITION_REQUIRED:
     "Choose what happens to the customer's payment (refund or keep as credit) and fill in the credit note and the vehicle return. Nothing has been changed.",
 } as const;

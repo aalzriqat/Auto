@@ -3,6 +3,7 @@ import type { QueryCtx } from "../../_generated/server";
 import type { Doc } from "../../_generated/dataModel";
 import { PERMISSIONS, isSystemOwnerRole } from "../../utils/permissions";
 import { isForwardPlanVersion } from "../../utils/financedSalePostingPlan";
+import { onBooksSetOffVersion, receiptDueFromProof } from "../../utils/financeSetOffRead";
 import { denominationOf } from "../../utils/money";
 import { isConsignedAgentSale } from "../../utils/vehicleOwnership";
 import {
@@ -405,6 +406,23 @@ export async function projectApplicationCockpit(
        * actions. An id, not an amount. Null when nothing settled is on the books.
        */
       onBooksForwardId: forwardProof.onBooksForwardId,
+      /**
+       * SCRUM-1068 D1: present (as "SET_OFF") only when the payment on the books was settled by set-off: it moved
+       * no cash, so "report returned" is never offered on it - only a one-person void.
+       */
+      ...(onBooksSetOffVersion(forwardProof) === undefined ? {} : { onBooksMethod: "SET_OFF" as const }),
+      /**
+       * SCRUM-1068 D6: what the finance company still has to remit - G less a set-off on the books, G without one.
+       * The same server figure the receipt door accepts. Money: null for a caller who may not see finance figures.
+       */
+      ...(app.financedSaleNetReceivableMinor === undefined
+        ? {}
+        : {
+            financeReceiptDueMinor:
+              canSeeMoney || role.permissions.includes(PERMISSIONS.CONFIRM_FINANCE_DISBURSEMENT)
+                ? receiptDueFromProof(app.financedSaleNetReceivableMinor, forwardProof)
+                : null,
+          }),
       /**
        * After the transfer (to the dealership, or a supplier advice on file) a payment can only be
        * reported returned, not voided. The same predicate `reverseFinanceCompanyForward` refuses on.

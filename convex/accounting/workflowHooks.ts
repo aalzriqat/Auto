@@ -120,4 +120,5 @@ export { hookHandoverCostPaidDirect, hookHandoverCostPaidDirectReversed } from "
 export {
   hookFinanceCompanyForwardPaid,
   hookFinanceCompanyForwardReversed,
+  hookFinanceCompanyForwardSetOff,
 } from "./workflow/financeCompanyForward";
