@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-void-then-approve-again-takes-a-new-version-and-payment",
-  "fingerprint": "b8fb5de136001d071c686fa7cdf344f167d4384eccff9d642fa0c6c4a2563b24",
+  "fingerprint": "816f2c947bcd7565f99ae399bd5e00dcf6e7cb7bb6c75633502ce7ccabde4a4e",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }
@@ -45,7 +45,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -55,7 +55,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }

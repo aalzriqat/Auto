@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-void-with-no-open-period-is-refused-and-changes-nothing",
-  "fingerprint": "50017bf5334711cca8b2e63370b6a7fcf2bb421d09a561e0ca3c6457ece072d2",
+  "fingerprint": "6397ae986b2d463eefa3453034acc0e0d71021c88adc7bb811e9b9d2d4a8b2e3",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }

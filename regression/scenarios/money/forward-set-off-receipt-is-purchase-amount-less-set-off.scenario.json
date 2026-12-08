@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-receipt-is-purchase-amount-less-set-off",
-  "fingerprint": "46bb060f94f9a33464b16ae3776425f7dd94e730d2a5831b41c0ced88494f3a9",
+  "fingerprint": "911f437c6140833b1ce6994c431b634f0d3b7bb67887a546fc85378696bf59a5",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }

@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-requester-cannot-approve-their-own-request",
-  "fingerprint": "6eab652eef1c0e93915d97484bfee7dcf971aa8f6839c267e55f5cd0ce2b446f",
+  "fingerprint": "09f45e804f9217f9ff8fe72eae8b3e099995dea1006cbe5b82d7132b322d118b",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }

@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-cannot-be-reported-returned",
-  "fingerprint": "7992dafd2bb428ef4f3b16a708b9e9a392f7efe273b3eb2c8de511dd43e54ced",
+  "fingerprint": "eb3e073d056c38a1450893fbe5cd58c1e5c03304fbae5d2e788ffec5f10a9622",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }

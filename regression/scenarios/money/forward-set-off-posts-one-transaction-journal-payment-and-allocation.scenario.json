@@ -1,6 +1,6 @@
 {
   "id": "forward-set-off-posts-one-transaction-journal-payment-and-allocation",
-  "fingerprint": "468672eadd91ed85dbd21ab164b157cb4d7bda95417f44ba4a9e435de81e05be",
+  "fingerprint": "7ef1b5d68cbaaa8f59422a588e8fe5ac20977afe9e8707de375d94da2259f67c",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "requester",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.request",
       "input": {
         "amountMinor": 1575000
       }
@@ -25,7 +25,7 @@
         "role": "approver",
         "org": "A"
       },
-      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "action": "forwardSetOff.approve",
       "input": {
         "amountMinor": 1575000
       }
