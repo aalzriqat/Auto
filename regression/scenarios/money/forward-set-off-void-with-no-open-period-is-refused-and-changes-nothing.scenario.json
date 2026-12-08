@@ -1,0 +1,77 @@
+{
+  "id": "forward-set-off-void-with-no-open-period-is-refused-and-changes-nothing",
+  "fingerprint": "50017bf5334711cca8b2e63370b6a7fcf2bb421d09a561e0ca3c6457ece072d2",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "accountingPeriods.closeAll",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "financeCompanyForward.reverseFinanceCompanyForward",
+      "input": {
+        "version": 2
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step4.refusal",
+      "value": "FORWARD_SET_OFF_REVERSAL_UNPROVEN"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    },
+    {
+      "observable": "ledger.queuedReversals",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOffVoid.scrum1068.test.ts",
+    "testName": "with no open period the reversal cannot be proven: VOID is refused and NOTHING changes, nothing is queued"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}

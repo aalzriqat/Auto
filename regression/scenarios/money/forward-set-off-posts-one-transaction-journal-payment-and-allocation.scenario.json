@@ -1,0 +1,79 @@
+{
+  "id": "forward-set-off-posts-one-transaction-journal-payment-and-allocation",
+  "fingerprint": "468672eadd91ed85dbd21ab164b157cb4d7bda95417f44ba4a9e435de81e05be",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "forward.method",
+      "value": "SET_OFF"
+    },
+    {
+      "observable": "journal.debit2220Minor",
+      "value": 1575000
+    },
+    {
+      "observable": "journal.credit1210Minor",
+      "value": 1575000
+    },
+    {
+      "observable": "journal.cashLines",
+      "value": 0
+    },
+    {
+      "observable": "payment.method",
+      "value": "FINANCE_SET_OFF"
+    },
+    {
+      "observable": "allocation.amountMinor",
+      "value": 1575000
+    },
+    {
+      "observable": "receivable.status",
+      "value": "PARTIALLY_PAID"
+    },
+    {
+      "observable": "subledger.reconciled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOff.scrum1068.test.ts",
+    "testName": "the journal, the non-cash payment, the allocation and the forward version agree, and the books reconcile"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}

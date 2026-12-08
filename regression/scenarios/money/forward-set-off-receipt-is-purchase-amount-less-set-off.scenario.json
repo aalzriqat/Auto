@@ -1,0 +1,91 @@
+{
+  "id": "forward-set-off-receipt-is-purchase-amount-less-set-off",
+  "fingerprint": "46bb060f94f9a33464b16ae3776425f7dd94e730d2a5831b41c0ced88494f3a9",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "applications.confirmDisbursement",
+      "input": {
+        "amountMinor": 12500000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "applications.confirmDisbursement",
+      "input": {
+        "amountMinor": 10925000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refused",
+      "value": true
+    },
+    {
+      "observable": "step4.receivableStatus",
+      "value": "PAID"
+    },
+    {
+      "observable": "receivable.originalAmountMinor",
+      "value": 12500000
+    },
+    {
+      "observable": "receivable.allocatedMinor",
+      "value": 12500000
+    },
+    {
+      "observable": "application.disbursedAmountMinor",
+      "value": 10925000
+    },
+    {
+      "observable": "subledger.reconciled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOff.scrum1068.test.ts",
+    "testName": "G is refused, G - F is accepted and clears the receivable; originalAmount stays G"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}

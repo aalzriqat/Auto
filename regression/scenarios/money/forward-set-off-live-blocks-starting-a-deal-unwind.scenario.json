@@ -1,0 +1,67 @@
+{
+  "id": "forward-set-off-live-blocks-starting-a-deal-unwind",
+  "fingerprint": "aad0ed151dd6050d290bf8fd0c6cd4fb12a56c461e185c60aa7933ffcb23daf5",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-forward-set-off",
+    "firstSeen": "2026-12-08"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "requester",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.requestFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "approver",
+        "org": "A"
+      },
+      "action": "financeCompanyForwardSetOff.approveFinanceCompanyForwardSetOff",
+      "input": {
+        "amountMinor": 1575000
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "dealUnwind.startDealUnwind",
+      "input": {}
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "DEAL_UNWIND_SET_OFF_UNSUPPORTED"
+    },
+    {
+      "observable": "unwind.canStart",
+      "value": false
+    },
+    {
+      "observable": "dealUnwinds.rows",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "convex/financeCompanyForwardSetOffVoid.scrum1068.test.ts",
+    "testName": "startDealUnwind and unwindStatus.canStart refuse it with the named error"
+  },
+  "matrixRow": "SCRUM-1068-forward-set-off"
+}
