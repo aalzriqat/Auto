@@ -178,7 +178,7 @@ const EXECUTION_INPUTS: readonly { file: string; hash: string }[] = [
   },
   {
     "file": "pnpm-workspace.yaml",
-    "hash": "8ba9f68a4fff1ef5b732e3e26109839347ad74f374fb8f105e845dc11a09b8b4"
+    "hash": "2939a5eefff5743d529742cdc8d6b625143ea2ab41ece453baccb00e286d6902"
   },
   {
     "file": "tsconfig.json",
