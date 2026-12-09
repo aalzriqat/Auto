@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { CommandIdentity } from "@/hooks/useCommandIdentity";
 import { toast } from "@/components/ui/sonner";
-import { getErrorMessage, isConvexError } from "@/lib/errors";
+import { getLocalizedErrorMessage, isConvexError } from "@/lib/errors";
 import type { ForwardCorrectionKind } from "../ForwardCorrectionDialog";
 import type {
   ForwardConfirmOutcome,
@@ -96,6 +96,8 @@ export function useDealForwardActions({
     deal?.forward?.onBooksForwardId ??
     preFinalizeForward?.onBooksForwardId ??
     null;
+  /** SCRUM-1068 D1: the payment on the books was settled by set-off - void only, never "report returned". */
+  const onBooksIsSetOff = deal?.forward?.onBooksMethod === "SET_OFF";
   const mayCorrectForward =
     deal?.forward?.planV2 === true
       ? deal.forward.mayRecord === true
@@ -108,8 +110,9 @@ export function useDealForwardActions({
   ): Promise<void> {
     const kind = forwardCorrection;
     if (!forwardId || !kind) return;
-    // A VOID dialog opened before the transfer was confirmed must not submit after it.
-    if (kind === "VOID" && transferConfirmed === true) {
+    // A VOID dialog opened before the transfer was confirmed must not submit after it. A set-off is left to the
+    // server's own refusal: this notice would tell the operator to report it returned, which a set-off never is.
+    if (kind === "VOID" && transferConfirmed === true && !onBooksIsSetOff) {
       toast.error(t("ForwardVoidAfterTransfer"));
       setForwardCorrection(null);
       return;
@@ -139,7 +142,7 @@ export function useDealForwardActions({
       setForwardCorrection(null);
     } catch (error) {
       if (isConvexError(error)) commandId.retire(intent);
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setForwardCorrectionSubmitting(false);
     }
@@ -173,7 +176,7 @@ export function useDealForwardActions({
       toast.success(t("ForwardRecordedSuccess"));
       setRecordingForward(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
       // The server's own answer committed nothing; anything else may have.
       if (isConvexError(error)) commandId.retire(intent);
       else return "UNKNOWN";
@@ -203,9 +206,14 @@ export function useDealForwardActions({
         }
       : undefined,
     correction:
-      mayCorrectForward && forwardCorrectionTargetId && !unwindBars
+      mayCorrectForward &&
+      forwardCorrectionTargetId &&
+      !unwindBars &&
+      // A set-off after the transfer can neither be voided (the receipt is confirmed) nor reported returned.
+      !(onBooksIsSetOff && deal?.forward?.transferConfirmed === true)
         ? {
             canVoid: deal?.forward?.transferConfirmed !== true,
+            setOff: onBooksIsSetOff,
             open: forwardCorrection,
             submitting: forwardCorrectionSubmitting,
             onOpen: setForwardCorrection,

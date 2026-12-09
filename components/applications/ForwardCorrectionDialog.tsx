@@ -35,6 +35,8 @@ const MAX_REASON_CHARS = 500;
 type ForwardCorrectionDialogProps = {
   open: boolean;
   kind: ForwardCorrectionKind;
+  /** SCRUM-1068: the payment on the books is a set-off; a VOID then says so. */
+  setOff?: boolean;
   submitting: boolean;
   t: (key: string) => string;
   onOpenChange: (open: boolean) => void;
@@ -44,6 +46,7 @@ type ForwardCorrectionDialogProps = {
 export function ForwardCorrectionDialog({
   open,
   kind,
+  setOff = false,
   submitting,
   t,
   onOpenChange,
@@ -62,13 +65,16 @@ export function ForwardCorrectionDialog({
 
   const trimmed = reason.trim();
   const isVoid = kind === "VOID";
+  const voidCopy = setOff
+    ? { title: "ForwardSetOffVoidTitle", desc: "ForwardSetOffVoidDesc", action: "ForwardSetOffVoidAction" }
+    : { title: "ForwardVoidTitle", desc: "ForwardVoidDesc", action: "ForwardVoidAction" };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t(isVoid ? "ForwardVoidTitle" : "ForwardReturnedTitle")}</DialogTitle>
-          <DialogDescription>{t(isVoid ? "ForwardVoidDesc" : "ForwardReturnedDesc")}</DialogDescription>
+          <DialogTitle>{t(isVoid ? voidCopy.title : "ForwardReturnedTitle")}</DialogTitle>
+          <DialogDescription>{t(isVoid ? voidCopy.desc : "ForwardReturnedDesc")}</DialogDescription>
         </DialogHeader>
 
         <form
@@ -103,7 +109,7 @@ export function ForwardCorrectionDialog({
             disabled={submitting || trimmed === ""}
           >
             {submitting && <Loader2 className="h-4 w-4 me-2 animate-spin" aria-hidden />}
-            {t(isVoid ? "ForwardVoidAction" : "ForwardReturnedAction")}
+            {t(isVoid ? voidCopy.action : "ForwardReturnedAction")}
           </Button>
         </DialogFooter>
       </DialogContent>

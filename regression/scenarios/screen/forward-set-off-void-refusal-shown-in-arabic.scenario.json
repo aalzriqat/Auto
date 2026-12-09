@@ -1,0 +1,49 @@
+{
+  "id": "forward-set-off-void-refusal-shown-in-arabic",
+  "fingerprint": "6954f5b748e7a5a9848fb265e7bd5639d54e369fe82b9fe7719dd0842f724998",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "dealCockpit.forwardVoid.submit",
+      "input": {
+        "locale": "ar",
+        "refusalCode": "FORWARD_SET_OFF_REVERSAL_UNPROVEN"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "toast.error.dictionaryKey",
+      "value": "ServerError_FORWARD_SET_OFF_REVERSAL_UNPROVEN"
+    },
+    {
+      "observable": "toast.error.locale",
+      "value": "ar"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1068: a refused void of the set-off is shown in the viewer's language, by its code"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/useDealForwardActions.ts",
+    "lib/i18n/domains/sales/financeSetOff.ts"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "id": "forward-set-off-on-the-books-after-the-receipt-says-received",
+  "fingerprint": "fe37d71615c2b610fed3e1f966127f35137a62f6bd55e906a41bdca068b33968",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "forwardSetOff.onBooksStrip.render",
+      "input": {
+        "onBooksMethod": "SET_OFF",
+        "transferConfirmed": true,
+        "financeReceiptDueMinor": 10700000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "strip.stillDueShown",
+      "value": false
+    },
+    {
+      "observable": "strip.receivedMinor",
+      "value": 10700000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: once the receipt is confirmed, the set-off strip says it was received, never still due"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx",
+    "components/applications/cockpit/forwardSetOffFigures.ts"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1068",
+    "failingFirst": "fdd815da800e1e891265750a50925b5a4a231df2"
+  }
+}

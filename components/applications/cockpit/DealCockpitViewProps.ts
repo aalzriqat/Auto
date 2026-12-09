@@ -259,6 +259,8 @@ export type DealCockpitViewProps = Readonly<{
   forwardCorrection?: {
     /** Before the finance company's transfer is confirmed a payment can be voided. */
     canVoid: boolean;
+    /** SCRUM-1068 D1: the payment on the books was settled by set-off: void only, never "report returned". */
+    setOff?: boolean;
     open: ForwardCorrectionKind | null;
     submitting: boolean;
     onOpen: (kind: ForwardCorrectionKind) => void;
@@ -327,6 +329,8 @@ export type DealCockpitViewProps = Readonly<{
       confirming: boolean;
       submitting: boolean;
       amountLabel: string;
+      /** SCRUM-1068 D6: the purchase amount and the set-off the net is made of, when one is on the books. */
+      setOff?: ComponentProps<typeof DisbursementConfirmationDialog>["setOff"];
       /** SCRUM-54: present while the receipt must name its bank (not CASH). */
       bank?: ComponentProps<typeof DisbursementConfirmationDialog>["bank"];
       onOpenChange: (open: boolean) => void;

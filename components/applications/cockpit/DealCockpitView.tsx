@@ -33,6 +33,7 @@ import { useDealMoneyPresentation } from "./useDealMoneyPresentation";
 import { useDealFinanceDecision } from "./useDealFinanceDecision";
 import { DealMoneyRecord } from "./DealMoneyRecord";
 import { isRenderableMoment, renderMoment } from "./dealCockpitDate";
+import { onBooksSetOff } from "./forwardSetOffFigures";
 
 export function DealCockpitView({
   orgId,
@@ -283,6 +284,7 @@ export function DealCockpitView({
               moneyIn: (minor: number, currency: string) =>
                 currency === dealCurrency ? money(minor) : custodyMoney(minor, currency),
               formatDate: (ms: number) => renderMoment(ms, "d MMM yyyy", locale),
+              setOffMinor: "pendingForwardSetOff" in deal ? (onBooksSetOff(deal)?.setOffMinor ?? null) : null,
             }
           : undefined
       }
@@ -420,6 +422,7 @@ export function DealCockpitView({
         canCorrectAdvice={canCorrectAdvice}
         canRegisterPayment={canRegisterPayment}
         onRegisterCheque={() => expectedPayment?.onOpenChange(true)}
+        formatDealMoney={denominationUnusable ? undefined : money}
         t={t}
       />
 
