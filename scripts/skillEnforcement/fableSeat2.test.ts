@@ -194,12 +194,24 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     const seat1Body = effort === "" ? opusReport.replace("Local Claude effort: high\n", "") : opusReport.replace("effort: high", `effort: ${effort}`);
     const result = await run({ seat1Body });
     expect(result.exitCode).toBe(exitCode);
-    if (exitCode === 1) expect(result.lines.join("\n")).toContain("medium or high");
+    if (exitCode === 1) expect(result.lines.join("\n")).toContain("Opus 5.5 at medium or high effort");
   });
 
-  test("the effort refusal names medium or high", async () => {
+  test("the effort refusal prints its own problem line, not only the help", async () => {
     const text = (await run({ body: bodyOf({ "Seat 2 effort": "xhigh" }) })).lines.join("\n");
-    expect(text).toContain("medium or high");
+    expect(text).toContain("Fable Seat 2 effort must be medium or high.");
+  });
+
+  test.each(["low", "xhigh", "max", ""])("refuses Seat 2 effort '%s' when the signed report has no effort line", async (effort) => {
+    await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": effort }), fableReport: { effort: null } });
+  });
+
+  test.each([["high-ish", "high"], ["highest", "high"], ["medium-xhigh", "medium"], ["medium high", "medium"]])("refuses the declared look-alike %s beside a report signed %s", async (declared, signed) => {
+    await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": declared }), fableReport: { effort: `Local Claude effort: ${signed}` } });
+  });
+
+  test.each(["high-ish", "highest", "medium (xhigh)", "MEDIUM", "High", "medium high"])("refuses a Seat 1 report signed %s", async (effort) => {
+    expect((await run({ seat1Body: opusReport.replace("effort: high", `effort: ${effort}`) })).exitCode).toBe(1);
   });
 
   test.each([

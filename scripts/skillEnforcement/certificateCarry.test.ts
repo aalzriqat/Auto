@@ -196,7 +196,7 @@ describe("certificate carry across update-from-main (SCRUM-874)", () => {
   });
 
   // Owner ruling 2026-12-09 (SCRUM-1129): an Opus 5.5 Seat 1 report at medium or high carries; anything else does not.
-  test.each([["medium", 0], ["high", 0], ["low", 1], ["xhigh", 1], ["max", 1]])("carries a Seat 1 report signed at %s effort only when allowed", async (effort, exitCode) => {
+  test.each([["medium", 0], ["high", 0], ["low", 1], ["xhigh", 1], ["max", 1], ["high-ish", 1], ["highest", 1], ["medium (xhigh)", 1], ["MEDIUM", 1], ["High", 1]])("carries a Seat 1 report signed at %s effort only when allowed", async (effort, exitCode) => {
     const f = fixture();
     f.after.files[0].patch = "@@ -80 +80 @@\n-before\n+after";
     f.comment.body = f.comment.body.replace("Local Claude effort: high", `Local Claude effort: ${effort}`);
