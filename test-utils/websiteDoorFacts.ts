@@ -44,6 +44,12 @@ export type DoorFacts = {
   orgGuards: string[];
   /** Every document or result property a branch condition reads (not `args.*`): the state axes. */
   stateGuards: string[];
+  /**
+   * Every table read through ctx.db.query, as "table:index[equality terms]" or "table:unindexed".
+   * A term named orgId or websiteSettingsId binds the read to one dealership; the census requires
+   * every read to be covered by a behaviour test per door or exempted with a reason.
+   */
+  scopedReads: string[];
   /** Calls into the website module family whose body could not be found. Must always be empty. */
   unresolved: string[];
 };
@@ -66,7 +72,7 @@ function pushUnique<T>(list: T[], value: T) {
 }
 
 type Fn = { name: string; module: Module; params: string[]; body: ts.Node };
-type ImportRef = { file: string | undefined; name: string; specifier: string };
+type ImportRef = { file: string | undefined; name: string; specifier: string; unsupported?: "namespace" | "default" };
 type Module = { file: string; sf: ts.SourceFile; fns: Map<string, Fn>; imports: Map<string, ImportRef> };
 
 function resolveRelative(from: string, specifier: string): string | undefined {
@@ -84,8 +90,16 @@ function loadModule(file: string, cache: Map<string, Module>, sources?: Map<stri
   for (const statement of sf.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
       const specifier = statement.moduleSpecifier.text;
-      const bindings = statement.importClause?.namedBindings;
-      if (!specifier.startsWith(".") || statement.importClause?.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
+      const clause = statement.importClause;
+      const bindings = clause?.namedBindings;
+      if (!specifier.startsWith(".") || !clause || clause.isTypeOnly) continue;
+      if (clause.name) {
+        mod.imports.set(clause.name.text, { file: resolveRelative(file, specifier), name: "default", specifier, unsupported: "default" });
+      }
+      if (bindings && ts.isNamespaceImport(bindings)) {
+        mod.imports.set(bindings.name.text, { file: resolveRelative(file, specifier), name: "*", specifier, unsupported: "namespace" });
+      }
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
       for (const element of bindings.elements) {
         if (element.isTypeOnly) continue;
         mod.imports.set(element.name.text, {
@@ -162,14 +176,88 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     internalCalls: [],
     orgGuards: [],
     stateGuards: [],
+    scopedReads: [],
     unresolved: [],
   };
   const family = path.join(path.dirname(entry.file), "utils", path.basename(entry.file, ".ts"));
   const inFamily = (file: string) => file === entry.file || file.startsWith(family + path.sep);
   const visited = new Set<string>();
+  /** name -> what a bare read of it means ("membership", or "doc.field" for a destructured field). */
+  const documentLocals = new Map<string, string>();
+  const recordLocals = (node: ts.Node, sf: ts.SourceFile): void => {
+    if (!ts.isVariableDeclaration(node) || !node.initializer) return;
+    const init = textOf(node.initializer, sf).replace(/^await /, "").replace(/\?\./g, ".");
+    const fromDb = /\bctx\.(db|run(Query|Mutation))\b/.test(init);
+    if (ts.isIdentifier(node.name)) {
+      if (fromDb) documentLocals.set(node.name.text, node.name.text);
+    } else if (ts.isObjectBindingPattern(node.name)) {
+      const plain = PURE_CHAIN.test(init) || /^[A-Za-z_$][\w$]*$/.test(init);
+      const source = plain ? init : fromDb ? "(row)" : undefined;
+      if (source === undefined || /^(args|ctx)\b/.test(source)) return;
+      for (const element of node.name.elements) {
+        if (ts.isIdentifier(element.name)) {
+          documentLocals.set(element.name.text, `${source}.${element.propertyName ? element.propertyName.getText(sf) : element.name.text}`);
+        }
+      }
+    }
+  };
+
+  /** ctx.db.query("t") chains: each is one fact, "t:index[eq terms]" or "t:unindexed". */
+  const recordRead = (node: ts.Node, sf: ts.SourceFile): void => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+    const method = node.expression.name.text;
+    const isDbQuery = (call: ts.CallExpression): boolean =>
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === "query" &&
+      /\bdb$/.test(textOf(call.expression.expression, sf));
+    const tableOf = (chain: ts.Expression): string | undefined => {
+      let current: ts.Expression = chain;
+      while (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
+        if (isDbQuery(current)) return stringLiteralOf(current.arguments[0]) ?? `?${textOf(current, sf)}`;
+        current = current.expression.expression;
+      }
+      return undefined;
+    };
+    if (method === "withIndex") {
+      const table = tableOf(node.expression.expression);
+      if (table === undefined) return;
+      const terms: string[] = [];
+      const collect = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "eq") {
+          terms.push(stringLiteralOf(n.arguments[0]) ?? "?");
+        }
+        ts.forEachChild(n, collect);
+      };
+      if (node.arguments[1]) collect(node.arguments[1]);
+      pushUnique(facts.scopedReads, `${table}:${stringLiteralOf(node.arguments[0]) ?? "?"}[${terms.sort().join(",")}]`);
+    } else if (isDbQuery(node)) {
+      // Unindexed unless a withIndex follows in the same chain.
+      let outer: ts.Node = node;
+      let indexed = false;
+      while (outer.parent && ts.isPropertyAccessExpression(outer.parent) && outer.parent.parent && ts.isCallExpression(outer.parent.parent)) {
+        if (outer.parent.name.text === "withIndex") indexed = true;
+        outer = outer.parent.parent;
+      }
+      if (!indexed) pushUnique(facts.scopedReads, `${stringLiteralOf(node.arguments[0]) ?? "?"}:unindexed`);
+    }
+  };
 
   /** Every property a condition reads. The receiver of a method call is a read; the method name is not. */
   const readsIn = (condition: ts.Node, sf: ts.SourceFile): void => {
+    if (ts.isIdentifier(condition)) {
+      // A bare identifier is a read only when it names a document: a local bound from ctx.db,
+      // or a name destructured out of one.
+      const origin = documentLocals.get(condition.text);
+      if (origin) pushUnique(facts.stateGuards, origin);
+      return;
+    }
+    if (ts.isElementAccessExpression(condition)) {
+      const text = textOf(condition, sf).replace(/\?\./g, ".");
+      if (!/^(args|ctx)\b/.test(text)) pushUnique(facts.stateGuards, text);
+      readsIn(condition.expression, sf);
+      readsIn(condition.argumentExpression, sf);
+      return;
+    }
     if (ts.isPropertyAccessExpression(condition)) {
       const text = textOf(condition, sf).replace(/\?\./g, ".");
       if (PURE_CHAIN.test(text)) {
@@ -198,7 +286,11 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     const local = mod.fns.get(name);
     const imported = mod.imports.get(name);
     let helper: Fn | undefined = local;
-    if (!helper && imported) {
+    if (!helper && imported?.unsupported) {
+      if ((imported.file && inFamily(imported.file)) || (!imported.file && path.resolve(path.dirname(mod.file), imported.specifier).startsWith(family + path.sep))) {
+        pushUnique(facts.unresolved, `${name}: ${imported.unsupported} import from ${imported.specifier} is not followed`);
+      }
+    } else if (!helper && imported) {
       if (imported.file && inFamily(imported.file)) {
         helper = loadModule(imported.file, cache, sources).fns.get(imported.name);
         if (!helper) pushUnique(facts.unresolved, `${name} not found in ${imported.specifier}`);
@@ -222,6 +314,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
 
   const visit = (node: ts.Node, mod: Module): void => {
     const sf = mod.sf;
+    recordLocals(node, sf);
+    recordRead(node, sf);
     if (ts.isIfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) readsIn(node.expression, sf);
     if (ts.isConditionalExpression(node)) readsIn(node.condition, sf);
     if (ts.isForStatement(node) && node.condition) readsIn(node.condition, sf);
@@ -279,6 +373,10 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     }
 
     if (ts.isIdentifier(callee)) follow(callee.text, mod, call);
+    // `ns.fn(...)` on a namespace import cannot be followed to one body: report it.
+    else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && mod.imports.get(callee.expression.text)?.unsupported === "namespace") {
+      follow(callee.expression.text, mod, call);
+    }
   };
 
   const rateLimitNameParameter = (helper: Fn): number | undefined => {

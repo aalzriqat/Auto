@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { extractWebsiteDoorFacts, type DoorFacts } from "../test-utils/websiteDoorFacts";
+import { COVERAGE, DOOR_MARKERS, EXEMPT, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import { PERMISSIONS } from "./utils/permissions";
 
@@ -22,69 +23,10 @@ const productionFacts = extractWebsiteDoorFacts(resolve(process.cwd(), "convex/w
 const ORDER_FREE_FIELDS = ["ownedRows", "planGates", "rateLimits", "registrar", "internalCalls", "orgGuards", "unresolved"] as const;
 type OrderFreeField = (typeof ORDER_FREE_FIELDS)[number];
 
-const LEAD_ABUSE = "convex/websitesLeadAbuse.test.ts";
-const LEAD_STATE = "convex/websitesLeadState.test.ts";
-const TENANCY = "convex/websitesDoorTenancy.test.ts";
-const OLD_SUITE = "convex/websites.test.ts";
-
-/**
- * Every property a production branch condition reads (derived, never listed by hand),
- * and the test that drives it: a title that must still exist in the named file. A new
- * branch on a new field fails the census until it is given a test here or an
- * exemption with a reason below.
- */
-const STATE_GUARD_COVERAGE: Record<string, { file: string; title: string }> = {
-  "company.isActive": { file: TENANCY, title: "refuses ${what} and writes nothing" },
-  "settings.status": { file: LEAD_STATE, title: "a site whose settings are ${status} refuses the lead and writes nothing" },
-  "settings.enabled": { file: LEAD_STATE, title: "a site switched off (enabled false) refuses the lead and writes nothing" },
-  "domain.status": { file: LEAD_STATE, title: "a ${status} domain refuses the lead as not found and writes nothing" },
-  "primaryDomain.status": { file: LEAD_STATE, title: "publish refuses a ${status} primary domain and writes nothing" },
-  "search.available": { file: LEAD_STATE, title: "purchaseDomain refuses a domain the registrar reports unavailable" },
-  "vehicle.isDeleted": { file: LEAD_ABUSE, title: "a deleted vehicle of this dealership is refused and nothing is written" },
-  "vehicle.orgId": { file: LEAD_ABUSE, title: "a vehicle that belongs to another dealership is refused" },
-  "row.expiresAt": { file: OLD_SUITE, title: "an expired entry stops blocking" },
-  "row.host": { file: LEAD_STATE, title: "an entry with no host blocks every host of the dealership" },
-  "status.ok": { file: LEAD_ABUSE, title: "websiteLeadHost limited: the lead is refused" },
-  "result.success": { file: LEAD_ABUSE, title: "a rejected challenge (success false) is refused and creates nothing" },
-  "response.ok": { file: LEAD_ABUSE, title: "a failed siteverify request (HTTP 500) is refused and creates nothing" },
-  "env.TURNSTILE_SECRET_KEY": { file: LEAD_ABUSE, title: "a missing secret is refused as unavailable" },
-  "env.AUTOFLOW_DEPLOYMENT_CLASS": { file: LEAD_ABUSE, title: "the Cloudflare test action is refused by a deployment that is not a marked preview" },
-  "responseToken.length": { file: LEAD_ABUSE, title: "an empty token is refused before Cloudflare is asked" },
-  "lead.stage": { file: LEAD_ABUSE, title: "a closed lead is not a duplicate" },
-  "lead.isDeleted": { file: LEAD_ABUSE, title: "a deleted lead is not a duplicate" },
-  "lead.source": { file: LEAD_ABUSE, title: "a different form is not a duplicate" },
-  "lead.vehicleId": { file: LEAD_ABUSE, title: "the same lead about a different vehicle is not a duplicate" },
-  "lead._creationTime": { file: LEAD_ABUSE, title: "the same lead exactly one window later is still suppressed" },
-  "branch.orgId": { file: TENANCY, title: "refuses ${what} and writes nothing" },
-  "company.orgId": { file: TENANCY, title: "refuses ${what} and writes nothing" },
-  "existing.orgId": { file: TENANCY, title: "refuses a domain another dealership owns without calling the registrar" },
-  "domain.orgId": { file: TENANCY, title: "refuses the host ${host} that this dealership does not own" },
-  "domain.publishedSnapshotId": { file: OLD_SUITE, title: "resolve_domain_serves_the_published_snapshot_until_republished" },
-  "validation.ok": { file: OLD_SUITE, title: "reserved_subdomain_is_blocked" },
-};
-
-const LINKAGE = "published-snapshot linkage: publish is the only writer and links one snapshot to one domain and settings row, so no door can build a mismatched pair";
-const INPUT = "caller input shape or length check on a field of the request; not stored document state";
-const DISPLAY = "display or fallback value in a response; no access or lifecycle decision depends on it";
-
-/** Reads that are deliberately not given a state test, each with the reason it is safe. */
-const STATE_GUARD_EXEMPT: Record<string, string> = {
-  "settings.orgId": LINKAGE,
-  "snapshot.orgId": LINKAGE,
-  "snapshot.websiteSettingsId": LINKAGE,
-  "snapshot.domain": LINKAGE,
-  "settings._id": LINKAGE,
-  "domain.domain": LINKAGE,
-  "text.length": INPUT,
-  "section.sectionKey": INPUT,
-  "route.formType": INPUT,
-  "route.routeToBranchId": INPUT,
-  "org.name": DISPLAY,
-  "row.reason": DISPLAY,
-  "row.createdBy": DISPLAY,
-  "existingPrimary.domain": "the org's own primary domain, looked up by the caller's org id; it only decides whether to demote it",
-  "routing.createTask": "notification preference of the lead route; changes who is told, never who may act",
-};
+/** "<door> | <branch>" and "<door> | read <table>:<index>[<terms>]" for every door of production. */
+function doorFacts(facts: DoorFacts[] = productionFacts): Set<string> {
+  return new Set(facts.flatMap((door) => [...door.stateGuards.map((guard) => `${door.door} | ${guard}`), ...door.scopedReads.map((read) => `${door.door} | read ${read}`)]));
+}
 
 function canonical(facts: DoorFacts) {
   const sorted = (list: string[]) => [...list].sort();
@@ -142,24 +84,56 @@ describe("website door census", () => {
     expect(unknown).toEqual([]);
   });
 
-  test("every property a production branch reads is covered by a named test or exempted with a reason", () => {
-    const readBy = new Map<string, string[]>();
-    for (const facts of productionFacts) for (const guard of facts.stateGuards) readBy.set(guard, [...(readBy.get(guard) ?? []), facts.door]);
-    const declared = new Set([...Object.keys(STATE_GUARD_COVERAGE), ...Object.keys(STATE_GUARD_EXEMPT)]);
-    const undeclared = [...readBy].filter(([guard]) => !declared.has(guard)).map(([guard, doors]) => `branch reads "${guard}" in door(s) ${doors.join(", ")} with no test and no exemption`);
-    const stale = [...declared].filter((guard) => !readBy.has(guard)).map((guard) => `"${guard}" is declared but no branch reads it any more`);
-    const both = Object.keys(STATE_GUARD_COVERAGE).filter((guard) => guard in STATE_GUARD_EXEMPT).map((guard) => `"${guard}" is both covered and exempt`);
+  test("every branch and every table read of every door is covered by a named test of that door or exempted with a reason", () => {
+    const facts = doorFacts();
+    const declared = new Set([...COVERAGE.keys(), ...EXEMPT.keys()]);
+    const undeclared = [...facts].filter((key) => !declared.has(key)).map((key) => `${key}: no test of this door and no exemption`);
+    const stale = [...declared].filter((key) => !facts.has(key)).map((key) => `${key}: declared but the door no longer has this branch or read`);
+    const both = [...COVERAGE.keys()].filter((key) => EXEMPT.has(key)).map((key) => `${key}: both covered and exempt`);
     expect([...undeclared, ...stale, ...both].join("\n")).toBe("");
   });
 
-  test("every covered branch names a test that still exists, and every exemption has a reason", () => {
-    const missing = Object.entries(STATE_GUARD_COVERAGE)
-      .filter(([, { file, title }]) => !readFileSync(resolve(process.cwd(), file), "utf8").includes(title))
-      .map(([guard, { file, title }]) => `branch "${guard}": no test titled "${title}" in ${file}`);
-    const unreasoned = Object.entries(STATE_GUARD_EXEMPT)
-      .filter(([, reason]) => reason.trim().length < 20)
-      .map(([guard]) => `exemption "${guard}" has no written reason`);
-    expect([...missing, ...unreasoned].join("\n")).toBe("");
+  test("every credited test still exists, drives the door it is credited to, and every exemption has a reason", () => {
+    const problems: string[] = [];
+    for (const [key, proofs] of COVERAGE) {
+      const door = key.split(" | ")[0];
+      for (const { file, title, marker } of proofs) {
+        const source = readFileSync(resolve(process.cwd(), file), "utf8");
+        const at = source.indexOf(title);
+        if (at < 0) {
+          problems.push(`${key}: no test titled "${title}" in ${file}`);
+          continue;
+        }
+        const rest = source.slice(at + title.length);
+        const end = rest.search(/\n\s*(test|describe|it)(\.each)?\(/);
+        const body = source.slice(at, end < 0 ? undefined : at + title.length + end);
+        const markers = marker ? [marker] : (DOOR_MARKERS[door] ?? [`api.websites.${door}`]);
+        if (!markers.some((candidate) => body.includes(candidate))) {
+          problems.push(`${key}: the test "${title}" never calls ${door} (looked for ${markers.join(" or ")})`);
+        }
+      }
+    }
+    for (const [key, reason] of EXEMPT) if (reason.trim().length < 20) problems.push(`${key}: exemption has no written reason`);
+    expect(problems.join("\n")).toBe("");
+  });
+
+  test("every table read is bound to one dealership, or names the branch that compares the row's dealership", () => {
+    const problems: string[] = [];
+    const seen = new Set<string>();
+    for (const door of productionFacts) {
+      for (const read of door.scopedReads) {
+        const key = `${door.door} | read ${read}`;
+        const terms = read.slice(read.indexOf("[") + 1, -1).split(",");
+        if (terms.includes("orgId") || terms.includes("websiteSettingsId")) continue;
+        seen.add(key);
+        const checkedBy = UNBOUND_READ_CHECKED_BY[key];
+        const branches = [...door.stateGuards, ...door.orgGuards];
+        if (!checkedBy) problems.push(`${key}: read has no dealership term (orgId or websiteSettingsId) and no declared check`);
+        else if (!branches.some((branch) => branch.includes(checkedBy))) problems.push(`${key}: the declared check "${checkedBy}" is not a branch of this door`);
+      }
+    }
+    for (const key of Object.keys(UNBOUND_READ_CHECKED_BY)) if (!seen.has(key)) problems.push(`${key}: declared as unbound but the door has no such read`);
+    expect(problems.join("\n")).toBe("");
   });
 
   test("only resolveDomain and submitPublicLead are callable by a visitor with no sign-in", () => {
@@ -190,6 +164,20 @@ describe("website door census", () => {
   });
 });
 
+/** Writes a tree of modules to a temp folder and reads the doors of its websites.ts. */
+function withTree(files: Record<string, string>): DoorFacts[] {
+  const root = mkdtempSync(join(tmpdir(), "website-door-extractor-"));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(join(root, name, ".."), { recursive: true });
+      writeFileSync(join(root, name), text);
+    }
+    return extractWebsiteDoorFacts(join(root, "websites.ts"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 describe("website door extractor: handlers delegated to other modules", () => {
   const ENTRY = `import { mutation } from "./functions";
 import { publishHandler } from "./utils/websites/draftHandlers";
@@ -210,19 +198,6 @@ export async function sharedGate(ctx: any, args: any) {
   if (row.status !== "active") await publishHandler(ctx, args);
 }
 `;
-
-  function withTree(files: Record<string, string>): DoorFacts[] {
-    const root = mkdtempSync(join(tmpdir(), "website-door-extractor-"));
-    try {
-      for (const [name, text] of Object.entries(files)) {
-        mkdirSync(join(root, name, ".."), { recursive: true });
-        writeFileSync(join(root, name), text);
-      }
-      return extractWebsiteDoorFacts(join(root, "websites.ts"));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  }
 
   test("a handler moved to a module of the family keeps its permission, plan gate and branches, across a cycle", () => {
     const [door] = withTree({
@@ -245,5 +220,69 @@ export async function sharedGate(ctx: any, args: any) {
   test("a delegated handler whose module lacks the function is reported", () => {
     const [door] = withTree({ "websites.ts": ENTRY, "utils/websites/draftHandlers.ts": "export const other = 1;\n" });
     expect(door.unresolved.join("\n")).toContain("publishHandler not found in ./utils/websites/draftHandlers");
+  });
+});
+
+describe("website door extractor: the shapes a branch or a read can take", () => {
+  const door = (handler: string, extra: Record<string, string> = {}): DoorFacts => {
+    const [first] = withTree({
+      "websites.ts": `import { mutation } from "./functions";
+export const probe = mutation({ args: {}, handler: async (ctx, args) => {
+${handler}
+} });
+`,
+      ...extra,
+    });
+    return first;
+  };
+
+  test("an element access on a document is a branch (sections[formSectionKey] === false)", () => {
+    const facts = door('const sections = await ctx.db.get(args.id); if (sections[formSectionKey] === false) throw new Error("off");');
+    expect(facts.stateGuards).toContain("sections[formSectionKey]");
+  });
+
+  test("a bare check of a document local is a branch (!membership, !vehicle)", () => {
+    const facts = door('const membership = await ctx.db.get(args.id); if (!membership) throw new Error("no");\nconst vehicle = await ctx.db.get(args.v); if (!vehicle) throw new Error("no");');
+    expect([...facts.stateGuards].sort()).toEqual(["membership", "vehicle"]);
+  });
+
+  test("a bare check of a name destructured from a document is a branch on that field", () => {
+    const facts = door('const settings = await ctx.db.get(args.id); const { status } = settings; if (status !== "active") throw new Error("off");');
+    expect(facts.stateGuards).toContain("settings.status");
+  });
+
+  test("a bare identifier that is not a document (caller input, a counter) is not a branch", () => {
+    const facts = door("const limit = args.limit; if (limit > 3) throw new Error(\"big\");");
+    expect(facts.stateGuards).toEqual([]);
+  });
+
+  test("a table read through withIndex is a fact with its table, index and equality terms", () => {
+    const facts = door('await ctx.db.query("customers").withIndex("by_org_email", (q) => q.eq("orgId", args.orgId).eq("email", args.email)).first();');
+    expect(facts.scopedReads).toEqual(["customers:by_org_email[email,orgId]"]);
+  });
+
+  test("a table read with no index is a fact marked unindexed", () => {
+    const facts = door('await ctx.db.query("customers").filter((q) => q.eq(q.field("email"), args.email)).first();');
+    expect(facts.scopedReads).toEqual(["customers:unindexed"]);
+  });
+
+  test("a read whose index names no orgId is visible as a read with no dealership term", () => {
+    const facts = door('await ctx.db.query("websiteDomains").withIndex("by_domain", (q) => q.eq("domain", args.host)).unique();');
+    expect(facts.scopedReads).toEqual(["websiteDomains:by_domain[domain]"]);
+  });
+
+  test("a namespace import or a default import from the family is reported, never skipped", () => {
+    const entryNs = `import { mutation } from "./functions";
+import * as helpers from "./utils/websites/helpers";
+export const probe = mutation({ args: {}, handler: async (ctx, args) => { await helpers.inner(ctx, args); } });
+`;
+    const [namespace] = withTree({ "websites.ts": entryNs, "utils/websites/helpers.ts": "export async function inner() {}\n" });
+    expect(namespace.unresolved.join("\n")).toContain("namespace import");
+    const entry = `import { mutation } from "./functions";
+import inner from "./utils/websites/inner";
+export const probe = mutation({ args: {}, handler: async (ctx, args) => { await inner(ctx, args); } });
+`;
+    const [fromDefault] = withTree({ "websites.ts": entry, "utils/websites/inner.ts": "export default async function inner() {}\n" });
+    expect(fromDefault.unresolved.join("\n")).toContain("default import");
   });
 });

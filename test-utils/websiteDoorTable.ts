@@ -36,6 +36,7 @@ function row(door: string, kind: string, overrides: Overrides = {}): DoorFacts {
     internalCalls: [],
     orgGuards: [],
     stateGuards: [],
+    scopedReads: [],
     unresolved: [],
     ...overrides,
   };

@@ -1,0 +1,41 @@
+{
+  "id": "getstatus-never-returns-a-rival-dealerships-lead-routes",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VIEWER",
+        "org": "A"
+      },
+      "action": "websites.getStatus",
+      "input": {
+        "rival": "HAS_ROUTES"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "routing.rivalRows",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-39",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "getStatus | routing read: returns this dealership's routes, never a rival route"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "756b6465d0ba941bda6596dedeb6bee985c9c38e47cd36af344a9f2c92e4065a"
+}

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { PLANS } from "./utils/subscriptionFeatures";
+import { TURNSTILE_ALWAYS_PASS_TEST_SECRET } from "./websites";
 import {
   HOST,
   answerTurnstile,
@@ -122,6 +123,41 @@ describe("public lead: Turnstile", () => {
     await expectRefusedNothingWritten(cell, () => submitLead(cell), "test action", VERIFICATION_FAILED);
   });
 
+  describe("the Cloudflare always-pass test secret", () => {
+    const asPreview = (secret: string) => {
+      process.env.AUTOFLOW_DEPLOYMENT_CLASS = "preview";
+      process.env.TURNSTILE_SECRET_KEY = secret;
+    };
+
+    test("on a marked preview with the always-pass secret the Cloudflare test action is accepted", async () => {
+      const cell = await dealer();
+      asPreview(TURNSTILE_ALWAYS_PASS_TEST_SECRET);
+      answerTurnstile(turnstileFetch, { success: true, action: "test" });
+      await submitLead(cell);
+      expect(await leadsOf(cell)).toHaveLength(1);
+    });
+
+    test("on a marked preview with the always-pass secret the production action is refused", async () => {
+      const cell = await dealer();
+      asPreview(TURNSTILE_ALWAYS_PASS_TEST_SECRET);
+      await expectRefusedNothingWritten(cell, () => submitLead(cell), "production action on a preview", VERIFICATION_FAILED);
+    });
+
+    test("on a marked preview with a real secret the Cloudflare test action is refused", async () => {
+      const cell = await dealer();
+      asPreview(SECRET);
+      answerTurnstile(turnstileFetch, { success: true, action: "test" });
+      await expectRefusedNothingWritten(cell, () => submitLead(cell), "test action with a real secret", VERIFICATION_FAILED);
+    });
+
+    test("off a marked preview the always-pass secret does not make the Cloudflare test action acceptable", async () => {
+      const cell = await dealer();
+      process.env.TURNSTILE_SECRET_KEY = TURNSTILE_ALWAYS_PASS_TEST_SECRET;
+      answerTurnstile(turnstileFetch, { success: true, action: "test" });
+      await expectRefusedNothingWritten(cell, () => submitLead(cell), "test action off a preview", VERIFICATION_FAILED);
+    });
+  });
+
   test("an empty token is refused before Cloudflare is asked", async () => {
     const cell = await dealer();
     const message = "Please complete the verification challenge.";
@@ -167,7 +203,8 @@ describe("public lead: rate limits", () => {
     expect(events[0]).toMatchObject({ reason: "rate_limited", host: HOST, formType: "contact", detail: TOO_MANY });
     const expectedKey = limit.key === "ORG" ? cell.orgId : limit.key;
     expect(limiter.calls).toContainEqual({ name: limit.name, key: expectedKey });
-    expect(await cell.t.run((ctx) => ctx.db.query("customers").collect())).toHaveLength(0);
+    // Only the rival's seeded customer exists: the refused visitor created none.
+    expect((await cell.t.run((ctx) => ctx.db.query("customers").collect())).map((row) => row._id)).toEqual([cell.rivalCustomerId]);
   }
 
   test("websiteLeadHost limited: the lead is refused, a rate_limited event is recorded and no lead is created", () =>

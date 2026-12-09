@@ -3,6 +3,7 @@ import { api } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
 import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import { PLANS } from "./utils/subscriptionFeatures";
+import { DRIVERS, type Driver } from "../test-utils/websiteDoorDrivers";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import {
   changedTables,
@@ -55,36 +56,6 @@ afterEach(() => {
   if (ORIGINAL_REGISTRAR_MODE === undefined) delete process.env.DOMAIN_REGISTRAR_MODE;
   else process.env.DOMAIN_REGISTRAR_MODE = ORIGINAL_REGISTRAR_MODE;
 });
-
-// ─── Doors: one driver per permission-checked door, found by the table ──────
-
-type Driver = { bootstrap?: boolean; run: (cell: DoorCell) => Promise<unknown> };
-
-const DRIVERS: Record<string, Driver> = {
-  getStatus: { run: (c) => c.as.query(api.websites.getStatus, { orgId: c.orgId }) },
-  startSetup: { bootstrap: false, run: (c) => c.as.mutation(api.websites.startSetup, { orgId: c.orgId }) },
-  checkSubdomain: {
-    run: (c) => c.as.mutation(api.websites.checkSubdomain, { orgId: c.orgId, slug: "freshdealer" }),
-  },
-  searchDomain: {
-    run: (c) => c.as.mutation(api.websites.searchDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
-  },
-  saveDraft: { run: (c) => c.as.mutation(api.websites.saveDraft, { orgId: c.orgId, heroTitle: "New hero" }) },
-  purchaseDomain: {
-    run: (c) => c.as.mutation(api.websites.purchaseDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
-  },
-  publish: { run: (c) => c.as.mutation(api.websites.publish, { orgId: c.orgId }) },
-  unpublish: { run: (c) => c.as.mutation(api.websites.unpublish, { orgId: c.orgId }) },
-  preview: { run: (c) => c.as.query(api.websites.preview, { orgId: c.orgId }) },
-  addLeadBlocklistEntry: {
-    run: (c) =>
-      c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com" }),
-  },
-  removeLeadBlocklistEntry: {
-    run: (c) => c.as.mutation(api.websites.removeLeadBlocklistEntry, { orgId: c.orgId, entryId: c.entryId }),
-  },
-  listLeadBlocklist: { run: (c) => c.as.query(api.websites.listLeadBlocklist, { orgId: c.orgId }) },
-};
 
 const GATED_DOORS = WEBSITE_DOOR_TABLE.filter((door) => door.permissions.length > 0);
 
