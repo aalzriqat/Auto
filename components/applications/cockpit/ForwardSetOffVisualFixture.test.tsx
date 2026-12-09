@@ -29,6 +29,7 @@ import { DealForwardSetOffPanel, type DealForwardSetOffPanelProps } from "./Deal
 import { DisbursementConfirmationDialog } from "../DisbursementConfirmationDialog";
 import { DealCockpitHeader } from "./DealCockpitHeader";
 import type { PendingForwardSetOff } from "./forwardSetOffFigures";
+import { DealFinancialOverview, type FinancialSummaryData } from "./DealFinancialOverview";
 
 const GENERATE = process.env.FORWARD_SET_OFF_VISUAL_FIXTURE === "1";
 const OUT_DIR = process.env.FORWARD_SET_OFF_VISUAL_FIXTURE_DIR;
@@ -73,6 +74,40 @@ function props(locale: "en" | "ar", over: Partial<DealForwardSetOffPanelProps>):
   };
 }
 const offer = { forwardDueMinor: F, purchaseMinor: G, receiptAfterMinor: G - F };
+/** The overview after the company remitted G - F, part of G having been settled by set-off. */
+const overviewSummary: FinancialSummaryData = {
+  currency: "JOD",
+  customerSalePrice: { amountMinor: 13_100_000, basis: "TARGET_SELLING_AMOUNT" },
+  approvedPurchaseAmountMinor: G,
+  customerPaidToDealer: { heldDepositMinor: 200_000, totalMinor: 200_000 },
+  customerGapCashPlannedMinor: null,
+  customerGapToFinanceCompanyPlannedMinor: null,
+  customerGapToFinanceCompanyUnconfirmedMinor: null,
+  customerFirstPaymentMinor: null,
+  financier: { receivedMinor: G - F, fundedPortionMinor: 9_520_000, outstanding: { state: "COLLECTED", amountMinor: 0, basis: "RECEIVABLE" } },
+  dealerOutlay: {
+    plannedContributionMinor: 1_000_000,
+    recordedCostsMinor: 0,
+    recordedCostsReason: null,
+    awaitingActuals: 0,
+    knownCommittedMinor: 1_000_000,
+    expectedCostsRemainingMinor: 0,
+    expectedCostsReason: null,
+    totalExpectedMinor: 1_000_000,
+    aggregateReason: null,
+  },
+  supplier: { consigned: false, direction: "DEALERSHIP_OWES", amountMinor: 0, route: "THROUGH_DEALERSHIP" },
+  unreadable: [],
+  profit: {
+    available: true,
+    basis: "MANAGEMENT_ESTIMATE",
+    amountMinor: 900_000,
+    currency: "JOD",
+    classification: "ESTIMATED_AWAITING_SETTLEMENT",
+    postable: false,
+    lines: [],
+  },
+};
 const hosted = (inner: string, id: string) =>
   `<div class="mx-auto w-full max-w-5xl space-y-4" data-testid="set-off-scenario-${id}">${inner}</div>`;
 const write = (locale: string, name: string, html: string) =>
@@ -99,6 +134,8 @@ describe.skipIf(!GENERATE)("SCRUM-1068 set-off visual fixture", () => {
       "pending-approver": { pending: { request: request(locale), purchaseMinor: G } },
       "pending-requester": { pending: { request: request(locale, { viewerIsRequester: true, viewerMayApprove: false }), purchaseMinor: G } },
       "on-books": { onBooks: { setOffMinor: F, receiptDueMinor: G - F, receiptConfirmed: false } },
+      // B1: after the receipt the same figure is what was received, never "still due".
+      "on-books-received": { onBooks: { setOffMinor: F, receiptDueMinor: G - F, receiptConfirmed: true } },
     };
     for (const [id, over] of Object.entries(strips)) {
       const html = renderToStaticMarkup(<DealForwardSetOffPanel {...props(locale, over)} />);
@@ -190,5 +227,14 @@ describe.skipIf(!GENERATE)("SCRUM-1068 set-off visual fixture", () => {
     );
     expect(header).not.toContain("deal-forward-returned");
     write(locale, "header", hosted(header, "header"));
+
+    // 5. D11: the overview's received figure after the receipt, its set-off amount isolated left to right.
+    const overview = renderToStaticMarkup(
+      <div className="rounded-md border bg-background px-4 py-3">
+        <DealFinancialOverview summary={overviewSummary} money={(minor) => money(minor)} setOffMinor={F} t={t} />
+      </div>,
+    );
+    expect(overview).toContain("overview-financier-set-off");
+    write(locale, "overview", hosted(overview, "overview"));
   }, 120_000);
 });

@@ -8,8 +8,9 @@ import { newContainedContext } from "../containedContext";
 /**
  * SCRUM-1068: the finance-company set-off on the deal screen, painted.
  * EN and AR x 375px and 1280px (light), for
- *   - the set-off section in each served state: offered, pending (approver / requester), on the books, and nothing
- *     (the empty state, which must add no box at all),
+ *   - the set-off section in each served state: offered, pending (approver / requester), on the books before and
+ *     after the receipt, and nothing (the empty state, which must add no box at all),
+ *   - the overview's received figure stating the set-off, its amount isolated left to right,
  *   - its request, approve and cancel dialogs, the approval in flight (loading) and refused by the server (error),
  *   - the receipt dialog after a set-off (D6) and the void-only header (D11).
  *
@@ -41,6 +42,8 @@ const SCENARIOS = [
   "pending-approver",
   "pending-requester",
   "on-books",
+  "on-books-received",
+  "overview",
   "none",
   "request-dialog",
   "approve-dialog",
@@ -136,8 +139,14 @@ for (const scenario of SCENARIOS) {
           if (scenario === "none") {
             // The empty state adds nothing: no strip, no button, no text.
             expect(await page.locator('[data-testid^="deal-set-off-"]').count()).toBe(0);
+          } else if (scenario === "overview") {
+            await expect(page.getByTestId("overview-financier-set-off")).toBeVisible();
           } else if (!MODALS.has(scenario) && scenario !== "header") {
             await expect(page.locator('[data-testid^="deal-set-off-"]').first()).toBeVisible();
+          }
+          if (scenario === "on-books-received") {
+            await expect(page.getByTestId("set-off-on-books-received")).toBeVisible();
+            expect(await page.getByTestId("set-off-on-books-due").count()).toBe(0);
           }
           if (MODALS.has(scenario)) await expect(page.getByRole("dialog")).toBeVisible();
           if (scenario === "approve-refused") await expect(page.getByRole("alert")).toBeVisible();
