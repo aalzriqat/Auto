@@ -173,6 +173,17 @@ describe("SCRUM-1068 set-off section", () => {
     expect(screen.getByTestId("set-off-on-books-due").textContent).toContain("10,700 JOD");
     expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
   });
+
+  test("SCRUM-1068: once the receipt is confirmed, the set-off strip says it was received, never still due", () => {
+    renderSection({
+      ...dueDeal({ state: "SETTLED", onBooksMethod: "SET_OFF", transferConfirmed: true, financeReceiptDueMinor: G - F }),
+    });
+    expect(screen.getByTestId("set-off-on-books-amount").textContent).toContain("1,200 JOD");
+    expect(screen.queryByTestId("set-off-on-books-due")).toBeNull();
+    const received = screen.getByTestId("set-off-on-books-received");
+    expect(received.textContent).toContain("Received from the finance company");
+    expect(received.textContent).toContain("10,700 JOD");
+  });
 });
 
 describe("SCRUM-1068 D6 receipt dialog", () => {
