@@ -55,6 +55,18 @@ const lockSchema = z.looseObject({
   snapshots: z.record(z.string(), snapshotSchema),
 });
 
+// SCRUM-1128: parsing the 826 KB pnpm-lock.yaml costs ~300 ms and fixture() did it for every test. The fixture copies
+// the repository lock byte for byte before any test mutates it, and fixture() only reads the parsed result to find
+// the consumers, so the parse of the unmodified repository lock is done once and reused. Tests that edit their copy
+// still parse their own copy from disk.
+let repositoryLock: z.infer<typeof lockSchema> | undefined;
+function readRepositoryLock() {
+  repositoryLock ??= lockSchema.parse(
+    parse(readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8")),
+  );
+  return repositoryLock;
+}
+
 function fixture() {
   mkdirSync(temporary, { recursive: true });
   const directory = mkdtempSync(path.join(temporary, "picomatch-test-"));
@@ -96,9 +108,7 @@ function fixture() {
     ]);
     return destination;
   });
-  const lock = lockSchema.parse(
-    parse(readFileSync(path.join(directory, "pnpm-lock.yaml"), "utf8")),
-  );
+  const lock = readRepositoryLock();
   const consumerLinks: Array<{ link: string; variant: number; base: string }> =
     [];
   for (const [snapshot, record] of Object.entries(lock.snapshots)) {
@@ -145,7 +155,13 @@ afterEach(() => {
   }
 });
 
-describe("installed picomatch backport security boundary", () => {
+// SCRUM-1128: each test builds a real on-disk fixture (two tar extractions, vendor and patches copies, one link
+// directory per lock consumer) and then runs the real verifier, which parses the lock again and rebuilds the parser
+// bytes through Git. Measured locally on an idle machine with --maxWorkers=1: 0.6-1.7 s per test; "refuses a
+// consumer-major change ..." took 1.54 s before the shared lock parse and 1.27 s after it (fixture ~350 ms, of which
+// ~300 ms was that parse; verifyInventory ~780 ms). It timed out at the 5000 ms default in CI slice 6/12 (run 48256097198) under coverage and
+// parallel load. The timeout is set on this suite only; the global default stays 5000 ms.
+describe("installed picomatch backport security boundary", { timeout: 30_000 }, () => {
   it("reconstructs retained fork bytes when native Git emits LF parser output", () => {
     const { directory } = fixture();
     vi.stubEnv("GIT_CONFIG_COUNT", "1");
