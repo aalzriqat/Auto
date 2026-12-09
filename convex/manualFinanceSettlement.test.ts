@@ -169,9 +169,7 @@ describe.each(CASES)("SCRUM-27 - $name", (c) => {
     if (c.S > 0) {
       // SCRUM-411 P2-01: the payment was recorded before finalizing, so it is on the books now.
       expect(forwardId).not.toBeNull();
-      const onBooks = await refusalDataOf(cancel());
-      expect(onBooks?.code).toBe("FORWARD_CANCEL_ON_BOOKS");
-      expect(onBooks?.message).toMatch(/already on the books/i);
+      expect(await refusalDataOf(cancel())).toMatchObject({ code: "FORWARD_CANCEL_ON_BOOKS", message: expect.stringMatching(/already on the books/i) });
       // Once it is taken back the deal can be cancelled, as a deal that never paid.
       await takeForwardBack(s, applicationId, forwardId!);
     }

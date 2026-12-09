@@ -427,9 +427,7 @@ describe("SCRUM-435 - cancelling a finalized v2 deal", () => {
 
   test("a payment on the books blocks the cancel; after a REPORTED return it is allowed", async () => {
     const { s, applicationId, forwardId } = await finalizedDeal("can2");
-    const onBooks = await refusalDataOf(cancel(s, applicationId));
-    expect(onBooks?.code).toBe("FORWARD_CANCEL_ON_BOOKS");
-    expect(onBooks?.message).toMatch(/already on the books/i);
+    expect(await refusalDataOf(cancel(s, applicationId))).toMatchObject({ code: "FORWARD_CANCEL_ON_BOOKS", message: expect.stringMatching(/already on the books/i) });
     await s.owner.as.mutation(api.financeCompanyForward.reportFinanceCompanyForwardReturned, {
       orgId: s.orgId, applicationId, forwardId, reason: "Returned by the company.", idempotencyKey: crypto.randomUUID(),
     });
