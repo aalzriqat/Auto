@@ -75,7 +75,7 @@ export function buildDisbursementStep({
   chequeDisbursementBlockKey,
   forwardBlocksTransfer,
   forward,
-  setOffPending = false,
+  setOffPending = null,
   disbursementDenominationBlock,
   disbursementDenominationDetail,
   canConfirmDisbursement,
@@ -94,8 +94,11 @@ export function buildDisbursementStep({
     mayRecord?: boolean;
     transferConfirmed?: boolean;
   }> | null;
-  /** SCRUM-1122: a set-off request for this payment awaits approval (`pendingForwardSetOff` is served). */
-  setOffPending?: boolean;
+  /**
+   * SCRUM-1122: a set-off request for this payment awaits approval AND its strip, which carries approve and cancel,
+   * is drawn (`pendingSetOffOnScreen`). Null otherwise, and the cash payment is offered as usual.
+   */
+  setOffPending?: Readonly<{ viewerIsRequester: boolean }> | null;
   disbursementDenominationBlock: ReturnType<
     typeof disbursementDenominationRefusal
   >;
@@ -142,7 +145,7 @@ export function buildDisbursementStep({
         stageKey: "DISBURSEMENT",
         actionKey: "RecordForwardToFinanceCompany",
         onStart: () => undefined,
-        unavailableReasonKey: "ForwardSetOffPendingReason",
+        unavailableReasonKey: setOffPending.viewerIsRequester ? "ForwardSetOffPendingRequesterReason" : "ForwardSetOffPendingReason",
       };
     }
     if (forward?.state === "DUE") {

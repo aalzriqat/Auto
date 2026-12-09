@@ -7,6 +7,7 @@ import type { buildDealDocuments } from "./dealDocumentWorkflow";
 import type { buildFinancedDealMoney } from "./financedDealMoneyPresentation";
 import type { FinanceDecisionWiring } from "./DealCockpitViewProps";
 import type { WorkflowAction } from "./DealWorkflowAction";
+import { pendingSetOffOnScreen } from "./forwardSetOffFigures";
 import type { useFinancedClosingReadiness } from "./useClosingReadiness";
 import type { useDealClosingRecords } from "./useDealClosingRecords";
 import type { useDealDisbursementActions } from "./useDealDisbursementActions";
@@ -194,7 +195,7 @@ export function buildFinancedDealWorkflow({
       chequeDisbursementBlockKey,
       forwardBlocksTransfer: forwardActions.blocksTransfer,
       forward: deal.forward,
-      setOffPending: "pendingForwardSetOff" in deal && deal.pendingForwardSetOff != null,
+      setOffPending: pendingSetOffOnScreen(deal),
       disbursementDenominationBlock,
       disbursementDenominationDetail,
       canConfirmDisbursement,

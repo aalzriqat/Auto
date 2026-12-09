@@ -11,8 +11,8 @@ import type {
   ForwardConfirmOutcome,
   ForwardPaymentValues,
 } from "../RecordForwardToFinanceCompanyDialog";
-
 import type { PreFinalizeForward } from "./usePreFinalizeForward";
+import { pendingSetOffOnScreen } from "./forwardSetOffFigures";
 
 export function useDealForwardActions({
   orgId,
@@ -183,6 +183,13 @@ export function useDealForwardActions({
     } finally {
       setForwardSubmitting(false);
     }
+  }
+
+  // SCRUM-1122: a set-off request for this payment arrived (and its strip is drawn) while the cash dialog was open.
+  // The step no longer offers the cash payment, so the dialog closes too; one already submitting keeps its outcome.
+  // Adjusting state while rendering on a changed input: https://react.dev/learn/you-might-not-need-an-effect
+  if (recordingForward && !forwardSubmitting && pendingSetOffOnScreen(deal) !== null) {
+    setRecordingForward(false);
   }
 
   return {

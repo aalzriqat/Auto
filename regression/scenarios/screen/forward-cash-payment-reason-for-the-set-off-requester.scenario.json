@@ -1,0 +1,55 @@
+{
+  "id": "forward-cash-payment-reason-for-the-set-off-requester",
+  "fingerprint": "c0564bfe1e0cb0287f96a1217c5a55add8e4309199d1865d0d19cb52b0c9e47c",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups-2",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "forwardState": "DUE",
+        "setOffRequestPending": true,
+        "viewerIsRequester": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "nextStep.recordForwardOffered",
+      "value": false
+    },
+    {
+      "observable": "nextStep.reasonKey",
+      "value": "ForwardSetOffPendingRequesterReason"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1122: the requester is told their set-off request awaits another person's approval"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/dealClosingWorkflow.ts",
+    "components/applications/cockpit/forwardSetOffFigures.ts",
+    "lib/i18n/domains/sales/dealStages.ts"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1122",
+    "failingFirst": "90a611719007a92848bd32946a9bf75e959f2435"
+  }
+}

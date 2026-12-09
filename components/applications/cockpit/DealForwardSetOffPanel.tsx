@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,14 +100,20 @@ export function DealForwardSetOffPanel({
     setReason("");
   }
   // The subject as last committed, read when an action settles: an outcome for a subject the server no longer
-  // serves belongs to no open dialog, so it is dropped rather than shown in the next one (SCRUM-1122).
+  // serves belongs to no open dialog, so it is not shown in the next one (SCRUM-1122). Written in a layout effect,
+  // so it is current before any later event or settled promise can read it.
   const committedSubject = useRef(subject);
-  useEffect(() => {
+  useLayoutEffect(() => {
     committedSubject.current = subject;
   }, [subject]);
 
   if (!offer && !pending && !onBooks) return null;
 
+  // Every dialog opens clean: a refusal left over from an earlier attempt never greets the next one.
+  const openDialog = (kind: DialogKind) => {
+    setError(null);
+    setDialog(kind);
+  };
   const close = () => {
     if (submitting) return;
     setDialog(null);
@@ -120,7 +127,11 @@ export function DealForwardSetOffPanel({
     setError(null);
     try {
       const refusal = await action();
-      if (committedSubject.current !== actedOn) return;
+      if (committedSubject.current !== actedOn) {
+        // Its dialog is gone, but the refusal (already translated by its code) is still the operator's to read.
+        if (refusal !== null) toast.error(refusal);
+        return;
+      }
       if (refusal === null) {
         setDialog(null);
         setAdvice("");
@@ -178,7 +189,7 @@ export function DealForwardSetOffPanel({
               <p className="text-muted-foreground">{t("SetOffOfferBody")}</p>
             </div>
           </div>
-          <Button size="sm" variant="outline" className={ACTION_SIZE} data-testid="deal-set-off-request" onClick={() => setDialog("request")}>
+          <Button size="sm" variant="outline" className={ACTION_SIZE} data-testid="deal-set-off-request" onClick={() => openDialog("request")}>
             {t("SetOffRequestAction")}
           </Button>
         </Strip>
@@ -201,11 +212,11 @@ export function DealForwardSetOffPanel({
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             {request.viewerMayApprove && (
-              <Button size="sm" className={ACTION_SIZE} data-testid="deal-set-off-approve" onClick={() => setDialog("approve")}>
+              <Button size="sm" className={ACTION_SIZE} data-testid="deal-set-off-approve" onClick={() => openDialog("approve")}>
                 {t("SetOffApproveAction")}
               </Button>
             )}
-            <Button size="sm" variant="outline" className={ACTION_SIZE} data-testid="deal-set-off-cancel" onClick={() => setDialog("cancel")}>
+            <Button size="sm" variant="outline" className={ACTION_SIZE} data-testid="deal-set-off-cancel" onClick={() => openDialog("cancel")}>
               {t("SetOffCancelAction")}
             </Button>
           </div>

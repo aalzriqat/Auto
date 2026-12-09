@@ -3,6 +3,7 @@ import { scaleForCurrency } from "@/components/accounting/AccountingTabShared";
 import type { Locale } from "@/lib/i18n/dictionaries";
 import { formatMinorAmount } from "@/lib/moneyDisplay";
 import type { DealCockpitData } from "./DealStagePresentation";
+import { isDenominationUnusable } from "./dealDenomination";
 
 export function safeScaleForCurrency(currency: string | null | undefined, fallback = 2): number {
   if (!currency) return fallback;
@@ -55,24 +56,9 @@ export function useDealMoneyPresentation({
   // every live cash sale, which is a far worse fault than the one this guards.
   const hasDenominationProjection = deal != null && "denomination" in deal;
   const denomination = hasDenominationProjection ? deal.denomination : null;
-  /**
-   * Whether economics are actually ON the record.
-   *
-   * NOT `Boolean(deal.money)`. That object is permission-shaped: `dealCockpit`
-   * builds it for any caller holding `view:finance` and returns zeroed party
-   * rows for a deal where nothing has ever been recorded. Using it here put the
-   * red restatement panel on every freshly created financed deal for the OWNER,
-   * telling them to record again something that was never recorded once.
-   *
-   * The stage rail is the real signal, and the server derives it from the
-   * unredacted row — so it is equally true for a caller whose money is withheld.
-   */
-  // An older backend can send the denomination without the recorded flag.
-  // Treat that as possibly recorded so an unrecognized currency stays withheld.
-  const economicsRecorded =
-    hasDenominationProjection &&
-    (!("economicsRecorded" in deal) || deal.economicsRecorded === true);
-  const denominationUnusable = denomination === null && economicsRecorded;
+  // Projection null and economics (possibly) on the record; the reasoning lives
+  // with the rule, which the workflow also reads (SCRUM-1122).
+  const denominationUnusable = isDenominationUnusable(deal);
   const dealCurrency = denomination?.code ?? deal?.money?.currency ?? currency.code;
   const factor = useMemo(
     () => Math.pow(10, denomination?.scale ?? safeScaleForCurrency(dealCurrency, 2)),

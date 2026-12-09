@@ -46,6 +46,7 @@ const SCENARIOS = [
   "on-books-received",
   "overview",
   "next-step-pending",
+  "next-step-pending-requester",
   "none",
   "request-dialog",
   "approve-dialog",
@@ -150,11 +151,17 @@ for (const scenario of SCENARIOS) {
             await expect(page.getByTestId("set-off-on-books-received")).toBeVisible();
             expect(await page.getByTestId("set-off-on-books-due").count()).toBe(0);
           }
-          if (scenario === "next-step-pending") {
-            // SCRUM-1122: the step says why the cash payment is not offered and draws no button for it.
+          if (scenario.startsWith("next-step-pending")) {
+            // SCRUM-1122: the step says why the cash payment is not offered and draws no button for it; the
+            // pending strip, with its own actions, sits above the step as on the real screen.
             await expect(page.getByTestId("deal-next-step")).toBeVisible();
             expect(await page.getByTestId("deal-next-step-action").count()).toBe(0);
-            await expect(page.getByTestId("deal-set-off-approve")).toBeVisible();
+            await expect(page.getByTestId("deal-set-off-cancel")).toBeVisible();
+            const requester = scenario === "next-step-pending-requester";
+            expect(await page.getByTestId("deal-set-off-approve").count()).toBe(requester ? 0 : 1);
+            const stripBox = await page.getByTestId("deal-set-off-pending").boundingBox();
+            const stepBox = await page.getByTestId("deal-next-step").boundingBox();
+            expect(stripBox && stepBox && stripBox.y + stripBox.height <= stepBox.y).toBe(true);
           }
           if (MODALS.has(scenario)) await expect(page.getByRole("dialog")).toBeVisible();
           if (scenario === "approve-refused") await expect(page.getByRole("alert")).toBeVisible();

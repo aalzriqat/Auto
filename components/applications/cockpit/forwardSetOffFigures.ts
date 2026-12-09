@@ -1,4 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
+import { isDenominationUnusable } from "./dealDenomination";
 
 /**
  * SCRUM-1068 (ADR 2026-12-08, D6 and D13) - the figures the deal screen shows for settling the payment owed to
@@ -84,6 +85,20 @@ export function setOffRequestOffer(facts: SetOffCockpitFacts | null | undefined)
   if (forwardDueMinor === null || purchaseMinor === null) return null;
   if (forwardDueMinor <= 0 || forwardDueMinor >= purchaseMinor) return null;
   return { forwardDueMinor, purchaseMinor, receiptAfterMinor: purchaseMinor - forwardDueMinor };
+}
+
+/**
+ * SCRUM-1122: the pending request as the deal screen SHOWS it: served, and its strip drawn, which needs amounts
+ * that can be spelled (`DealPreRailNotices` draws the strip only with the deal's money formatter). While this is
+ * non-null the cash payment of the same amount is withheld in favour of the strip's approve and cancel; when the
+ * strip cannot be drawn the cash payment stays offered, so the operator is never left with neither.
+ */
+export function pendingSetOffOnScreen(
+  facts: (SetOffCockpitFacts & object) | null | undefined,
+): Readonly<{ viewerIsRequester: boolean }> | null {
+  const request = facts?.pendingForwardSetOff;
+  if (!request || isDenominationUnusable(facts)) return null;
+  return { viewerIsRequester: request.viewerIsRequester };
 }
 
 /**
