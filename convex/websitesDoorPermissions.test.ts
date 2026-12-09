@@ -170,6 +170,26 @@ describe("website doors: role by door", () => {
   }
 });
 
+/**
+ * A role is its permission list, never its name. `roles.update` lets a dealership edit every
+ * default role except OWNER, so a role that is NAMED like a template may hold none of its
+ * permissions. Every default template name, with no permission and no owner flag, must be
+ * refused at every door, even OWNER (which is only special through the system owner flag).
+ */
+describe("website doors: a role named like a template but holding no permission", () => {
+  for (const door of GATED_DOORS) {
+    for (const template of DEFAULT_ROLE_TEMPLATES) {
+      test(`${door.door} | role named ${template.name} holding no permission | refused`, async () => {
+        await runRefused(
+          door,
+          { caller: { kind: "role", label: `role named ${template.name} with no permission`, name: template.name, permissions: [], owner: false } },
+          { code: "FORBIDDEN", message: `Forbidden: Missing required permissions: ${requiredBy(door).join(", ")}` },
+        );
+      });
+    }
+  }
+});
+
 // ─── Callers who are not members of the dealership ──────────────────────────
 
 const OUTSIDERS: Array<{
@@ -260,6 +280,42 @@ describe("website doors: plan gate", () => {
   }
 });
 
+/**
+ * The plan gate is for every caller, not only the owner. For each plan-gated door, every kind
+ * of non-owner role that HOLDS the door's permissions is crossed with every plan that lacks the
+ * website builder: refused with the upgrade message and nothing written.
+ */
+describe("website doors: a role that holds the permission is still stopped by the plan gate", () => {
+  const planGatedDoors = GATED_DOORS.filter((door) => door.planGates.includes("require:websiteBuilder"));
+  const lackingPlans = PLAN_AXIS.filter((plan) => !plan.includesWebsiteBuilder);
+  for (const door of planGatedDoors) {
+    const holders: RoleAxis[] = [
+      ...ROLE_AXIS.filter(
+        (role) => !role.owner && role.name !== "CUSTOM" && requiredBy(door).every((permission) => role.permissions.includes(permission)),
+      ),
+      // A dealership can edit every default role but OWNER, so each template NAME may carry exactly this door's permissions.
+      ...DEFAULT_ROLE_TEMPLATES.filter((template) => template.name !== SYSTEM_OWNER_ROLE_NAME).map((template) => ({
+        kind: "role" as const,
+        label: `role named ${template.name} with only this door's permissions`,
+        name: template.name,
+        permissions: requiredBy(door),
+        owner: false,
+      })),
+      { kind: "role", label: "custom role with only this door's permissions", name: "CUSTOM", permissions: requiredBy(door), owner: false },
+      { kind: "role", label: "custom role with every website permission", name: "CUSTOM", permissions: WEBSITE_PERMISSIONS, owner: false },
+    ];
+    for (const holder of holders) {
+      for (const plan of lackingPlans) {
+        test(`${door.door} | ${holder.label} | ${plan.label} | refused`, async () => {
+          await runRefused(door, { caller: holder, plan: plan.plan }, {
+            message: "Upgrade required: your current plan does not include website builder.",
+          });
+        });
+      }
+    }
+  }
+});
+
 // ─── Named scenarios (each bound by a regression/scenarios/permission record) ──
 
 describe("website door scenarios", () => {
@@ -300,6 +356,18 @@ describe("website door scenarios", () => {
     runRefused(doorNamed("publish"), { caller: OWNER_CALLER, plan: { kind: "plan", plan: "starter" } }, {
       message: "Upgrade required: your current plan does not include website builder.",
     }));
+  test("a role named MANAGER that holds no website permission cannot publish the website", () =>
+    runRefused(
+      doorNamed("publish"),
+      { caller: { kind: "role", label: "role named MANAGER with no permission", name: "MANAGER", permissions: [], owner: false } },
+      missing("website.publish"),
+    ));
+  test("a non-owner role that holds website.publish cannot publish the website on the starter plan", () =>
+    runRefused(
+      doorNamed("publish"),
+      { caller: { kind: "role", label: "custom role with every website permission", name: "CUSTOM", permissions: WEBSITE_PERMISSIONS, owner: false }, plan: { kind: "plan", plan: "starter" } },
+      { message: "Upgrade required: your current plan does not include website builder." },
+    ));
   test("the owner of another dealership cannot publish this dealership's website", () =>
     runRefused(doorNamed("publish"), { caller: { kind: "foreignOwner" } }, {
       code: "UNAUTHORIZED",

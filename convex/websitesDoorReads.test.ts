@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
+import { platformDomainForSlug } from "./websiteConfig";
 import { DRIVERS } from "../test-utils/websiteDoorDrivers";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import {
@@ -358,6 +359,16 @@ describe("resolveDomain and createPublicLead: a mismatched settings or snapshot 
     const snapshotId = await snapshotOf(cell);
     await cell.t.run((ctx) => ctx.db.patch(snapshotId, { domain: "rivalmotors.autoflowdealer.com" }));
     await expectNotServed(cell, "snapshot.domain");
+  });
+
+  test("resolveDomain and createPublicLead | snapshot.domain linkage: after publishing, choosing a new subdomain does not serve the old snapshot under the new host", async () => {
+    const cell = await publishedDealer(MODULES);
+    // The reachable path: the owner publishes, then picks another subdomain. The new host is a
+    // fresh active primary domain, and the settings row still names the snapshot made for the old host.
+    const newHost = platformDomainForSlug("brandnewname");
+    await cell.asSeedOwner.mutation(api.websites.saveDraft, { orgId: cell.orgId, subdomainSlug: "brandnewname" });
+    expect(await cell.t.query(api.websites.resolveDomain, { host: newHost }), "resolveDomain served the old snapshot under the new host").toBeNull();
+    await expectRefusedNothingWritten(cell, () => submitLead(cell, { host: newHost }), "a lead on the new host", "Website is not active.");
   });
 
   test("resolveDomain and createPublicLead | domain.publishedSnapshotId: the domain's own snapshot is served in preference to the settings row's", async () => {

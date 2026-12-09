@@ -1,8 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { actionGeneric, internalMutationGeneric, queryGeneric } from "convex/server";
 import { describe, expect, test } from "vitest";
-import { extractWebsiteDoorFacts, type DoorFacts } from "../test-utils/websiteDoorFacts";
+import { classOfKind, extractWebsiteDoorFacts, PLATFORM_PRIMITIVES, registeredFunctions, type DoorFacts } from "../test-utils/websiteDoorFacts";
+import { findTests } from "../test-utils/websiteDoorTests";
+import * as websitesModule from "./websites";
 import { COVERAGE, DOOR_MARKERS, EXEMPT, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import { PERMISSIONS } from "./utils/permissions";
@@ -53,16 +56,64 @@ function differences(door: string): string[] {
     );
 }
 
+/** Every difference between the functions a module registers and the door table and the source reader. */
+function doorSetProblems(moduleExports: Record<string, unknown>): string[] {
+  const registered = registeredFunctions(moduleExports);
+  const names = registered.map((fn) => fn.name);
+  const listed = WEBSITE_DOOR_TABLE.map((facts) => facts.door).sort();
+  const read = productionFacts.map((facts) => facts.door).sort();
+  const problems = [
+    ...names.filter((door) => !listed.includes(door)).map((door) => `door "${door}" is registered by convex/websites but has no row in the door table`),
+    ...listed.filter((door) => !names.includes(door)).map((door) => `door "${door}" has a row in the door table but convex/websites does not register it`),
+    ...listed.filter((door, index) => listed.indexOf(door) !== index).map((door) => `door "${door}" has more than one row in the door table`),
+    ...names.filter((door) => !read.includes(door)).map((door) => `door "${door}" is registered but the source reader found no \`export const ${door} = wrapper({ handler })\` for it, so its conditions were not read`),
+    ...read.filter((door) => !names.includes(door)).map((door) => `door "${door}" looks registered in the source but the loaded module does not register it`),
+  ];
+  for (const fn of registered) {
+    const row = WEBSITE_DOOR_TABLE.find((facts) => facts.door === fn.name);
+    if (!row) continue;
+    const expected = classOfKind(row.kind);
+    if (expected.visibility !== fn.visibility || expected.type !== fn.type) {
+      problems.push(`door "${fn.name}" is a ${fn.visibility} ${fn.type} at run time but its table row says ${row.kind}`);
+    }
+  }
+  return problems;
+}
+
 describe("website door census", () => {
-  test("the door table lists exactly the functions convex/websites.ts registers", () => {
-    const registered = productionFacts.map((facts) => facts.door).sort();
-    const listed = WEBSITE_DOOR_TABLE.map((facts) => facts.door).sort();
-    const problems = [
-      ...registered.filter((door) => !listed.includes(door)).map((door) => `door "${door}" is registered in convex/websites.ts but has no row in the door table`),
-      ...listed.filter((door) => !registered.includes(door)).map((door) => `door "${door}" has a row in the door table but is not registered in convex/websites.ts`),
-      ...listed.filter((door, index) => listed.indexOf(door) !== index).map((door) => `door "${door}" has more than one row in the door table`),
-    ];
-    expect(problems.join("\n")).toBe("");
+  test("the door table lists exactly the functions the loaded convex/websites module registers", () => {
+    // The registered set comes from the module Convex would load, not from reading its source,
+    // so a door added through an export list, a config variable, a wrapped registration or a
+    // namespace wrapper still has to be in the table.
+    expect(doorSetProblems(websitesModule as unknown as Record<string, unknown>).join("\n")).toBe("");
+  });
+
+  test("a public query added to the module through an export list turns the census red", () => {
+    const leak = queryGeneric({ args: {}, handler: async () => [] });
+    const problems = doorSetProblems({ ...(websitesModule as unknown as Record<string, unknown>), leakSettings: leak });
+    expect(problems.join("\n")).toContain('door "leakSettings" is registered by convex/websites but has no row in the door table');
+    expect(problems.join("\n")).toContain("the source reader found no");
+  });
+
+  test("an internal mutation, an action and a query are each seen; plain functions and values are not", () => {
+    const seen = registeredFunctions({
+      a: queryGeneric({ args: {}, handler: async () => 1 }),
+      b: internalMutationGeneric({ args: {}, handler: async () => 1 }),
+      c: actionGeneric({ args: {}, handler: async () => 1 }),
+      d: async () => 1,
+      e: 7,
+    });
+    expect(seen).toEqual([
+      { name: "a", visibility: "public", type: "query" },
+      { name: "b", visibility: "internal", type: "mutation" },
+      { name: "c", visibility: "public", type: "action" },
+    ]);
+  });
+
+  test("a table row whose wrapper disagrees with the registered visibility or type turns the census red", () => {
+    const exports = websitesModule as unknown as Record<string, unknown>;
+    const asPublicQuery = { ...exports, createPublicLead: queryGeneric({ args: {}, handler: async () => [] }) };
+    expect(doorSetProblems(asPublicQuery).join("\n")).toContain('door "createPublicLead" is a public query at run time but its table row says internalMutation');
   });
 
   for (const door of WEBSITE_DOOR_TABLE.map((facts) => facts.door)) {
@@ -98,15 +149,13 @@ describe("website door census", () => {
     for (const [key, proofs] of COVERAGE) {
       const door = key.split(" | ")[0];
       for (const { file, title, marker } of proofs) {
-        const source = readFileSync(resolve(process.cwd(), file), "utf8");
-        const at = source.indexOf(title);
-        if (at < 0) {
-          problems.push(`${key}: no test titled "${title}" in ${file}`);
+        const matching = findTests(readFileSync(resolve(process.cwd(), file), "utf8")).filter((found) => found.title === title);
+        if (matching.length !== 1) {
+          problems.push(`${key}: ${matching.length} tests are titled exactly "${title}" in ${file} (need one)`);
           continue;
         }
-        const rest = source.slice(at + title.length);
-        const end = rest.search(/\n\s*(test|describe|it)(\.each)?\(/);
-        const body = source.slice(at, end < 0 ? undefined : at + title.length + end);
+        const [{ body, disabled }] = matching;
+        if (disabled) problems.push(`${key}: the test "${title}" is skipped, todo or conditional, so it proves nothing`);
         const markers = marker ? [marker] : (DOOR_MARKERS[door] ?? [`api.websites.${door}`]);
         if (!markers.some((candidate) => body.includes(candidate))) {
           problems.push(`${key}: the test "${title}" never calls ${door} (looked for ${markers.join(" or ")})`);
@@ -269,6 +318,89 @@ ${handler}
   test("a read whose index names no orgId is visible as a read with no dealership term", () => {
     const facts = door('await ctx.db.query("websiteDomains").withIndex("by_domain", (q) => q.eq("domain", args.host)).unique();');
     expect(facts.scopedReads).toEqual(["websiteDomains:by_domain[domain]"]);
+  });
+
+  test("a branch read through a local alias or a cast is recorded under the document it reads", () => {
+    const alias = door('const settings = await ctx.db.get(args.id); const s = settings; if (s.status !== "active") throw new Error("off");');
+    expect(alias.stateGuards).toEqual(["settings.status"]);
+    const cast = door('const settings = await ctx.db.get(args.id); const verified = (settings as any).verified; if (!verified) throw new Error("off");');
+    expect(cast.stateGuards).toEqual(["settings.verified"]);
+    const field = door('const settings = await ctx.db.get(args.id); const st = settings?.status; if (st === "disabled") throw new Error("off");');
+    expect(field.stateGuards).toEqual(["settings.status"]);
+    const viaDestructure = door('const settings = await ctx.db.get(args.id); const { status: current } = settings as any; if (current !== "active") throw new Error("off");');
+    expect(viaDestructure.stateGuards).toEqual(["settings.status"]);
+  });
+
+  test("a branch the code adds through an alias is a new census fact, so it needs a test or an exemption", () => {
+    const before = door('const settings = await ctx.db.get(args.id); if (settings.status !== "active") throw new Error("off");');
+    const after = door('const settings = await ctx.db.get(args.id); const flag = (settings as any).verified; if (settings.status !== "active" && !flag) throw new Error("off");');
+    expect(before.stateGuards).toEqual(["settings.status"]);
+    expect([...after.stateGuards].sort()).toEqual(["settings.status", "settings.verified"]);
+  });
+
+  test("a call to a module outside the website family is followed or reported, never skipped", () => {
+    const entry = (body: string, imports: string) => `import { mutation } from "./functions";
+${imports}
+export const probe = mutation({ args: {}, handler: async (ctx, args) => { ${body} } });
+`;
+    const outside = { "utils/other.ts": "export async function sneaky() {}\nexport default async function other() {}\nexport const handlers = { run: async () => {} };\n" };
+    const named = withTree({ "websites.ts": entry("await sneaky(ctx, args);", 'import { sneaky } from "./utils/other";'), ...outside })[0];
+    expect(named.unresolved.join("\n")).toContain("utils/other#sneaky is outside the website modules and is not a listed platform primitive");
+    const ns = withTree({ "websites.ts": entry("await helpers.sneaky(ctx, args);", 'import * as helpers from "./utils/other";'), ...outside })[0];
+    expect(ns.unresolved.join("\n")).toContain("namespace import");
+    const dflt = withTree({ "websites.ts": entry("await other(ctx, args);", 'import other from "./utils/other";'), ...outside })[0];
+    expect(dflt.unresolved.join("\n")).toContain("default import");
+    const objectOfHandlers = withTree({ "websites.ts": entry("await handlers.run(ctx, args);", 'import { handlers } from "./utils/other";'), ...outside })[0];
+    expect(objectOfHandlers.unresolved.join("\n")).toContain("utils/other#handlers is outside the website modules");
+    const elsewhere = withTree({ "websites.ts": entry("await sneaky(ctx, args);", 'import { sneaky } from "../outsideConvex/elsewhere";') })[0];
+    expect(elsewhere.unresolved.join("\n")).toContain("../outsideConvex/elsewhere#sneaky");
+  });
+
+  test("a platform primitive stays unfollowed, and every one is listed with a reason", () => {
+    const [facts] = withTree({
+      "websites.ts": `import { mutation } from "./functions";
+import { requireTenantAuth } from "./utils/tenancy";
+import { requireFeature } from "./subscriptions";
+export const probe = mutation({ args: {}, handler: async (ctx, args) => {
+  await requireTenantAuth(ctx, args.orgId, ["website.view"]);
+  await requireFeature(ctx, args.orgId, "websiteBuilder");
+} });
+`,
+    });
+    expect(facts.unresolved).toEqual([]);
+    expect(facts.planGates).toEqual(["require:websiteBuilder"]);
+    for (const [key, reason] of Object.entries(PLATFORM_PRIMITIVES)) expect(reason.trim().length, `${key} has no reason`).toBeGreaterThan(10);
+  });
+
+  test("a function that shadows a platform primitive's name is reported", () => {
+    const [facts] = withTree({
+      "websites.ts": `import { mutation } from "./functions";
+async function requireFeature(ctx: any, orgId: any, gate: string) {}
+export const probe = mutation({ args: {}, handler: async (ctx, args) => { await requireFeature(ctx, args.orgId, "websiteBuilder"); } });
+`,
+    });
+    expect(facts.unresolved.join("\n")).toContain("shadows the platform primitive");
+  });
+
+  test("a handler that is neither inline nor a named function is reported", () => {
+    const [facts] = withTree({
+      "websites.ts": `import { mutation } from "./functions";
+import * as helpers from "./utils/websites/helpers";
+export const probe = mutation({ args: {}, handler: helpers.run });
+`,
+      "utils/websites/helpers.ts": "export async function run() {}\n",
+    });
+    expect(facts.unresolved.join("\n")).toContain("handler: helpers.run is neither an inline function nor a named function");
+  });
+
+  test("a function passed by name is followed like a call", () => {
+    const [facts] = withTree({
+      "websites.ts": `import { mutation } from "./functions";
+async function guard(row: any) { if (row.archived) throw new Error("gone"); }
+export const probe = mutation({ args: {}, handler: async (ctx, args) => { const rows = await ctx.db.query("customers").collect(); rows.forEach(guard); } });
+`,
+    });
+    expect(facts.stateGuards).toContain("row.archived");
   });
 
   test("a namespace import or a default import from the family is reported, never skipped", () => {

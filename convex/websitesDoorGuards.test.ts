@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
+import { DRIVERS } from "../test-utils/websiteDoorDrivers";
 import {
   HOST,
+  rivalFootprint,
   OWNER,
   answerTurnstile,
   changedTables,
@@ -216,5 +218,57 @@ describe("createPublicLead: sections the snapshot switches off", () => {
     const cell = await publishedDealer(MODULES);
     await switchOff(cell, { "forms.contact": false });
     expect((await submitLead(cell, { formType: "vehicle_inquiry" })).success).toBe(true);
+  });
+});
+
+describe("a dealership whose setup is missing or incomplete", () => {
+  test("getStatus | settings: a dealership that never started its setup gets an empty status, not the rival's", async () => {
+    const cell = await owner(false);
+    const status = await cell.as.query(api.websites.getStatus, { orgId: cell.orgId });
+    expect(status.settings).toBeNull();
+    expect(status.primaryDomain).toBeNull();
+    expect(JSON.stringify(status)).not.toContain(cell.rivalSettingsId);
+  });
+
+  test("saveDraft | settings: a dealership with no setup yet gets its own settings row and the rival's is untouched", async () => {
+    const cell = await owner(false);
+    const before = await rivalFootprint(cell);
+    await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, heroTitle: "Fresh start" });
+    expect((await settingsOf(cell)).heroTitle).toBe("Fresh start");
+    expect(await rivalFootprint(cell)).toBe(before);
+  });
+
+  for (const door of ["purchaseDomain", "publish", "unpublish", "preview"] as const) {
+    test(`${door} | settings: a dealership that never started its setup is refused and nothing is written`, async () => {
+      const cell = await owner(false);
+      await expectRefusedNothingWritten(cell, () => DRIVERS[door].run(cell), `${door} without setup`, "Create the website setup first.", registrarSpies);
+    });
+  }
+
+  test("purchaseDomain | existingPrimary: buying a domain demotes the old primary and makes the bought one primary", async () => {
+    const cell = await owner();
+    const bought = await cell.as.mutation(api.websites.purchaseDomain, { orgId: cell.orgId, domain: "freshdealer.com" });
+    const rows = await cell.t.run((ctx) => ctx.db.query("websiteDomains").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).collect());
+    expect(rows.filter((row) => row.isPrimary).map((row) => row._id)).toEqual([bought]);
+    expect(rows.length).toBeGreaterThan(1);
+  });
+
+  test("publish | primaryDomain: a setup with no website address is refused and nothing is written", async () => {
+    const cell = await owner();
+    await cell.t.run(async (ctx) => {
+      for (const domain of await ctx.db.query("websiteDomains").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).collect()) await ctx.db.delete(domain._id);
+    });
+    await expectRefusedNothingWritten(cell, () => cell.as.mutation(api.websites.publish, { orgId: cell.orgId }), "publish without address", "Choose a website address before publishing.", registrarSpies);
+  });
+
+  test("saveDraft | settings.defaultSubdomain: saving without choosing an address keeps the chosen address and the active domain", async () => {
+    const cell = await owner();
+    const before = await settingsOf(cell);
+    expect(before.defaultSubdomain, "the seed must have chosen an address").toBeTruthy();
+    await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, heroTitle: "Only the hero changes" });
+    const after = await settingsOf(cell);
+    expect(after.defaultSubdomain).toBe(before.defaultSubdomain);
+    expect(after.activeDomainId).toBe(before.activeDomainId);
+    expect(after.heroTitle).toBe("Only the hero changes");
   });
 });

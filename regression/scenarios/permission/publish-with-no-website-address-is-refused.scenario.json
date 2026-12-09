@@ -1,0 +1,45 @@
+{
+  "id": "publish-with-no-website-address-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "websites.publish",
+      "input": {
+        "domains": "NONE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "CHOOSE_AN_ADDRESS"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-63",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "publish | primaryDomain: a setup with no website address is refused and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "1110c42c8bae65b35db30a0104c0788adae11d3df99f5cf0f2d9675420cf8f28"
+}
