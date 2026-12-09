@@ -106,6 +106,15 @@ test("cleanup observation refuses a foreign deletion request before returning ev
   await expect(t.query(internal.e2eBootstrap.observeOpeningCleanupFixture, { ...scopeArgs, deletionRequestId: requestId })).rejects.toThrow();
 });
 
+// SCRUM-1128: every test below that calls executeCallbacks() drives the real cleanup rehearsal (fixtures of up to 101
+// byte-capped drafts, reset and scheduled deletion workers) inside convex-test, so it is inherently slow rather than
+// waiting on anything. Measured locally on an idle machine with --maxWorkers=1: 0.6-1.2 s per test warm, 3.2-3.9 s for
+// the first one (lazy module load), and 1.0-2.1 s warm under v8 coverage. CI runs this file in a batch of 8 files under coverage, and the
+// 12-organization test timed out at the 5000 ms default there twice (runs 48215474070, 48220646356). The default is
+// unchanged for every other test; the setup itself costs ~12 ms and the 8 prior organizations ~14 ms, so no cheaper
+// fixture exists that would keep the same proof.
+const CALLBACK_TEST_TIMEOUT_MS = 30_000;
+
 let listPrimaryOrgNames: () => Promise<string[]> = async () => [];
 let cleanupDraftSizes: (orgName: string) => Promise<number[]> = async () => [];
 
@@ -172,7 +181,7 @@ test("cleanup cloud callbacks execute real fixture, reset and scheduled worker h
     expect.objectContaining({ id: "S858-CLEANUP-HISTORY", status: "PASS" }),
     expect.objectContaining({ id: "S858-CLEANUP-SPLIT", status: "PASS" }),
   ]);
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test.each(["repository_dispatch", "workflow_run"])("SCRUM-883 %s runs reference cleanup and truthfully records large discovery coverage", async rehearsalEvent => {
   const results = await executeCallbacks(undefined, 0, rehearsalEvent);
@@ -188,7 +197,7 @@ test.each(["repository_dispatch", "workflow_run"])("SCRUM-883 %s runs reference 
     expect(names).toContain("QA TEST cleanup SPLIT-DISCOVERY");
     expect(results[1]?.detail).toMatchObject({ discovery: { phase: "DISCOVERY", stateUnchanged: true } });
   }
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("SCRUM-892 the enlarged reference and discovery fixtures sit just above the page byte cap, not at 32 KiB per row", async () => {
   const results = await executeCallbacks(undefined, 0, "repository_dispatch");
@@ -200,7 +209,7 @@ test("SCRUM-892 the enlarged reference and discovery fixtures sit just above the
     expect(Math.min(...sizes), label).toBeGreaterThan(perRow);
     expect(Math.max(...sizes), label).toBeLessThan(perRow * 1.25);
   }
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("cleanup cases stay inside the 12-organization fixture bound after eight earlier rehearsal organizations", async () => {
   // Production rehearsal shape: 8 prior orgs + baseline + 4 cleanup fixtures would be 13 without releasing the deleted one.
@@ -209,7 +218,7 @@ test("cleanup cases stay inside the 12-organization fixture bound after eight ea
     expect.objectContaining({ id: "S858-CLEANUP-HISTORY", status: "PASS" }),
     expect.objectContaining({ id: "S858-CLEANUP-SPLIT", status: "PASS" }),
   ]);
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("with nine earlier organizations the driver refuses before creating the fixture that would exceed the bound", async () => {
   const results = await executeCallbacks(undefined, 9);
@@ -217,14 +226,14 @@ test("with nine earlier organizations the driver refuses before creating the fix
   expect(results[1], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-SPLIT", status: "FAIL", detail: expect.stringMatching(/12-organization/) });
   // Only the refused SPLIT-REFERENCE fixture is proven absent: it was never created, so the server bound was not crossed.
   expect(await listPrimaryOrgNames()).not.toContain("QA TEST cleanup SPLIT-REFERENCE");
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("ten earlier organizations (the usual eight plus the two U-RET creates) leave no room: both cleanup cases refuse at the bound", async () => {
   // SCRUM-486: this is the arithmetic behind the 12-organization failure in run 40521502331. U-RET therefore runs after cleanup.
   const results = await executeCallbacks(undefined, 10);
   expect(results[0], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-HISTORY", status: "FAIL", detail: expect.stringMatching(/12-organization/) });
   expect(results[1], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-SPLIT", status: "FAIL", detail: expect.stringMatching(/12-organization/) });
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("a HISTORY case that fails after its deletion fixture exists keeps that slot, and SPLIT stops at the bound", async () => {
   // 8 prior + baseline + RESET + DELETION = 11 known (the failed deletion is not released); DISCOVERY reaches 12; REFERENCE would be 13.
@@ -234,20 +243,20 @@ test("a HISTORY case that fails after its deletion fixture exists keeps that slo
   const names = await listPrimaryOrgNames();
   expect(names).toContain("QA TEST cleanup HISTORY-DELETION");
   expect(names).not.toContain("QA TEST cleanup SPLIT-REFERENCE");
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("a failing HISTORY case does not stop SPLIT from running inside the bound", async () => {
   const results = await executeCallbacks("generation", 8);
   expect(results[0], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-HISTORY", status: "FAIL" });
   expect(results[1], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-SPLIT", status: "PASS" });
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("a deletion that throws keeps its organization in the inventory so later fixtures still pass the server scope", async () => {
   // Releasing before success would drop a live QA membership from the known set, and the next fixture would be refused.
   const results = await executeCallbacks("deletion-throws");
   expect(results[0], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-HISTORY", status: "FAIL" });
   expect(results[1], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-SPLIT", status: "PASS" });
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test.each(["phase", "state", "generation"] as const)("cleanup cloud assertions reject corrupted SDK %s evidence", async defect => {
   // Corrupt only SDK-returned evidence. Real handlers and database effects remain unchanged.
@@ -255,7 +264,7 @@ test.each(["phase", "state", "generation"] as const)("cleanup cloud assertions r
   expect(results[0], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-HISTORY", status: defect === "generation" ? "FAIL" : "PASS" });
   const splitStatus = defect === "generation" ? "PASS" : defect === "phase" ? "UNPROVEN" : "FAIL";
   expect(results[1], JSON.stringify(results)).toMatchObject({ id: "S858-CLEANUP-SPLIT", status: splitStatus });
-});
+}, CALLBACK_TEST_TIMEOUT_MS);
 
 test("cleanup driver refuses a current membership absent from trusted successful create receipts", async () => {
   await expect(executeCallbacks("inventory")).rejects.toThrow(/Unexpected QA membership outside the trusted public-create inventory/);
