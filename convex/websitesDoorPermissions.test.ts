@@ -1,0 +1,353 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
+import { domainRegistrarService } from "./domainRegistrar";
+import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
+import { PLANS } from "./utils/subscriptionFeatures";
+import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
+import {
+  changedTables,
+  refusalOf,
+  seedWebsiteCell,
+  snapshotEverything,
+  type CallerSpec,
+  type DoorCell,
+  type PlanSpec,
+} from "../test-utils/websiteDoorFixture";
+
+/**
+ * SCRUM-1126: the permission cross product for the dealer-website doors.
+ *
+ * Doors come from the door table (test-utils/websiteDoorTable.ts, kept equal to
+ * convex/websites.ts by the census). Roles come from DEFAULT_ROLE_TEMPLATES and from
+ * the website.* values of PERMISSIONS. Every cell either succeeds or throws the real
+ * refusal; a refused cell is also proven to have written nothing to any table, the
+ * audit log and the scheduler included.
+ */
+
+vi.mock("./rateLimit", () => ({
+  rateLimiter: { limit: vi.fn().mockResolvedValue({ ok: true }) },
+  checkTenantWriteLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
+}));
+
+const MODULES = import.meta.glob("./**/*.*s");
+const ORIGINAL_REGISTRAR_MODE = process.env.DOMAIN_REGISTRAR_MODE;
+
+const registrarSpies = {
+  searchDomain: vi.spyOn(domainRegistrarService, "searchDomain"),
+  purchaseDomain: vi.spyOn(domainRegistrarService, "purchaseDomain"),
+  configureDns: vi.spyOn(domainRegistrarService, "configureDns"),
+};
+const fetchMock = vi.fn(async () => {
+  throw new Error("The website door tests must never reach the network.");
+});
+
+beforeEach(() => {
+  process.env.DOMAIN_REGISTRAR_MODE = "mock";
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockClear();
+  for (const spy of Object.values(registrarSpies)) spy.mockClear();
+});
+
+afterEach(() => {
+  expect(fetchMock).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+  if (ORIGINAL_REGISTRAR_MODE === undefined) delete process.env.DOMAIN_REGISTRAR_MODE;
+  else process.env.DOMAIN_REGISTRAR_MODE = ORIGINAL_REGISTRAR_MODE;
+});
+
+// ─── Doors: one driver per permission-checked door, found by the table ──────
+
+type Driver = { bootstrap?: boolean; run: (cell: DoorCell) => Promise<unknown> };
+
+const DRIVERS: Record<string, Driver> = {
+  getStatus: { run: (c) => c.as.query(api.websites.getStatus, { orgId: c.orgId }) },
+  startSetup: { bootstrap: false, run: (c) => c.as.mutation(api.websites.startSetup, { orgId: c.orgId }) },
+  checkSubdomain: {
+    run: (c) => c.as.mutation(api.websites.checkSubdomain, { orgId: c.orgId, slug: "freshdealer" }),
+  },
+  searchDomain: {
+    run: (c) => c.as.mutation(api.websites.searchDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
+  },
+  saveDraft: { run: (c) => c.as.mutation(api.websites.saveDraft, { orgId: c.orgId, heroTitle: "New hero" }) },
+  purchaseDomain: {
+    run: (c) => c.as.mutation(api.websites.purchaseDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
+  },
+  publish: { run: (c) => c.as.mutation(api.websites.publish, { orgId: c.orgId }) },
+  unpublish: { run: (c) => c.as.mutation(api.websites.unpublish, { orgId: c.orgId }) },
+  preview: { run: (c) => c.as.query(api.websites.preview, { orgId: c.orgId }) },
+  addLeadBlocklistEntry: {
+    run: (c) =>
+      c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com" }),
+  },
+  removeLeadBlocklistEntry: {
+    run: (c) => c.as.mutation(api.websites.removeLeadBlocklistEntry, { orgId: c.orgId, entryId: c.entryId }),
+  },
+  listLeadBlocklist: { run: (c) => c.as.query(api.websites.listLeadBlocklist, { orgId: c.orgId }) },
+};
+
+const GATED_DOORS = WEBSITE_DOOR_TABLE.filter((door) => door.permissions.length > 0);
+
+test("every permission-checked door in the table has a driver, and no driver is orphaned", () => {
+  expect(GATED_DOORS.map((door) => door.door).sort()).toEqual(Object.keys(DRIVERS).sort());
+  const knownRegistrarMethods = Object.keys(registrarSpies);
+  const unspied = WEBSITE_DOOR_TABLE.flatMap((door) => door.registrar).filter((m) => !knownRegistrarMethods.includes(m));
+  expect(unspied).toEqual([]);
+});
+
+function requiredBy(door: (typeof GATED_DOORS)[number]): string[] {
+  return door.permissions.flat();
+}
+
+function driverFor(door: string): Driver {
+  return DRIVERS[door];
+}
+
+async function runRefused(
+  door: (typeof GATED_DOORS)[number],
+  options: { caller: CallerSpec; plan?: PlanSpec },
+  expected: { code?: string; message: string },
+) {
+  const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
+  const before = await snapshotEverything(cell.t);
+  const refusal = await refusalOf(driverFor(door.door).run(cell));
+  expect(refusal, `${door.door} was not refused`).toEqual(expected);
+  expect(changedTables(before, await snapshotEverything(cell.t)), "a refused call wrote").toEqual([]);
+  for (const spy of Object.values(registrarSpies)) expect(spy, "the paid registrar was reached").not.toHaveBeenCalled();
+}
+
+async function runAllowed(door: (typeof GATED_DOORS)[number], options: { caller: CallerSpec; plan?: PlanSpec }) {
+  const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
+  const before = await snapshotEverything(cell.t);
+  const refusal = await refusalOf(driverFor(door.door).run(cell));
+  expect(refusal, `${door.door} was refused`).toBeNull();
+  const after = await snapshotEverything(cell.t);
+  if (door.kind === "mutation") {
+    // The body really ran: it wrote an audit row attributed to this caller, in this org.
+    const audits = after.tables.adminAuditLog.filter(
+      (row) => !before.tables.adminAuditLog.some((old) => (old as { _id: string })._id === (row as { _id: string })._id),
+    ) as Array<{ actorUserId?: string; orgId?: string }>;
+    expect(audits.length).toBeGreaterThan(0);
+    expect(audits.every((row) => row.actorUserId === cell.actorUserId && row.orgId === cell.orgId)).toBe(true);
+  } else {
+    expect(changedTables(before, after), "a query wrote").toEqual([]);
+  }
+  for (const method of door.registrar) {
+    expect(registrarSpies[method as keyof typeof registrarSpies], `${method} was not called`).toHaveBeenCalled();
+  }
+}
+
+// ─── Roles ───────────────────────────────────────────────────────────────────
+
+type RoleAxis = Extract<CallerSpec, { kind: "role" }>;
+
+const WEBSITE_PERMISSIONS = Object.values(PERMISSIONS).filter((permission) => permission.startsWith("website."));
+
+const ROLE_AXIS: RoleAxis[] = [
+  ...DEFAULT_ROLE_TEMPLATES.map((template) => ({
+    kind: "role" as const,
+    label: `${template.name} template`,
+    name: template.name,
+    permissions: [...template.permissions] as string[],
+    owner: template.name === SYSTEM_OWNER_ROLE_NAME,
+  })),
+  { kind: "role", label: "custom role with no permission", name: "CUSTOM", permissions: [], owner: false },
+  { kind: "role", label: "custom role with every website permission", name: "CUSTOM", permissions: WEBSITE_PERMISSIONS, owner: false },
+  ...WEBSITE_PERMISSIONS.map((permission) => ({
+    kind: "role" as const,
+    label: `custom role with only ${permission}`,
+    name: "CUSTOM",
+    permissions: [permission],
+    owner: false,
+  })),
+  ...WEBSITE_PERMISSIONS.map((permission) => ({
+    kind: "role" as const,
+    label: `custom role with every website permission except ${permission}`,
+    name: "CUSTOM",
+    permissions: WEBSITE_PERMISSIONS.filter((other) => other !== permission),
+    owner: false,
+  })),
+];
+
+test("the role axis covers every default role template and every website permission", () => {
+  expect(ROLE_AXIS.length).toBeGreaterThanOrEqual(DEFAULT_ROLE_TEMPLATES.length + 2 + 2 * WEBSITE_PERMISSIONS.length);
+  expect(WEBSITE_PERMISSIONS).toEqual(
+    expect.arrayContaining(GATED_DOORS.flatMap(requiredBy)),
+  );
+});
+
+describe("website doors: role by door", () => {
+  for (const door of GATED_DOORS) {
+    for (const role of ROLE_AXIS) {
+      const missing = requiredBy(door).filter((permission) => !role.permissions.includes(permission));
+      const allowed = role.owner || missing.length === 0;
+      const title = allowed
+        ? `${door.door} | ${role.label} | allowed`
+        : `${door.door} | ${role.label} | refused, missing ${missing.join(", ")}`;
+      test(title, async () => {
+        if (allowed) await runAllowed(door, { caller: role });
+        else {
+          await runRefused(door, { caller: role }, {
+            code: "FORBIDDEN",
+            message: `Forbidden: Missing required permissions: ${missing.join(", ")}`,
+          });
+        }
+      });
+    }
+  }
+});
+
+// ─── Callers who are not members of the dealership ──────────────────────────
+
+const OUTSIDERS: Array<{
+  label: string;
+  caller: CallerSpec;
+  refusal: { code: string; message: string };
+}> = [
+  {
+    label: "a visitor with no sign-in",
+    caller: { kind: "anonymous" },
+    refusal: { code: "UNAUTHENTICATED", message: "Unauthenticated: You must be logged in." },
+  },
+  {
+    label: "a signed-in user who belongs to no dealership",
+    caller: { kind: "nonMember" },
+    refusal: { code: "UNAUTHORIZED", message: "Unauthorized: You are not a member of this organization." },
+  },
+  {
+    label: "the owner of a different dealership naming this dealership's id",
+    caller: { kind: "foreignOwner" },
+    refusal: { code: "UNAUTHORIZED", message: "Unauthorized: You are not a member of this organization." },
+  },
+  {
+    label: "an owner whose membership is being offboarded",
+    caller: { kind: "offboarding" },
+    refusal: { code: "UNAUTHORIZED", message: "Unauthorized: This organization membership is no longer active." },
+  },
+  {
+    label: "an owner of a suspended dealership",
+    caller: { kind: "suspendedOrg" },
+    refusal: { code: "FORBIDDEN", message: "Forbidden: This organization has been suspended." },
+  },
+  {
+    label: "a disabled user who holds the owner role",
+    caller: { kind: "disabledUser" },
+    refusal: { code: "FORBIDDEN", message: "Forbidden: This account has been disabled." },
+  },
+];
+
+describe("website doors: callers outside the dealership", () => {
+  for (const door of GATED_DOORS) {
+    for (const outsider of OUTSIDERS) {
+      test(`${door.door} | ${outsider.label} | refused`, async () => {
+        await runRefused(door, { caller: outsider.caller }, outsider.refusal);
+      });
+    }
+  }
+});
+
+// ─── Plan gate ───────────────────────────────────────────────────────────────
+
+const PLAN_AXIS: Array<{ label: string; plan: PlanSpec; includesWebsiteBuilder: boolean }> = [
+  ...(Object.keys(PLANS) as Array<keyof typeof PLANS>).map((id) => ({
+    label: `${id} plan`,
+    plan: { kind: "plan", plan: id } as PlanSpec,
+    includesWebsiteBuilder: PLANS[id].gates.websiteBuilder,
+  })),
+  { label: "enterprise plan with a lapsed subscription", plan: { kind: "expired" }, includesWebsiteBuilder: false },
+  { label: "no subscription at all", plan: { kind: "noSubscription" }, includesWebsiteBuilder: false },
+];
+
+const OWNER_CALLER: CallerSpec = {
+  kind: "role",
+  label: "owner",
+  name: SYSTEM_OWNER_ROLE_NAME,
+  permissions: [...Object.values(PERMISSIONS)],
+  owner: true,
+};
+
+describe("website doors: plan gate", () => {
+  const planGatedDoors = GATED_DOORS.filter((door) => door.planGates.includes("require:websiteBuilder"));
+  test("the plan gate census names the doors that refuse a plan without the website builder", () => {
+    expect(planGatedDoors.map((door) => door.door)).toEqual(
+      GATED_DOORS.map((door) => door.door).filter((name) => name !== "listLeadBlocklist"),
+    );
+  });
+  for (const door of planGatedDoors) {
+    for (const plan of PLAN_AXIS) {
+      test(`${door.door} | owner on the ${plan.label} | ${plan.includesWebsiteBuilder ? "allowed" : "refused"}`, async () => {
+        if (plan.includesWebsiteBuilder) await runAllowed(door, { caller: OWNER_CALLER, plan: plan.plan });
+        else {
+          await runRefused(door, { caller: OWNER_CALLER, plan: plan.plan }, {
+            message: "Upgrade required: your current plan does not include website builder.",
+          });
+        }
+      });
+    }
+  }
+});
+
+// ─── Named scenarios (each bound by a regression/scenarios/permission record) ──
+
+describe("website door scenarios", () => {
+  const doorNamed = (name: string) => GATED_DOORS.find((door) => door.door === name)!;
+  const without = (permission: string): RoleAxis =>
+    ROLE_AXIS.find((role) => role.label === `custom role with every website permission except ${permission}`)!;
+  const missing = (permission: string) => ({
+    code: "FORBIDDEN",
+    message: `Forbidden: Missing required permissions: ${permission}`,
+  });
+
+  test("a member without website.view cannot read the website status", () =>
+    runRefused(doorNamed("getStatus"), { caller: without(PERMISSIONS.WEBSITE_VIEW) }, missing("website.view")));
+  test("a member without website.manage cannot start the website setup", () =>
+    runRefused(doorNamed("startSetup"), { caller: without(PERMISSIONS.WEBSITE_MANAGE) }, missing("website.manage")));
+  test("a member without website.domain.manage cannot check a subdomain", () =>
+    runRefused(doorNamed("checkSubdomain"), { caller: without(PERMISSIONS.WEBSITE_DOMAIN_MANAGE) }, missing("website.domain.manage")));
+  test("a member without website.domain.manage cannot search a domain", () =>
+    runRefused(doorNamed("searchDomain"), { caller: without(PERMISSIONS.WEBSITE_DOMAIN_MANAGE) }, missing("website.domain.manage")));
+  test("a member without website.manage cannot save the website draft", () =>
+    runRefused(doorNamed("saveDraft"), { caller: without(PERMISSIONS.WEBSITE_MANAGE) }, missing("website.manage")));
+  test("a member without website.domain.manage cannot purchase a domain", () =>
+    runRefused(doorNamed("purchaseDomain"), { caller: without(PERMISSIONS.WEBSITE_DOMAIN_MANAGE) }, missing("website.domain.manage")));
+  test("a member without website.publish cannot publish the website", () =>
+    runRefused(doorNamed("publish"), { caller: without(PERMISSIONS.WEBSITE_PUBLISH) }, missing("website.publish")));
+  test("a member without website.publish cannot unpublish the website", () =>
+    runRefused(doorNamed("unpublish"), { caller: without(PERMISSIONS.WEBSITE_PUBLISH) }, missing("website.publish")));
+  test("a member without website.view cannot preview the website", () =>
+    runRefused(doorNamed("preview"), { caller: without(PERMISSIONS.WEBSITE_VIEW) }, missing("website.view")));
+  test("a member without website.leads.manage cannot add a lead blocklist entry", () =>
+    runRefused(doorNamed("addLeadBlocklistEntry"), { caller: without(PERMISSIONS.WEBSITE_LEADS_MANAGE) }, missing("website.leads.manage")));
+  test("a member without website.leads.manage cannot remove a lead blocklist entry", () =>
+    runRefused(doorNamed("removeLeadBlocklistEntry"), { caller: without(PERMISSIONS.WEBSITE_LEADS_MANAGE) }, missing("website.leads.manage")));
+  test("a member without website.leads.manage cannot list the lead blocklist", () =>
+    runRefused(doorNamed("listLeadBlocklist"), { caller: without(PERMISSIONS.WEBSITE_LEADS_MANAGE) }, missing("website.leads.manage")));
+
+  test("an owner on the starter plan cannot publish the website", () =>
+    runRefused(doorNamed("publish"), { caller: OWNER_CALLER, plan: { kind: "plan", plan: "starter" } }, {
+      message: "Upgrade required: your current plan does not include website builder.",
+    }));
+  test("the owner of another dealership cannot publish this dealership's website", () =>
+    runRefused(doorNamed("publish"), { caller: { kind: "foreignOwner" } }, {
+      code: "UNAUTHORIZED",
+      message: "Unauthorized: You are not a member of this organization.",
+    }));
+  test("a visitor with no sign-in cannot publish the website", () =>
+    runRefused(doorNamed("publish"), { caller: { kind: "anonymous" } }, {
+      code: "UNAUTHENTICATED",
+      message: "Unauthenticated: You must be logged in.",
+    }));
+
+  test("a domain search and purchase reach only the mock registrar and never the network", async () => {
+    const search = await seedWebsiteCell(MODULES, { caller: OWNER_CALLER });
+    const found = await search.as.mutation(api.websites.searchDomain, { orgId: search.orgId, domain: "freshdealer.com" });
+    expect(found).toMatchObject({ available: true, provider: "mock" });
+    expect(registrarSpies.searchDomain).toHaveBeenCalledTimes(1);
+
+    const buy = await seedWebsiteCell(MODULES, { caller: OWNER_CALLER });
+    const domainId = await buy.as.mutation(api.websites.purchaseDomain, { orgId: buy.orgId, domain: "freshdealer.com" });
+    expect(await buy.t.run((ctx) => ctx.db.get(domainId))).toMatchObject({ registrarProvider: "mock", dnsStatus: "configured" });
+    expect(registrarSpies.purchaseDomain).toHaveBeenCalledTimes(1);
+    expect(registrarSpies.configureDns).toHaveBeenCalledTimes(1);
+    // fetchMock is asserted untouched in afterEach.
+  });
+});

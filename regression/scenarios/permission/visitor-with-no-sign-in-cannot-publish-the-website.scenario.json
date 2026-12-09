@@ -1,0 +1,45 @@
+{
+  "id": "visitor-with-no-sign-in-cannot-publish-the-website",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "ANONYMOUS",
+        "org": "A"
+      },
+      "action": "websites.publish",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "UNAUTHENTICATED"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-15",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a visitor with no sign-in cannot publish the website"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "30f55500393cba7c65563e667f889f452c34cfd08962bb6975dfbaf4c58c0e3b"
+}
