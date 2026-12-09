@@ -10,7 +10,7 @@ export const financeSetOffScreenMessages = defineBilingualMessages({
   SetOffOfferTitle: ["The finance company pays only the net amount?", "شركة التمويل تحوّل الصافي فقط؟"],
   SetOffOfferBody: [
     "The payment owed to the finance company can be settled against what the company owes the dealership, without cash. One person requests it and a different person approves it.",
-    "يمكن تسوية الدفعة المستحقة لشركة التمويل مقابل ما تستحقه الشركة للمعرض، دون دفع نقدي. يطلبها شخص ويعتمدها شخص آخر.",
+    "يمكن تسوية الدفعة المستحقة لشركة التمويل مقابل ما تدين به شركة التمويل للمعرض، دون دفع نقدي. يطلبها شخص ويعتمدها شخص آخر.",
   ],
   SetOffRequestAction: ["Request set-off", "طلب مقاصة"],
   SetOffRequestTitle: ["Request a set-off with the finance company", "طلب مقاصة مع شركة التمويل"],
@@ -43,7 +43,7 @@ export const financeSetOffScreenMessages = defineBilingualMessages({
   SetOffApproveTitle: ["Approve the set-off", "اعتماد المقاصة"],
   SetOffApproveDesc: [
     "Approving posts the set-off now: what the dealership owes the finance company is settled against what the company owes. No cash moves. It can be voided later, before the finance company's payment is confirmed.",
-    "الاعتماد يرحّل المقاصة الآن: تُسوّى الدفعة المستحقة لشركة التمويل مقابل ما تستحقه الشركة للمعرض. لا يُدفع أي نقد. يمكن إلغاؤها لاحقاً قبل تأكيد دفعة شركة التمويل.",
+    "الاعتماد يرحّل المقاصة الآن: تُسوّى الدفعة المستحقة لشركة التمويل مقابل ما تدين به شركة التمويل للمعرض. لا يُدفع أي نقد. يمكن إلغاؤها لاحقاً قبل تأكيد دفعة شركة التمويل.",
   ],
   SetOffApproveConfirm: ["Approve and post", "اعتماد وترحيل"],
   SetOffApprovedSuccess: ["Set-off approved and posted", "تم اعتماد المقاصة وترحيلها"],
