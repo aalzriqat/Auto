@@ -15,6 +15,7 @@
  */
 import { reverseAccountingEvent } from "./accounting/reversals";
 import { registerHandover, legacyFinancingMinor } from "../test-utils/convexTest";
+import { refusalDataOf } from "../test-utils/financedDealFixture";
 import { describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -168,7 +169,9 @@ describe.each(CASES)("SCRUM-27 - $name", (c) => {
     if (c.S > 0) {
       // SCRUM-411 P2-01: the payment was recorded before finalizing, so it is on the books now.
       expect(forwardId).not.toBeNull();
-      expect(await refusalOf(cancel())).toMatch(/already been paid to the finance company/i);
+      const onBooks = await refusalDataOf(cancel());
+      expect(onBooks?.code).toBe("FORWARD_CANCEL_ON_BOOKS");
+      expect(onBooks?.message).toMatch(/already on the books/i);
       // Once it is taken back the deal can be cancelled, as a deal that never paid.
       await takeForwardBack(s, applicationId, forwardId!);
     }
