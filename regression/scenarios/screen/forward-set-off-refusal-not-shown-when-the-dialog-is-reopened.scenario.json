@@ -1,0 +1,88 @@
+{
+  "id": "forward-set-off-refusal-not-shown-when-the-dialog-is-reopened",
+  "fingerprint": "107c93a0ef9a8e76997891a44ee492936dae9d209d221534a1bac6eafb4937f2",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups-2",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.submit",
+      "input": {
+        "requestId": "req_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.served",
+      "input": {
+        "requestId": "none"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.served",
+      "input": {
+        "requestId": "req_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve.settles",
+      "input": {
+        "requestId": "req_1",
+        "refused": true
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.open",
+      "input": {
+        "requestId": "req_1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.refusalShown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: a refusal for a request that left and came back is not shown when its dialog is opened again"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1122",
+    "failingFirst": "90a611719007a92848bd32946a9bf75e959f2435"
+  }
+}
