@@ -98,7 +98,7 @@ describe.skipIf(!GENERATE)("SCRUM-1068 set-off visual fixture", () => {
       offer: { offer },
       "pending-approver": { pending: { request: request(locale), purchaseMinor: G } },
       "pending-requester": { pending: { request: request(locale, { viewerIsRequester: true, viewerMayApprove: false }), purchaseMinor: G } },
-      "on-books": { onBooks: { setOffMinor: F, receiptDueMinor: G - F } },
+      "on-books": { onBooks: { setOffMinor: F, receiptDueMinor: G - F, receiptConfirmed: false } },
     };
     for (const [id, over] of Object.entries(strips)) {
       const html = renderToStaticMarkup(<DealForwardSetOffPanel {...props(locale, over)} />);

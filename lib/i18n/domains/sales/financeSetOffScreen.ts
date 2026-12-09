@@ -71,6 +71,7 @@ export const financeSetOffScreenMessages = defineBilingualMessages({
   ],
   SetOffOnBooksAmount: ["Settled by set-off, no cash paid", "مسوّاة بالمقاصة، دون دفع نقدي"],
   SetOffOnBooksDue: ["Still due from the finance company", "المتبقي المستحق من شركة التمويل"],
+  SetOffOnBooksReceived: ["Received from the finance company", "المستلم من شركة التمويل"],
   ForwardSetOffVoidAction: ["Void the set-off", "إلغاء المقاصة"],
   ForwardSetOffVoidTitle: ["Void the set-off with the finance company", "إلغاء المقاصة مع شركة التمويل"],
   ForwardSetOffVoidDesc: [

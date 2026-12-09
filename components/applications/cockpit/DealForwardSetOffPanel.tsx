@@ -35,7 +35,7 @@ type Outcome = Promise<string | null>;
 export type DealForwardSetOffPanelProps = Readonly<{
   offer: SetOffOffer | null;
   pending: Readonly<{ request: PendingForwardSetOff; purchaseMinor: number | null }> | null;
-  onBooks: Readonly<{ setOffMinor: number; receiptDueMinor: number | null }> | null;
+  onBooks: Readonly<{ setOffMinor: number; receiptDueMinor: number | null; receiptConfirmed: boolean }> | null;
   money: (minor: number) => string;
   formatMoment: (ms: number) => string;
   t: (key: string) => string;
@@ -201,9 +201,13 @@ export function DealForwardSetOffPanel({
             </p>
             <dl className="space-y-1 text-sm">
               <Figure label={t("SetOffOnBooksAmount")} value={money(onBooks.setOffMinor)} testId="set-off-on-books-amount" />
-              {onBooks.receiptDueMinor !== null && (
-                <Figure label={t("SetOffOnBooksDue")} value={money(onBooks.receiptDueMinor)} strong testId="set-off-on-books-due" />
-              )}
+              {/* After the receipt the same served figure is what the company paid, never "still due" (B1). */}
+              {onBooks.receiptDueMinor !== null &&
+                (onBooks.receiptConfirmed ? (
+                  <Figure label={t("SetOffOnBooksReceived")} value={money(onBooks.receiptDueMinor)} strong testId="set-off-on-books-received" />
+                ) : (
+                  <Figure label={t("SetOffOnBooksDue")} value={money(onBooks.receiptDueMinor)} strong testId="set-off-on-books-due" />
+                ))}
             </dl>
           </div>
         </Strip>

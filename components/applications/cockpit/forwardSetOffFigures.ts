@@ -100,11 +100,15 @@ export function pendingSetOff(
 /**
  * D11: the set-off on the books, for the screen to say truthfully that the payment to the finance company was
  * settled without cash. Null when no set-off is on the books or the viewer may not see the figures.
+ * `receiptConfirmed`: the company's remittance is confirmed. The server keeps `financeReceiptDueMinor` at G - F
+ * after it, so that figure is then what was RECEIVED, no longer what is still due.
  */
 export function onBooksSetOff(
   facts: SetOffCockpitFacts | null | undefined,
-): { setOffMinor: number; receiptDueMinor: number | null } | null {
+): { setOffMinor: number; receiptDueMinor: number | null; receiptConfirmed: boolean } | null {
   if (facts?.forward?.onBooksMethod !== "SET_OFF") return null;
   const setOffMinor = forwardDueOf(facts);
-  return setOffMinor === null ? null : { setOffMinor, receiptDueMinor: receiptDueOf(facts) };
+  return setOffMinor === null
+    ? null
+    : { setOffMinor, receiptDueMinor: receiptDueOf(facts), receiptConfirmed: facts.forward.transferConfirmed === true };
 }
