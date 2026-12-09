@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { CommandIdentity } from "@/hooks/useCommandIdentity";
 import { toast } from "@/components/ui/sonner";
-import { getErrorMessage, isConvexError } from "@/lib/errors";
+import { getLocalizedErrorMessage, isConvexError } from "@/lib/errors";
 import type { ForwardCorrectionKind } from "../ForwardCorrectionDialog";
 import type {
   ForwardConfirmOutcome,
@@ -142,7 +142,7 @@ export function useDealForwardActions({
       setForwardCorrection(null);
     } catch (error) {
       if (isConvexError(error)) commandId.retire(intent);
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setForwardCorrectionSubmitting(false);
     }
@@ -176,7 +176,7 @@ export function useDealForwardActions({
       toast.success(t("ForwardRecordedSuccess"));
       setRecordingForward(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
       // The server's own answer committed nothing; anything else may have.
       if (isConvexError(error)) commandId.retire(intent);
       else return "UNKNOWN";
