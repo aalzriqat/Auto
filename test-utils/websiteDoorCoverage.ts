@@ -137,7 +137,7 @@ cover([...PROJECTION_DOORS], ["read websitePublishedSections:by_settings[website
 cover(
   [...PROJECTION_DOORS],
   ["read orgSettings:by_org[orgId]", "orgSettings.dealershipName", "organization.name", "orgSettings.dealershipPhone", "orgSettings.dealershipAddress"],
-  PROJECTED("orgSettings read: the profile is this dealership's, not the rival's profile, even when the rival's row is older"),
+  PROJECTED("orgSettings read: the profile is this dealership's, not the rival's profile, whether the rival's row is older or newer"),
 );
 cover([...PROJECTION_DOORS], ["read branches:by_org[orgId]", "branchRow.isActive"], PROJECTED("branches read: only this dealership's active branches are published, never the rival's"));
 cover([...PROJECTION_DOORS], ["read vehicles:by_org_status[orgId,status]", "vehicleRow.isDeleted"], PROJECTED("vehicles read: only this dealership's available vehicles are published, never the rival's, and a deleted one is hidden"));

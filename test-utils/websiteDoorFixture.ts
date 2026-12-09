@@ -1,7 +1,9 @@
 /**
  * SCRUM-1126 fixtures for the website door cross product: one dealership on a
- * chosen plan, one acting caller of a chosen kind, and a rival dealership whose
- * rows a foreign caller must never reach.
+ * chosen plan, one acting caller of a chosen kind, and TWO rival dealerships whose
+ * rows a foreign caller must never reach: one created BEFORE the dealership's own rows
+ * and one AFTER them, so a read that loses its org term picks a rival whether it takes
+ * the oldest row (`first()`, `.unique()`) or the newest (`order("desc").first()`).
  *
  * The caller kinds mirror what requireTenantAuth evaluates: no identity, a user
  * with no membership, a member of ANOTHER org with every permission, an
@@ -20,6 +22,7 @@ import { ALL_PERMISSIONS } from "../convex/utils/permissions";
 const newWebsiteTest = (modules: Modules) => convexTestWithComponents(schema, modules);
 export type WebsiteTest = ReturnType<typeof newWebsiteTest>;
 export type Modules = Record<string, () => Promise<unknown>>;
+type SeedCtx = Parameters<Parameters<WebsiteTest["run"]>[0]>[0];
 
 export type CallerSpec =
   | { kind: "role"; label: string; name: string; permissions: string[]; owner: boolean }
@@ -28,7 +31,13 @@ export type CallerSpec =
   | { kind: "foreignOwner" }
   | { kind: "offboarding" }
   | { kind: "suspendedOrg" }
-  | { kind: "disabledUser" };
+  | { kind: "disabledUser" }
+  /** An owner membership created by an impersonation session whose grant has been revoked. */
+  | { kind: "endedImpersonation" }
+  /** A member of a dealership whose organization row no longer exists. */
+  | { kind: "missingOrg" }
+  /** A member whose membership points at a role row that no longer exists. */
+  | { kind: "missingRole" };
 
 export type PlanSpec =
   | { kind: "plan"; plan: "free" | "starter" | "professional" | "enterprise" }
@@ -37,36 +46,216 @@ export type PlanSpec =
 
 export type DoorCell = Awaited<ReturnType<typeof seedWebsiteCell>>;
 
-/** What rivalFootprint needs: the harness and the ids of the rival's seeded rows. */
-type FootprintSource = {
-  t: WebsiteTest;
-  rivalOrgId: string;
-  rivalSettingsId: string;
-  rivalSnapshotId: string;
-  rivalCustomerId: string;
-  rivalVehicleId: string;
-  rivalOwnerId: string;
-  foreignEntryId: string;
-  foreignBranchId: string;
-  foreignFinanceCompanyId: string;
+/** The ids of one rival dealership's seeded rows. */
+export type RivalIds = {
+  rivalOrgId: Id<"organizations">;
+  rivalOwnerId: Id<"users">;
+  rivalSettingsId: Id<"websiteSettings">;
+  rivalSnapshotId: Id<"websitePublishSnapshots">;
+  rivalCustomerId: Id<"customers">;
+  rivalVehicleId: Id<"vehicles">;
+  foreignEntryId: Id<"websiteLeadBlocklist">;
+  foreignBranchId: Id<"branches">;
+  foreignFinanceCompanyId: Id<"financeCompanies">;
 };
+
+/** What rivalFootprint needs: the harness and both rivals' ids. */
+type FootprintSource = { t: WebsiteTest; newerRival?: RivalIds } & RivalIds;
 
 export const HOST = "premiumcars.autoflowdealer.com";
 
-/** The visitor submitLead sends; the rival dealership holds a customer and blocklist entries with the same values. */
+/** The visitor submitLead sends; the rival dealerships hold a customer and blocklist entries with the same values. */
 export const VISITOR = { email: "lina@example.com", phone: "+962791112222", whatsapp: "+962791113333" } as const;
+
+/**
+ * Distinctive values only a rival dealership holds. A door's result, a preview and a published
+ * snapshot must contain none of them (nor any rival row id).
+ */
+export const RIVAL_MARKERS = [
+  "Rival Motors",
+  "Zarqa",
+  "+962700000000",
+  "rivalmotors",
+  "RIVAL_ROLE",
+  "Rival Finance",
+  "Rival branch",
+  "RIVALSEEDVIN",
+  "Rival Customer",
+  "rival-owner",
+  "rival-1",
+] as const;
 
 /** The system owner role, as a caller. */
 export const OWNER: CallerSpec = { kind: "role", label: "owner", name: "OWNER", permissions: [], owner: true };
+
+const ownerRole = (ctx: SeedCtx, forOrg: Id<"organizations">) =>
+  ctx.db.insert("roles", { orgId: forOrg, name: "OWNER", permissions: ALL_PERMISSIONS, isSystemOwnerRole: true });
+
+/**
+ * One rival dealership: its org, profile, owner, website, domains, blocklist entries, customer with the
+ * visitor's own email, phone and WhatsApp, linked lead and task, vehicle, branch, route and finance company.
+ * The two twins differ only in the suffix of their names, so a marker of either matches both.
+ */
+async function seedRivalTwin(ctx: SeedCtx, twin: "older" | "newer"): Promise<RivalIds> {
+  const suffix = twin === "older" ? "" : "-b";
+  const rivalOrgId = await ctx.db.insert("organizations", { name: "Rival Motors", createdAt: Date.now() });
+  await ctx.db.insert("orgSettings", {
+    orgId: rivalOrgId,
+    currency: "JOD",
+    currencySymbol: "JD",
+    enabledPaymentTypes: ["CASH"],
+    dealershipName: "Rival Motors",
+    dealershipPhone: "+962700000000",
+    dealershipAddress: "Zarqa",
+  });
+  const rivalOwnerId = await ctx.db.insert("users", { clerkId: `wd_rival_owner${suffix}`, email: `rival-owner${suffix}@example.com` });
+  await ctx.db.insert("memberships", { orgId: rivalOrgId, userId: rivalOwnerId, roleId: await ownerRole(ctx, rivalOrgId) });
+
+  const rivalSettingsId = await ctx.db.insert("websiteSettings", {
+    orgId: rivalOrgId,
+    enabled: true,
+    status: "draft",
+    templateId: "modern-showroom",
+    defaultLanguage: "en",
+    supportedLanguages: ["en", "ar"],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  });
+  for (const [domain, type, isPrimary, registrarProvider, autoRenew] of [
+    [`rivalmotors${suffix}.autoflowdealer.com`, "platform_subdomain", true, "autoflow", false],
+    [`rivalmotors${suffix}.com`, "purchased_custom_domain", false, "mock", true],
+  ] as const) {
+    await ctx.db.insert("websiteDomains", {
+      orgId: rivalOrgId,
+      websiteSettingsId: rivalSettingsId,
+      domain,
+      type,
+      status: "active",
+      isPrimary,
+      registrarProvider,
+      dnsStatus: "configured",
+      sslStatus: "active",
+      autoRenew,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  }
+  const foreignEntryId = await ctx.db.insert("websiteLeadBlocklist", {
+    orgId: rivalOrgId,
+    kind: "email",
+    valueHash: "f".repeat(64),
+    createdAt: Date.now(),
+  });
+  // The rival holds a row in EVERY table a website door reads, shaped like the visitor
+  // the tests submit, so a read that loses its dealership term returns or touches it.
+  for (const [sectionKey, enabled] of [
+    ["forms.contact", false],
+    ["branding.hero", true],
+  ] as const) {
+    await ctx.db.insert("websitePublishedSections", { orgId: rivalOrgId, websiteSettingsId: rivalSettingsId, sectionKey, enabled });
+  }
+  const rivalSnapshotId = await ctx.db.insert("websitePublishSnapshots", {
+    orgId: rivalOrgId,
+    websiteSettingsId: rivalSettingsId,
+    domain: `rivalmotors${suffix}.autoflowdealer.com`,
+    version: `rival-1${suffix}`,
+    snapshotJson: { sections: { "forms.contact": false } },
+    createdAt: Date.now(),
+    publishedByUserId: rivalOwnerId,
+  });
+  const rivalCustomerId = await ctx.db.insert("customers", {
+    orgId: rivalOrgId,
+    firstName: "Rival",
+    lastName: "Customer",
+    email: VISITOR.email,
+    phone: VISITOR.phone,
+    whatsapp: VISITOR.whatsapp,
+  });
+  // Rows that link to the rival's customer: an intake that attached to that customer would add to or patch these.
+  const rivalLeadId = await ctx.db.insert("leads", {
+    orgId: rivalOrgId,
+    customerId: rivalCustomerId,
+    source: "Dealer website: contact",
+    stage: "NEW",
+  });
+  await ctx.db.insert("tasks", {
+    orgId: rivalOrgId,
+    assignedTo: rivalOwnerId,
+    title: "Call the rival customer",
+    dueDate: Date.now() + 86_400_000,
+    status: "PENDING",
+    priority: "MEDIUM",
+    customerId: rivalCustomerId,
+    leadId: rivalLeadId,
+  });
+  const rivalVehicleId = await ctx.db.insert("vehicles", {
+    orgId: rivalOrgId,
+    vin: `RIVALSEEDVIN00${twin === "older" ? 1 : 2}`,
+    make: "Kia",
+    model: "Rio",
+    year: 2022,
+    mileage: 10,
+    color: "Red",
+    fuelType: "Gasoline",
+    transmission: "Automatic",
+    sellingPrice: 9000,
+    status: "AVAILABLE",
+  });
+  // Entries that block the visitor's address, and its whole mail domain, at the RIVAL only.
+  for (const [kind, value] of [
+    ["email", `email:${VISITOR.email}`],
+    ["emailDomain", "emailDomain:example.com"],
+    ["phone", `phone:${VISITOR.phone}`],
+  ] as const) {
+    await ctx.db.insert("websiteLeadBlocklist", {
+      orgId: rivalOrgId,
+      kind,
+      valueHash: createHash("sha256").update(value).digest("hex"),
+      createdAt: Date.now(),
+    });
+  }
+  const foreignBranchId = await ctx.db.insert("branches", { orgId: rivalOrgId, name: "Rival branch", isActive: true });
+  // The rival's route for the contact form sends its leads to its own branch.
+  await ctx.db.insert("websiteLeadRouting", {
+    orgId: rivalOrgId,
+    websiteSettingsId: rivalSettingsId,
+    formType: "contact",
+    routeToBranchId: foreignBranchId,
+    routeToRole: "RIVAL_ROLE",
+    createTask: true,
+    notifyByEmail: false,
+    notifyByWhatsApp: true,
+  });
+  const foreignFinanceCompanyId = await ctx.db.insert("financeCompanies", {
+    orgId: rivalOrgId,
+    name: "Rival Finance",
+    profitRate: 5,
+    maxTermMonths: 60,
+    gracePeriodMonths: 0,
+    isActive: true,
+  });
+  return {
+    rivalOrgId,
+    rivalOwnerId,
+    rivalSettingsId,
+    rivalSnapshotId,
+    rivalCustomerId,
+    rivalVehicleId,
+    foreignEntryId,
+    foreignBranchId,
+    foreignFinanceCompanyId,
+  };
+}
 
 export async function seedWebsiteCell(
   modules: Modules,
   options: { caller: CallerSpec; plan?: PlanSpec; bootstrap?: boolean },
 ) {
   const t = newWebsiteTest(modules);
-  const ids = await t.run(async (ctx) => {
+  // The OLDER rival is created first, so every row of the dealership (profile, website, domains, entries) is newer than it.
+  const olderRival = await t.run((ctx) => seedRivalTwin(ctx, "older"));
+  const own = await t.run(async (ctx) => {
     const orgId = await ctx.db.insert("organizations", { name: "Premium Cars", createdAt: Date.now() });
-    const rivalOrgId = await ctx.db.insert("organizations", { name: "Rival Motors", createdAt: Date.now() });
     await ctx.db.insert("subscriptions", {
       orgId,
       plan: "enterprise",
@@ -83,181 +272,11 @@ export async function seedWebsiteCell(
       dealershipPhone: "+962799999999",
       dealershipAddress: "Amman",
     });
-
-    const ownerRole = (forOrg: Id<"organizations">) =>
-      ctx.db.insert("roles", {
-        orgId: forOrg,
-        name: "OWNER",
-        permissions: ALL_PERMISSIONS,
-        isSystemOwnerRole: true,
-      });
     const seedOwnerId = await ctx.db.insert("users", { clerkId: "wd_seed_owner", email: "seed-owner@example.com" });
-    await ctx.db.insert("memberships", { orgId, userId: seedOwnerId, roleId: await ownerRole(orgId) });
-    const rivalOwnerId = await ctx.db.insert("users", { clerkId: "wd_rival_owner", email: "rival-owner@example.com" });
-    await ctx.db.insert("memberships", {
-      orgId: rivalOrgId,
-      userId: rivalOwnerId,
-      roleId: await ownerRole(rivalOrgId),
-    });
-
-    // The rival's own website, blocklist entry, branch and finance company: every
-    // row a caller of `orgId` must be unable to read, point at or remove.
-    const rivalSettingsId = await ctx.db.insert("websiteSettings", {
-      orgId: rivalOrgId,
-      enabled: true,
-      status: "draft",
-      templateId: "modern-showroom",
-      defaultLanguage: "en",
-      supportedLanguages: ["en", "ar"],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    await ctx.db.insert("websiteDomains", {
-      orgId: rivalOrgId,
-      websiteSettingsId: rivalSettingsId,
-      domain: "rivalmotors.autoflowdealer.com",
-      type: "platform_subdomain",
-      status: "active",
-      isPrimary: true,
-      registrarProvider: "autoflow",
-      dnsStatus: "configured",
-      sslStatus: "active",
-      autoRenew: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    await ctx.db.insert("websiteDomains", {
-      orgId: rivalOrgId,
-      websiteSettingsId: rivalSettingsId,
-      domain: "rivalmotors.com",
-      type: "purchased_custom_domain",
-      status: "active",
-      isPrimary: false,
-      registrarProvider: "mock",
-      dnsStatus: "configured",
-      sslStatus: "active",
-      autoRenew: true,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    const foreignEntryId = await ctx.db.insert("websiteLeadBlocklist", {
-      orgId: rivalOrgId,
-      kind: "email",
-      valueHash: "f".repeat(64),
-      createdAt: Date.now(),
-    });
-    // The rival holds a row in EVERY table a website door reads, shaped like the visitor
-    // the tests submit, so a read that loses its dealership term returns or touches it.
-    for (const [sectionKey, enabled] of [
-      ["forms.contact", false],
-      ["branding.hero", true],
-    ] as const) {
-      await ctx.db.insert("websitePublishedSections", { orgId: rivalOrgId, websiteSettingsId: rivalSettingsId, sectionKey, enabled });
-    }
-    const rivalSnapshotId = await ctx.db.insert("websitePublishSnapshots", {
-      orgId: rivalOrgId,
-      websiteSettingsId: rivalSettingsId,
-      domain: "rivalmotors.autoflowdealer.com",
-      version: "rival-1",
-      snapshotJson: { sections: { "forms.contact": false } },
-      createdAt: Date.now(),
-      publishedByUserId: rivalOwnerId,
-    });
-    const rivalCustomerId = await ctx.db.insert("customers", {
-      orgId: rivalOrgId,
-      firstName: "Rival",
-      lastName: "Customer",
-      email: VISITOR.email,
-      phone: VISITOR.phone,
-      whatsapp: VISITOR.whatsapp,
-    });
-    // Rows that link to the rival's customer: an intake that attached to that customer would add to or patch these.
-    const rivalLeadId = await ctx.db.insert("leads", {
-      orgId: rivalOrgId,
-      customerId: rivalCustomerId,
-      source: "Dealer website: contact",
-      stage: "NEW",
-    });
-    await ctx.db.insert("tasks", {
-      orgId: rivalOrgId,
-      assignedTo: rivalOwnerId,
-      title: "Call the rival customer",
-      dueDate: Date.now() + 86_400_000,
-      status: "PENDING",
-      priority: "MEDIUM",
-      customerId: rivalCustomerId,
-      leadId: rivalLeadId,
-    });
-    const rivalVehicleId = await ctx.db.insert("vehicles", {
-      orgId: rivalOrgId,
-      vin: "RIVALSEEDVIN001",
-      make: "Kia",
-      model: "Rio",
-      year: 2022,
-      mileage: 10,
-      color: "Red",
-      fuelType: "Gasoline",
-      transmission: "Automatic",
-      sellingPrice: 9000,
-      status: "AVAILABLE",
-    });
-    // Entries that block the visitor's address, and its whole mail domain, at the RIVAL only.
-    for (const [kind, value] of [
-      ["email", `email:${VISITOR.email}`],
-      ["emailDomain", "emailDomain:example.com"],
-      ["phone", `phone:${VISITOR.phone}`],
-    ] as const) {
-      await ctx.db.insert("websiteLeadBlocklist", {
-        orgId: rivalOrgId,
-        kind,
-        valueHash: createHash("sha256").update(value).digest("hex"),
-        createdAt: Date.now(),
-      });
-    }
-    // The rival's profile: the public projection reads orgSettings by org, so a lost org term shows these values.
-    await ctx.db.insert("orgSettings", {
-      orgId: rivalOrgId,
-      currency: "JOD",
-      currencySymbol: "JD",
-      enabledPaymentTypes: ["CASH"],
-      dealershipName: "Rival Motors",
-      dealershipPhone: "+962700000000",
-      dealershipAddress: "Zarqa",
-    });
-    const foreignBranchId = await ctx.db.insert("branches", { orgId: rivalOrgId, name: "Rival branch", isActive: true });
-    // The rival's route for the contact form sends its leads to its own branch.
-    await ctx.db.insert("websiteLeadRouting", {
-      orgId: rivalOrgId,
-      websiteSettingsId: rivalSettingsId,
-      formType: "contact",
-      routeToBranchId: foreignBranchId,
-      routeToRole: "RIVAL_ROLE",
-      createTask: true,
-      notifyByEmail: false,
-      notifyByWhatsApp: true,
-    });
-    const foreignFinanceCompanyId = await ctx.db.insert("financeCompanies", {
-      orgId: rivalOrgId,
-      name: "Rival Finance",
-      profitRate: 5,
-      maxTermMonths: 60,
-      gracePeriodMonths: 0,
-      isActive: true,
-    });
-
-    return {
-      orgId,
-      rivalOrgId,
-      rivalOwnerId,
-      rivalSettingsId,
-      rivalSnapshotId,
-      rivalCustomerId,
-      rivalVehicleId,
-      foreignEntryId,
-      foreignBranchId,
-      foreignFinanceCompanyId,
-    };
+    await ctx.db.insert("memberships", { orgId, userId: seedOwnerId, roleId: await ownerRole(ctx, orgId) });
+    return { orgId };
   });
+  const ids = { ...own, ...olderRival };
 
   const caller = options.caller;
   const actorClerkId = caller.kind === "anonymous" ? null : `wd_actor_${caller.kind}`;
@@ -270,12 +289,7 @@ export async function seedWebsiteCell(
     });
     if (caller.kind === "nonMember") return userId;
     if (caller.kind === "foreignOwner") {
-      const roleId = await ctx.db.insert("roles", {
-        orgId: ids.rivalOrgId,
-        name: "OWNER",
-        permissions: ALL_PERMISSIONS,
-        isSystemOwnerRole: true,
-      });
+      const roleId = await ownerRole(ctx, ids.rivalOrgId);
       await ctx.db.insert("memberships", { orgId: ids.rivalOrgId, userId, roleId });
       return userId;
     }
@@ -287,24 +301,38 @@ export async function seedWebsiteCell(
             permissions: caller.permissions,
             ...(caller.owner ? { isSystemOwnerRole: true } : {}),
           })
-        : await ctx.db.insert("roles", {
-            orgId: ids.orgId,
-            name: "OWNER",
-            permissions: ALL_PERMISSIONS,
-            isSystemOwnerRole: true,
-          });
-    await ctx.db.insert("memberships", {
+        : await ownerRole(ctx, ids.orgId);
+    const membershipId = await ctx.db.insert("memberships", {
       orgId: ids.orgId,
       userId,
       roleId,
       ...(caller.kind === "offboarding" ? { offboardingStatus: "PENDING_EXTERNAL_REMOVAL" as const } : {}),
     });
+    if (caller.kind === "endedImpersonation") {
+      const grantId = await ctx.db.insert("impersonationGrants", {
+        actorUserId: userId,
+        targetUserId: userId,
+        orgId: ids.orgId,
+        membershipId,
+        reason: "ended session",
+        grantedAt: Date.now() - 60_000,
+        expiresAt: Date.now() + 3_600_000,
+        revokedAt: Date.now() - 1_000,
+      });
+      await ctx.db.patch(membershipId, { impersonationGrantId: grantId });
+    }
+    if (caller.kind === "missingRole") {
+      // A role row of its own, deleted at once: the membership keeps pointing at it.
+      const lostRoleId = await ctx.db.insert("roles", { orgId: ids.orgId, name: "LOST", permissions: [...ALL_PERMISSIONS] });
+      await ctx.db.patch(membershipId, { roleId: lostRoleId });
+      await ctx.db.delete(lostRoleId);
+    }
     return userId;
   });
 
   // Taken BEFORE any bootstrap write: the bootstrap's own saveDraft runs the same code a door under test
   // runs, so a footprint taken after it could not see that code touch the rival (SCRUM-1126 round 4, F2).
-  const seedFootprint = await rivalFootprint({ t, ...ids });
+  const olderFootprint = await footprintOf(t, olderRival);
 
   const asSeedOwner = t.withIdentity({ subject: "wd_seed_owner" });
   if (options.bootstrap !== false) {
@@ -319,17 +347,21 @@ export async function seedWebsiteCell(
       createdAt: Date.now(),
     }),
   );
+  // The NEWER rival comes after every row of the dealership: `order("desc")` reads reach it first.
+  const newerRival = await t.run((ctx) => seedRivalTwin(ctx, "newer"));
+  const seedFootprint = JSON.stringify([olderFootprint, await footprintOf(t, newerRival)]);
 
   // The plan is changed AFTER the bootstrap, which itself needs the website plan.
   await setPlan(t, ids.orgId, options.plan ?? { kind: "plan", plan: "enterprise" });
 
   if (caller.kind === "suspendedOrg") await t.run((ctx) => ctx.db.patch(ids.orgId, { suspended: true }));
+  if (caller.kind === "missingOrg") await t.run((ctx) => ctx.db.delete(ids.orgId));
 
   const as = (actorClerkId ? t.withIdentity({ subject: actorClerkId }) : t) as unknown as Pick<
     WebsiteTest,
     "query" | "mutation" | "action"
   >;
-  return { t, as, asSeedOwner, actorUserId, entryId, seedFootprint, ...ids };
+  return { t, as, asSeedOwner, actorUserId, entryId, seedFootprint, newerRival, ...ids };
 }
 
 /** Puts the dealership on a plan, or removes or lapses its subscription. */
@@ -405,30 +437,54 @@ export async function snapshotEverything(t: WebsiteTest) {
   };
 }
 
+/** Every id of one rival's seeded rows. */
+const idsOfRival = (rival: RivalIds): string[] => [
+  rival.rivalOrgId,
+  rival.rivalSettingsId,
+  rival.rivalSnapshotId,
+  rival.rivalCustomerId,
+  rival.rivalVehicleId,
+  rival.rivalOwnerId,
+  rival.foreignEntryId,
+  rival.foreignBranchId,
+  rival.foreignFinanceCompanyId,
+];
+
+/** The ids of both rivals of a cell. */
+export const allRivalIds = (cell: { newerRival?: RivalIds } & RivalIds): string[] => [
+  ...idsOfRival(cell),
+  ...(cell.newerRival ? idsOfRival(cell.newerRival) : []),
+];
+
 /**
- * Every row, in every table, that names the rival dealership or one of its seeded rows
- * (the org, its website settings, snapshot, customer, vehicle and users), as text. Taken
- * before and after a call, equal text means the call neither wrote the rival's rows nor
- * created any row that points at them (a lead, task or note linked to the rival's customer).
+ * A deep scan of a door's result (or a published snapshot, or any row): it must name no row id of either
+ * rival and contain none of the values only a rival holds (SCRUM-1126 round 5, B1).
  */
-export async function rivalFootprint(cell: FootprintSource): Promise<string> {
-  const ids = [
-    cell.rivalOrgId,
-    cell.rivalSettingsId,
-    cell.rivalSnapshotId,
-    cell.rivalCustomerId,
-    cell.rivalVehicleId,
-    cell.rivalOwnerId,
-    cell.foreignEntryId,
-    cell.foreignBranchId,
-    cell.foreignFinanceCompanyId,
-  ] as string[];
-  const { tables } = await snapshotEverything(cell.t);
+export function expectNoRival(result: unknown, cell: { newerRival?: RivalIds } & RivalIds, label: string): void {
+  const text = JSON.stringify(result) ?? "";
+  for (const id of allRivalIds(cell)) expect(text, `${label}: the result names a rival row (${id})`).not.toContain(id);
+  for (const marker of RIVAL_MARKERS) expect(text, `${label}: the result carries the rival's value "${marker}"`).not.toContain(marker);
+}
+
+/** Text of every row, in every table, that names one of `ids`. */
+async function footprintOf(t: WebsiteTest, rival: RivalIds): Promise<string> {
+  const ids = idsOfRival(rival);
+  const { tables } = await snapshotEverything(t);
   return JSON.stringify(
     Object.entries(tables)
       .map(([table, rows]) => [table, rows.map((row) => JSON.stringify(row)).filter((text) => ids.some((id) => text.includes(id)))])
       .filter(([, rows]) => (rows as string[]).length > 0),
   );
+}
+
+/**
+ * Every row, in every table, that names either rival or one of its seeded rows (the org, its website
+ * settings, snapshot, customer, vehicle and users), as text. Taken before and after a call, equal text
+ * means the call neither wrote the rivals' rows nor created any row that points at them (a lead, task or
+ * note linked to a rival's customer).
+ */
+export async function rivalFootprint(cell: FootprintSource): Promise<string> {
+  return JSON.stringify([await footprintOf(cell.t, cell), cell.newerRival ? await footprintOf(cell.t, cell.newerRival) : ""]);
 }
 
 /** The tables a website door could write to; used to name them in failure messages. */

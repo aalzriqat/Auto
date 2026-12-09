@@ -69,20 +69,45 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
   row(
     "startSetup",
     "mutation",
-    gated("website.manage", { orgGuards: ["branch.orgId !== orgId"], dbGets: ["args.orgId [org]", "route.routeToBranchId [compared]"] }),
+    gated("website.manage", {
+      orgGuards: ["branch.orgId !== orgId"],
+      dbGets: [
+        "args.orgId [org]",
+        "insert websiteSettings [orgId=args.orgId]",
+        "patch existing._id [row]",
+        "insert websitePublishedSections [orgId=orgId]",
+        "route.routeToBranchId [compared]",
+        "insert websiteLeadRouting [orgId=orgId]",
+      ],
+    }),
   ),
   row("checkSubdomain", "mutation", gated("website.domain.manage", { orgGuards: ["existing.orgId === args.orgId"] })),
   row(
     "searchDomain",
     "mutation",
-    gated("website.domain.manage", { registrar: ["searchDomain"], orgGuards: ["existing.orgId !== args.orgId"] }),
+    gated("website.domain.manage", {
+      registrar: ["searchDomain"],
+      orgGuards: ["existing.orgId !== args.orgId"],
+      dbGets: ["insert domainSearchLogs [orgId=args.orgId]"],
+    }),
   ),
   row(
     "saveDraft",
     "mutation",
     gated("website.manage", {
       orgGuards: ["branch.orgId !== orgId", "company.orgId !== args.orgId", "existing.orgId !== orgId"],
-      dbGets: ["args.activeFinanceCompanyId [compared]", "settingsId [unproven]", "route.routeToBranchId [compared]"],
+      dbGets: [
+        "args.activeFinanceCompanyId [compared]",
+        "insert websiteSettings [orgId=args.orgId]",
+        "patch existing._id [row]",
+        "insert websitePublishedSections [orgId=orgId]",
+        "settingsId [unproven]",
+        "patch existingPrimary._id [row]",
+        "insert websiteDomains [orgId=args.orgId]",
+        "patch settings._id [row]",
+        "route.routeToBranchId [compared]",
+        "insert websiteLeadRouting [orgId=orgId]",
+      ],
     }),
   ),
   row(
@@ -91,10 +116,24 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
     gated("website.domain.manage", {
       registrar: ["configureDns", "purchaseDomain", "searchDomain"],
       orgGuards: ["existing.orgId !== orgId"],
+      dbGets: ["patch existingPrimary._id [row]", "insert websiteDomains [orgId=args.orgId]", "patch settings._id [row]"],
     }),
   ),
-  row("publish", "mutation", gated("website.publish", { dbGets: ["orgId [org]", "websiteSettings.activeFinanceCompanyId [unproven]"] })),
-  row("unpublish", "mutation", gated("website.publish")),
+  row(
+    "publish",
+    "mutation",
+    gated("website.publish", {
+      dbGets: [
+        "orgId [org]",
+        "websiteSettings.activeFinanceCompanyId [unproven]",
+        "insert websitePublishSnapshots [orgId=args.orgId]",
+        "patch snapshotId [row]",
+        "patch settings._id [row]",
+        "patch primaryDomain._id [row]",
+      ],
+    }),
+  ),
+  row("unpublish", "mutation", gated("website.publish", { dbGets: ["patch settings._id [row]"] })),
   row("preview", "query", gated("website.view", { dbGets: ["orgId [org]", "websiteSettings.activeFinanceCompanyId [unproven]"] })),
   row("resolveDomain", "query", {
     planGates: ["has:websiteBuilder"],
@@ -111,13 +150,28 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
     planGates: ["has:websiteBuilder"],
     rateLimits: ["websiteLeadContact", "websiteLeadFingerprint", "websiteLeadHost", "websiteLeadOrg"],
     orgGuards: ["snapshot.orgId !== domain.orgId", "vehicle.orgId !== domain.orgId"],
-    dbGets: ["domain.websiteSettingsId [unproven]", "snapshotId [compared]", "vehicleId [compared]"],
+    dbGets: [
+      "insert websiteLeadAbuseEvents [orgId=args.orgId as Id<\"organizations\">]",
+      "domain.websiteSettingsId [unproven]",
+      "snapshotId [compared]",
+      "vehicleId [compared]",
+      "insert customers [orgId=domain.orgId]",
+      "insert leads [orgId=domain.orgId]",
+      "insert tasks [orgId=domain.orgId]",
+    ],
   }),
-  row("addLeadBlocklistEntry", "mutation", gated("website.leads.manage", { orgGuards: ["domain.orgId !== args.orgId"] })),
+  row(
+    "addLeadBlocklistEntry",
+    "mutation",
+    gated("website.leads.manage", {
+      orgGuards: ["domain.orgId !== args.orgId"],
+      dbGets: ["patch existing._id [row]", "insert websiteLeadBlocklist [orgId=args.orgId]"],
+    }),
+  ),
   row(
     "removeLeadBlocklistEntry",
     "mutation",
-    gated("website.leads.manage", { ownedRows: ["websiteLeadBlocklist"] }),
+    gated("website.leads.manage", { ownedRows: ["websiteLeadBlocklist"], dbGets: ["delete args.entryId [owned]"] }),
   ),
   // The one permission-checked door with no plan gate: it reads only the org's own rows.
   row("listLeadBlocklist", "query", { permissions: [["website.leads.manage"]] }),

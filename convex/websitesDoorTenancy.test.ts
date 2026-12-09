@@ -4,6 +4,7 @@ import { domainRegistrarService } from "./domainRegistrar";
 import { PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import {
   changedTables,
+  expectNoRival,
   expectRefusedNothingWritten,
   seedWebsiteCell,
   snapshotEverything,
@@ -203,7 +204,7 @@ describe("website doors: what a read returns", () => {
     const status = await cell.as.query(api.websites.getStatus, { orgId: cell.orgId });
     expect(status.domains.length).toBeGreaterThan(0);
     expect(status.domains.every((domain) => domain.orgId === cell.orgId)).toBe(true);
-    expect(JSON.stringify(status)).not.toContain("rivalmotors");
+    expectNoRival(status, cell, "getStatus");
   });
 
   test("listLeadBlocklist returns this dealership's entry and never another dealership's", async () => {
@@ -212,6 +213,6 @@ describe("website doors: what a read returns", () => {
     });
     const rows = await cell.as.query(api.websites.listLeadBlocklist, { orgId: cell.orgId });
     expect(rows.map((row) => row._id)).toEqual([cell.entryId]);
-    expect(JSON.stringify(rows)).not.toContain(cell.foreignEntryId);
+    expectNoRival(rows, cell, "listLeadBlocklist");
   });
 });

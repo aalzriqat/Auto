@@ -5,7 +5,7 @@
  * exactly one driver to enter every cross product.
  */
 import { api } from "../convex/_generated/api";
-import type { DoorCell } from "./websiteDoorFixture";
+import { HOST, type DoorCell } from "./websiteDoorFixture";
 
 export type Driver = {
   bootstrap?: boolean;
@@ -79,6 +79,25 @@ export const DRIVERS: Record<string, Driver> = {
   addLeadBlocklistEntry: {
     run: (c) =>
       c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com" }),
+    // One shape per optional argument: a path taken only when `reason`, `host` or `expiresAt` is supplied must
+    // still sit behind the permission check and the plan gate (SCRUM-1126 round 5, Seat 2 B2).
+    variants: {
+      "with a reason only": (c) =>
+        c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com", reason: "abuse" }),
+      "with a host only": (c) =>
+        c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com", host: HOST }),
+      "with an expiry only": (c) =>
+        c.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: c.orgId, kind: "email", value: "spam@example.com", expiresAt: Date.now() + 86_400_000 }),
+      "every optional argument filled": (c) =>
+        c.as.mutation(api.websites.addLeadBlocklistEntry, {
+          orgId: c.orgId,
+          kind: "email",
+          value: "spam@example.com",
+          reason: "abuse",
+          host: HOST,
+          expiresAt: Date.now() + 86_400_000,
+        }),
+    },
   },
   removeLeadBlocklistEntry: {
     run: (c) => c.as.mutation(api.websites.removeLeadBlocklistEntry, { orgId: c.orgId, entryId: c.entryId }),

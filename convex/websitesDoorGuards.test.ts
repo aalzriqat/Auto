@@ -5,6 +5,7 @@ import { SETUP_REQUIRED_DOORS } from "../test-utils/websiteDoorCoverage";
 import { DRIVERS } from "../test-utils/websiteDoorDrivers";
 import {
   HOST,
+  expectNoRival,
   rivalFootprint,
   OWNER,
   answerTurnstile,
@@ -230,7 +231,7 @@ describe("a dealership whose setup is missing or incomplete", () => {
     const status = await cell.as.query(api.websites.getStatus, { orgId: cell.orgId });
     expect(status.settings).toBeNull();
     expect(status.primaryDomain).toBeNull();
-    expect(JSON.stringify(status)).not.toContain(cell.rivalSettingsId);
+    expectNoRival(status, cell, "getStatus");
   });
 
   test("saveDraft | existingPrimary: choosing a subdomain from a dealership with no setup never demotes the rival's primary domain", async () => {

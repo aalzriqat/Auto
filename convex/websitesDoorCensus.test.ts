@@ -6,6 +6,7 @@ import { authFirstProblems, classOfKind, extractWebsiteDoorFacts, registeredFunc
 import { findTests } from "../test-utils/websiteDoorTests";
 import * as websitesModule from "./websites";
 import { COVERAGE, DOOR_MARKERS, EXEMPT, PROJECTION_DOORS, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
+import { DRIVERS } from "../test-utils/websiteDoorDrivers";
 import { UNPROVEN_GET_REASONS, WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import { PERMISSIONS } from "./utils/permissions";
 
@@ -162,6 +163,42 @@ describe("website door census", () => {
     const unproven = WEBSITE_DOOR_TABLE.flatMap((facts) => facts.dbGets.filter((entry) => entry.endsWith("[unproven]")).map((entry) => `${facts.door} | ${entry}`));
     expect(unproven.sort()).toEqual(Object.keys(UNPROVEN_GET_REASONS).sort());
     for (const [entry, reason] of Object.entries(UNPROVEN_GET_REASONS)) expect(reason.length, entry).toBeGreaterThan(20);
+  });
+
+  test("every write by id acts on a row the function read or an owned row, and every insert files its row under the caller's org or the domain's org (round 5, B2)", () => {
+    const writes = WEBSITE_DOOR_TABLE.flatMap((facts) => facts.dbGets.filter((entry) => /^(patch|replace|delete) /.test(entry)).map((entry) => `${facts.door} | ${entry}`));
+    const badWrites = writes.filter((entry) => !/\[(row|owned|org|compared)\]$/.test(entry));
+    expect(badWrites, "a write by an id the function neither read under org scope nor proved owned needs an ownership proof").toEqual([]);
+    const inserts = WEBSITE_DOOR_TABLE.flatMap((facts) => facts.dbGets.filter((entry) => entry.startsWith("insert ")).map((entry) => `${facts.door} | ${entry}`));
+    const badInserts = inserts.filter((entry) => !/\[orgId=(args\.orgId( as Id<"organizations">)?|orgId|domain\.orgId)\]$/.test(entry));
+    expect(badInserts, "an insert must file the row under the org the caller was authorised for, or the org of the domain the public host resolved to").toEqual([]);
+    expect(writes.length).toBeGreaterThan(0);
+    expect(inserts.length).toBeGreaterThan(0);
+  });
+
+  test("a door with optional arguments has driver variants, including one with every optional argument filled (round 5, Seat 2 B2)", () => {
+    const source = readFileSync(resolve(process.cwd(), "convex/websites.ts"), "utf8");
+    const problems: string[] = [];
+    for (const facts of WEBSITE_DOOR_TABLE) {
+      if (facts.permissions.length === 0) continue;
+      const start = source.indexOf(`export const ${facts.door} = `);
+      const end = source.indexOf("handler:", start);
+      const optional = (source.slice(start, end).match(/\bv\.optional\(/g) ?? []).length;
+      if (optional === 0) continue;
+      const variants = Object.keys(DRIVERS[facts.door]?.variants ?? {});
+      const filled = DRIVERS[facts.door]?.variants?.["every optional argument filled"];
+      if (!filled) problems.push(`${facts.door}: ${optional} optional arguments but no "every optional argument filled" variant`);
+      for (const [, name] of source.slice(start, end).matchAll(/\b(\w+): v\.optional\(/g)) {
+        if (filled && !new RegExp(`\\b${name}\\b`).test(filled.toString())) problems.push(`${facts.door}: the "every optional argument filled" variant never supplies "${name}"`);
+      }
+      if (variants.length < 2) problems.push(`${facts.door}: ${optional} optional arguments but only ${variants.length} variant(s)`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("no door hides its database handle: every ctx.db use is a direct get, patch, replace, delete, insert or query call", () => {
+    const hidden = productionFacts.flatMap((facts) => facts.unresolved.filter((entry) => /database|ctx is aliased|destructured/.test(entry)).map((entry) => `${facts.door}: ${entry}`));
+    expect(hidden).toEqual([]);
   });
 
   test("every permission the table names is a real PERMISSIONS value", () => {

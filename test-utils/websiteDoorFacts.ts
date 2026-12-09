@@ -23,6 +23,7 @@ import { PERMISSIONS } from "../convex/utils/permissions";
 import { loadModule, pushUnique, resolveRelative, stringLiteralOf, textOf, unwrap, type Fn, type ImportRef, type Module } from "./websiteDoorModules";
 import { PLATFORM_DATA, PLATFORM_PRIMITIVES } from "./websiteDoorPlatform";
 import { orderOf } from "./websiteDoorOrder";
+import { dbHandleProblem, dbOpFact } from "./websiteDoorDbOps";
 
 export { PLATFORM_DATA, PLATFORM_PRIMITIVES };
 
@@ -54,7 +55,11 @@ export type DoorFacts = {
    * every read to be covered by a behaviour test per door or exempted with a reason.
    */
   scopedReads: string[];
-  /** Every `ctx.db.get(<id>)` the door runs, with the proof that the row is the org's: "<id> [org|owned|compared|unproven]". */
+  /**
+   * Every database access by id the door runs, with where the id comes from. A get reads "<id> [org|owned|compared|unproven]";
+   * a write reads "<patch|replace|delete> <id> [org|owned|compared|row|param|unproven]" and an insert
+   * "insert <table> [orgId=<the org the new row is filed under>]". An unproven fact needs a reason in the door table.
+   */
   dbGets: string[];
   /**
    * One label per top-level statement of the handler, in order, after following a handler that only
@@ -403,6 +408,12 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     if (ts.isPropertyAccessExpression(parent) && parent.name === id) return;
     if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isMethodDeclaration(parent)) && parent.name === id) return;
     if (ts.isTypeReferenceNode(parent) || ts.isTypeQueryNode(parent) || ts.isExpressionWithTypeArguments(parent) || ts.isQualifiedName(parent)) return;
+    // A platform or outside function handed to another function as a value runs where the receiver calls it, which
+    // cannot be read (`withCtx(ctx, requireAuth)`); only a function of the family may be passed by name.
+    if (!local && imported && ts.isCallExpression(parent) && parent.arguments.includes(id) && !isDataImport(mod, imported) && !(imported.file && inFamily(imported.file))) {
+      pushUnique(facts.unresolved, `${id.text}: an imported function outside the website modules is passed by name, so where it runs cannot be read`);
+      return;
+    }
     if (ts.isCallExpression(parent) && (parent.expression === id || parent.arguments.includes(id))) return;
     if (ts.isPropertyAssignment(parent) && parent.name.getText(mod.sf) === "handler" && parent.initializer === id) return;
     if (ts.isShorthandPropertyAssignment(parent) && parent.name.text === "handler") return;
@@ -420,6 +431,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     if (ts.isIdentifier(node)) checkValueUse(node, mod);
     recordLocals(node, sf);
     recordRead(node, sf);
+    const handleProblem = dbHandleProblem(node, sf);
+    if (handleProblem) pushUnique(facts.unresolved, handleProblem);
     if (ts.isIfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) readsIn(node.expression, sf);
     if (ts.isConditionalExpression(node)) readsIn(node.condition, sf);
     // `return row.status === "active"`: a boolean handed back to the caller's `if` is the branch, wherever it is tested.
@@ -455,45 +468,6 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     ts.forEachChild(node, (child) => visit(child, mod));
   };
 
-  /**
-   * What proves that a row fetched by id belongs to the org: `org` (the id IS the org), `owned` (the id goes
-   * through requireOwnedRow in the same function), `compared` (the fetched row's orgId is compared in the same
-   * function), or `unproven`. Every ctx.db.get on a door is a fact, so a new fetch of a caller-supplied id cannot
-   * join without a table row that names its proof (SCRUM-1126 round 4, B4).
-   */
-  const getProof = (call: ts.CallExpression, mod: Module): string => {
-    const sf = mod.sf;
-    const idText = textOf(call.arguments[0], sf);
-    if (/^(args\.)?orgId$/.test(idText)) return "org";
-    let fn: ts.Node | undefined = call.parent;
-    while (fn && !ts.isFunctionLike(fn)) fn = fn.parent;
-    if (!fn) return "unproven";
-    let proof = "unproven";
-    let bound: string | undefined;
-    for (let up: ts.Node | undefined = call.parent; up && up !== fn; up = up.parent) {
-      if (ts.isVariableDeclaration(up) && ts.isIdentifier(up.name)) {
-        bound = up.name.text;
-        break;
-      }
-    }
-    const scan = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && textOf(node.expression, sf) === "requireOwnedRow" && node.arguments[1] && textOf(node.arguments[1], sf) === idText) proof = "owned";
-      if (ts.isBinaryExpression(node)) {
-        const op = node.operatorToken.kind;
-        if (op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsEqualsToken) {
-          for (const side of [node.left, node.right]) {
-            const text = textOf(side, sf);
-            if (bound && new RegExp(`^${bound}\\??\\.orgId$`).test(text) && proof === "unproven") proof = "compared";
-            if (!bound && /\.orgId$/.test(text) && text.includes("ctx.db.get") && proof === "unproven") proof = "compared";
-          }
-        }
-      }
-      ts.forEachChild(node, scan);
-    };
-    scan(fn);
-    return proof;
-  };
-
   const inspectCall = (call: ts.CallExpression, mod: Module): void => {
     const sf = mod.sf;
     const callee = call.expression;
@@ -522,10 +496,14 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
       if (name !== undefined) pushUnique(facts.rateLimits, name);
     } else if (/^domainRegistrarService\.\w+$/.test(calleeText)) {
       pushUnique(facts.registrar, calleeText.split(".")[1]);
-    } else if (calleeText === "ctx.db.get" && args[0]) {
-      pushUnique(facts.dbGets, `${textOf(args[0], sf)} [${getProof(call, mod)}]`);
+    } else if (/^ctx\.db\.(get|patch|replace|delete|insert)$/.test(calleeText)) {
+      const fact = dbOpFact(call, sf);
+      if (fact) pushUnique(facts.dbGets, fact);
     } else if (/^ctx\.run(Mutation|Query|Action)$/.test(calleeText) && args[0]) {
       pushUnique(facts.internalCalls, textOf(args[0], sf).replace(/^internal\.websites\./, ""));
+    } else if (/^ctx\.scheduler\.run(After|At)$/.test(calleeText) && args[1]) {
+      // A scheduled call runs a registered function later, with the same weight as a direct run (round 5, Seat 2 B3).
+      pushUnique(facts.internalCalls, `scheduler:${textOf(args[1], sf).replace(/^internal\.websites\./, "")}`);
     }
 
     // `fn(...)`, `ns.fn(...)`, `imported.method(...)`: the first name decides which module runs.

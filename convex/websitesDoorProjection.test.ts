@@ -5,6 +5,7 @@ import {
   HOST,
   OWNER,
   answerTurnstile,
+  expectNoRival,
   publishedDealer,
   seedWebsiteCell,
   submitLead,
@@ -32,13 +33,22 @@ vi.mock("./rateLimit", () => ({
 const MODULES = import.meta.glob("./**/*.*s");
 const turnstileFetch = vi.fn();
 
+const ORIGINAL_SECRET = process.env.TURNSTILE_SECRET_KEY;
+const ORIGINAL_REGISTRAR_MODE = process.env.DOMAIN_REGISTRAR_MODE;
+
 beforeEach(() => {
   process.env.TURNSTILE_SECRET_KEY = "test_turnstile_secret_123456";
   process.env.DOMAIN_REGISTRAR_MODE = "mock";
   answerTurnstile(turnstileFetch, { success: true, action: "turnstile-spin-v1" });
   vi.stubGlobal("fetch", turnstileFetch);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  if (ORIGINAL_SECRET === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+  else process.env.TURNSTILE_SECRET_KEY = ORIGINAL_SECRET;
+  if (ORIGINAL_REGISTRAR_MODE === undefined) delete process.env.DOMAIN_REGISTRAR_MODE;
+  else process.env.DOMAIN_REGISTRAR_MODE = ORIGINAL_REGISTRAR_MODE;
+});
 
 type Vehicle = { id: string; vin: string | null; trim: string | null; mileage: number | null; price: number | null; transmission: string | null; fuelType: string | null; exteriorColor: string | null };
 type Projection = {
@@ -58,13 +68,25 @@ const addVehicle = (cell: DoorCell, vin: string, extra: Record<string, unknown> 
   cell.t.run((ctx) => ctx.db.insert("vehicles", { orgId: cell.orgId, vin, ...VEHICLE, ...extra }));
 
 /** What the door publishes: the preview result, or the snapshot the publish call stores. */
-async function projectionOf(cell: DoorCell, door: (typeof PROJECTION_DOORS)[number]): Promise<Projection> {
+async function rawProjection(cell: DoorCell, door: (typeof PROJECTION_DOORS)[number]): Promise<Projection> {
   if (door === "preview") return (await cell.as.query(api.websites.preview, { orgId: cell.orgId })) as unknown as Projection;
   await cell.as.mutation(api.websites.publish, { orgId: cell.orgId });
   const snapshots = await cell.t.run((ctx) => ctx.db.query("websitePublishSnapshots").collect());
   const own = snapshots.filter((row) => row.orgId === cell.orgId).sort((a, b) => a._creationTime - b._creationTime);
   return own[own.length - 1].snapshotJson as unknown as Projection;
 }
+
+/** What the door publishes, scanned for every value and id of both rivals (older and newer than this dealership). */
+async function projectionOf(cell: DoorCell, door: (typeof PROJECTION_DOORS)[number]): Promise<Projection> {
+  const projection = await rawProjection(cell, door);
+  expectNoRival(projection, cell, `${door} projection`);
+  return projection;
+}
+
+/** The org of the older or the newer rival. */
+const rivalOrgOf = (cell: DoorCell, which: "older" | "newer") => (which === "older" ? cell.rivalOrgId : cell.newerRival.rivalOrgId);
+const rivalSettingsOf = (cell: DoorCell, which: "older" | "newer") => (which === "older" ? cell.rivalSettingsId : cell.newerRival.rivalSettingsId);
+const RIVAL_AGES = ["older", "newer"] as const;
 
 const VEHICLE_SWITCHES = ["vehicle.vinChassis", "vehicle.trim", "vehicle.mileage", "vehicle.price", "vehicle.transmission", "vehicle.fuelType", "vehicle.exteriorColor"];
 
@@ -82,28 +104,36 @@ describe("the public projection that publish and preview run reads this dealersh
 
     test(`${door} | projection sections read: a rival's later switch for a section never changes what this dealership publishes`, async () => {
       const cell = await owner();
-      // The rival switches the VIN on AFTER this dealership's rows exist: an unscoped read lets the last row win.
-      await cell.t.run((ctx) => ctx.db.insert("websitePublishedSections", { orgId: cell.rivalOrgId, websiteSettingsId: cell.rivalSettingsId, sectionKey: "vehicle.vinChassis", enabled: true }));
+      // Both rivals switch the VIN on, one before and one after this dealership's rows: an unscoped read lets the first or the last row win.
+      for (const age of RIVAL_AGES) {
+        await cell.t.run((ctx) => ctx.db.insert("websitePublishedSections", { orgId: rivalOrgOf(cell, age), websiteSettingsId: rivalSettingsOf(cell, age), sectionKey: "vehicle.vinChassis", enabled: true }));
+      }
       await addVehicle(cell, "OWNSECRETVIN0001");
       const projection = await projectionOf(cell, door);
       expect(projection.sections["vehicle.vinChassis"]).toBe(false);
       expect(JSON.stringify(projection.vehicles)).not.toContain("OWNSECRETVIN0001");
     });
 
-    test(`${door} | projection orgSettings read: the profile is this dealership's, not the rival's profile, even when the rival's row is older`, async () => {
+    test(`${door} | projection orgSettings read: the profile is this dealership's, not the rival's profile, whether the rival's row is older or newer`, async () => {
+      // The dealership's profile sits between an older and a newer rival profile, so first() and order("desc") both land on a rival.
       const cell = await owner();
-      // Re-create this dealership's profile AFTER the rival's, so the rival's row is the older one.
-      await cell.t.run(async (ctx) => {
-        const own = (await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique())!;
-        const { _id, _creationTime, ...rest } = own;
-        void _creationTime;
-        await ctx.db.delete(_id);
-        await ctx.db.insert("orgSettings", rest);
-      });
+      const profiles = await cell.t.run((ctx) => ctx.db.query("orgSettings").collect());
+      expect(profiles.map((row) => row.dealershipName)).toEqual(["Rival Motors", "Premium Cars", "Rival Motors"]);
       const projection = await projectionOf(cell, door);
       expect(projection.profile.dealershipName).toBe("Premium Cars");
       expect(projection.profile.phone).toBe("+962799999999");
       expect(projection.profile.address).toBe("Amman");
+    });
+
+    test(`${door} | projection organization read: a dealership with no profile row is named after its own organization, never a rival's`, async () => {
+      const cell = await owner();
+      // Without its profile row the name comes from the organization row, which sits between an older and a newer rival organization.
+      await cell.t.run(async (ctx) => {
+        const own = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
+        await ctx.db.delete(own!._id);
+      });
+      const projection = await projectionOf(cell, door);
+      expect(projection.profile.dealershipName).toBe("Premium Cars");
     });
 
     test(`${door} | projection branches read: only this dealership's active branches are published, never the rival's`, async () => {
@@ -125,6 +155,7 @@ describe("the public projection that publish and preview run reads this dealersh
       expect(ids).toEqual([ownId]);
       expect(ids).not.toContain(deletedId);
       expect(ids).not.toContain(cell.rivalVehicleId);
+      expect(ids).not.toContain(cell.newerRival.rivalVehicleId);
     });
 
     test(`${door} | projection finance company: an inactive company is not published and an active one of this dealership is`, async () => {
@@ -172,55 +203,61 @@ describe("the public projection that publish and preview run reads this dealersh
 
 describe("three-field indexes: a row whose orgId disagrees with its settings link is never followed", () => {
   test("saveDraft | section upsert read: a section row filed under the rival but linked to this settings row is not patched", async () => {
-    const cell = await owner();
-    const settingsId = await ownSettingsId(cell);
-    const crossId = await cell.t.run(async (ctx) => {
-      const own = await ctx.db
-        .query("websitePublishedSections")
-        .withIndex("by_org_settings_section", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("sectionKey", "forms.contact"))
-        .unique();
-      await ctx.db.delete(own!._id);
-      return await ctx.db.insert("websitePublishedSections", { orgId: cell.rivalOrgId, websiteSettingsId: settingsId, sectionKey: "forms.contact", enabled: false });
-    });
-    await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, sections: [{ sectionKey: "forms.contact", enabled: true }] });
-    expect((await cell.t.run((ctx) => ctx.db.get(crossId)))?.enabled).toBe(false);
+    for (const age of RIVAL_AGES) {
+      const cell = await owner();
+      const settingsId = await ownSettingsId(cell);
+      const crossId = await cell.t.run(async (ctx) => {
+        const own = await ctx.db
+          .query("websitePublishedSections")
+          .withIndex("by_org_settings_section", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("sectionKey", "forms.contact"))
+          .unique();
+        await ctx.db.delete(own!._id);
+        return await ctx.db.insert("websitePublishedSections", { orgId: rivalOrgOf(cell, age), websiteSettingsId: settingsId, sectionKey: "forms.contact", enabled: false });
+      });
+      await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, sections: [{ sectionKey: "forms.contact", enabled: true }] });
+      expect((await cell.t.run((ctx) => ctx.db.get(crossId)))?.enabled, `${age} rival`).toBe(false);
+    }
   });
 
   test("saveDraft | routing upsert read: a routing row filed under the rival but linked to this settings row is not patched", async () => {
-    const cell = await owner();
-    const settingsId = await ownSettingsId(cell);
-    const crossId = await cell.t.run(async (ctx) => {
-      const own = await ctx.db
-        .query("websiteLeadRouting")
-        .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("formType", "contact"))
-        .unique();
-      await ctx.db.delete(own!._id);
-      return await ctx.db.insert("websiteLeadRouting", { orgId: cell.rivalOrgId, websiteSettingsId: settingsId, formType: "contact", createTask: true, notifyByEmail: false, notifyByWhatsApp: true });
-    });
-    await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, routing: [{ formType: "contact", createTask: false, notifyByEmail: true, notifyByWhatsApp: false }] });
-    expect((await cell.t.run((ctx) => ctx.db.get(crossId)))?.createTask).toBe(true);
+    for (const age of RIVAL_AGES) {
+      const cell = await owner();
+      const settingsId = await ownSettingsId(cell);
+      const crossId = await cell.t.run(async (ctx) => {
+        const own = await ctx.db
+          .query("websiteLeadRouting")
+          .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("formType", "contact"))
+          .unique();
+        await ctx.db.delete(own!._id);
+        return await ctx.db.insert("websiteLeadRouting", { orgId: rivalOrgOf(cell, age), websiteSettingsId: settingsId, formType: "contact", createTask: true, notifyByEmail: false, notifyByWhatsApp: true });
+      });
+      await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, routing: [{ formType: "contact", createTask: false, notifyByEmail: true, notifyByWhatsApp: false }] });
+      expect((await cell.t.run((ctx) => ctx.db.get(crossId)))?.createTask, `${age} rival`).toBe(true);
+    }
   });
 
   test("createPublicLead | routing read: a route filed under the rival but linked to this settings row is not followed", async () => {
-    const cell = await publishedDealer(MODULES);
-    const settingsId = await ownSettingsId(cell);
-    await cell.t.run(async (ctx) => {
-      const own = await ctx.db
-        .query("websiteLeadRouting")
-        .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("formType", "contact"))
-        .unique();
-      await ctx.db.delete(own!._id);
-      await ctx.db.insert("websiteLeadRouting", {
-        orgId: cell.rivalOrgId,
-        websiteSettingsId: settingsId,
-        formType: "contact",
-        routeToBranchId: cell.foreignBranchId,
-        createTask: false,
-        notifyByEmail: false,
-        notifyByWhatsApp: false,
+    for (const age of RIVAL_AGES) {
+      const cell = await publishedDealer(MODULES);
+      const settingsId = await ownSettingsId(cell);
+      await cell.t.run(async (ctx) => {
+        const own = await ctx.db
+          .query("websiteLeadRouting")
+          .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settingsId).eq("formType", "contact"))
+          .unique();
+        await ctx.db.delete(own!._id);
+        await ctx.db.insert("websiteLeadRouting", {
+          orgId: rivalOrgOf(cell, age),
+          websiteSettingsId: settingsId,
+          formType: "contact",
+          routeToBranchId: age === "older" ? cell.foreignBranchId : cell.newerRival.foreignBranchId,
+          createTask: false,
+          notifyByEmail: false,
+          notifyByWhatsApp: false,
+        });
       });
-    });
-    const { leadId } = await submitLead(cell, { host: HOST });
-    expect((await cell.t.run((ctx) => ctx.db.get(leadId)))?.branchId).toBeUndefined();
+      const { leadId } = await submitLead(cell, { host: HOST });
+      expect((await cell.t.run((ctx) => ctx.db.get(leadId)))?.branchId, `${age} rival`).toBeUndefined();
+    }
   });
 });

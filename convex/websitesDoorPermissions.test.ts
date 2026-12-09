@@ -83,10 +83,15 @@ function cellLabel(door: (typeof GATED_DOORS)[number], options: Cell): string {
   return `${door.door} | ${caller} | ${plan}`;
 }
 
-async function runRefused(door: (typeof GATED_DOORS)[number], options: Cell, expected: { code?: string; message: string }) {
+async function runRefused(
+  door: (typeof GATED_DOORS)[number],
+  options: Cell,
+  expected: { code?: string; message: string },
+  setup: "driver" | "none" = "driver",
+) {
   // Every argument shape of the door is refused alike: a path that runs before the permission check is reached by its own shape only.
   for (const [shape, run] of driverRuns(driverFor(door.door))) {
-    const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
+    const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: setup === "none" ? false : driverFor(door.door).bootstrap });
     await expectRefusedNothingWritten(cell, () => run(cell), `${cellLabel(door, options)} | ${shape}`, expected, registrarSpies);
   }
 }
@@ -146,7 +151,16 @@ const ROLE_AXIS: RoleAxis[] = [
 ];
 
 test("the role axis covers every default role template and every website permission", () => {
+  // The exact set, so an emptied or renamed template list cannot leave a vacuous axis whose length formula still holds.
+  expect(DEFAULT_ROLE_TEMPLATES.length).toBeGreaterThan(0);
+  expect(DEFAULT_ROLE_TEMPLATES.map((template) => template.name).sort()).toEqual(
+    [SYSTEM_OWNER_ROLE_NAME, "MANAGER", "SALES", "RECEPTION", "ACCOUNTANT", "SENIOR_ACCOUNTANT"].sort(),
+  );
+  expect(ROLE_AXIS.filter((role) => role.label.endsWith(" template")).map((role) => role.name).sort()).toEqual(
+    DEFAULT_ROLE_TEMPLATES.map((template) => template.name).sort(),
+  );
   expect(ROLE_AXIS).toHaveLength(DEFAULT_ROLE_TEMPLATES.length + 2 + 2 * WEBSITE_PERMISSIONS.length);
+  expect(WEBSITE_PERMISSIONS.length).toBeGreaterThan(0);
   expect(WEBSITE_PERMISSIONS).toEqual(
     expect.arrayContaining(GATED_DOORS.flatMap(requiredBy)),
   );
@@ -229,6 +243,21 @@ const OUTSIDERS: Array<{
     label: "a disabled user who holds the owner role",
     caller: { kind: "disabledUser" },
     refusal: { code: "FORBIDDEN", message: "Forbidden: This account has been disabled." },
+  },
+  {
+    label: "an owner acting through an impersonation session that has ended",
+    caller: { kind: "endedImpersonation" },
+    refusal: { code: "UNAUTHORIZED", message: "Unauthorized: This impersonation session has ended." },
+  },
+  {
+    label: "a member of a dealership whose organization no longer exists",
+    caller: { kind: "missingOrg" },
+    refusal: { code: "ORG_NOT_FOUND", message: "Organization not found." },
+  },
+  {
+    label: "a member whose role no longer exists",
+    caller: { kind: "missingRole" },
+    refusal: { code: "ROLE_NOT_FOUND", message: "Membership role not found or corrupted." },
   },
 ];
 
@@ -315,6 +344,25 @@ describe("website doors: a role that holds the permission is still stopped by th
           });
         });
       }
+    }
+  }
+});
+
+/**
+ * A dealership that never set its website up, on a plan without the website builder: the plan refusal comes
+ * first, not a "set the website up" error that would say the plan was never looked at (round 5, Seat 2). If the
+ * production reads settings before the plan gate, this cell reports it instead of hiding it.
+ */
+describe("website doors: a permitted caller on a lacking plan before any setup is refused for the plan", () => {
+  const planGatedDoors = GATED_DOORS.filter((door) => door.planGates.includes("require:websiteBuilder"));
+  const lackingPlans = PLAN_AXIS.filter((plan) => !plan.includesWebsiteBuilder);
+  for (const door of planGatedDoors) {
+    for (const plan of lackingPlans) {
+      test(`${door.door} | owner with no website setup | ${plan.label} | refused for the plan`, async () => {
+        await runRefused(door, { caller: OWNER_CALLER, plan: plan.plan }, {
+          message: "Upgrade required: your current plan does not include website builder.",
+        }, "none");
+      });
     }
   }
 });

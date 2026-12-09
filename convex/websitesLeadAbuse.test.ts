@@ -203,8 +203,8 @@ describe("public lead: rate limits", () => {
     expect(events[0]).toMatchObject({ reason: "rate_limited", host: HOST, formType: "contact", detail: TOO_MANY });
     const expectedKey = limit.key === "ORG" ? cell.orgId : limit.key;
     expect(limiter.calls).toContainEqual({ name: limit.name, key: expectedKey });
-    // Only the rival's seeded customer exists: the refused visitor created none.
-    expect((await cell.t.run((ctx) => ctx.db.query("customers").collect())).map((row) => row._id)).toEqual([cell.rivalCustomerId]);
+    // Only the two rivals' seeded customers exist: the refused visitor created none.
+    expect((await cell.t.run((ctx) => ctx.db.query("customers").collect())).map((row) => row._id)).toEqual([cell.rivalCustomerId, cell.newerRival.rivalCustomerId]);
   }
 
   test("websiteLeadHost limited: the lead is refused, a rate_limited event is recorded and no lead is created", () =>

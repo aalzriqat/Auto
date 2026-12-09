@@ -9,6 +9,7 @@ import {
   OWNER,
   VISITOR,
   answerTurnstile,
+  expectNoRival,
   expectRefusedNothingWritten,
   publishedDealer,
   refusalOf,
@@ -66,13 +67,8 @@ const owner = (bootstrap = true) => seedWebsiteCell(MODULES, { caller: OWNER, bo
 const ownSettingsId = (cell: DoorCell) =>
   cell.t.run(async (ctx) => (await ctx.db.query("websiteSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique())!._id);
 
-const rivalIds = (cell: DoorCell) =>
-  [cell.rivalOrgId, cell.rivalSettingsId, cell.rivalSnapshotId, cell.rivalCustomerId, cell.rivalVehicleId, "rivalmotors"] as string[];
-
-function expectNoRivalRow(result: unknown, cell: DoorCell, label: string) {
-  const text = JSON.stringify(result);
-  for (const id of rivalIds(cell)) expect(text, `${label}: the result names a rival row (${id})`).not.toContain(id);
-}
+// Two rivals: one older and one newer than every row of the dealership, so neither first() nor order("desc") can land on a rival unseen.
+const bothRivals = (cell: DoorCell) => [cell, cell.newerRival];
 
 // ─── Every gated door, run as the dealership's owner, leaves the rival byte-identical ───
 
@@ -83,7 +79,7 @@ describe("website doors: the rival dealership is never read into a result or wri
       for (const [shape, run] of driverRuns(DRIVERS[door])) {
         const cell = await owner(DRIVERS[door].bootstrap);
         const result = await run(cell);
-        expectNoRivalRow(result, cell, `${door} | ${shape}`);
+        expectNoRival(result, cell, `${door} | ${shape}`);
         expect(await rivalFootprint(cell), `${door} | ${shape}: the rival's rows changed`).toBe(cell.seedFootprint);
       }
     });
@@ -101,7 +97,8 @@ describe("getStatus: each read returns this dealership's rows only", () => {
   test("getStatus | settings read: returns this dealership's settings row, never the rival's", async () => {
     const { cell, status: result, settingsId } = await status();
     expect(result.settings?._id).toBe(settingsId);
-    expect(result.settings?._id).not.toBe(cell.rivalSettingsId);
+    for (const rival of bothRivals(cell)) expect(result.settings?._id).not.toBe(rival.rivalSettingsId);
+    expectNoRival(result, cell, "getStatus");
   });
 
   test("getStatus | domains read: returns exactly this dealership's domains", async () => {
@@ -109,7 +106,7 @@ describe("getStatus: each read returns this dealership's rows only", () => {
     const own = await cell.t.run((ctx) => ctx.db.query("websiteDomains").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).collect());
     expect(own.length).toBeGreaterThan(0);
     expect(result.domains.map((row) => row._id).sort()).toEqual(own.map((row) => row._id).sort());
-    expectNoRivalRow(result.domains, cell, "domains");
+    expectNoRival(result.domains, cell, "domains");
   });
 
   test("getStatus | primary domain read: returns this dealership's primary domain, never the rival's", async () => {
@@ -137,7 +134,7 @@ describe("getStatus: each read returns this dealership's rows only", () => {
     expect(own.length).toBeGreaterThan(0);
     expect(result.routing.map((row) => (row as { _id: string })._id).sort()).toEqual(own.map((row) => row._id).sort());
     expect(result.routing.every((row) => (row as { orgId?: string }).orgId === cell.orgId)).toBe(true);
-    expect(JSON.stringify(result.routing)).not.toContain("RIVAL_ROLE");
+    expectNoRival(result.routing, cell, "routing");
   });
 });
 
@@ -148,7 +145,7 @@ describe("startSetup and saveDraft: rows with the same key as the rival's are th
     const cell = await owner(false);
     const before = cell.seedFootprint;
     const settingsId = await cell.as.mutation(api.websites.startSetup, { orgId: cell.orgId });
-    expect(settingsId).not.toBe(cell.rivalSettingsId);
+    for (const rival of bothRivals(cell)) expect(settingsId).not.toBe(rival.rivalSettingsId);
     const own = await cell.t.run(async (ctx) => ({
       settings: await ctx.db.get(settingsId),
       sections: await ctx.db.query("websitePublishedSections").withIndex("by_settings", (q) => q.eq("websiteSettingsId", settingsId)).collect(),
@@ -196,7 +193,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
   /** Every row, in every table, that carries the rival customer's id: the customer and what links to it. */
   async function linkedToRivalCustomer(cell: DoorCell): Promise<string[]> {
     const { tables } = await snapshotEverything(cell.t);
-    return Object.values(tables).flatMap((rows) => rows.map((row) => JSON.stringify(row)).filter((text) => text.includes(cell.rivalCustomerId)));
+    return Object.values(tables).flatMap((rows) => rows.map((row) => JSON.stringify(row)).filter((text) => bothRivals(cell).some((rival) => text.includes(rival.rivalCustomerId))));
   }
 
   async function attachesToOwnCustomer(field: "email" | "phone" | "whatsapp") {
@@ -208,7 +205,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
     const lead = await cell.t.run((ctx) => ctx.db.get(leadId));
     const customer = await cell.t.run((ctx) => ctx.db.get(lead!.customerId));
     expect(lead?.orgId).toBe(cell.orgId);
-    expect(lead?.customerId).not.toBe(cell.rivalCustomerId);
+    for (const rival of bothRivals(cell)) expect(lead?.customerId).not.toBe(rival.rivalCustomerId);
     expect(customer?.orgId, "the new lead links to a customer of another dealership").toBe(cell.orgId);
     expect(customer?.[field]).toBe(VISITOR[field]);
     expect(await linkedToRivalCustomer(cell), "the rival customer or a row linked to it changed").toEqual(linkedBefore);
@@ -238,12 +235,16 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
     const ownCustomerId = await cell.t.run((ctx) =>
       ctx.db.insert("customers", { orgId: cell.orgId, firstName: "Lina", lastName: "Saleh", email: VISITOR.email }),
     );
-    const rivalLeadId = await cell.t.run((ctx) =>
-      ctx.db.insert("leads", { orgId: cell.rivalOrgId, customerId: ownCustomerId, source: "Dealer website: contact", stage: "NEW" }),
-    );
+    // One rival lead older and one newer than the dealership's own customer, both pointing at it.
+    const rivalLeadIds: string[] = [];
+    for (const rival of bothRivals(cell)) {
+      rivalLeadIds.push(await cell.t.run((ctx) =>
+        ctx.db.insert("leads", { orgId: rival.rivalOrgId, customerId: ownCustomerId, source: "Dealer website: contact", stage: "NEW" }),
+      ));
+    }
     const result = await submitLead(cell);
     expect(result.duplicate).toBeUndefined();
-    expect(result.leadId).not.toBe(rivalLeadId);
+    expect(rivalLeadIds).not.toContain(result.leadId);
     expect((await cell.t.run((ctx) => ctx.db.get(result.leadId)))?.orgId).toBe(cell.orgId);
   });
 
@@ -252,7 +253,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
     const { leadId } = await submitLead(cell);
     const lead = await cell.t.run((ctx) => ctx.db.get(leadId));
     expect(lead?.branchId).toBeUndefined();
-    expect(JSON.stringify(lead)).not.toContain(cell.foreignBranchId);
+    expectNoRival(lead, cell, "lead");
     const tasks = await cell.t.run((ctx) => ctx.db.query("tasks").collect());
     expect(tasks.filter((task) => task.orgId === cell.orgId)).toEqual([]);
   });
@@ -265,7 +266,9 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
 
   test("createPublicLead | vehicle read: a vehicle of the rival is refused and a vehicle of this dealership is accepted", async () => {
     const cell = await publishedDealer(MODULES);
-    await expectRefusedNothingWritten(cell, () => submitLead(cell, { vehicleId: cell.rivalVehicleId }), "rival vehicle", "Vehicle not found.");
+    for (const rival of bothRivals(cell)) {
+      await expectRefusedNothingWritten(cell, () => submitLead(cell, { vehicleId: rival.rivalVehicleId }), "rival vehicle", "Vehicle not found.");
+    }
     const own = await cell.t.run((ctx) =>
       ctx.db.insert("vehicles", { orgId: cell.orgId, vin: "OWNSEEDVIN0001", make: "Kia", model: "Rio", year: 2022, mileage: 1, color: "Red", fuelType: "Gasoline", transmission: "Automatic", sellingPrice: 1, status: "AVAILABLE" }),
     );
@@ -481,6 +484,6 @@ describe("resolveDomain and createPublicLead: a mismatched settings or snapshot 
     const preview = await cell.as.query(api.websites.preview, { orgId: cell.orgId });
     expect(JSON.stringify(preview)).toContain("OWN PREVIEW HERO");
     expect(preview.previewedBy).toBe(cell.actorUserId);
-    expectNoRivalRow(preview, cell, "preview");
+    expectNoRival(preview, cell, "preview");
   });
 });
