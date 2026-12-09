@@ -1,0 +1,56 @@
+{
+  "id": "forward-set-off-after-the-receipt-no-correction-and-overview-states-it",
+  "fingerprint": "f70c984088205275929b0d7c0b3c8997a9e893f6254aceeee37eed69f15a3b42",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "onBooksMethod": "SET_OFF",
+        "transferConfirmed": true,
+        "financierReceivedMinor": 10700000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "header.correctionShown",
+      "value": false
+    },
+    {
+      "observable": "strip.receivedMinor",
+      "value": 10700000
+    },
+    {
+      "observable": "overview.received.setOffMinor",
+      "value": 1200000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1068: no correction is offered, the strip says received, and the overview's received figure states the set-off"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/useDealForwardActions.ts",
+    "components/applications/cockpit/DealCockpitView.tsx",
+    "components/applications/cockpit/DealFinancialOverview.tsx",
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "forward-set-off-offer-gated-on-a-closed-deal-with-the-payment-due",
+  "fingerprint": "7efa35c439c99ba117a8300c89c89798608ef4573e1266f36f7085be237a6913",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "status": "CLOSED",
+        "forwardState": "DUE"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "status": "APPROVED",
+        "forwardState": "DUE"
+      }
+    },
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "status": "CLOSED",
+        "forwardState": "SETTLED",
+        "onBooksMethod": "CASH"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "setOffOffer.shownWhenClosedAndDue",
+      "value": true
+    },
+    {
+      "observable": "setOffOffer.shownWhenNotClosed",
+      "value": false
+    },
+    {
+      "observable": "setOffOffer.shownWhenPaidInCash",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1068: offered when CLOSED and DUE; not when the deal is not closed, nor when the payment is on the books in cash"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/forwardSetOffFigures.ts",
+    "components/applications/cockpit/DealPreRailNotices.tsx",
+    "components/applications/cockpit/DealCockpitView.tsx"
+  ]
+}
