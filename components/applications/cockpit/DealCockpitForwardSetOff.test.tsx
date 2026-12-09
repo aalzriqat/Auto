@@ -355,4 +355,28 @@ describe("SCRUM-1068: the set-off is offered only on a closed deal whose payment
     expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
     expect(screen.queryByTestId("deal-set-off-on-books")).toBeNull();
   });
+
+  test("SCRUM-1122: the cash payment to the finance company is not offered while a set-off request awaits approval", () => {
+    renderCockpit(cockpit({ stages: dueStages, forward: due }));
+    expect(screen.getByTestId("deal-next-step-action").textContent).toBe("RecordForwardToFinanceCompany");
+    cleanup();
+
+    const pendingForwardSetOff = {
+      requestId: "req_1",
+      amountMinor: F,
+      currency: "JOD",
+      adviceReference: "ADV-77",
+      reason: "net funding",
+      requestedByName: "Sami",
+      requestedAt: Date.UTC(2026, 11, 8, 9, 30),
+      viewerIsRequester: false,
+      viewerMayApprove: true,
+    };
+    renderCockpit(cockpit({ stages: dueStages, forward: due, pendingForwardSetOff }));
+    const step = screen.getByTestId("deal-next-step");
+    expect(within(step).queryByTestId("deal-next-step-action")).toBeNull();
+    expect(within(step).getByText("ForwardSetOffPendingReason")).toBeTruthy();
+    // The set-off strip, with its own approve and withdraw, is the way forward.
+    expect(within(screen.getByTestId("deal-set-off-pending")).getByTestId("deal-set-off-approve")).toBeTruthy();
+  });
 });

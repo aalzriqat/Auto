@@ -1,0 +1,51 @@
+{
+  "id": "forward-cash-payment-not-offered-while-a-set-off-awaits-approval",
+  "fingerprint": "cfc65405707ef8e5cbc66070eaaf9987e36a8b2acdf66ca620b00cfb86486c83",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.render",
+      "input": {
+        "status": "CLOSED",
+        "forwardState": "DUE",
+        "setOffRequestPending": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "nextStep.recordForwardOffered",
+      "value": false
+    },
+    {
+      "observable": "nextStep.reasonKey",
+      "value": "ForwardSetOffPendingReason"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1122: the cash payment to the finance company is not offered while a set-off request awaits approval"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/dealClosingWorkflow.ts",
+    "components/applications/cockpit/financedDealWorkflow.ts",
+    "lib/i18n/domains/sales/dealStages.ts"
+  ]
+}

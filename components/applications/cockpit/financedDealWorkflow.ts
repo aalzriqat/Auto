@@ -194,6 +194,7 @@ export function buildFinancedDealWorkflow({
       chequeDisbursementBlockKey,
       forwardBlocksTransfer: forwardActions.blocksTransfer,
       forward: deal.forward,
+      setOffPending: "pendingForwardSetOff" in deal && deal.pendingForwardSetOff != null,
       disbursementDenominationBlock,
       disbursementDenominationDetail,
       canConfirmDisbursement,
