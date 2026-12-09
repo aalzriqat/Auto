@@ -168,10 +168,30 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     await refusedOnFableRoute(options);
   });
 
+  // Owner ruling 2026-12-09 (SCRUM-1129): review seats run at medium; high stays valid for reviews already certified.
+  test.each(["medium", "high"])("accepts Seat 2 effort %s when the signed report says the same", async (effort) => {
+    const result = await run({ body: bodyOf({ "Seat 2 effort": effort }), fableReport: { effort: `Local Claude effort: ${effort}` } });
+    expect(result.lines.join("\n")).toContain("section present and consistent");
+    expect(result.exitCode).toBe(0);
+  });
+
   test.each([
-    ["medium", "medium"], ["low", "low"], ["xhigh", "xhigh"], ["max", "max"], ["high-ish", "high-ish"],
-  ])("refuses Seat 2 effort %s", async (_name, effort) => {
-    await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": effort }) });
+    ["medium declared, high signed", "medium", "high"],
+    ["high declared, medium signed", "high", "medium"],
+    ["medium declared, low signed", "medium", "low"],
+  ])("refuses a declared and signed effort mismatch (%s)", async (_name, declared, signed) => {
+    await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": declared }), fableReport: { effort: `Local Claude effort: ${signed}` } });
+  });
+
+  test.each([
+    ["low", "low"], ["xhigh", "xhigh"], ["max", "max"], ["high-ish", "high-ish"], ["medium-ish", "medium-ish"],
+  ])("refuses Seat 2 effort %s even when the signed report says the same", async (_name, effort) => {
+    await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": effort }), fableReport: { effort: `Local Claude effort: ${effort}` } });
+  });
+
+  test("the effort refusal names medium or high", async () => {
+    const text = (await run({ body: bodyOf({ "Seat 2 effort": "xhigh" }) })).lines.join("\n");
+    expect(text).toContain("medium or high");
   });
 
   test.each([
@@ -191,7 +211,7 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     ["contributor author", { association: "CONTRIBUTOR" }],
     ["report names Opus 5.5", { fableReport: { model: "Local Claude model: claude-opus-5-5" } }],
     ["report names another Fable version", { fableReport: { model: "Local Claude model: claude-fable-5-3" } }],
-    ["report effort other than high", { fableReport: { effort: "Local Claude effort: medium" } }],
+    ["report effort that differs from the declared high", { fableReport: { effort: "Local Claude effort: medium" } }],
     ["report from another session", { fableReport: { session: `Local Claude session: ${opus}` } }],
     ["verdict other than CERTIFY", { fableReport: { verdict: "Local Claude verdict: CHANGES_REQUESTED" } }],
     ["missing session line", { fableReport: { session: null } }],
@@ -227,8 +247,8 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
 
   test("a refusal prints the lines the Fable Seat 2 route needs", async () => {
     const text = (await run({ association: "NONE" })).lines.join("\n");
-    for (const needle of ["Seat 2 model: claude-fable-5-2", "Seat 2 session: local:", "Seat 2 effort: high", "Seat 2 review:", "Seat 2 SHA:",
-      "Local Claude session:", "Local Claude model: claude-fable-5-2", "Local Claude effort: high", "Local Claude SHA:",
+    for (const needle of ["Seat 2 model: claude-fable-5-2", "Seat 2 session: local:", "Seat 2 effort: medium or high", "Seat 2 review:", "Seat 2 SHA:",
+      "Local Claude session:", "Local Claude model: claude-fable-5-2", "Local Claude effort: <the same effort as Seat 2 effort>", "Local Claude SHA:",
       "Local Claude verdict: CERTIFY", "Signed:", "2026-12-25", "SCRUM-1042"]) expect(text).toContain(needle);
   });
 
