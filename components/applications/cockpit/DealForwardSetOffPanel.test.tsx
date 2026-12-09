@@ -123,6 +123,24 @@ describe("SCRUM-1068 set-off section", () => {
     expect(screen.getByTestId("deal-set-off-pending")).toBeTruthy();
   });
 
+  test("SCRUM-1122: no set-off is offered once the finance company's payment is confirmed", () => {
+    renderSection(dueDeal());
+    expect(screen.getByTestId("deal-set-off-offer")).toBeTruthy();
+    cleanup();
+    // The server refuses it too (FORWARD_SET_OFF_DISBURSED); the screen must not offer a request it will refuse.
+    renderSection(dueDeal({ transferConfirmed: true }));
+    expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
+  });
+
+  test("SCRUM-1122: no set-off is offered on a deal whose forward plan predates version 2", () => {
+    renderSection(dueDeal());
+    expect(screen.getByTestId("deal-set-off-offer")).toBeTruthy();
+    cleanup();
+    // The server refuses it too (FORWARD_SET_OFF_PLAN_UNSUPPORTED).
+    renderSection(dueDeal({ planV2: false }));
+    expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
+  });
+
   test("SCRUM-1068: approve is hidden for the requester, who may still cancel", () => {
     renderSection({ ...dueDeal(), pendingForwardSetOff: pendingRequest({ viewerIsRequester: true, viewerMayApprove: false }) });
     const strip = screen.getByTestId("deal-set-off-pending");

@@ -1,0 +1,46 @@
+{
+  "id": "forward-set-off-not-offered-on-a-plan-before-v2",
+  "fingerprint": "fad6d581cc5acd332138c81da60c15f83fd4ebbda205a581ad8e2aaee817a83f",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "forwardSetOff.section.render",
+      "input": {
+        "status": "CLOSED",
+        "forwardState": "DUE",
+        "planV2": false
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "setOffOffer.shown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: no set-off is offered on a deal whose forward plan predates version 2"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/forwardSetOffFigures.ts",
+    "components/applications/cockpit/DealForwardSetOffSection.tsx"
+  ]
+}
