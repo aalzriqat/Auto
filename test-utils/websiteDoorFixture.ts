@@ -37,6 +37,20 @@ export type PlanSpec =
 
 export type DoorCell = Awaited<ReturnType<typeof seedWebsiteCell>>;
 
+/** What rivalFootprint needs: the harness and the ids of the rival's seeded rows. */
+type FootprintSource = {
+  t: WebsiteTest;
+  rivalOrgId: string;
+  rivalSettingsId: string;
+  rivalSnapshotId: string;
+  rivalCustomerId: string;
+  rivalVehicleId: string;
+  rivalOwnerId: string;
+  foreignEntryId: string;
+  foreignBranchId: string;
+  foreignFinanceCompanyId: string;
+};
+
 export const HOST = "premiumcars.autoflowdealer.com";
 
 /** The visitor submitLead sends; the rival dealership holds a customer and blocklist entries with the same values. */
@@ -200,6 +214,16 @@ export async function seedWebsiteCell(
         createdAt: Date.now(),
       });
     }
+    // The rival's profile: the public projection reads orgSettings by org, so a lost org term shows these values.
+    await ctx.db.insert("orgSettings", {
+      orgId: rivalOrgId,
+      currency: "JOD",
+      currencySymbol: "JD",
+      enabledPaymentTypes: ["CASH"],
+      dealershipName: "Rival Motors",
+      dealershipPhone: "+962700000000",
+      dealershipAddress: "Zarqa",
+    });
     const foreignBranchId = await ctx.db.insert("branches", { orgId: rivalOrgId, name: "Rival branch", isActive: true });
     // The rival's route for the contact form sends its leads to its own branch.
     await ctx.db.insert("websiteLeadRouting", {
@@ -278,6 +302,10 @@ export async function seedWebsiteCell(
     return userId;
   });
 
+  // Taken BEFORE any bootstrap write: the bootstrap's own saveDraft runs the same code a door under test
+  // runs, so a footprint taken after it could not see that code touch the rival (SCRUM-1126 round 4, F2).
+  const seedFootprint = await rivalFootprint({ t, ...ids });
+
   const asSeedOwner = t.withIdentity({ subject: "wd_seed_owner" });
   if (options.bootstrap !== false) {
     await asSeedOwner.mutation(api.websites.startSetup, { orgId: ids.orgId });
@@ -301,7 +329,7 @@ export async function seedWebsiteCell(
     WebsiteTest,
     "query" | "mutation" | "action"
   >;
-  return { t, as, asSeedOwner, actorUserId, entryId, ...ids };
+  return { t, as, asSeedOwner, actorUserId, entryId, seedFootprint, ...ids };
 }
 
 /** Puts the dealership on a plan, or removes or lapses its subscription. */
@@ -383,7 +411,7 @@ export async function snapshotEverything(t: WebsiteTest) {
  * before and after a call, equal text means the call neither wrote the rival's rows nor
  * created any row that points at them (a lead, task or note linked to the rival's customer).
  */
-export async function rivalFootprint(cell: DoorCell): Promise<string> {
+export async function rivalFootprint(cell: FootprintSource): Promise<string> {
   const ids = [
     cell.rivalOrgId,
     cell.rivalSettingsId,

@@ -1,0 +1,42 @@
+{
+  "id": "save-draft-from-a-dealership-without-setup-never-demotes-a-rival-primary-domain",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "websites.saveDraft",
+      "input": {
+        "setup": "NONE",
+        "subdomainSlug": "NEW_NAME"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "rival.rows",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-70",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "saveDraft | existingPrimary: choosing a subdomain from a dealership with no setup never demotes the rival's primary domain"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "5cfa0338003b2819fefce49725300558bfe9e26106cd8665246dee8f9d3917cf"
+}

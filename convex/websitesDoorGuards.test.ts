@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
+import { SETUP_REQUIRED_DOORS } from "../test-utils/websiteDoorCoverage";
 import { DRIVERS } from "../test-utils/websiteDoorDrivers";
 import {
   HOST,
@@ -129,6 +130,8 @@ describe("saveDraft: finance company and site status", () => {
     await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, subdomainSlug: "premiumcarsamman" });
     const rows = await cell.t.run((ctx) => ctx.db.query("websiteDomains").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).collect());
     expect(rows.filter((row) => row.isPrimary).map((row) => row.domain)).toEqual(["premiumcarsamman.autoflowdealer.com"]);
+    // The rival's primary domain is neither demoted nor linked to: its rows are byte-identical to before ANY setup.
+    expect(await rivalFootprint(cell)).toBe(cell.seedFootprint);
   });
 });
 
@@ -185,7 +188,7 @@ describe("startSetup, checkSubdomain, searchDomain and purchaseDomain: existing 
     const cell = await owner();
     await cell.as.mutation(api.websites.purchaseDomain, { orgId: cell.orgId, domain: "ourdealer.com" });
     const again = await refusalOfPurchase(cell, "ourdealer.com");
-    expect(again?.message ?? "").not.toBe("This domain is already assigned to another dealership.");
+    expect(again, "a repeat purchase of the dealership's own domain is accepted, with no refusal at all").toBeNull();
   });
 });
 
@@ -230,15 +233,21 @@ describe("a dealership whose setup is missing or incomplete", () => {
     expect(JSON.stringify(status)).not.toContain(cell.rivalSettingsId);
   });
 
+  test("saveDraft | existingPrimary: choosing a subdomain from a dealership with no setup never demotes the rival's primary domain", async () => {
+    const cell = await owner(false);
+    await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, subdomainSlug: "freshdealer" });
+    expect(await rivalFootprint(cell)).toBe(cell.seedFootprint);
+  });
+
   test("saveDraft | settings: a dealership with no setup yet gets its own settings row and the rival's is untouched", async () => {
     const cell = await owner(false);
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, heroTitle: "Fresh start" });
     expect((await settingsOf(cell)).heroTitle).toBe("Fresh start");
     expect(await rivalFootprint(cell)).toBe(before);
   });
 
-  for (const door of ["purchaseDomain", "publish", "unpublish", "preview"] as const) {
+  for (const door of SETUP_REQUIRED_DOORS) {
     test(`${door} | settings: a dealership that never started its setup is refused and nothing is written`, async () => {
       const cell = await owner(false);
       await expectRefusedNothingWritten(cell, () => DRIVERS[door].run(cell), `${door} without setup`, "Create the website setup first.", registrarSpies);
@@ -251,6 +260,7 @@ describe("a dealership whose setup is missing or incomplete", () => {
     const rows = await cell.t.run((ctx) => ctx.db.query("websiteDomains").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).collect());
     expect(rows.filter((row) => row.isPrimary).map((row) => row._id)).toEqual([bought]);
     expect(rows.length).toBeGreaterThan(1);
+    expect(await rivalFootprint(cell)).toBe(cell.seedFootprint);
   });
 
   test("publish | primaryDomain: a setup with no website address is refused and nothing is written", async () => {

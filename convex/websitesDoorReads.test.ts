@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
 import { platformDomainForSlug } from "./websiteConfig";
-import { DRIVERS } from "../test-utils/websiteDoorDrivers";
+import { DRIVERS, driverRuns } from "../test-utils/websiteDoorDrivers";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import {
   HOST,
@@ -79,11 +79,13 @@ function expectNoRivalRow(result: unknown, cell: DoorCell, label: string) {
 describe("website doors: the rival dealership is never read into a result or written", () => {
   for (const door of WEBSITE_DOOR_TABLE.filter((row) => row.permissions.length > 0).map((row) => row.door)) {
     test(`${door} | reads and writes only this dealership's rows; the rival's rows are byte-identical afterwards`, async () => {
-      const cell = await owner(DRIVERS[door].bootstrap);
-      const before = await rivalFootprint(cell);
-      const result = await DRIVERS[door].run(cell);
-      expectNoRivalRow(result, cell, door);
-      expect(await rivalFootprint(cell), `${door}: the rival's rows changed`).toBe(before);
+      // One cell per argument shape: each shape reaches its own writes, and the footprint is the one taken before any setup.
+      for (const [shape, run] of driverRuns(DRIVERS[door])) {
+        const cell = await owner(DRIVERS[door].bootstrap);
+        const result = await run(cell);
+        expectNoRivalRow(result, cell, `${door} | ${shape}`);
+        expect(await rivalFootprint(cell), `${door} | ${shape}: the rival's rows changed`).toBe(cell.seedFootprint);
+      }
     });
   }
 });
@@ -144,7 +146,7 @@ describe("getStatus: each read returns this dealership's rows only", () => {
 describe("startSetup and saveDraft: rows with the same key as the rival's are this dealership's own", () => {
   test("startSetup | settings, sections and routing reads: creates this dealership's setup beside the rival's and leaves the rival's untouched", async () => {
     const cell = await owner(false);
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     const settingsId = await cell.as.mutation(api.websites.startSetup, { orgId: cell.orgId });
     expect(settingsId).not.toBe(cell.rivalSettingsId);
     const own = await cell.t.run(async (ctx) => ({
@@ -160,7 +162,7 @@ describe("startSetup and saveDraft: rows with the same key as the rival's are th
 
   test("saveDraft | sections and routing reads: patches this dealership's rows for a key the rival also holds, never the rival's", async () => {
     const cell = await owner();
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     await cell.as.mutation(api.websites.saveDraft, {
       orgId: cell.orgId,
       sections: [{ sectionKey: "forms.contact", enabled: true }],
@@ -178,7 +180,7 @@ describe("startSetup and saveDraft: rows with the same key as the rival's are th
 
   test("saveDraft | settings read: edits this dealership's settings row, never the rival's", async () => {
     const cell = await owner();
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     await cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, heroTitle: "Our own hero" });
     const settingsId = await ownSettingsId(cell);
     expect((await cell.t.run((ctx) => ctx.db.get(settingsId)))?.heroTitle).toBe("Our own hero");
@@ -201,7 +203,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
     const cell = await publishedDealer(MODULES);
     const linkedBefore = await linkedToRivalCustomer(cell);
     expect(linkedBefore.length, "the rival customer, its lead and its task must be there to be protected").toBeGreaterThanOrEqual(3);
-    const footprintBefore = await rivalFootprint(cell);
+    const footprintBefore = cell.seedFootprint;
     const { leadId } = await submitLead(cell, contactOnly(field));
     const lead = await cell.t.run((ctx) => ctx.db.get(leadId));
     const customer = await cell.t.run((ctx) => ctx.db.get(lead!.customerId));
@@ -225,7 +227,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
     const ownCustomerId = await cell.t.run((ctx) =>
       ctx.db.insert("customers", { orgId: cell.orgId, firstName: "Lina", lastName: "Saleh", email: VISITOR.email }),
     );
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     const { leadId } = await submitLead(cell);
     expect((await cell.t.run((ctx) => ctx.db.get(leadId)))?.customerId).toBe(ownCustomerId);
     expect(await rivalFootprint(cell)).toBe(before);
@@ -277,7 +279,7 @@ describe("createPublicLead: the visitor's email, phone and WhatsApp also belong 
 describe("blocklist: the rival's entries are never matched, merged into or listed", () => {
   test("addLeadBlocklistEntry | blocklist read: a value the rival already blocks is added for this dealership as its own entry, never merged into the rival's", async () => {
     const cell = await owner();
-    const before = await rivalFootprint(cell);
+    const before = cell.seedFootprint;
     const entryId = await cell.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: cell.orgId, kind: "email", value: VISITOR.email });
     expect((await cell.t.run((ctx) => ctx.db.get(entryId)))?.orgId).toBe(cell.orgId);
     expect(await rivalFootprint(cell)).toBe(before);

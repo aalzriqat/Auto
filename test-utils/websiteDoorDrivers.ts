@@ -7,7 +7,27 @@
 import { api } from "../convex/_generated/api";
 import type { DoorCell } from "./websiteDoorFixture";
 
-export type Driver = { bootstrap?: boolean; run: (cell: DoorCell) => Promise<unknown> };
+export type Driver = {
+  bootstrap?: boolean;
+  run: (cell: DoorCell) => Promise<unknown>;
+  /**
+   * Further calls with a different argument SHAPE: one with every optional argument filled, and a minimal
+   * one for each optional argument that selects a different code path. A path that runs before the
+   * permission check is reached only by its own shape (SCRUM-1126 round 4, F1), so the refusal and the
+   * rival-untouched cross products run every shape, not only `run`.
+   */
+  variants?: Record<string, (cell: DoorCell) => Promise<unknown>>;
+};
+
+/** `run` and every variant of a door, named. */
+export function driverRuns(driver: Driver): Array<[string, (cell: DoorCell) => Promise<unknown>]> {
+  return [["default", driver.run], ...Object.entries(driver.variants ?? {})];
+}
+
+const saveDraftWith = (c: DoorCell, extra: Record<string, unknown>) =>
+  c.as.mutation(api.websites.saveDraft, { orgId: c.orgId, ...extra });
+const SECTIONS = [{ sectionKey: "forms.contact", enabled: true }];
+const ROUTING = [{ formType: "contact", createTask: false, notifyByEmail: true, notifyByWhatsApp: false }];
 
 export const DRIVERS: Record<string, Driver> = {
   getStatus: { run: (c) => c.as.query(api.websites.getStatus, { orgId: c.orgId }) },
@@ -18,7 +38,38 @@ export const DRIVERS: Record<string, Driver> = {
   searchDomain: {
     run: (c) => c.as.mutation(api.websites.searchDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
   },
-  saveDraft: { run: (c) => c.as.mutation(api.websites.saveDraft, { orgId: c.orgId, heroTitle: "New hero" }) },
+  saveDraft: {
+    run: (c) => saveDraftWith(c, { heroTitle: "New hero" }),
+    variants: {
+      "sections only": (c) => saveDraftWith(c, { sections: SECTIONS }),
+      "routing only": (c) => saveDraftWith(c, { routing: ROUTING }),
+      "subdomain only": (c) => saveDraftWith(c, { subdomainSlug: "freshdealer" }),
+      "purchased domain only": (c) => saveDraftWith(c, { purchasedDomain: "freshdealer.com" }),
+      "finance company cleared only": (c) => saveDraftWith(c, { activeFinanceCompanyId: null }),
+      "theme and languages only": (c) =>
+        saveDraftWith(c, { primaryColor: "#112233", themeConfig: { a: 1 }, defaultLanguage: "ar", supportedLanguages: ["ar"] }),
+      "no optional argument": (c) => saveDraftWith(c, {}),
+      "every optional argument filled": (c) =>
+        saveDraftWith(c, {
+          subdomainSlug: "freshdealer",
+          purchasedDomain: "freshdealer.com",
+          templateId: "modern-showroom",
+          defaultLanguage: "ar",
+          supportedLanguages: ["en", "ar"],
+          primaryColor: "#112233",
+          secondaryColor: "#445566",
+          logoUrl: "https://example.com/logo.png",
+          heroTitle: "Filled hero",
+          heroSubtitle: "Filled subtitle",
+          heroBadgeText: "Filled badge",
+          slogan: "Filled slogan",
+          activeFinanceCompanyId: null,
+          themeConfig: { a: 1 },
+          sections: SECTIONS,
+          routing: ROUTING,
+        }),
+    },
+  },
   purchaseDomain: {
     run: (c) => c.as.mutation(api.websites.purchaseDomain, { orgId: c.orgId, domain: "freshdealer.com" }),
   },

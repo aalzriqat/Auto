@@ -33,7 +33,7 @@ export const COVERAGE = new Map<string, Proof[]>();
 export const EXEMPT = new Map<string, string>();
 
 function cover(doors: string[], facts: string[], ...proofs: Proof[]): void {
-  for (const door of doors) for (const fact of facts) COVERAGE.set(`${door} | ${fact}`, proofs);
+  for (const door of doors) for (const fact of facts) COVERAGE.set(`${door} | ${fact}`, [...(COVERAGE.get(`${door} | ${fact}`) ?? []), ...proofs]);
 }
 function excuse(doors: string[], facts: string[], reason: string): void {
   for (const door of doors) for (const fact of facts) EXEMPT.set(`${door} | ${fact}`, reason);
@@ -44,6 +44,15 @@ const DISPLAY = "display or fallback value in a response; no access or lifecycle
 const FIXED = "a constant of the door's own default setup (not caller input), so the branch cannot differ between callers";
 const NO_ROUTE = "startSetup passes only its own default routes, which carry no assignee and no branch, so this branch cannot run from this door; saveDraft carries the caller's routes and is tested with a foreign assignee and branch";
 const EACH_DOOR = (door: string) => proof(READS, "${door} | reads and writes only this dealership's rows; the rival's rows are byte-identical afterwards", "DRIVERS[door]");
+
+/**
+ * Doors that run the public projection, and doors that need a setup row. The looped tests import these
+ * lists and the coverage below is generated from them, so dropping a door from a list removes its
+ * coverage and turns the census red (SCRUM-1126 round 4, B4).
+ */
+export const PROJECTION_DOORS = ["publish", "preview"] as const;
+export const SETUP_REQUIRED_DOORS = ["purchaseDomain", "publish", "unpublish", "preview"] as const;
+const PROJECTION = "convex/websitesDoorProjection.test.ts";
 
 // ─── getStatus ───────────────────────────────────────────────────────────────
 cover(["getStatus"], ["read websiteSettings:by_org[orgId]"], proof(READS, "getStatus | settings read: returns this dealership's settings row, never the rival's", "status()"));
@@ -95,7 +104,14 @@ cover(["saveDraft"], ["company.isActive"], proof(GUARDS, "saveDraft | company.is
 cover(["saveDraft"], ["company.orgId", "existing.orgId", "membership", "route.routeToBranchId", "branch", "branch.orgId", "read websiteDomains:by_domain[domain]", "read memberships:by_org_user[orgId,userId]"], DRAFT_REFUSALS);
 cover(["saveDraft"], ["existing"], proof(GUARDS, "saveDraft | existing: choosing this dealership's own subdomain again reuses its row instead of adding a second domain"));
 cover(["saveDraft"], ["validation.ok"], proof(GUARDS, "saveDraft | validation.ok: a reserved subdomain and an invalid custom domain are refused and nothing is written"));
-cover(["saveDraft"], ["existingPrimary.domain", "read websiteDomains:by_org_primary[isPrimary,orgId]"], proof(GUARDS, "saveDraft | existingPrimary.domain: choosing another subdomain demotes the old primary and promotes the new one"));
+cover(["saveDraft"], ["existingPrimary.domain"], proof(GUARDS, "saveDraft | existingPrimary.domain: choosing another subdomain demotes the old primary and promotes the new one"));
+// The read needs a rival primary domain that exists BEFORE any setup, so it is proven from a cell with no bootstrap and from every driver shape.
+cover(
+  ["saveDraft"],
+  ["read websiteDomains:by_org_primary[isPrimary,orgId]"],
+  proof(GUARDS, "saveDraft | existingPrimary: choosing a subdomain from a dealership with no setup never demotes the rival's primary domain"),
+  EACH_DOOR("saveDraft"),
+);
 cover(["saveDraft"], ["settings.status"], proof(GUARDS, "saveDraft | settings.status: a disabled site returns to draft when saved and an active site stays active"));
 cover(["saveDraft"], ["read websiteSettings:by_org[orgId]"], proof(READS, "saveDraft | settings read: edits this dealership's settings row, never the rival's"));
 cover(
@@ -103,6 +119,9 @@ cover(
   ["read websitePublishedSections:by_org_settings_section[orgId,sectionKey,websiteSettingsId]", "read websiteLeadRouting:by_org_settings_form[formType,orgId,websiteSettingsId]"],
   proof(READS, "saveDraft | sections and routing reads: patches this dealership's rows for a key the rival also holds, never the rival's"),
 );
+// A lost org term on the three-field indexes is not visible with consistent rows; it needs a row whose orgId disagrees with its settings link.
+cover(["saveDraft"], ["read websitePublishedSections:by_org_settings_section[orgId,sectionKey,websiteSettingsId]"], proof(PROJECTION, "saveDraft | section upsert read: a section row filed under the rival but linked to this settings row is not patched"));
+cover(["saveDraft"], ["read websiteLeadRouting:by_org_settings_form[formType,orgId,websiteSettingsId]"], proof(PROJECTION, "saveDraft | routing upsert read: a routing row filed under the rival but linked to this settings row is not patched"));
 excuse(["saveDraft"], ["section.sectionKey", "route.formType"], INPUT);
 
 // ─── publish, unpublish, preview ─────────────────────────────────────────────
@@ -110,6 +129,48 @@ cover(["publish"], ["primaryDomain.status"], proof(LEAD_STATE, "publish refuses 
 cover(["publish"], ["read websiteSettings:by_org[orgId]", "read websiteDomains:by_org_primary[isPrimary,orgId]"], EACH_DOOR("publish"));
 cover(["unpublish"], ["read websiteSettings:by_org[orgId]"], EACH_DOOR("unpublish"));
 cover(["preview"], ["read websiteSettings:by_org[orgId]"], proof(READS, "preview | settings read: previews this dealership's website, not the rival's"));
+
+// publish and preview run the public projection (convex/websiteProjection.ts), which the census follows (ADR 2026-12-09 b).
+const PROJECTED = (suffix: string) => proof(PROJECTION, `\${door} | projection ${suffix}`, "projectionOf(");
+cover([...PROJECTION_DOORS], ["read websiteDomains:by_org_primary[isPrimary,orgId]", "primaryDomain.domain", "websiteSettings.defaultSubdomain"], PROJECTED("primary domain read: the address served is this dealership's, never the rival's primary domain"));
+cover([...PROJECTION_DOORS], ["read websitePublishedSections:by_settings[websiteSettingsId]"], PROJECTED("sections read: a rival's later switch for a section never changes what this dealership publishes"));
+cover(
+  [...PROJECTION_DOORS],
+  ["read orgSettings:by_org[orgId]", "orgSettings.dealershipName", "organization.name", "orgSettings.dealershipPhone", "orgSettings.dealershipAddress"],
+  PROJECTED("orgSettings read: the profile is this dealership's, not the rival's profile, even when the rival's row is older"),
+);
+cover([...PROJECTION_DOORS], ["read branches:by_org[orgId]", "branchRow.isActive"], PROJECTED("branches read: only this dealership's active branches are published, never the rival's"));
+cover([...PROJECTION_DOORS], ["read vehicles:by_org_status[orgId,status]", "vehicleRow.isDeleted"], PROJECTED("vehicles read: only this dealership's available vehicles are published, never the rival's, and a deleted one is hidden"));
+cover(
+  [...PROJECTION_DOORS],
+  ["websiteSettings.activeFinanceCompanyId", "company", "company.isActive"],
+  PROJECTED("finance company: an inactive company is not published and an active one of this dealership is"),
+);
+cover(
+  [...PROJECTION_DOORS],
+  ["enabledSections", 'enabledSections["vehicle.trim"]', 'enabledSections["vehicle.mileage"]', 'enabledSections["vehicle.transmission"]', 'enabledSections["vehicle.fuelType"]', 'enabledSections["vehicle.exteriorColor"]', 'enabledSections["vehicle.price"]', "vehicleRow.trim", "publicVehicle.imageStorageIds.length", "publicVehicle.price"],
+  PROJECTED("switches: each vehicle field is published only when its switch is on, and unphotographed or unpriced vehicles hide on request"),
+);
+cover([...PROJECTION_DOORS], ['enabledSections["inventory.soldVehicles"]', 'enabledSections["vehicle.vinChassis"]', 'enabledSections["inventory.hideMissingPhotos"]', 'enabledSections["inventory.hideMissingPrice"]'], PROJECTED("switches: each vehicle field is published only when its switch is on, and unphotographed or unpriced vehicles hide on request"));
+excuse([...PROJECTION_DOORS], ["options.resolveImageUrls"], "the projection's own default (image URLs resolved); only the marketplace passes false, and it is not a website door");
+excuse([...PROJECTION_DOORS], ['enabledSections["vehicle.photos"]'], DISPLAY);
+cover(["checkSubdomain"], ["existing.orgId"], proof(TENANCY, "checkSubdomain | ${label} | reports another dealership's subdomain as taken and changes no domain"));
+excuse(["saveDraft"], ["validation.slug"], INPUT);
+cover(["resolveDomain", "createPublicLead"], ["settings.publishedSnapshotId"], proof(READS, "resolveDomain and createPublicLead | domain.publishedSnapshotId: the domain's own snapshot is served in preference to the settings row's"));
+cover(["submitPublicLead"], ["result.action"], proof(LEAD_ABUSE, "an unexpected action is refused and creates nothing"));
+cover(["createPublicLead"], ["rows"], proof(READS, "createPublicLead | blocklist read: entries the rival made for this visitor's email, mail domain and phone do not block this dealership's lead"));
+cover(["createPublicLead"], ["root.sections"], proof(GUARDS, "createPublicLead | sections[formSectionKey]: a form the published site switches off is refused and nothing is written"));
+cover(["createPublicLead"], ["existingLeads"], proof(READS, "createPublicLead | leads read: a rival lead that points at this customer is never taken as the duplicate"));
+excuse(
+  [...PROJECTION_DOORS],
+  [
+    "websiteSettings.primaryColor", "websiteSettings.secondaryColor", "websiteSettings.logoUrl", "orgSettings.logoStorageId", "orgSettings.primaryColor",
+    "websiteSettings.heroTitle", "websiteSettings.heroSubtitle", "websiteSettings.heroBadgeText", "websiteSettings.slogan",
+    "branchRow.address", "branchRow.phone", "company.insuranceRate", "company.commission", "company.includesCommissionInDebt",
+    "vehicleRow.imageIds", "vehicleRow.createdAt", "vehicleRow.inspectionStatus", "vehicleRow.accidentDisclosed", "vehicleRow.ownerCount", "vehicleRow.dealerGuarantee",
+  ],
+  DISPLAY,
+);
 
 // ─── resolveDomain ───────────────────────────────────────────────────────────
 const SNAPSHOT_ORG = proof(READS, "resolveDomain and createPublicLead | snapshot.orgId linkage: a snapshot filed under another dealership is not served and nothing is written");
@@ -155,7 +216,8 @@ cover(["createPublicLead"], ["lead.source"], proof(LEAD_ABUSE, "a different form
 cover(["createPublicLead"], ["lead.vehicleId"], proof(LEAD_ABUSE, "the same lead about a different vehicle is not a duplicate"));
 cover(["createPublicLead"], ["lead._creationTime"], proof(LEAD_ABUSE, "the same lead exactly one window later is still suppressed"));
 cover(["createPublicLead"], ["read websiteLeadBlocklist:by_org_kind_valueHash[kind,orgId,valueHash]"], proof(READS, "createPublicLead | blocklist read: entries the rival made for this visitor's email, mail domain and phone do not block this dealership's lead"));
-cover(["createPublicLead"], ["read websiteLeadRouting:by_org_settings_form[formType,orgId,websiteSettingsId]"], proof(READS, "createPublicLead | routing read: the lead follows this dealership's route for the form, not the rival's branch or task"));
+cover(["createPublicLead"], ["read websiteLeadRouting:by_org_settings_form[formType,orgId,websiteSettingsId]"], proof(PROJECTION, "createPublicLead | routing read: a route filed under the rival but linked to this settings row is not followed"));
+cover(["createPublicLead"], ["read websiteLeadRouting:by_org_settings_form[formType,orgId,websiteSettingsId]"], proof(READS,"createPublicLead | routing read: the lead follows this dealership's route for the form, not the rival's branch or task"));
 cover(["createPublicLead"], ["read customers:by_org_email[email,orgId]"], proof(READS, "createPublicLead | customers read by email: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("));
 cover(["createPublicLead"], ["read customers:by_org_phone[orgId,phone]"], proof(READS, "createPublicLead | customers read by phone: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("));
 cover(["createPublicLead"], ["read customers:by_org_whatsapp[orgId,whatsapp]"], proof(READS, "createPublicLead | customers read by whatsapp: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("));
@@ -171,12 +233,30 @@ cover(["createPublicLead"], ["block"], proof(LEAD_STATE, "an entry with no host 
 cover(["getStatus"], ["settings"], proof(GUARDS, "getStatus | settings: a dealership that never started its setup gets an empty status, not the rival's"));
 cover(["saveDraft"], ["settings"], proof(GUARDS, "saveDraft | settings: a dealership with no setup yet gets its own settings row and the rival's is untouched"));
 cover(["saveDraft"], ["settings.defaultSubdomain", "settings.activeDomainId"], proof(GUARDS, "saveDraft | settings.defaultSubdomain: saving without choosing an address keeps the chosen address and the active domain"));
-cover(["saveDraft"], ["existingPrimary"], proof(GUARDS, "saveDraft | existingPrimary.domain: choosing another subdomain demotes the old primary and promotes the new one"));
+cover(["saveDraft"], ["existingPrimary"], proof(GUARDS, "saveDraft | existingPrimary: choosing a subdomain from a dealership with no setup never demotes the rival's primary domain"));
 cover(["purchaseDomain"], ["existingPrimary"], proof(GUARDS, "purchaseDomain | existingPrimary: buying a domain demotes the old primary and makes the bought one primary"));
-for (const door of ["purchaseDomain", "publish", "unpublish", "preview"]) {
+for (const door of SETUP_REQUIRED_DOORS) {
   cover([door], ["settings"], proof(GUARDS, "${door} | settings: a dealership that never started its setup is refused and nothing is written", "DRIVERS[door]"));
 }
 cover(["publish"], ["primaryDomain"], proof(GUARDS, "publish | primaryDomain: a setup with no website address is refused and nothing is written"));
+
+// ─── branches on the caller's own arguments (round 4, B5) ─────────────────────
+const ORG_ARG = "the caller's org id: every comparison against it is an orgGuards fact, proven by the tenancy tests";
+excuse(["checkSubdomain", "searchDomain", "saveDraft", "addLeadBlocklistEntry"], ["args.orgId"], ORG_ARG);
+// Each optional argument of saveDraft selects its own path; the loop runs one driver shape per path, for the owner and for every refused caller.
+cover(["saveDraft"], ["args.activeFinanceCompanyId", "args.subdomainSlug", "args.purchasedDomain", "args.sections", "args.routing"], EACH_DOOR("saveDraft"));
+cover(
+  ["createPublicLead"],
+  ["args.email", "args.phone", "args.whatsapp"],
+  proof(READS, "createPublicLead | customers read by email: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("),
+  proof(READS, "createPublicLead | customers read by phone: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("),
+  proof(READS, "createPublicLead | customers read by whatsapp: the lead attaches to a customer of this dealership and the rival's customer and every row linked to it are byte-identical", "attachesToOwnCustomer("),
+);
+const FORM_FIELD = "optional field of the public form that is normalised, stored or used as a rate-limit key; it selects no access, tenancy or lifecycle decision";
+excuse(["submitPublicLead", "createPublicLead"], ["args.clientFingerprint"], FORM_FIELD);
+excuse(["createPublicLead"], ["args.clientIpHash", "args.contactKey", "args.lastName", "args.host", "args.preferredDate"], FORM_FIELD);
+cover(["addLeadBlocklistEntry"], ["args.host"], proof(TENANCY, "addLeadBlocklistEntry | ${label} | refuses the host ${host} that this dealership does not own"));
+excuse(["addLeadBlocklistEntry"], ["args.value", "args.kind", "args.expiresAt"], "shape of the blocklist entry itself (value, kind, expiry); the expiry boundary is follow-up SCRUM-1127");
 
 // ─── resolveOrgIdForHost ─────────────────────────────────────────────────────
 cover(["resolveOrgIdForHost"], ["domain.orgId", "read websiteDomains:by_domain[domain]"], proof(READS, "resolveOrgIdForHost | domain.orgId: names the dealership that owns each host"));

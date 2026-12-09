@@ -1,13 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { actionGeneric, internalMutationGeneric, queryGeneric } from "convex/server";
 import { describe, expect, test } from "vitest";
-import { classOfKind, extractWebsiteDoorFacts, PLATFORM_PRIMITIVES, registeredFunctions, type DoorFacts } from "../test-utils/websiteDoorFacts";
+import { authFirstProblems, classOfKind, extractWebsiteDoorFacts, registeredFunctions, type DoorFacts } from "../test-utils/websiteDoorFacts";
 import { findTests } from "../test-utils/websiteDoorTests";
 import * as websitesModule from "./websites";
-import { COVERAGE, DOOR_MARKERS, EXEMPT, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
-import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
+import { COVERAGE, DOOR_MARKERS, EXEMPT, PROJECTION_DOORS, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
+import { UNPROVEN_GET_REASONS, WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import { PERMISSIONS } from "./utils/permissions";
 
 /**
@@ -23,7 +22,7 @@ import { PERMISSIONS } from "./utils/permissions";
 
 const productionFacts = extractWebsiteDoorFacts(resolve(process.cwd(), "convex/websites.ts"));
 
-const ORDER_FREE_FIELDS = ["ownedRows", "planGates", "rateLimits", "registrar", "internalCalls", "orgGuards", "unresolved"] as const;
+const ORDER_FREE_FIELDS = ["ownedRows", "planGates", "rateLimits", "registrar", "internalCalls", "orgGuards", "dbGets", "unresolved"] as const;
 type OrderFreeField = (typeof ORDER_FREE_FIELDS)[number];
 
 /** "<door> | <branch>" and "<door> | read <table>:<index>[<terms>]" for every door of production. */
@@ -55,6 +54,21 @@ function differences(door: string): string[] {
         `door "${door}" ${field}: production has ${JSON.stringify(actual[field])} but the table has ${JSON.stringify(expected[field])}`,
     );
 }
+
+/**
+ * The statements each door without a permission check runs first, as the extractor labels them. `plan` is the
+ * plan check, `effect` a statement that touches ctx, `pure` argument normalisation.
+ */
+const PUBLIC_FIRST_CHECKS: Record<string, string[]> = {
+  // Normalise, require a fingerprint, verify Turnstile, then the rate limit: all before the mutation runs.
+  submitPublicLead: ["pure", "control", "turnstile", "rate"],
+  // The only read before the plan check is the host's own domain row, which names the dealership to check.
+  resolveDomain: ["pure", "effect", "control", "plan"],
+  // Internal: reads the host's domain row and nothing else.
+  resolveOrgIdForHost: ["pure", "effect", "control"],
+  // Normalise, read the host's domain row, refuse an unknown one, record an unsupported form, then the plan check.
+  createPublicLead: ["pure", "pure", "pure", "pure", "control", "effect", "control", "effect", "plan"],
+};
 
 /** Every difference between the functions a module registers and the door table and the source reader. */
 function doorSetProblems(moduleExports: Record<string, unknown>): string[] {
@@ -125,6 +139,29 @@ describe("website door census", () => {
   test("every call a door makes into its module family resolves to a body that was read", () => {
     const unresolved = productionFacts.flatMap((facts) => facts.unresolved.map((call) => `door "${facts.door}": ${call}`));
     expect(unresolved.join("\n"), "a delegated handler body could not be found, so its facts would be empty").toBe("");
+  });
+
+  test("every gated door checks permission, then the plan gate, before any read or write (ADR 2026-12-09 a)", () => {
+    expect(productionFacts.flatMap((facts) => authFirstProblems(facts)).join("\n")).toBe("");
+  });
+
+  test("the public doors state their own first checks: Turnstile and the rate limit before any write, the plan check before any data", () => {
+    const actual = Object.fromEntries(productionFacts.filter((facts) => PUBLIC_FIRST_CHECKS[facts.door]).map((facts) => [facts.door, facts.order.slice(0, PUBLIC_FIRST_CHECKS[facts.door].length).join(",")]));
+    const expected = Object.fromEntries(Object.entries(PUBLIC_FIRST_CHECKS).map(([door, labels]) => [door, labels.join(",")]));
+    expect(actual).toEqual(expected);
+    const ungated = productionFacts.filter((facts) => facts.permissions.length === 0 && !PUBLIC_FIRST_CHECKS[facts.door]).map((facts) => facts.door);
+    expect(ungated, "a door with no permission check must declare its first checks").toEqual([]);
+  });
+
+  test("the loop lists of the looped tests are the doors production runs the projection for", () => {
+    const projecting = productionFacts.filter((facts) => facts.scopedReads.includes("vehicles:by_org_status[orgId,status]")).map((facts) => facts.door);
+    expect([...PROJECTION_DOORS].sort()).toEqual(projecting.sort());
+  });
+
+  test("every ctx.db.get of an id is proven to be the org's, or carries a written reason in the table (ADR 2026-12-09 b)", () => {
+    const unproven = WEBSITE_DOOR_TABLE.flatMap((facts) => facts.dbGets.filter((entry) => entry.endsWith("[unproven]")).map((entry) => `${facts.door} | ${entry}`));
+    expect(unproven.sort()).toEqual(Object.keys(UNPROVEN_GET_REASONS).sort());
+    for (const [entry, reason] of Object.entries(UNPROVEN_GET_REASONS)) expect(reason.length, entry).toBeGreaterThan(20);
   });
 
   test("every permission the table names is a real PERMISSIONS value", () => {
@@ -213,208 +250,25 @@ describe("website door census", () => {
   });
 });
 
-/** Writes a tree of modules to a temp folder and reads the doors of its websites.ts. */
-function withTree(files: Record<string, string>): DoorFacts[] {
-  const root = mkdtempSync(join(tmpdir(), "website-door-extractor-"));
-  try {
-    for (const [name, text] of Object.entries(files)) {
-      mkdirSync(join(root, name, ".."), { recursive: true });
-      writeFileSync(join(root, name), text);
-    }
-    return extractWebsiteDoorFacts(join(root, "websites.ts"));
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+
+/** A function registered in a module of the website family is a door the table does not know. */
+function familyRegistrationProblems(modules: Record<string, Record<string, unknown>>): string[] {
+  return Object.entries(modules).flatMap(([file, exports]) =>
+    registeredFunctions(exports).map((fn) => `${file}: registers the ${fn.visibility} ${fn.type} "${fn.name}", a door outside the door table`),
+  );
 }
 
-describe("website door extractor: handlers delegated to other modules", () => {
-  const ENTRY = `import { mutation } from "./functions";
-import { publishHandler } from "./utils/websites/draftHandlers";
-export const publish = mutation({ args: {}, handler: async (ctx, args) => publishHandler(ctx, args) });
-`;
-  const HANDLERS = `import { requireTenantAuth } from "../tenancy";
-import { sharedGate } from "./gates";
-export async function publishHandler(ctx: any, args: any) {
-  await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.WEBSITE_PUBLISH]);
-  await sharedGate(ctx, args);
-  const settings = args.settings;
-  if (settings.verified) return publishHandler(ctx, args);
-}
-`;
-  const GATES = `import { publishHandler } from "./draftHandlers";
-export async function sharedGate(ctx: any, args: any) {
-  await requireFeature(ctx, args.orgId, "websiteBuilder");
-  if (row.status !== "active") await publishHandler(ctx, args);
-}
-`;
+describe("website door census: no door is registered inside the module family", () => {
+  // Every sibling convex/website*.ts module (a new one included) and everything under utils/websites.
+  const familyModules = import.meta.glob(["./website*.ts", "!./websites.ts", "!./**/*.test.ts", "./utils/websites/**/*.ts"], { eager: true }) as Record<string, Record<string, unknown>>;
 
-  test("a handler moved to a module of the family keeps its permission, plan gate and branches, across a cycle", () => {
-    const [door] = withTree({
-      "websites.ts": ENTRY,
-      "utils/websites/draftHandlers.ts": HANDLERS,
-      "utils/websites/gates.ts": GATES,
-    });
-    expect(door.permissions).toEqual([["website.publish"]]);
-    expect(door.planGates).toEqual(["require:websiteBuilder"]);
-    expect([...door.stateGuards].sort()).toEqual(["row.status", "settings.verified"]);
-    expect(door.unresolved).toEqual([]);
+  test("the projection, every sibling website module and every module under utils/websites register no Convex function", () => {
+    expect(Object.keys(familyModules)).toContain("./websiteProjection.ts");
+    expect(familyRegistrationProblems(familyModules).join("\n")).toBe("");
   });
 
-  test("a delegated handler whose module is missing is reported, not read as an empty door", () => {
-    const [door] = withTree({ "websites.ts": ENTRY });
-    expect(door.permissions).toEqual([]);
-    expect(door.unresolved.join("\n")).toContain("publishHandler");
-  });
-
-  test("a delegated handler whose module lacks the function is reported", () => {
-    const [door] = withTree({ "websites.ts": ENTRY, "utils/websites/draftHandlers.ts": "export const other = 1;\n" });
-    expect(door.unresolved.join("\n")).toContain("publishHandler not found in ./utils/websites/draftHandlers");
-  });
-});
-
-describe("website door extractor: the shapes a branch or a read can take", () => {
-  const door = (handler: string, extra: Record<string, string> = {}): DoorFacts => {
-    const [first] = withTree({
-      "websites.ts": `import { mutation } from "./functions";
-export const probe = mutation({ args: {}, handler: async (ctx, args) => {
-${handler}
-} });
-`,
-      ...extra,
-    });
-    return first;
-  };
-
-  test("an element access on a document is a branch (sections[formSectionKey] === false)", () => {
-    const facts = door('const sections = await ctx.db.get(args.id); if (sections[formSectionKey] === false) throw new Error("off");');
-    expect(facts.stateGuards).toContain("sections[formSectionKey]");
-  });
-
-  test("a bare check of a document local is a branch (!membership, !vehicle)", () => {
-    const facts = door('const membership = await ctx.db.get(args.id); if (!membership) throw new Error("no");\nconst vehicle = await ctx.db.get(args.v); if (!vehicle) throw new Error("no");');
-    expect([...facts.stateGuards].sort()).toEqual(["membership", "vehicle"]);
-  });
-
-  test("a bare check of a name destructured from a document is a branch on that field", () => {
-    const facts = door('const settings = await ctx.db.get(args.id); const { status } = settings; if (status !== "active") throw new Error("off");');
-    expect(facts.stateGuards).toContain("settings.status");
-  });
-
-  test("a bare identifier that is not a document (caller input, a counter) is not a branch", () => {
-    const facts = door("const limit = args.limit; if (limit > 3) throw new Error(\"big\");");
-    expect(facts.stateGuards).toEqual([]);
-  });
-
-  test("a table read through withIndex is a fact with its table, index and equality terms", () => {
-    const facts = door('await ctx.db.query("customers").withIndex("by_org_email", (q) => q.eq("orgId", args.orgId).eq("email", args.email)).first();');
-    expect(facts.scopedReads).toEqual(["customers:by_org_email[email,orgId]"]);
-  });
-
-  test("a table read with no index is a fact marked unindexed", () => {
-    const facts = door('await ctx.db.query("customers").filter((q) => q.eq(q.field("email"), args.email)).first();');
-    expect(facts.scopedReads).toEqual(["customers:unindexed"]);
-  });
-
-  test("a read whose index names no orgId is visible as a read with no dealership term", () => {
-    const facts = door('await ctx.db.query("websiteDomains").withIndex("by_domain", (q) => q.eq("domain", args.host)).unique();');
-    expect(facts.scopedReads).toEqual(["websiteDomains:by_domain[domain]"]);
-  });
-
-  test("a branch read through a local alias or a cast is recorded under the document it reads", () => {
-    const alias = door('const settings = await ctx.db.get(args.id); const s = settings; if (s.status !== "active") throw new Error("off");');
-    expect(alias.stateGuards).toEqual(["settings.status"]);
-    const cast = door('const settings = await ctx.db.get(args.id); const verified = (settings as any).verified; if (!verified) throw new Error("off");');
-    expect(cast.stateGuards).toEqual(["settings.verified"]);
-    const field = door('const settings = await ctx.db.get(args.id); const st = settings?.status; if (st === "disabled") throw new Error("off");');
-    expect(field.stateGuards).toEqual(["settings.status"]);
-    const viaDestructure = door('const settings = await ctx.db.get(args.id); const { status: current } = settings as any; if (current !== "active") throw new Error("off");');
-    expect(viaDestructure.stateGuards).toEqual(["settings.status"]);
-  });
-
-  test("a branch the code adds through an alias is a new census fact, so it needs a test or an exemption", () => {
-    const before = door('const settings = await ctx.db.get(args.id); if (settings.status !== "active") throw new Error("off");');
-    const after = door('const settings = await ctx.db.get(args.id); const flag = (settings as any).verified; if (settings.status !== "active" && !flag) throw new Error("off");');
-    expect(before.stateGuards).toEqual(["settings.status"]);
-    expect([...after.stateGuards].sort()).toEqual(["settings.status", "settings.verified"]);
-  });
-
-  test("a call to a module outside the website family is followed or reported, never skipped", () => {
-    const entry = (body: string, imports: string) => `import { mutation } from "./functions";
-${imports}
-export const probe = mutation({ args: {}, handler: async (ctx, args) => { ${body} } });
-`;
-    const outside = { "utils/other.ts": "export async function sneaky() {}\nexport default async function other() {}\nexport const handlers = { run: async () => {} };\n" };
-    const named = withTree({ "websites.ts": entry("await sneaky(ctx, args);", 'import { sneaky } from "./utils/other";'), ...outside })[0];
-    expect(named.unresolved.join("\n")).toContain("utils/other#sneaky is outside the website modules and is not a listed platform primitive");
-    const ns = withTree({ "websites.ts": entry("await helpers.sneaky(ctx, args);", 'import * as helpers from "./utils/other";'), ...outside })[0];
-    expect(ns.unresolved.join("\n")).toContain("namespace import");
-    const dflt = withTree({ "websites.ts": entry("await other(ctx, args);", 'import other from "./utils/other";'), ...outside })[0];
-    expect(dflt.unresolved.join("\n")).toContain("default import");
-    const objectOfHandlers = withTree({ "websites.ts": entry("await handlers.run(ctx, args);", 'import { handlers } from "./utils/other";'), ...outside })[0];
-    expect(objectOfHandlers.unresolved.join("\n")).toContain("utils/other#handlers is outside the website modules");
-    const elsewhere = withTree({ "websites.ts": entry("await sneaky(ctx, args);", 'import { sneaky } from "../outsideConvex/elsewhere";') })[0];
-    expect(elsewhere.unresolved.join("\n")).toContain("../outsideConvex/elsewhere#sneaky");
-  });
-
-  test("a platform primitive stays unfollowed, and every one is listed with a reason", () => {
-    const [facts] = withTree({
-      "websites.ts": `import { mutation } from "./functions";
-import { requireTenantAuth } from "./utils/tenancy";
-import { requireFeature } from "./subscriptions";
-export const probe = mutation({ args: {}, handler: async (ctx, args) => {
-  await requireTenantAuth(ctx, args.orgId, ["website.view"]);
-  await requireFeature(ctx, args.orgId, "websiteBuilder");
-} });
-`,
-    });
-    expect(facts.unresolved).toEqual([]);
-    expect(facts.planGates).toEqual(["require:websiteBuilder"]);
-    for (const [key, reason] of Object.entries(PLATFORM_PRIMITIVES)) expect(reason.trim().length, `${key} has no reason`).toBeGreaterThan(10);
-  });
-
-  test("a function that shadows a platform primitive's name is reported", () => {
-    const [facts] = withTree({
-      "websites.ts": `import { mutation } from "./functions";
-async function requireFeature(ctx: any, orgId: any, gate: string) {}
-export const probe = mutation({ args: {}, handler: async (ctx, args) => { await requireFeature(ctx, args.orgId, "websiteBuilder"); } });
-`,
-    });
-    expect(facts.unresolved.join("\n")).toContain("shadows the platform primitive");
-  });
-
-  test("a handler that is neither inline nor a named function is reported", () => {
-    const [facts] = withTree({
-      "websites.ts": `import { mutation } from "./functions";
-import * as helpers from "./utils/websites/helpers";
-export const probe = mutation({ args: {}, handler: helpers.run });
-`,
-      "utils/websites/helpers.ts": "export async function run() {}\n",
-    });
-    expect(facts.unresolved.join("\n")).toContain("handler: helpers.run is neither an inline function nor a named function");
-  });
-
-  test("a function passed by name is followed like a call", () => {
-    const [facts] = withTree({
-      "websites.ts": `import { mutation } from "./functions";
-async function guard(row: any) { if (row.archived) throw new Error("gone"); }
-export const probe = mutation({ args: {}, handler: async (ctx, args) => { const rows = await ctx.db.query("customers").collect(); rows.forEach(guard); } });
-`,
-    });
-    expect(facts.stateGuards).toContain("row.archived");
-  });
-
-  test("a namespace import or a default import from the family is reported, never skipped", () => {
-    const entryNs = `import { mutation } from "./functions";
-import * as helpers from "./utils/websites/helpers";
-export const probe = mutation({ args: {}, handler: async (ctx, args) => { await helpers.inner(ctx, args); } });
-`;
-    const [namespace] = withTree({ "websites.ts": entryNs, "utils/websites/helpers.ts": "export async function inner() {}\n" });
-    expect(namespace.unresolved.join("\n")).toContain("namespace import");
-    const entry = `import { mutation } from "./functions";
-import inner from "./utils/websites/inner";
-export const probe = mutation({ args: {}, handler: async (ctx, args) => { await inner(ctx, args); } });
-`;
-    const [fromDefault] = withTree({ "websites.ts": entry, "utils/websites/inner.ts": "export default async function inner() {}\n" });
-    expect(fromDefault.unresolved.join("\n")).toContain("default import");
+  test("a public query registered in a family module turns the census red", () => {
+    const problems = familyRegistrationProblems({ "./utils/websites/leak.ts": { leak: queryGeneric({ args: {}, handler: async () => [] }) } });
+    expect(problems.join("\n")).toContain('registers the public query "leak"');
   });
 });

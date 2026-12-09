@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import { domainRegistrarService } from "./domainRegistrar";
 import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import { PLANS } from "./utils/subscriptionFeatures";
-import { DRIVERS, type Driver } from "../test-utils/websiteDoorDrivers";
+import { DRIVERS, driverRuns, type Driver } from "../test-utils/websiteDoorDrivers";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import {
   changedTables,
@@ -84,8 +84,11 @@ function cellLabel(door: (typeof GATED_DOORS)[number], options: Cell): string {
 }
 
 async function runRefused(door: (typeof GATED_DOORS)[number], options: Cell, expected: { code?: string; message: string }) {
-  const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
-  await expectRefusedNothingWritten(cell, () => driverFor(door.door).run(cell), cellLabel(door, options), expected, registrarSpies);
+  // Every argument shape of the door is refused alike: a path that runs before the permission check is reached by its own shape only.
+  for (const [shape, run] of driverRuns(driverFor(door.door))) {
+    const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
+    await expectRefusedNothingWritten(cell, () => run(cell), `${cellLabel(door, options)} | ${shape}`, expected, registrarSpies);
+  }
 }
 
 async function runAllowed(door: (typeof GATED_DOORS)[number], options: Cell) {
