@@ -239,26 +239,39 @@ describe.skipIf(!GENERATE)("SCRUM-1068 set-off visual fixture", () => {
     write(locale, "overview", hosted(overview, "overview"));
 
     // 6. SCRUM-1122: while a set-off request awaits approval the next step names why the cash payment is not
-    // offered (no button), and the pending strip below carries approve and withdraw.
-    const nextStep = renderToStaticMarkup(
-      <>
-        <StageFocusRow
-          state="BLOCKED"
-          label={t("StageDisbursement")}
-          position={4}
-          total={6}
-          mirrorNote={false}
-          blocker={t("BlockerAwaitingForwardToFinanceCompany")}
-          action={{ actionKey: "RecordForwardToFinanceCompany", onStart: () => undefined, unavailableReasonKey: "ForwardSetOffPendingReason" }}
-          outstandingDocuments={[]}
-          t={t}
-        />
-        <DealForwardSetOffPanel {...props(locale, pendingProps)} />
-      </>,
-    );
-    expect(nextStep).not.toContain("deal-next-step-action");
-    expect(nextStep).toContain(table.ForwardSetOffPendingReason);
-    if (locale === "ar") expect(table.ForwardSetOffPendingReason).toMatch(ARABIC_LETTERS);
-    write(locale, "next-step-pending", hosted(nextStep, "next-step-pending"));
+    // offered (no button). The pending strip, with approve and cancel, comes FIRST, as on the real screen: it is
+    // one of the notices drawn above the stage rail, and the step sits below the rail.
+    // The approver's view, and the requester's, whose reason says another person approves (SCRUM-1122).
+    const nextStepViews = [
+      { id: "next-step-pending", reasonKey: "ForwardSetOffPendingReason", request: request(locale) },
+      {
+        id: "next-step-pending-requester",
+        reasonKey: "ForwardSetOffPendingRequesterReason",
+        request: request(locale, { viewerIsRequester: true, viewerMayApprove: false }),
+      },
+    ];
+    for (const view of nextStepViews) {
+      const nextStep = renderToStaticMarkup(
+        <>
+          <DealForwardSetOffPanel {...props(locale, { pending: { request: view.request, purchaseMinor: G } })} />
+          <StageFocusRow
+            state="BLOCKED"
+            label={t("StageDisbursement")}
+            position={4}
+            total={6}
+            mirrorNote={false}
+            blocker={t("BlockerAwaitingForwardToFinanceCompany")}
+            action={{ actionKey: "RecordForwardToFinanceCompany", onStart: () => undefined, unavailableReasonKey: view.reasonKey }}
+            outstandingDocuments={[]}
+            t={t}
+          />
+        </>,
+      );
+      expect(nextStep.indexOf("deal-set-off-pending"), view.id).toBeLessThan(nextStep.indexOf("deal-next-step"));
+      expect(nextStep, view.id).not.toContain("deal-next-step-action");
+      expect(table[view.reasonKey], `${locale} dictionary lacks ${view.reasonKey}`).toBeTruthy();
+      if (locale === "ar") expect(table[view.reasonKey]).toMatch(ARABIC_LETTERS);
+      write(locale, view.id, hosted(nextStep, view.id));
+    }
   }, 120_000);
 });
