@@ -8,6 +8,7 @@
  * offboarding member, a member of a suspended org, a disabled user, and a member
  * holding a given role.
  */
+import { expect } from "vitest";
 import { convexTestWithComponents } from "./convexTest";
 import { dbSnapshot } from "./dbSnapshot";
 import schema from "../convex/schema";
@@ -15,7 +16,8 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ALL_PERMISSIONS } from "../convex/utils/permissions";
 
-export type WebsiteTest = ReturnType<typeof convexTestWithComponents>;
+const newWebsiteTest = (modules: Modules) => convexTestWithComponents(schema, modules);
+export type WebsiteTest = ReturnType<typeof newWebsiteTest>;
 export type Modules = Record<string, () => Promise<unknown>>;
 
 export type CallerSpec =
@@ -34,22 +36,25 @@ export type PlanSpec =
 
 export type DoorCell = Awaited<ReturnType<typeof seedWebsiteCell>>;
 
-const NOW = () => Date.now();
+export const HOST = "premiumcars.autoflowdealer.com";
+
+/** The system owner role, as a caller. */
+export const OWNER: CallerSpec = { kind: "role", label: "owner", name: "OWNER", permissions: [], owner: true };
 
 export async function seedWebsiteCell(
   modules: Modules,
   options: { caller: CallerSpec; plan?: PlanSpec; bootstrap?: boolean },
 ) {
-  const t = convexTestWithComponents(schema, modules);
+  const t = newWebsiteTest(modules);
   const ids = await t.run(async (ctx) => {
-    const orgId = await ctx.db.insert("organizations", { name: "Premium Cars", createdAt: NOW() });
-    const rivalOrgId = await ctx.db.insert("organizations", { name: "Rival Motors", createdAt: NOW() });
+    const orgId = await ctx.db.insert("organizations", { name: "Premium Cars", createdAt: Date.now() });
+    const rivalOrgId = await ctx.db.insert("organizations", { name: "Rival Motors", createdAt: Date.now() });
     await ctx.db.insert("subscriptions", {
       orgId,
       plan: "enterprise",
       status: "active",
-      createdAt: NOW(),
-      updatedAt: NOW(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
     await ctx.db.insert("orgSettings", {
       orgId,
@@ -70,7 +75,6 @@ export async function seedWebsiteCell(
       });
     const seedOwnerId = await ctx.db.insert("users", { clerkId: "wd_seed_owner", email: "seed-owner@example.com" });
     await ctx.db.insert("memberships", { orgId, userId: seedOwnerId, roleId: await ownerRole(orgId) });
-
     const rivalOwnerId = await ctx.db.insert("users", { clerkId: "wd_rival_owner", email: "rival-owner@example.com" });
     await ctx.db.insert("memberships", {
       orgId: rivalOrgId,
@@ -87,8 +91,8 @@ export async function seedWebsiteCell(
       templateId: "modern-showroom",
       defaultLanguage: "en",
       supportedLanguages: ["en", "ar"],
-      createdAt: NOW(),
-      updatedAt: NOW(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
     await ctx.db.insert("websiteDomains", {
       orgId: rivalOrgId,
@@ -101,8 +105,8 @@ export async function seedWebsiteCell(
       dnsStatus: "configured",
       sslStatus: "active",
       autoRenew: false,
-      createdAt: NOW(),
-      updatedAt: NOW(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
     await ctx.db.insert("websiteDomains", {
       orgId: rivalOrgId,
@@ -115,14 +119,14 @@ export async function seedWebsiteCell(
       dnsStatus: "configured",
       sslStatus: "active",
       autoRenew: true,
-      createdAt: NOW(),
-      updatedAt: NOW(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
     const foreignEntryId = await ctx.db.insert("websiteLeadBlocklist", {
       orgId: rivalOrgId,
       kind: "email",
       valueHash: "f".repeat(64),
-      createdAt: NOW(),
+      createdAt: Date.now(),
     });
     const foreignBranchId = await ctx.db.insert("branches", { orgId: rivalOrgId, name: "Rival branch", isActive: true });
     const foreignFinanceCompanyId = await ctx.db.insert("financeCompanies", {
@@ -134,7 +138,7 @@ export async function seedWebsiteCell(
       isActive: true,
     });
 
-    return { orgId, rivalOrgId, seedOwnerId, rivalOwnerId, foreignEntryId, foreignBranchId, foreignFinanceCompanyId };
+    return { orgId, rivalOrgId, rivalOwnerId, foreignEntryId, foreignBranchId, foreignFinanceCompanyId };
   });
 
   const caller = options.caller;
@@ -190,22 +194,12 @@ export async function seedWebsiteCell(
       orgId: ids.orgId,
       kind: "email",
       valueHash: "a".repeat(64),
-      createdAt: NOW(),
+      createdAt: Date.now(),
     }),
   );
 
   // The plan is changed AFTER the bootstrap, which itself needs the website plan.
-  const plan = options.plan ?? { kind: "plan", plan: "enterprise" };
-  await t.run(async (ctx) => {
-    const subscription = await ctx.db
-      .query("subscriptions")
-      .withIndex("by_org", (q) => q.eq("orgId", ids.orgId))
-      .unique();
-    if (!subscription) return;
-    if (plan.kind === "noSubscription") await ctx.db.delete(subscription._id);
-    else if (plan.kind === "expired") await ctx.db.patch(subscription._id, { status: "expired" });
-    else await ctx.db.patch(subscription._id, { plan: plan.plan });
-  });
+  await setPlan(t, ids.orgId, options.plan ?? { kind: "plan", plan: "enterprise" });
 
   if (caller.kind === "suspendedOrg") await t.run((ctx) => ctx.db.patch(ids.orgId, { suspended: true }));
 
@@ -214,6 +208,71 @@ export async function seedWebsiteCell(
     "query" | "mutation" | "action"
   >;
   return { t, as, asSeedOwner, actorUserId, entryId, ...ids };
+}
+
+/** Puts the dealership on a plan, or removes or lapses its subscription. */
+export async function setPlan(t: WebsiteTest, orgId: Id<"organizations">, plan: PlanSpec): Promise<void> {
+  await t.run(async (ctx) => {
+    const subscription = await ctx.db.query("subscriptions").withIndex("by_org", (q) => q.eq("orgId", orgId)).unique();
+    if (!subscription) return;
+    if (plan.kind === "noSubscription") await ctx.db.delete(subscription._id);
+    else if (plan.kind === "expired") await ctx.db.patch(subscription._id, { status: "expired" });
+    else await ctx.db.patch(subscription._id, { plan: plan.plan });
+  });
+}
+
+/** An owner's dealership with its website published, so the public lead door can be reached. */
+export async function publishedDealer(modules: Modules): Promise<DoorCell> {
+  const cell = await seedWebsiteCell(modules, { caller: OWNER });
+  await cell.asSeedOwner.mutation(api.websites.publish, { orgId: cell.orgId });
+  return cell;
+}
+
+/** The public lead door, called as a visitor. */
+export const submitLead = (cell: DoorCell, extra: Record<string, unknown> = {}) =>
+  cell.t.action(api.websites.submitPublicLead, {
+    host: HOST,
+    formType: "contact",
+    firstName: "Lina",
+    clientFingerprint: "visitor-1",
+    turnstileToken: "valid-token",
+    email: "lina@example.com",
+    ...extra,
+  } as never);
+
+/** A vehicle owned by this dealership or by the rival one. */
+export function insertVehicle(
+  cell: DoorCell,
+  owner: "own" | "rival",
+  overrides: Record<string, unknown> = {},
+): Promise<Id<"vehicles">> {
+  return cell.t.run((ctx) =>
+    ctx.db.insert("vehicles", {
+      orgId: owner === "own" ? cell.orgId : cell.rivalOrgId,
+      vin: `${owner.toUpperCase()}VIN0001`,
+      make: "Kia",
+      model: "Rio",
+      year: 2022,
+      mileage: 10,
+      color: "Red",
+      fuelType: "Gasoline",
+      transmission: "Automatic",
+      sellingPrice: 9000,
+      status: "AVAILABLE",
+      ...overrides,
+    }),
+  );
+}
+
+/** A Cloudflare siteverify answer for a stubbed fetch. */
+export function answerTurnstile(
+  fetchMock: { mockImplementation: (implementation: () => Promise<Response>) => unknown },
+  body: unknown,
+  init: ResponseInit = {},
+): void {
+  fetchMock.mockImplementation(
+    async () => new Response(JSON.stringify(body), { ...init, headers: { "Content-Type": "application/json" } }),
+  );
 }
 
 /** Every application table's full contents plus the scheduler: a refused call must leave all of it untouched. */
@@ -237,6 +296,31 @@ export function changedTables(
 }
 
 export type Refusal = { code?: string; message: string };
+
+/**
+ * Runs `call`, requires it to be refused, and proves the refusal wrote nothing to any
+ * table or to the scheduler. `expected` is the exact refusal, or its message as text or
+ * a pattern. `untouched` names mocks (the paid registrar) that must not have been called.
+ */
+export async function expectRefusedNothingWritten(
+  cell: DoorCell,
+  call: () => Promise<unknown>,
+  label: string,
+  expected?: Refusal | string | RegExp,
+  untouched: Record<string, { mock: { calls: unknown[] } }> = {},
+): Promise<Refusal> {
+  const before = await snapshotEverything(cell.t);
+  const refusal = await refusalOf(call());
+  expect(refusal, `${label}: the call was not refused`).not.toBeNull();
+  if (expected instanceof RegExp) expect(refusal?.message, `${label}: refusal message`).toMatch(expected);
+  else if (typeof expected === "string") expect(refusal?.message, `${label}: refusal message`).toBe(expected);
+  else if (expected) expect(refusal, `${label}: refusal`).toEqual(expected);
+  expect(changedTables(before, await snapshotEverything(cell.t)), `${label}: a refused call wrote to these tables`).toEqual([]);
+  for (const [name, mock] of Object.entries(untouched)) {
+    expect(mock.mock.calls.length, `${label}: ${name} was reached by a refused call`).toBe(0);
+  }
+  return refusal as Refusal;
+}
 
 /** The structured refusal a call raised, or null when it succeeded. */
 export async function refusalOf(call: Promise<unknown>): Promise<Refusal | null> {

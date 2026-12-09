@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { PLANS } from "./utils/subscriptionFeatures";
 import {
-  changedTables,
+  HOST,
+  answerTurnstile,
+  expectRefusedNothingWritten,
+  insertVehicle,
+  publishedDealer,
   refusalOf,
-  seedWebsiteCell,
-  snapshotEverything,
-  type CallerSpec,
+  setPlan,
+  submitLead,
   type DoorCell,
 } from "../test-utils/websiteDoorFixture";
 
@@ -36,19 +38,14 @@ vi.mock("./rateLimit", () => ({
 }));
 
 const MODULES = import.meta.glob("./**/*.*s");
-const HOST = "premiumcars.autoflowdealer.com";
 const SECRET = "test_turnstile_secret_123456";
 const ORIGINAL_SECRET = process.env.TURNSTILE_SECRET_KEY;
 const ORIGINAL_DEPLOYMENT_CLASS = process.env.AUTOFLOW_DEPLOYMENT_CLASS;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const TOO_MANY = "Too many submissions. Please try again later.";
+const VERIFICATION_FAILED = /Request verification failed/;
 
 const turnstileFetch = vi.fn<(url: string, init?: { body?: URLSearchParams }) => Promise<Response>>();
-function turnstileAnswers(body: unknown, init: ResponseInit = {}) {
-  turnstileFetch.mockImplementation(
-    async () => new Response(JSON.stringify(body), { ...init, headers: { "Content-Type": "application/json" } }),
-  );
-}
 
 beforeEach(() => {
   limiter.limited.clear();
@@ -56,7 +53,7 @@ beforeEach(() => {
   process.env.TURNSTILE_SECRET_KEY = SECRET;
   delete process.env.AUTOFLOW_DEPLOYMENT_CLASS;
   turnstileFetch.mockReset();
-  turnstileAnswers({ success: true, action: "turnstile-spin-v1" });
+  answerTurnstile(turnstileFetch, { success: true, action: "turnstile-spin-v1" });
   vi.stubGlobal("fetch", turnstileFetch);
 });
 
@@ -69,22 +66,7 @@ afterEach(() => {
   else process.env.AUTOFLOW_DEPLOYMENT_CLASS = ORIGINAL_DEPLOYMENT_CLASS;
 });
 
-const OWNER: CallerSpec = { kind: "role", label: "owner", name: "OWNER", permissions: [], owner: true };
-
-async function publishedDealer(): Promise<DoorCell> {
-  const cell = await seedWebsiteCell(MODULES, { caller: OWNER });
-  await cell.asSeedOwner.mutation(api.websites.publish, { orgId: cell.orgId });
-  return cell;
-}
-
-const lead = { host: HOST, formType: "contact", firstName: "Lina", clientFingerprint: "visitor-1" } as const;
-const submit = (cell: DoorCell, extra: Record<string, unknown> = {}) =>
-  cell.t.action(api.websites.submitPublicLead, {
-    ...lead,
-    turnstileToken: "valid-token",
-    email: "lina@example.com",
-    ...extra,
-  } as never);
+const dealer = () => publishedDealer(MODULES);
 
 async function leadsOf(cell: DoorCell) {
   const rows = await cell.t.run((ctx) => ctx.db.query("leads").collect());
@@ -97,12 +79,10 @@ async function abuseEventsOf(cell: DoorCell) {
 
 describe("public lead: Turnstile", () => {
   test("a rejected challenge (success false) is refused and creates nothing", async () => {
-    const cell = await publishedDealer();
-    turnstileAnswers({ success: false, "error-codes": ["invalid-input-response"] });
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification failed/);
+    const cell = await dealer();
+    answerTurnstile(turnstileFetch, { success: false, "error-codes": ["invalid-input-response"] });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "rejected challenge", VERIFICATION_FAILED);
     expect(turnstileFetch).toHaveBeenCalledTimes(1);
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
   });
 
   for (const [what, body] of [
@@ -111,64 +91,55 @@ describe("public lead: Turnstile", () => {
     ["success given as 1", { success: 1 }],
   ] as const) {
     test(`${what} is refused and creates nothing`, async () => {
-      const cell = await publishedDealer();
-      turnstileAnswers(body);
-      expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification failed/);
-      expect(await leadsOf(cell)).toHaveLength(0);
+      const cell = await dealer();
+      answerTurnstile(turnstileFetch, body);
+      await expectRefusedNothingWritten(cell, () => submitLead(cell), what, VERIFICATION_FAILED);
     });
   }
 
   test("a failed siteverify request (HTTP 500) is refused and creates nothing", async () => {
-    const cell = await publishedDealer();
-    turnstileAnswers({ success: true }, { status: 500 });
-    expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification failed/);
-    expect(await leadsOf(cell)).toHaveLength(0);
+    const cell = await dealer();
+    answerTurnstile(turnstileFetch, { success: true }, { status: 500 });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "HTTP 500", VERIFICATION_FAILED);
   });
 
   test("a missing secret is refused as unavailable, Cloudflare is never called and nothing is created", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     delete process.env.TURNSTILE_SECRET_KEY;
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification is unavailable/);
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "missing secret", /Request verification is unavailable/);
     expect(turnstileFetch).not.toHaveBeenCalled();
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
   });
 
   test("an unexpected action is refused and creates nothing", async () => {
-    const cell = await publishedDealer();
-    turnstileAnswers({ success: true, action: "some-other-form" });
-    expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification failed/);
-    expect(await leadsOf(cell)).toHaveLength(0);
+    const cell = await dealer();
+    answerTurnstile(turnstileFetch, { success: true, action: "some-other-form" });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "unexpected action", VERIFICATION_FAILED);
   });
 
   test("the Cloudflare test action is refused by a deployment that is not a marked preview", async () => {
-    const cell = await publishedDealer();
-    turnstileAnswers({ success: true, action: "test" });
-    expect((await refusalOf(submit(cell)))?.message).toMatch(/Request verification failed/);
-    expect(await leadsOf(cell)).toHaveLength(0);
+    const cell = await dealer();
+    answerTurnstile(turnstileFetch, { success: true, action: "test" });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "test action", VERIFICATION_FAILED);
   });
 
   test("an empty token is refused before Cloudflare is asked", async () => {
-    const cell = await publishedDealer();
-    expect((await refusalOf(submit(cell, { turnstileToken: "   " })))?.message).toBe(
-      "Please complete the verification challenge.",
-    );
-    expect((await refusalOf(submit(cell, { turnstileToken: "x".repeat(4097) })))?.message).toBe(
-      "Please complete the verification challenge.",
-    );
+    const cell = await dealer();
+    const message = "Please complete the verification challenge.";
+    await expectRefusedNothingWritten(cell, () => submitLead(cell, { turnstileToken: "   " }), "blank token", message);
+    await expectRefusedNothingWritten(cell, () => submitLead(cell, { turnstileToken: "x".repeat(4097) }), "oversize token", message);
     expect(turnstileFetch).not.toHaveBeenCalled();
   });
 
   test("a failed challenge is refused before any rate limit is spent", async () => {
-    const cell = await publishedDealer();
-    turnstileAnswers({ success: false });
-    await refusalOf(submit(cell));
+    const cell = await dealer();
+    answerTurnstile(turnstileFetch, { success: false });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "failed challenge");
     expect(limiter.calls).toEqual([]);
   });
 
   test("a good challenge reaches Cloudflare with the secret and the token and creates the lead", async () => {
-    const cell = await publishedDealer();
-    await submit(cell, { turnstileToken: "  token-123  " });
+    const cell = await dealer();
+    await submitLead(cell, { turnstileToken: "  token-123  " });
     expect(turnstileFetch).toHaveBeenCalledTimes(1);
     const [url, init] = turnstileFetch.mock.calls[0];
     expect(url).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
@@ -186,10 +157,10 @@ describe("public lead: rate limits", () => {
   ] as const;
 
   async function limitedLeadIsRefused(limit: (typeof limits)[number]) {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     limiter.limited.add(limit.name);
-    const refusal = await refusalOf(submit(cell));
-    expect(refusal?.message).toBe(TOO_MANY);
+    // The refusal itself is recorded as an abuse event, so this call does write: check exactly what.
+    expect((await refusalOf(submitLead(cell)))?.message, `${limit.name}: refusal`).toBe(TOO_MANY);
     expect(await leadsOf(cell)).toHaveLength(0);
     const events = await abuseEventsOf(cell);
     expect(events).toHaveLength(1);
@@ -207,19 +178,17 @@ describe("public lead: rate limits", () => {
     limitedLeadIsRefused(limits[2]));
 
   test("websiteLeadFingerprint limited on the browser fingerprint: the action refuses before the mutation runs", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     limiter.limited.add("websiteLeadFingerprint:visitor-1");
-    expect((await refusalOf(submit(cell)))?.message).toBe(TOO_MANY);
-    expect(await leadsOf(cell)).toHaveLength(0);
-    // Raised in the action, so nothing was recorded: the monitoring table stays empty.
-    expect(await abuseEventsOf(cell)).toHaveLength(0);
+    // Raised in the action, so nothing at all was recorded: the monitoring table stays empty too.
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "browser fingerprint limit", TOO_MANY);
     expect(limiter.calls).toEqual([{ name: "websiteLeadFingerprint", key: "visitor-1" }]);
   });
 
   test("websiteLeadFingerprint limited on the client IP hash: refused, rate_limited event recorded, no lead", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     limiter.limited.add("websiteLeadFingerprint:ip-hash-1");
-    expect((await refusalOf(submit(cell, { clientIpHash: "ip-hash-1" })))?.message).toBe(TOO_MANY);
+    expect((await refusalOf(submitLead(cell, { clientIpHash: "ip-hash-1" })))?.message).toBe(TOO_MANY);
     expect(await leadsOf(cell)).toHaveLength(0);
     const events = await abuseEventsOf(cell);
     expect(events).toHaveLength(1);
@@ -227,10 +196,13 @@ describe("public lead: rate limits", () => {
   });
 
   test("the intake mutation hands the refusal back instead of throwing, so the abuse record commits", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     limiter.limited.add("websiteLeadContact");
     const outcome = await cell.t.mutation(internal.websites.createPublicLead, {
-      ...lead,
+      host: HOST,
+      formType: "contact",
+      firstName: "Lina",
+      clientFingerprint: "visitor-1",
       email: "lina@example.com",
     });
     expect(outcome).toEqual({ success: false, message: TOO_MANY });
@@ -238,8 +210,8 @@ describe("public lead: rate limits", () => {
   });
 
   test("an accepted lead spends every limit once, on the right key, in order", async () => {
-    const cell = await publishedDealer();
-    await submit(cell, { clientIpHash: "ip-hash-1" });
+    const cell = await dealer();
+    await submitLead(cell, { clientIpHash: "ip-hash-1" });
     expect(limiter.calls).toEqual([
       { name: "websiteLeadFingerprint", key: "visitor-1" },
       { name: "websiteLeadHost", key: HOST },
@@ -251,9 +223,9 @@ describe("public lead: rate limits", () => {
   });
 
   test("a limit named for another key does not refuse this lead", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     limiter.limited.add("websiteLeadContact:someone-else@example.com");
-    await submit(cell);
+    await submitLead(cell);
     expect(await leadsOf(cell)).toHaveLength(1);
     expect(await abuseEventsOf(cell)).toHaveLength(0);
   });
@@ -263,22 +235,23 @@ describe("public lead: duplicate window", () => {
   // After every seeded row, so the first lead gets exactly this millisecond as its _creationTime
   // (convex-test adds fractions to a row created in the same or an earlier millisecond).
   const T0 = Date.UTC(2027, 0, 15, 9, 0, 0);
+  const HOUR = 60 * 60 * 1000;
 
-  async function firstLeadAt(cell: DoorCell, extra: Record<string, unknown> = {}) {
+  async function firstLeadAt(cell: DoorCell) {
     // The customer already exists, so the lead is the only row written at T0 and keeps T0 exactly.
     await cell.t.run((ctx) =>
       ctx.db.insert("customers", { orgId: cell.orgId, firstName: "Lina", lastName: "Saleh", email: "lina@example.com" }),
     );
     vi.setSystemTime(T0);
-    return await submit(cell, extra);
+    return await submitLead(cell);
   }
 
   test("the same lead inside the window is suppressed and points at the open lead", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const cell = await publishedDealer();
+    const cell = await dealer();
     const first = await firstLeadAt(cell);
-    vi.setSystemTime(T0 + 60 * 60 * 1000);
-    const second = await submit(cell);
+    vi.setSystemTime(T0 + HOUR);
+    const second = await submitLead(cell);
     expect(second).toEqual({ success: true, leadId: first.leadId, duplicate: true });
     expect(await leadsOf(cell)).toHaveLength(1);
     expect((await abuseEventsOf(cell)).map((event) => event.reason)).toEqual(["duplicate_suppressed"]);
@@ -286,24 +259,24 @@ describe("public lead: duplicate window", () => {
 
   test("the same lead exactly one window later is still suppressed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const cell = await publishedDealer();
+    const cell = await dealer();
     const first = await firstLeadAt(cell);
     const created = (await leadsOf(cell))[0]._creationTime;
     expect(created).toBe(T0);
     vi.setSystemTime(created + WINDOW_MS);
-    const second = await submit(cell);
+    const second = await submitLead(cell);
     expect(second).toMatchObject({ leadId: first.leadId, duplicate: true });
     expect(await leadsOf(cell)).toHaveLength(1);
   });
 
   test("the same lead one millisecond past the window is accepted as a new lead for the same customer", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const cell = await publishedDealer();
+    const cell = await dealer();
     const first = await firstLeadAt(cell);
     const created = (await leadsOf(cell))[0]._creationTime;
     expect(created).toBe(T0);
     vi.setSystemTime(created + WINDOW_MS + 1);
-    const second = await submit(cell);
+    const second = await submitLead(cell);
     expect(second.success).toBe(true);
     expect(second).not.toHaveProperty("duplicate");
     expect(second.leadId).not.toBe(first.leadId);
@@ -315,126 +288,90 @@ describe("public lead: duplicate window", () => {
 
   test("a different form is not a duplicate", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const cell = await publishedDealer();
+    const cell = await dealer();
     await firstLeadAt(cell);
-    vi.setSystemTime(T0 + 60 * 60 * 1000);
-    await submit(cell, { formType: "vehicle_inquiry" });
+    vi.setSystemTime(T0 + HOUR);
+    await submitLead(cell, { formType: "vehicle_inquiry" });
     expect((await leadsOf(cell)).map((row) => row.source).sort()).toEqual([
       "Dealer website: contact",
       "Dealer website: vehicle_inquiry",
     ]);
   });
 
+  test("the same lead about a different vehicle is not a duplicate", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const cell = await dealer();
+    await firstLeadAt(cell);
+    vi.setSystemTime(T0 + HOUR);
+    const vehicleId = await insertVehicle(cell, "own");
+    await submitLead(cell, { vehicleId });
+    expect((await leadsOf(cell)).map((row) => row.vehicleId ?? null).sort()).toEqual([null, vehicleId].sort());
+  });
+
   test("a closed lead is not a duplicate", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const cell = await publishedDealer();
+    const cell = await dealer();
     await firstLeadAt(cell);
     const [open] = await leadsOf(cell);
     await cell.t.run((ctx) => ctx.db.patch(open._id, { stage: "LOST" }));
-    vi.setSystemTime(T0 + 60 * 60 * 1000);
-    await submit(cell);
+    vi.setSystemTime(T0 + HOUR);
+    await submitLead(cell);
+    expect(await leadsOf(cell)).toHaveLength(2);
+  });
+
+  test("a deleted lead is not a duplicate", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const cell = await dealer();
+    await firstLeadAt(cell);
+    const [open] = await leadsOf(cell);
+    await cell.t.run((ctx) => ctx.db.patch(open._id, { isDeleted: true }));
+    vi.setSystemTime(T0 + HOUR);
+    await submitLead(cell);
     expect(await leadsOf(cell)).toHaveLength(2);
   });
 });
 
 describe("public lead: plan gate and site state", () => {
-  const withoutBuilder = (Object.keys(PLANS) as Array<keyof typeof PLANS>).filter(
-    (id) => !PLANS[id].gates.websiteBuilder,
-  );
+  const withoutBuilder = (Object.keys(PLANS) as Array<keyof typeof PLANS>).filter((id) => !PLANS[id].gates.websiteBuilder);
 
   for (const plan of withoutBuilder) {
     test(`a site on the ${plan} plan refuses the lead as not found and writes nothing`, async () => {
-      const cell = await publishedDealer();
-      await cell.t.run(async (ctx) => {
-        const subscription = await ctx.db
-          .query("subscriptions")
-          .withIndex("by_org", (q) => q.eq("orgId", cell.orgId))
-          .unique();
-        await ctx.db.patch(subscription!._id, { plan });
-      });
-      const before = await snapshotEverything(cell.t);
-      expect((await refusalOf(submit(cell)))?.message).toBe("Website not found.");
-      expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
+      const cell = await dealer();
+      await setPlan(cell.t, cell.orgId, { kind: "plan", plan });
+      await expectRefusedNothingWritten(cell, () => submitLead(cell), `${plan} plan`, "Website not found.");
       expect(await cell.t.query(api.websites.resolveDomain, { host: HOST })).toBeNull();
     });
   }
 
   test("a site with no subscription refuses the lead as not found and resolves to nothing", async () => {
-    const cell = await publishedDealer();
-    await cell.t.run(async (ctx) => {
-      const subscription = await ctx.db
-        .query("subscriptions")
-        .withIndex("by_org", (q) => q.eq("orgId", cell.orgId))
-        .unique();
-      await ctx.db.delete(subscription!._id);
-    });
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell)))?.message).toBe("Website not found.");
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
+    const cell = await dealer();
+    await setPlan(cell.t, cell.orgId, { kind: "noSubscription" });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "no subscription", "Website not found.");
     expect(await cell.t.query(api.websites.resolveDomain, { host: HOST })).toBeNull();
   });
 
   test("on the enterprise plan the same lead is accepted and the site resolves", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     expect(await cell.t.query(api.websites.resolveDomain, { host: HOST })).not.toBeNull();
-    await submit(cell);
+    await submitLead(cell);
     expect(await leadsOf(cell)).toHaveLength(1);
   });
 
   test("an unpublished site refuses the lead and writes nothing", async () => {
-    const cell = await publishedDealer();
+    const cell = await dealer();
     await cell.asSeedOwner.mutation(api.websites.unpublish, { orgId: cell.orgId });
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell)))?.message).toBe("Website is not active.");
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
+    await expectRefusedNothingWritten(cell, () => submitLead(cell), "unpublished site", "Website is not active.");
   });
 
   test("a vehicle that belongs to another dealership is refused and nothing is written", async () => {
-    const cell = await publishedDealer();
-    const rivalVehicleId = await cell.t.run((ctx) =>
-      ctx.db.insert("vehicles", {
-        orgId: cell.rivalOrgId,
-        vin: "RIVALVIN1",
-        make: "Kia",
-        model: "Rio",
-        year: 2022,
-        mileage: 10,
-        color: "Red",
-        fuelType: "Gasoline",
-        transmission: "Automatic",
-        sellingPrice: 9000,
-        status: "AVAILABLE",
-      }),
-    );
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell, { vehicleId: rivalVehicleId as Id<"vehicles"> })))?.message).toBe(
-      "Vehicle not found.",
-    );
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
+    const cell = await dealer();
+    const vehicleId = await insertVehicle(cell, "rival");
+    await expectRefusedNothingWritten(cell, () => submitLead(cell, { vehicleId }), "rival vehicle", "Vehicle not found.");
   });
 
   test("a deleted vehicle of this dealership is refused and nothing is written", async () => {
-    const cell = await publishedDealer();
-    const deletedVehicleId = await cell.t.run((ctx) =>
-      ctx.db.insert("vehicles", {
-        orgId: cell.orgId,
-        vin: "OWNVIN0001",
-        make: "Kia",
-        model: "Rio",
-        year: 2022,
-        mileage: 10,
-        color: "Red",
-        fuelType: "Gasoline",
-        transmission: "Automatic",
-        sellingPrice: 9000,
-        status: "AVAILABLE",
-        isDeleted: true,
-      }),
-    );
-    const before = await snapshotEverything(cell.t);
-    expect((await refusalOf(submit(cell, { vehicleId: deletedVehicleId as Id<"vehicles"> })))?.message).toBe(
-      "Vehicle not found.",
-    );
-    expect(changedTables(before, await snapshotEverything(cell.t))).toEqual([]);
+    const cell = await dealer();
+    const vehicleId = await insertVehicle(cell, "own", { isDeleted: true });
+    await expectRefusedNothingWritten(cell, () => submitLead(cell, { vehicleId }), "deleted vehicle", "Vehicle not found.");
   });
 });

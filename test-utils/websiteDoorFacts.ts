@@ -2,13 +2,23 @@
  * SCRUM-1126. Derives, with the TypeScript compiler (not a regex), the conditions
  * each registered function in convex/websites.ts evaluates: who may call it, which
  * rows it must prove are the caller's, which plan gate refuses it, which rate
- * limits and Turnstile check stand in front of it, and which paid registrar calls
- * sit behind it. Calls reached through local helpers are followed.
+ * limits and Turnstile check stand in front of it, which paid registrar calls sit
+ * behind it, and which document fields its branches read.
+ *
+ * The walk starts at the registration and follows every function the door calls
+ * inside the website module family: the entry file and everything under
+ * convex/utils/<entry name>/. A handler that is only `(ctx, args) => xHandler(ctx, args)`
+ * (the SCRUM-1125 split) is therefore read through its imported body. Shared
+ * platform helpers outside the family (tenancy, audit log, plan gates) are named
+ * primitives and are not entered. A call into the family that cannot be resolved
+ * is reported in `unresolved`, so an empty fact set never passes silently.
  *
  * The permission cross product and its census are built from this output, so a
  * new door or a changed condition cannot slip past them by being left off a
  * hand-written list.
  */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import ts from "typescript";
 import { PERMISSIONS } from "../convex/utils/permissions";
 
@@ -32,13 +42,16 @@ export type DoorFacts = {
   internalCalls: string[];
   /** Every comparison of an orgId against another org id (the in-body tenancy conditions). */
   orgGuards: string[];
-  /** Document-state fields a branch condition reads (status, enabled, isDeleted ...): the state axes. */
+  /** Every document or result property a branch condition reads (not `args.*`): the state axes. */
   stateGuards: string[];
+  /** Calls into the website module family whose body could not be found. Must always be empty. */
+  unresolved: string[];
 };
 
-const STATE_FIELDS = new Set(["status", "enabled", "isDeleted", "isActive", "expiresAt", "isPrimary", "available"]);
-
 const permissionValues: Record<string, string> = PERMISSIONS;
+const PRIMITIVES = new Set(["requireTenantAuth", "requireOwnedRow", "requireFeature", "requirePlanFeature", "hasPlanFeature"]);
+const PREDICATE_METHODS = new Set(["filter", "find", "some", "every", "findIndex", "findLast"]);
+const PURE_CHAIN = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/;
 
 function textOf(node: ts.Node, sf: ts.SourceFile): string {
   return node.getText(sf).replace(/\s+/g, " ").trim();
@@ -52,31 +65,49 @@ function pushUnique<T>(list: T[], value: T) {
   if (!list.some((existing) => JSON.stringify(existing) === JSON.stringify(value))) list.push(value);
 }
 
-type LocalFunction = {
-  name: string;
-  params: string[];
-  body: ts.Node;
-};
+type Fn = { name: string; module: Module; params: string[]; body: ts.Node };
+type ImportRef = { file: string | undefined; name: string; specifier: string };
+type Module = { file: string; sf: ts.SourceFile; fns: Map<string, Fn>; imports: Map<string, ImportRef> };
 
-function collectLocalFunctions(sf: ts.SourceFile): Map<string, LocalFunction> {
-  const locals = new Map<string, LocalFunction>();
+function resolveRelative(from: string, specifier: string): string | undefined {
+  const target = path.resolve(path.dirname(from), specifier.replace(/\.js$/, ""));
+  return [`${target}.ts`, path.join(target, "index.ts")].find((candidate) => existsSync(candidate));
+}
+
+function loadModule(file: string, cache: Map<string, Module>, sources?: Map<string, string>): Module {
+  const cached = cache.get(file);
+  if (cached) return cached;
+  const text = sources?.get(file) ?? readFileSync(file, "utf8");
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
+  const mod: Module = { file, sf, fns: new Map(), imports: new Map() };
+  cache.set(file, mod);
   for (const statement of sf.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
-      locals.set(statement.name.text, {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const specifier = statement.moduleSpecifier.text;
+      const bindings = statement.importClause?.namedBindings;
+      if (!specifier.startsWith(".") || statement.importClause?.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
+      for (const element of bindings.elements) {
+        if (element.isTypeOnly) continue;
+        mod.imports.set(element.name.text, {
+          file: resolveRelative(file, specifier),
+          name: (element.propertyName ?? element.name).text,
+          specifier,
+        });
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
+      mod.fns.set(statement.name.text, {
         name: statement.name.text,
+        module: mod,
         params: statement.parameters.map((p) => p.name.getText(sf)),
         body: statement.body,
       });
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         const init = declaration.initializer;
-        if (
-          ts.isIdentifier(declaration.name) &&
-          init &&
-          (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
-        ) {
-          locals.set(declaration.name.text, {
+        if (ts.isIdentifier(declaration.name) && init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) {
+          mod.fns.set(declaration.name.text, {
             name: declaration.name.text,
+            module: mod,
             params: init.parameters.map((p) => p.name.getText(sf)),
             body: init.body,
           });
@@ -84,7 +115,7 @@ function collectLocalFunctions(sf: ts.SourceFile): Map<string, LocalFunction> {
       }
     }
   }
-  return locals;
+  return mod;
 }
 
 /** The registered functions: `export const x = wrapper({ ..., handler })`. */
@@ -92,12 +123,10 @@ function collectDoors(sf: ts.SourceFile): Array<{ door: string; kind: string; no
   const doors: Array<{ door: string; kind: string; node: ts.CallExpression }> = [];
   for (const statement of sf.statements) {
     if (!ts.isVariableStatement(statement)) continue;
-    const exported = statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-    if (!exported) continue;
+    if (!statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
     for (const declaration of statement.declarationList.declarations) {
       const init = declaration.initializer;
-      if (!ts.isIdentifier(declaration.name) || !init || !ts.isCallExpression(init)) continue;
-      if (!ts.isIdentifier(init.expression)) continue;
+      if (!ts.isIdentifier(declaration.name) || !init || !ts.isCallExpression(init) || !ts.isIdentifier(init.expression)) continue;
       const config = init.arguments[0];
       const hasHandler =
         config !== undefined &&
@@ -120,13 +149,7 @@ function isOrgIdOperand(node: ts.Node, sf: ts.SourceFile): boolean {
   return /(^|\.)orgId$/.test(textOf(node, sf));
 }
 
-function factsFor(
-  door: string,
-  kind: string,
-  root: ts.Node,
-  sf: ts.SourceFile,
-  locals: Map<string, LocalFunction>,
-): DoorFacts {
+function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cache: Map<string, Module>, sources?: Map<string, string>): DoorFacts {
   const facts: DoorFacts = {
     door,
     kind,
@@ -139,25 +162,76 @@ function factsFor(
     internalCalls: [],
     orgGuards: [],
     stateGuards: [],
+    unresolved: [],
   };
+  const family = path.join(path.dirname(entry.file), "utils", path.basename(entry.file, ".ts"));
+  const inFamily = (file: string) => file === entry.file || file.startsWith(family + path.sep);
   const visited = new Set<string>();
 
-  const collectStateReads = (condition: ts.Node): void => {
-    if (
-      ts.isPropertyAccessExpression(condition) &&
-      STATE_FIELDS.has(condition.name.text) &&
-      !textOf(condition, sf).startsWith("args.")
-    ) {
-      pushUnique(facts.stateGuards, textOf(condition, sf));
+  /** Every property a condition reads. The receiver of a method call is a read; the method name is not. */
+  const readsIn = (condition: ts.Node, sf: ts.SourceFile): void => {
+    if (ts.isPropertyAccessExpression(condition)) {
+      const text = textOf(condition, sf).replace(/\?\./g, ".");
+      if (PURE_CHAIN.test(text)) {
+        // `args.*` is the caller's input and `ctx.*` is the platform handle: neither is document state.
+        if (!text.startsWith("args.") && !text.startsWith("ctx.")) pushUnique(facts.stateGuards, text);
+        return;
+      }
     }
-    ts.forEachChild(condition, collectStateReads);
+    if (ts.isCallExpression(condition) && ts.isPropertyAccessExpression(condition.expression)) {
+      readsIn(condition.expression.expression, sf);
+      condition.arguments.forEach((argument) => readsIn(argument, sf));
+      return;
+    }
+    ts.forEachChild(condition, (child) => readsIn(child, sf));
   };
 
-  const visit = (node: ts.Node): void => {
-    if (ts.isIfStatement(node)) collectStateReads(node.expression);
-    if (ts.isConditionalExpression(node)) collectStateReads(node.condition);
+  const walkFunction = (fn: Fn): void => {
+    const key = `${fn.module.file}#${fn.name}`;
+    if (visited.has(key)) return;
+    visited.add(key);
+    visit(fn.body, fn.module);
+  };
+
+  const follow = (name: string, mod: Module, call: ts.CallExpression | undefined): void => {
+    if (PRIMITIVES.has(name)) return;
+    const local = mod.fns.get(name);
+    const imported = mod.imports.get(name);
+    let helper: Fn | undefined = local;
+    if (!helper && imported) {
+      if (imported.file && inFamily(imported.file)) {
+        helper = loadModule(imported.file, cache, sources).fns.get(imported.name);
+        if (!helper) pushUnique(facts.unresolved, `${name} not found in ${imported.specifier}`);
+      } else if (!imported.file && path.resolve(path.dirname(mod.file), imported.specifier).startsWith(family + path.sep)) {
+        pushUnique(facts.unresolved, `${name}: ${imported.specifier} does not exist`);
+      }
+    }
+    if (!helper) return;
+    if (call) {
+      // A helper that wraps rateLimiter.limit(ctx, <param>, ...) takes the limit's
+      // name from its caller, so the name is the literal at that argument position.
+      const forwarded = rateLimitNameParameter(helper);
+      if (forwarded !== undefined) {
+        const limitName = stringLiteralOf(call.arguments[forwarded]);
+        if (limitName !== undefined) pushUnique(facts.rateLimits, limitName);
+      }
+    }
+    if (helper.body.getText().includes("challenges.cloudflare.com/turnstile")) facts.turnstile = true;
+    walkFunction(helper);
+  };
+
+  const visit = (node: ts.Node, mod: Module): void => {
+    const sf = mod.sf;
+    if (ts.isIfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) readsIn(node.expression, sf);
+    if (ts.isConditionalExpression(node)) readsIn(node.condition, sf);
+    if (ts.isForStatement(node) && node.condition) readsIn(node.condition, sf);
+    if (ts.isSwitchStatement(node)) readsIn(node.expression, sf);
+    if (ts.isCaseClause(node)) readsIn(node.expression, sf);
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+        readsIn(node.left, sf);
+      }
       if (
         (op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsEqualsToken) &&
         (isOrgIdOperand(node.left, sf) || isOrgIdOperand(node.right, sf))
@@ -165,23 +239,29 @@ function factsFor(
         pushUnique(facts.orgGuards, textOf(node, sf));
       }
     }
-    if (ts.isCallExpression(node)) inspectCall(node);
-    ts.forEachChild(node, visit);
+    if (ts.isPropertyAssignment(node) && node.name.getText(sf) === "handler" && ts.isIdentifier(node.initializer)) {
+      follow(node.initializer.text, mod, undefined);
+    }
+    if (ts.isCallExpression(node)) inspectCall(node, mod);
+    ts.forEachChild(node, (child) => visit(child, mod));
   };
 
-  const inspectCall = (call: ts.CallExpression): void => {
+  const inspectCall = (call: ts.CallExpression, mod: Module): void => {
+    const sf = mod.sf;
     const callee = call.expression;
     const calleeText = textOf(callee, sf);
     const args = call.arguments;
+
+    if (ts.isPropertyAccessExpression(callee) && PREDICATE_METHODS.has(callee.name.text)) {
+      const predicate = args[0];
+      if (predicate && (ts.isArrowFunction(predicate) || ts.isFunctionExpression(predicate))) readsIn(predicate.body, sf);
+    }
 
     if (calleeText === "requireTenantAuth") {
       const list = args[2];
       if (list === undefined) pushUnique(facts.permissions, []);
       else if (ts.isArrayLiteralExpression(list)) {
-        pushUnique(
-          facts.permissions,
-          list.elements.map((element) => permissionOf(element, sf)),
-        );
+        pushUnique(facts.permissions, list.elements.map((element) => permissionOf(element, sf)));
       } else pushUnique(facts.permissions, [`?${textOf(list, sf)}`]);
     } else if (calleeText === "requireOwnedRow") {
       pushUnique(facts.ownedRows, stringLiteralOf(args[2]) ?? `?${args[2] ? textOf(args[2], sf) : ""}`);
@@ -198,29 +278,13 @@ function factsFor(
       pushUnique(facts.internalCalls, textOf(args[0], sf).replace(/^internal\.websites\./, ""));
     }
 
-    if (ts.isIdentifier(callee)) {
-      const helper = locals.get(callee.text);
-      if (helper) {
-        // A helper that wraps rateLimiter.limit(ctx, <param>, ...) takes the limit's
-        // name from its caller, so the name is the literal at that argument position.
-        const forwarded = rateLimitNameParameter(helper);
-        if (forwarded !== undefined) {
-          const name = stringLiteralOf(args[forwarded]);
-          if (name !== undefined) pushUnique(facts.rateLimits, name);
-        }
-        if (helper.body.getText(sf).includes("challenges.cloudflare.com/turnstile")) facts.turnstile = true;
-        if (!visited.has(helper.name)) {
-          visited.add(helper.name);
-          visit(helper.body);
-        }
-      }
-    }
+    if (ts.isIdentifier(callee)) follow(callee.text, mod, call);
   };
 
-  const rateLimitNameParameter = (helper: LocalFunction): number | undefined => {
+  const rateLimitNameParameter = (helper: Fn): number | undefined => {
     let index: number | undefined;
     const scan = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && textOf(node.expression, sf) === "rateLimiter.limit") {
+      if (ts.isCallExpression(node) && textOf(node.expression, helper.module.sf) === "rateLimiter.limit") {
         const nameArg = node.arguments[1];
         if (nameArg && ts.isIdentifier(nameArg)) {
           const position = helper.params.indexOf(nameArg.text);
@@ -233,12 +297,16 @@ function factsFor(
     return index;
   };
 
-  visit(root);
+  visit(root, entry);
   return facts;
 }
 
-export function extractWebsiteDoorFacts(source: string): DoorFacts[] {
-  const sf = ts.createSourceFile("websites.ts", source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-  const locals = collectLocalFunctions(sf);
-  return collectDoors(sf).map(({ door, kind, node }) => factsFor(door, kind, node, sf, locals));
+/**
+ * Door facts for a registration file. `sources` lets a test supply file contents
+ * (keyed by absolute path) for modules that are not on disk.
+ */
+export function extractWebsiteDoorFacts(entryFile: string, sources?: Map<string, string>): DoorFacts[] {
+  const cache = new Map<string, Module>();
+  const entry = loadModule(path.resolve(entryFile), cache, sources);
+  return collectDoors(entry.sf).map(({ door, kind, node }) => factsFor(door, kind, node, entry, cache, sources));
 }

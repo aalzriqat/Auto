@@ -6,6 +6,7 @@ import { PLANS } from "./utils/subscriptionFeatures";
 import { WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import {
   changedTables,
+  expectRefusedNothingWritten,
   refusalOf,
   seedWebsiteCell,
   snapshotEverything,
@@ -102,37 +103,39 @@ function driverFor(door: string): Driver {
   return DRIVERS[door];
 }
 
-async function runRefused(
-  door: (typeof GATED_DOORS)[number],
-  options: { caller: CallerSpec; plan?: PlanSpec },
-  expected: { code?: string; message: string },
-) {
-  const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
-  const before = await snapshotEverything(cell.t);
-  const refusal = await refusalOf(driverFor(door.door).run(cell));
-  expect(refusal, `${door.door} was not refused`).toEqual(expected);
-  expect(changedTables(before, await snapshotEverything(cell.t)), "a refused call wrote").toEqual([]);
-  for (const spy of Object.values(registrarSpies)) expect(spy, "the paid registrar was reached").not.toHaveBeenCalled();
+type Cell = { caller: CallerSpec; plan?: PlanSpec };
+
+/** Names a cell in every failure message: door, caller and plan. */
+function cellLabel(door: (typeof GATED_DOORS)[number], options: Cell): string {
+  const caller = options.caller.kind === "role" ? options.caller.label : options.caller.kind;
+  const plan = options.plan ? (options.plan.kind === "plan" ? options.plan.plan : options.plan.kind) : "default plan";
+  return `${door.door} | ${caller} | ${plan}`;
 }
 
-async function runAllowed(door: (typeof GATED_DOORS)[number], options: { caller: CallerSpec; plan?: PlanSpec }) {
+async function runRefused(door: (typeof GATED_DOORS)[number], options: Cell, expected: { code?: string; message: string }) {
+  const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
+  await expectRefusedNothingWritten(cell, () => driverFor(door.door).run(cell), cellLabel(door, options), expected, registrarSpies);
+}
+
+async function runAllowed(door: (typeof GATED_DOORS)[number], options: Cell) {
+  const label = cellLabel(door, options);
   const cell = await seedWebsiteCell(MODULES, { ...options, bootstrap: driverFor(door.door).bootstrap });
   const before = await snapshotEverything(cell.t);
   const refusal = await refusalOf(driverFor(door.door).run(cell));
-  expect(refusal, `${door.door} was refused`).toBeNull();
+  expect(refusal, `${label}: was refused`).toBeNull();
   const after = await snapshotEverything(cell.t);
   if (door.kind === "mutation") {
     // The body really ran: it wrote an audit row attributed to this caller, in this org.
     const audits = after.tables.adminAuditLog.filter(
       (row) => !before.tables.adminAuditLog.some((old) => (old as { _id: string })._id === (row as { _id: string })._id),
     ) as Array<{ actorUserId?: string; orgId?: string }>;
-    expect(audits.length).toBeGreaterThan(0);
-    expect(audits.every((row) => row.actorUserId === cell.actorUserId && row.orgId === cell.orgId)).toBe(true);
+    expect(audits.length, `${label}: wrote no audit row`).toBeGreaterThan(0);
+    expect(audits.every((row) => row.actorUserId === cell.actorUserId && row.orgId === cell.orgId), `${label}: audit row attributed to the wrong caller or org`).toBe(true);
   } else {
-    expect(changedTables(before, after), "a query wrote").toEqual([]);
+    expect(changedTables(before, after), `${label}: a query wrote to these tables`).toEqual([]);
   }
   for (const method of door.registrar) {
-    expect(registrarSpies[method as keyof typeof registrarSpies], `${method} was not called`).toHaveBeenCalled();
+    expect(registrarSpies[method as keyof typeof registrarSpies], `${label}: ${method} was not called`).toHaveBeenCalled();
   }
 }
 
@@ -169,7 +172,7 @@ const ROLE_AXIS: RoleAxis[] = [
 ];
 
 test("the role axis covers every default role template and every website permission", () => {
-  expect(ROLE_AXIS.length).toBeGreaterThanOrEqual(DEFAULT_ROLE_TEMPLATES.length + 2 + 2 * WEBSITE_PERMISSIONS.length);
+  expect(ROLE_AXIS).toHaveLength(DEFAULT_ROLE_TEMPLATES.length + 2 + 2 * WEBSITE_PERMISSIONS.length);
   expect(WEBSITE_PERMISSIONS).toEqual(
     expect.arrayContaining(GATED_DOORS.flatMap(requiredBy)),
   );

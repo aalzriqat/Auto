@@ -4,7 +4,7 @@ import { domainRegistrarService } from "./domainRegistrar";
 import { PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import {
   changedTables,
-  refusalOf,
+  expectRefusedNothingWritten,
   seedWebsiteCell,
   snapshotEverything,
   type CallerSpec,
@@ -57,7 +57,7 @@ const CALLERS: Array<{ label: string; caller: CallerSpec }> = [
   },
   {
     label: "a custom role holding only the one permission the door needs",
-    caller: { kind: "role", label: "narrow", name: "CUSTOM", permissions: [], owner: false },
+    caller: { kind: "role", label: "only the permission the door needs", name: "CUSTOM", permissions: [], owner: false },
   },
 ];
 
@@ -65,29 +65,16 @@ function narrow(caller: CallerSpec, permission: string): CallerSpec {
   return caller.kind === "role" && !caller.owner ? { ...caller, permissions: [permission] } : caller;
 }
 
-async function refusedWithNothingWritten(
-  cell: DoorCell,
-  call: () => Promise<unknown>,
-  message: string,
-  options: { registrarUntouched?: boolean } = {},
-) {
-  const before = await snapshotEverything(cell.t);
-  const refusal = await refusalOf(call());
-  expect(refusal?.message).toBe(message);
-  expect(changedTables(before, await snapshotEverything(cell.t)), "a refused call wrote").toEqual([]);
-  if (options.registrarUntouched !== false) {
-    for (const spy of Object.values(registrarSpies)) expect(spy, "the paid registrar was reached").not.toHaveBeenCalled();
-  }
-}
-
 describe("website doors: another dealership's rows", () => {
   for (const { label, caller: base } of CALLERS) {
     test(`removeLeadBlocklistEntry | ${label} | refuses another dealership's entry id and leaves it in place`, async () => {
       const cell = await seedWebsiteCell(MODULES, { caller: narrow(base, PERMISSIONS.WEBSITE_LEADS_MANAGE) });
-      await refusedWithNothingWritten(
+      await expectRefusedNothingWritten(
         cell,
         () => cell.as.mutation(api.websites.removeLeadBlocklistEntry, { orgId: cell.orgId, entryId: cell.foreignEntryId }),
+        `removeLeadBlocklistEntry | ${label}`,
         "Blocklist entry not found in this organization.",
+        registrarSpies,
       );
       expect(await cell.t.run((ctx) => ctx.db.get(cell.foreignEntryId))).not.toBeNull();
     });
@@ -102,10 +89,12 @@ describe("website doors: another dealership's rows", () => {
     for (const host of ["rivalmotors.autoflowdealer.com", "rivalmotors.com", "nobody.autoflowdealer.com"]) {
       test(`addLeadBlocklistEntry | ${label} | refuses the host ${host} that this dealership does not own`, async () => {
         const cell = await seedWebsiteCell(MODULES, { caller: narrow(base, PERMISSIONS.WEBSITE_LEADS_MANAGE) });
-        await refusedWithNothingWritten(
+        await expectRefusedNothingWritten(
           cell,
           () => cell.as.mutation(api.websites.addLeadBlocklistEntry, { orgId: cell.orgId, kind: "email", value: "x@example.com", host }),
+          `addLeadBlocklistEntry | ${label} | ${host}`,
           "That website address does not belong to this organization.",
+          registrarSpies,
         );
       });
     }
@@ -132,10 +121,12 @@ describe("website doors: another dealership's rows", () => {
 
     test(`purchaseDomain | ${label} | refuses a domain another dealership owns without buying it`, async () => {
       const cell = await seedWebsiteCell(MODULES, { caller: narrow(base, PERMISSIONS.WEBSITE_DOMAIN_MANAGE) });
-      await refusedWithNothingWritten(
+      await expectRefusedNothingWritten(
         cell,
         () => cell.as.mutation(api.websites.purchaseDomain, { orgId: cell.orgId, domain: "rivalmotors.com" }),
+        `purchaseDomain | ${label}`,
         "This domain is already assigned to another dealership.",
+        registrarSpies,
       );
     });
 
@@ -166,10 +157,12 @@ describe("website doors: another dealership's rows", () => {
     for (const [what, input, message] of draftRefusals) {
       test(`saveDraft | ${label} | refuses ${what} and writes nothing`, async () => {
         const cell = await seedWebsiteCell(MODULES, { caller: narrow(base, PERMISSIONS.WEBSITE_MANAGE) });
-        await refusedWithNothingWritten(
+        await expectRefusedNothingWritten(
           cell,
           () => cell.as.mutation(api.websites.saveDraft, { orgId: cell.orgId, ...input(cell) } as never),
+          `saveDraft | ${label} | ${what}`,
           message,
+          registrarSpies,
         );
       });
     }
