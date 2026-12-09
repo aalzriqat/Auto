@@ -1,0 +1,65 @@
+{
+  "id": "forward-set-off-dialog-does-not-reopen-for-a-new-request",
+  "fingerprint": "373cac6a479f034bb2b167902ef4b70d91baa16be77de2e12bb872474d5850ec",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.open",
+      "input": {
+        "requestId": "req_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.withdrawn",
+      "input": {}
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.served",
+      "input": {
+        "requestId": "req_2"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.open",
+      "value": false
+    },
+    {
+      "observable": "dialog.refusalShownOnReopen",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: a dialog whose request is withdrawn does not reopen by itself for the next request, and drops its refusal"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx"
+  ]
+}

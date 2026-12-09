@@ -86,6 +86,18 @@ export function DealForwardSetOffPanel({
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What an open dialog acts on. When the server stops serving it, or serves another request in its place, the
+  // dialog, its refusal and the draft are dropped, so a later request never reopens a stale dialog by itself.
+  // Adjusting state while rendering on a changed input: https://react.dev/learn/you-might-not-need-an-effect
+  const subject = `${offer ? `offer:${offer.forwardDueMinor}:${offer.purchaseMinor}` : "-"}|${pending?.request.requestId ?? "-"}`;
+  const [seenSubject, setSeenSubject] = useState(subject);
+  if (seenSubject !== subject) {
+    setSeenSubject(subject);
+    setDialog(null);
+    setError(null);
+    setAdvice("");
+    setReason("");
+  }
 
   if (!offer && !pending && !onBooks) return null;
 

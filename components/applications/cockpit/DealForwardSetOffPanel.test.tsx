@@ -41,6 +41,7 @@ vi.mock("convex/react", async () => {
 });
 
 import { DealForwardSetOffSection } from "./DealForwardSetOffSection";
+import { DealForwardSetOffPanel, type DealForwardSetOffPanelProps } from "./DealForwardSetOffPanel";
 import { DisbursementConfirmationDialog } from "../DisbursementConfirmationDialog";
 import { DealCockpitHeader } from "./DealCockpitHeader";
 import type { SetOffCockpitFacts, PendingForwardSetOff } from "./forwardSetOffFigures";
@@ -183,6 +184,51 @@ describe("SCRUM-1068 set-off section", () => {
     const received = screen.getByTestId("set-off-on-books-received");
     expect(received.textContent).toContain("Received from the finance company");
     expect(received.textContent).toContain("10,700 JOD");
+  });
+});
+
+describe("SCRUM-1068 set-off dialog follows what it acts on", () => {
+  const panelProps = (over: Partial<DealForwardSetOffPanelProps>): DealForwardSetOffPanelProps => ({
+    offer: null,
+    pending: null,
+    onBooks: null,
+    money,
+    formatMoment: () => "8 Dec 2026, 09:30",
+    t: translate,
+    onRequest: async () => null,
+    onApprove: async () => "refused",
+    onCancel: async () => null,
+    ...over,
+  });
+
+  test("SCRUM-1068: a dialog whose request is withdrawn does not reopen by itself for the next request, and drops its refusal", async () => {
+    const first = { request: pendingRequest(), purchaseMinor: G };
+    const view = render(<DealForwardSetOffPanel {...panelProps({ pending: first })} />);
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    fireEvent.click(await screen.findByTestId("deal-set-off-approve-confirm"));
+    expect((await screen.findByRole("alert")).textContent).toBe("refused");
+
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ pending: null })} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const second = { request: pendingRequest({ requestId: "req_2" as Id<"financeCompanyForwardSetOffRequests"> }), purchaseMinor: G };
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ pending: second })} />);
+    expect(screen.getByTestId("deal-set-off-pending")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    await screen.findByRole("dialog");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("SCRUM-1068: a request draft is dropped when the offer it was written for is replaced", async () => {
+    const offer = { forwardDueMinor: F, purchaseMinor: G, receiptAfterMinor: G - F };
+    const view = render(<DealForwardSetOffPanel {...panelProps({ offer })} />);
+    fireEvent.click(screen.getByTestId("deal-set-off-request"));
+    fireEvent.change(await screen.findByLabelText("Settlement advice reference"), { target: { value: "ADV-77" } });
+
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ offer: { ...offer, forwardDueMinor: 1_300_000, receiptAfterMinor: G - 1_300_000 } })} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByTestId("deal-set-off-request"));
+    expect(((await screen.findByLabelText("Settlement advice reference")) as HTMLInputElement).value).toBe("");
   });
 });
 
