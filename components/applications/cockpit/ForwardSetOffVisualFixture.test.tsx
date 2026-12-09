@@ -30,6 +30,7 @@ import { DisbursementConfirmationDialog } from "../DisbursementConfirmationDialo
 import { DealCockpitHeader } from "./DealCockpitHeader";
 import type { PendingForwardSetOff } from "./forwardSetOffFigures";
 import { DealFinancialOverview, type FinancialSummaryData } from "./DealFinancialOverview";
+import { StageFocusRow } from "./DealStageFocusRow";
 
 const GENERATE = process.env.FORWARD_SET_OFF_VISUAL_FIXTURE === "1";
 const OUT_DIR = process.env.FORWARD_SET_OFF_VISUAL_FIXTURE_DIR;
@@ -236,5 +237,28 @@ describe.skipIf(!GENERATE)("SCRUM-1068 set-off visual fixture", () => {
     );
     expect(overview).toContain("overview-financier-set-off");
     write(locale, "overview", hosted(overview, "overview"));
+
+    // 6. SCRUM-1122: while a set-off request awaits approval the next step names why the cash payment is not
+    // offered (no button), and the pending strip below carries approve and withdraw.
+    const nextStep = renderToStaticMarkup(
+      <>
+        <StageFocusRow
+          state="BLOCKED"
+          label={t("StageDisbursement")}
+          position={4}
+          total={6}
+          mirrorNote={false}
+          blocker={t("BlockerAwaitingForwardToFinanceCompany")}
+          action={{ actionKey: "RecordForwardToFinanceCompany", onStart: () => undefined, unavailableReasonKey: "ForwardSetOffPendingReason" }}
+          outstandingDocuments={[]}
+          t={t}
+        />
+        <DealForwardSetOffPanel {...props(locale, pendingProps)} />
+      </>,
+    );
+    expect(nextStep).not.toContain("deal-next-step-action");
+    expect(nextStep).toContain(table.ForwardSetOffPendingReason);
+    if (locale === "ar") expect(table.ForwardSetOffPendingReason).toMatch(ARABIC_LETTERS);
+    write(locale, "next-step-pending", hosted(nextStep, "next-step-pending"));
   }, 120_000);
 });

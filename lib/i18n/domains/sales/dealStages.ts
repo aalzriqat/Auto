@@ -92,6 +92,11 @@ export const dealStageMessages = defineBilingualMessages({
     "A manager or accountant records the payment to the finance company.",
     "يسجّل المدير أو المحاسب الدفع لشركة التمويل.",
   ],
+  // SCRUM-1122: the cash payment is not offered while a set-off of the same payment awaits approval.
+  ForwardSetOffPendingReason: [
+    "A set-off of this payment awaits approval. Approve or withdraw it before recording a cash payment.",
+    "مقاصة هذه الدفعة بانتظار الاعتماد. اعتمدها أو اسحبها قبل تسجيل دفعة نقدية.",
+  ],
   ForwardNotSettledReason: [
     "An accountant resolves the payment to the finance company before the transfer can be confirmed.",
     "يعالج المحاسب الدفع لشركة التمويل قبل أن يمكن تأكيد التحويل.",

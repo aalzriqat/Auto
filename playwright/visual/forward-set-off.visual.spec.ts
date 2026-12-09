@@ -11,6 +11,7 @@ import { newContainedContext } from "../containedContext";
  *   - the set-off section in each served state: offered, pending (approver / requester), on the books before and
  *     after the receipt, and nothing (the empty state, which must add no box at all),
  *   - the overview's received figure stating the set-off, its amount isolated left to right,
+ *   - the next step while a set-off request awaits approval: a reason, no cash-payment button (SCRUM-1122),
  *   - its request, approve and cancel dialogs, the approval in flight (loading) and refused by the server (error),
  *   - the receipt dialog after a set-off (D6) and the void-only header (D11).
  *
@@ -44,6 +45,7 @@ const SCENARIOS = [
   "on-books",
   "on-books-received",
   "overview",
+  "next-step-pending",
   "none",
   "request-dialog",
   "approve-dialog",
@@ -147,6 +149,12 @@ for (const scenario of SCENARIOS) {
           if (scenario === "on-books-received") {
             await expect(page.getByTestId("set-off-on-books-received")).toBeVisible();
             expect(await page.getByTestId("set-off-on-books-due").count()).toBe(0);
+          }
+          if (scenario === "next-step-pending") {
+            // SCRUM-1122: the step says why the cash payment is not offered and draws no button for it.
+            await expect(page.getByTestId("deal-next-step")).toBeVisible();
+            expect(await page.getByTestId("deal-next-step-action").count()).toBe(0);
+            await expect(page.getByTestId("deal-set-off-approve")).toBeVisible();
           }
           if (MODALS.has(scenario)) await expect(page.getByRole("dialog")).toBeVisible();
           if (scenario === "approve-refused") await expect(page.getByRole("alert")).toBeVisible();

@@ -1,0 +1,46 @@
+{
+  "id": "forward-set-off-not-offered-after-the-receipt-is-confirmed",
+  "fingerprint": "5c70bc127c95032b5b10acee7e26359bb2b4ccbbf728e6f1ff2f845f7d5b22ec",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "forwardSetOff.section.render",
+      "input": {
+        "status": "CLOSED",
+        "forwardState": "DUE",
+        "transferConfirmed": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "setOffOffer.shown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: no set-off is offered once the finance company's payment is confirmed"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/forwardSetOffFigures.ts",
+    "components/applications/cockpit/DealForwardSetOffSection.tsx"
+  ]
+}

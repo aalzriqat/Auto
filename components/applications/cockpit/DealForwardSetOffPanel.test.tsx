@@ -4,7 +4,7 @@
  * replaced. The doors stay the real block, so these pin what is drawn and what is sent, not who may act.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import { dictionaries } from "@/lib/i18n/dictionaries";
@@ -123,6 +123,24 @@ describe("SCRUM-1068 set-off section", () => {
     expect(screen.getByTestId("deal-set-off-pending")).toBeTruthy();
   });
 
+  test("SCRUM-1122: no set-off is offered once the finance company's payment is confirmed", () => {
+    renderSection(dueDeal());
+    expect(screen.getByTestId("deal-set-off-offer")).toBeTruthy();
+    cleanup();
+    // The server refuses it too (FORWARD_SET_OFF_DISBURSED); the screen must not offer a request it will refuse.
+    renderSection(dueDeal({ transferConfirmed: true }));
+    expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
+  });
+
+  test("SCRUM-1122: no set-off is offered on a deal whose forward plan predates version 2", () => {
+    renderSection(dueDeal());
+    expect(screen.getByTestId("deal-set-off-offer")).toBeTruthy();
+    cleanup();
+    // The server refuses it too (FORWARD_SET_OFF_PLAN_UNSUPPORTED).
+    renderSection(dueDeal({ planV2: false }));
+    expect(screen.queryByTestId("deal-set-off-offer")).toBeNull();
+  });
+
   test("SCRUM-1068: approve is hidden for the requester, who may still cancel", () => {
     renderSection({ ...dueDeal(), pendingForwardSetOff: pendingRequest({ viewerIsRequester: true, viewerMayApprove: false }) });
     const strip = screen.getByTestId("deal-set-off-pending");
@@ -217,6 +235,26 @@ describe("SCRUM-1068 set-off dialog follows what it acts on", () => {
     fireEvent.click(screen.getByTestId("deal-set-off-approve"));
     await screen.findByRole("dialog");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("SCRUM-1122: a refusal that arrives after its request was replaced never shows in the next request's dialog", async () => {
+    let settle: (refusal: string | null) => void = () => {};
+    const onApprove = () => new Promise<string | null>((resolve) => { settle = resolve; });
+    const first = { request: pendingRequest(), purchaseMinor: G };
+    const view = render(<DealForwardSetOffPanel {...panelProps({ pending: first, onApprove })} />);
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    fireEvent.click(await screen.findByTestId("deal-set-off-approve-confirm"));
+
+    // The server serves another request while the first approval is still in flight; then that approval is refused.
+    const second = { request: pendingRequest({ requestId: "req_2" as Id<"financeCompanyForwardSetOffRequests"> }), purchaseMinor: G };
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ pending: second, onApprove })} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => settle("late refusal of req_1"));
+
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(within(dialog).queryByText("late refusal of req_1")).toBeNull();
   });
 
   test("SCRUM-1068: a request draft is dropped when the offer it was written for is replaced", async () => {
