@@ -189,6 +189,14 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": effort }), fableReport: { effort: `Local Claude effort: ${effort}` } });
   });
 
+  // Owner ruling 2026-12-09 (SCRUM-1129): the Opus 5.5 Seat 1 report is accepted at medium or high effort too.
+  test.each([["medium", 0], ["high", 0], ["low", 1], ["xhigh", 1], ["max", 1], ["", 1]])("Seat 1 report signed at %s effort exits %i", async (effort, exitCode) => {
+    const seat1Body = effort === "" ? opusReport.replace("Local Claude effort: high\n", "") : opusReport.replace("effort: high", `effort: ${effort}`);
+    const result = await run({ seat1Body });
+    expect(result.exitCode).toBe(exitCode);
+    if (exitCode === 1) expect(result.lines.join("\n")).toContain("medium or high");
+  });
+
   test("the effort refusal names medium or high", async () => {
     const text = (await run({ body: bodyOf({ "Seat 2 effort": "xhigh" }) })).lines.join("\n");
     expect(text).toContain("medium or high");
