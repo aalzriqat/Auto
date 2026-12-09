@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ConvexError } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import { dictionaries } from "@/lib/i18n/dictionaries";
+import { toast } from "@/components/ui/sonner";
 
 const language = vi.hoisted(() => ({ locale: "en" as "en" | "ar" }));
 const doors = vi.hoisted(() => ({
@@ -176,6 +177,35 @@ describe("SCRUM-1068 set-off section", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
+  test("SCRUM-1122: a refusal that arrives after its request was replaced is shown as a toast, translated by its code", async () => {
+    language.locale = "ar";
+    let refuse: (error: unknown) => void = () => {};
+    doors.approve.mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
+    const view = renderSection({ ...dueDeal(), pendingForwardSetOff: pendingRequest() });
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    fireEvent.click(await screen.findByTestId("deal-set-off-approve-confirm"));
+
+    const next = { ...dueDeal(), pendingForwardSetOff: pendingRequest({ requestId: "req_2" as Id<"financeCompanyForwardSetOffRequests"> }) };
+    view.rerender(<DealForwardSetOffSection orgId={ORG} deal={next} money={money} t={translate} />);
+    await act(async () => refuse(new ConvexError({ code: "FORWARD_SET_OFF_SECOND_PERSON", message: "A set-off must be approved by a different person." })));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(translate("ServerError_FORWARD_SET_OFF_SECOND_PERSON"));
+    expect(translate("ServerError_FORWARD_SET_OFF_SECOND_PERSON")).not.toBe("ServerError_FORWARD_SET_OFF_SECOND_PERSON");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("SCRUM-1122: the cash-payment reasons name the request's own cancel action, in English and Arabic", () => {
+    const en = dictionaries.en as Record<string, string>;
+    const ar = dictionaries.ar as Record<string, string>;
+    for (const key of ["ForwardSetOffPendingReason", "ForwardSetOffPendingRequesterReason"]) {
+      expect(en[key], key).toMatch(/cancel the request/i);
+      expect(en[key], key).not.toMatch(/withdraw/i);
+      expect(ar[key], key).toContain(ar.SetOffCancelAction);
+    }
+    expect(en.ForwardSetOffPendingRequesterReason).toMatch(/another person/i);
+  });
+
   test("cancel withdraws the pending request by its id", async () => {
     doors.cancel.mockResolvedValue(null);
     renderSection({ ...dueDeal(), pendingForwardSetOff: pendingRequest({ viewerMayApprove: false, viewerIsRequester: true }) });
@@ -255,6 +285,24 @@ describe("SCRUM-1068 set-off dialog follows what it acts on", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(within(dialog).queryByText("late refusal of req_1")).toBeNull();
+  });
+
+  test("SCRUM-1122: a refusal for a request that left and came back is not shown when its dialog is opened again", async () => {
+    let settle: (refusal: string | null) => void = () => {};
+    const onApprove = () => new Promise<string | null>((resolve) => { settle = resolve; });
+    const first = { request: pendingRequest(), purchaseMinor: G };
+    const view = render(<DealForwardSetOffPanel {...panelProps({ pending: first, onApprove })} />);
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    fireEvent.click(await screen.findByTestId("deal-set-off-approve-confirm"));
+
+    // req_1 -> none -> req_1: the subject is the same again when the refusal settles.
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ pending: null, onApprove })} />);
+    view.rerender(<DealForwardSetOffPanel {...panelProps({ pending: first, onApprove })} />);
+    await act(async () => settle("refusal from before"));
+
+    fireEvent.click(screen.getByTestId("deal-set-off-approve"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
   test("SCRUM-1068: a request draft is dropped when the offer it was written for is replaced", async () => {

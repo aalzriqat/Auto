@@ -167,6 +167,22 @@ function application(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** A set-off request awaiting approval, as the cockpit serves it (`pendingForwardSetOff`). */
+function pendingRequest(overrides: Record<string, unknown> = {}) {
+  return {
+    requestId: "req_1",
+    amountMinor: F,
+    currency: "JOD",
+    adviceReference: "ADV-77",
+    reason: "net funding",
+    requestedByName: "Sami",
+    requestedAt: Date.UTC(2026, 11, 8, 9, 30),
+    viewerIsRequester: false,
+    viewerMayApprove: true,
+    ...overrides,
+  };
+}
+
 /** The overview read model once the company's remittance of G - F is confirmed. */
 function overviewAfterReceipt() {
   return {
@@ -228,9 +244,16 @@ afterEach(() => {
 
 function renderCockpit(payload: Record<string, unknown>) {
   queryResults.set(COCKPIT_QUERY, payload);
-  render(<DealCockpit orgId={ORG} applicationId={APP} />);
+  const view = render(<DealCockpit orgId={ORG} applicationId={APP} />);
   const toggle = screen.queryByTestId("deal-details-toggle");
   if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  return view;
+}
+
+/** Serves a new cockpit payload to the mounted screen, as a live query update does. */
+function reserveCockpit(view: ReturnType<typeof render>, payload: Record<string, unknown>) {
+  queryResults.set(COCKPIT_QUERY, payload);
+  view.rerender(<DealCockpit orgId={ORG} applicationId={APP} />);
 }
 
 /** The row of a definition list whose term is `term`. */
@@ -361,22 +384,54 @@ describe("SCRUM-1068: the set-off is offered only on a closed deal whose payment
     expect(screen.getByTestId("deal-next-step-action").textContent).toBe("RecordForwardToFinanceCompany");
     cleanup();
 
-    const pendingForwardSetOff = {
-      requestId: "req_1",
-      amountMinor: F,
-      currency: "JOD",
-      adviceReference: "ADV-77",
-      reason: "net funding",
-      requestedByName: "Sami",
-      requestedAt: Date.UTC(2026, 11, 8, 9, 30),
-      viewerIsRequester: false,
-      viewerMayApprove: true,
-    };
-    renderCockpit(cockpit({ stages: dueStages, forward: due, pendingForwardSetOff }));
+    renderCockpit(cockpit({ stages: dueStages, forward: due, pendingForwardSetOff: pendingRequest() }));
     const step = screen.getByTestId("deal-next-step");
     expect(within(step).queryByTestId("deal-next-step-action")).toBeNull();
     expect(within(step).getByText("ForwardSetOffPendingReason")).toBeTruthy();
     // The set-off strip, with its own approve and withdraw, is the way forward.
     expect(within(screen.getByTestId("deal-set-off-pending")).getByTestId("deal-set-off-approve")).toBeTruthy();
+  });
+
+  test("SCRUM-1122: the requester is told their set-off request awaits another person's approval", () => {
+    renderCockpit(cockpit({
+      stages: dueStages,
+      forward: due,
+      pendingForwardSetOff: pendingRequest({ viewerIsRequester: true, viewerMayApprove: false }),
+    }));
+    const step = screen.getByTestId("deal-next-step");
+    expect(within(step).queryByTestId("deal-next-step-action")).toBeNull();
+    expect(within(step).getByText("ForwardSetOffPendingRequesterReason")).toBeTruthy();
+    expect(within(step).queryByText("ForwardSetOffPendingReason")).toBeNull();
+  });
+
+  test("SCRUM-1122: a payment that is no longer due keeps its returned-not-settled reason while a set-off request is pending", () => {
+    queryResults.set(GET_QUERY, application({ disbursedAt: Date.UTC(2026, 11, 1) }));
+    const returned = forward({ state: "NEEDS_REPAIR", returnedExceptionOpen: true, transferConfirmed: true, onBooksMethod: undefined });
+    renderCockpit(cockpit({ stages: dueStages, forward: returned, pendingForwardSetOff: pendingRequest() }));
+    const step = screen.getByTestId("deal-next-step");
+    expect(within(step).getByText("ForwardReturnedNotSettledReason")).toBeTruthy();
+    expect(within(step).queryByText("ForwardSetOffPendingReason")).toBeNull();
+  });
+
+  test("SCRUM-1122: a deal whose amounts cannot be spelled draws no set-off strip, so the cash payment stays offered", () => {
+    renderCockpit(cockpit({
+      stages: dueStages,
+      forward: due,
+      pendingForwardSetOff: pendingRequest(),
+      denomination: null,
+      economicsRecorded: true,
+    }));
+    expect(screen.queryByTestId("deal-set-off-pending")).toBeNull();
+    expect(screen.getByTestId("deal-next-step-action").textContent).toBe("RecordForwardToFinanceCompany");
+  });
+
+  test("SCRUM-1122: an open cash payment dialog closes when a set-off request for the same payment arrives", async () => {
+    const view = renderCockpit(cockpit({ stages: dueStages, forward: due }));
+    fireEvent.click(screen.getByTestId("deal-next-step-action"));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+
+    reserveCockpit(view, cockpit({ stages: dueStages, forward: due, pendingForwardSetOff: pendingRequest() }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("deal-set-off-pending")).toBeTruthy();
   });
 });
