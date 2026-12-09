@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,6 +98,12 @@ export function DealForwardSetOffPanel({
     setAdvice("");
     setReason("");
   }
+  // The subject as last committed, read when an action settles: an outcome for a subject the server no longer
+  // serves belongs to no open dialog, so it is dropped rather than shown in the next one (SCRUM-1122).
+  const committedSubject = useRef(subject);
+  useEffect(() => {
+    committedSubject.current = subject;
+  }, [subject]);
 
   if (!offer && !pending && !onBooks) return null;
 
@@ -109,10 +115,12 @@ export function DealForwardSetOffPanel({
     setError(null);
   };
   const run = async (action: () => Outcome) => {
+    const actedOn = subject;
     setSubmitting(true);
     setError(null);
     try {
       const refusal = await action();
+      if (committedSubject.current !== actedOn) return;
       if (refusal === null) {
         setDialog(null);
         setAdvice("");
