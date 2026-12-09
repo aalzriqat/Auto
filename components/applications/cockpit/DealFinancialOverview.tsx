@@ -35,8 +35,15 @@ export function DealFinancialOverview({
   t,
 }: Readonly<{ summary: FinancialSummaryData; money: Formatter; setOffMinor?: number | null; t: T }>) {
   const cur = summary.currency;
-  // SCRUM-1068 D11: part of the purchase amount was settled by set-off (no cash); the received note says so.
-  const setOffNote = setOffMinor !== null && setOffMinor > 0 ? ` · ${t("OverviewFinancierSetOffNote")}: ${money(setOffMinor, cur)}` : "";
+  // SCRUM-1068 D11: part of the purchase amount was settled by set-off (no cash); the received note says so,
+  // its amount isolated left to right like every figure on the screen.
+  const setOffNote =
+    setOffMinor !== null && setOffMinor > 0 ? (
+      <>
+        {` · ${t("OverviewFinancierSetOffNote")}: `}
+        <bdi dir="ltr" data-testid="overview-financier-set-off">{money(setOffMinor, cur)}</bdi>
+      </>
+    ) : null;
   const m = (minor: number | null): string | null => (minor === null ? null : money(minor, cur));
   // A figure the server WITHHELD because the stored value could not be read
   // is a different fact from one never recorded, and says so. Older payloads
@@ -244,7 +251,7 @@ export function DealFinancialOverview({
             label={t("OverviewFinancierReceived")}
             value={m(received)}
             tone="in"
-            note={received === null ? t("OverviewAmountUnreadable") : `${t("OverviewFinancierReceivedNote")}${setOffNote}`}
+            note={received === null ? t("OverviewAmountUnreadable") : <>{t("OverviewFinancierReceivedNote")}{setOffNote}</>}
           />
         )}
         <Fact

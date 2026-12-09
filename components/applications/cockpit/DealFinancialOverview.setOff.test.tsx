@@ -58,12 +58,19 @@ describe("SCRUM-1068 D11 overview: the received figure and a set-off", () => {
     ["ar", tAr, salesAr],
   ] as const)("%s: a received figure part-settled by set-off says how much, and no note without one", (_l, t, dictionary) => {
     render(<DealFinancialOverview summary={summary} money={money} setOffMinor={1_200_000} t={t} />);
+    const fact = screen.getByTestId("overview-financier-received");
     const note = `${dictionary.OverviewFinancierReceivedNote} · ${dictionary.OverviewFinancierSetOffNote}: 1,200 JOD`;
-    expect(within(screen.getByTestId("overview-financier-received")).getByText(note)).toBeTruthy();
+    expect(within(fact).getByText((_, element) => element?.tagName === "SPAN" && element.textContent === note)).toBeTruthy();
+    // The amount reads left to right inside Arabic text, isolated like every figure on the screen.
+    const amount = within(fact).getByTestId("overview-financier-set-off");
+    expect(amount.tagName).toBe("BDI");
+    expect(amount.getAttribute("dir")).toBe("ltr");
+    expect(amount.textContent).toBe("1,200 JOD");
     cleanup();
     render(<DealFinancialOverview summary={summary} money={money} setOffMinor={0} t={t} />);
     expect(
       within(screen.getByTestId("overview-financier-received")).getByText(dictionary.OverviewFinancierReceivedNote),
     ).toBeTruthy();
+    expect(screen.queryByTestId("overview-financier-set-off")).toBeNull();
   });
 });

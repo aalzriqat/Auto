@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /**
  * Money semantics as a SECOND channel (SCRUM-372): the label already says what
  * the figure is; the tone only lets the eye group receipts, outlays, dealer
@@ -30,7 +32,8 @@ export function Fact({
   label: string;
   /** Already formatted; `null` renders a dash and the note says why. */
   value: string | null;
-  note?: string;
+  /** Text, or text with an isolated figure in it (SCRUM-1068: the set-off amount). */
+  note?: ReactNode;
   emphasis?: boolean;
   tone?: FactTone;
   testId: string;
