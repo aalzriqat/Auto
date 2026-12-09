@@ -124,18 +124,21 @@ export function DealCockpitHeader({
                 data-testid="deal-forward-void"
                 onClick={() => forwardCorrection.onOpen("VOID")}
               >
-                {t("ForwardVoidAction")}
+                {t(forwardCorrection.setOff ? "ForwardSetOffVoidAction" : "ForwardVoidAction")}
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9"
-              data-testid="deal-forward-returned"
-              onClick={() => forwardCorrection.onOpen("RETURNED")}
-            >
-              {t("ForwardReturnedAction")}
-            </Button>
+            {/* SCRUM-1068 D1: a set-off moved no cash, so it is never "returned"; the server refuses it too. */}
+            {!forwardCorrection.setOff && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9"
+                data-testid="deal-forward-returned"
+                onClick={() => forwardCorrection.onOpen("RETURNED")}
+              >
+                {t("ForwardReturnedAction")}
+              </Button>
+            )}
           </div>
         )}
         {chequeReturn && (

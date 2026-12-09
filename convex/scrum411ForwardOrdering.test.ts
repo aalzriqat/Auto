@@ -325,7 +325,7 @@ describe("blocker 2 - the payment precedes finalize and binds to the frozen figu
     const s = await seed("b2g", false);
     const { applicationId } = await readyDeal(s);
     const forwardId = await payForward(s, applicationId);
-    expect(await refusalMessageOf(cancel(s, applicationId))).toMatch(/already been paid to the finance company/i);
+    expect(await refusalDataOf(cancel(s, applicationId))).toMatchObject({ code: "FORWARD_CANCEL_ON_BOOKS", message: expect.stringMatching(/already on the books/i) });
     expect((await s.t.run((ctx) => ctx.db.get(applicationId)))?.status).toBe("APPROVED");
 
     await voidForward(s, applicationId, forwardId);
@@ -557,7 +557,7 @@ describe("cancellation sequencing on the direct route with a held deposit", () =
 
   test("forward on the books refuses the cancel; once the company returns it, the sale reverses and every plan account nets to nothing", async () => {
     const { s, applicationId, forwardId } = await closedDirect("c1");
-    expect(await refusalMessageOf(cancel(s, applicationId))).toMatch(/already been paid to the finance company/i);
+    expect(await refusalDataOf(cancel(s, applicationId))).toMatchObject({ code: "FORWARD_CANCEL_ON_BOOKS", message: expect.stringMatching(/already on the books/i) });
 
     await returnForward(s, applicationId, forwardId);
     expect(await refusalMessageOf(cancel(s, applicationId))).toBeNull();

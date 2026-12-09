@@ -77,3 +77,36 @@ describe("confirming the finance company's payment on a closed deal", () => {
     expect(result.canConfirmDisbursement).toBe(false);
   });
 });
+
+/**
+ * SCRUM-1068 D6: after a set-off the finance company remits G - F, and the receipt door accepts exactly that.
+ * The dialog showed and sent the frozen G (`financedSaleNetReceivableMinor`), a guaranteed refusal.
+ */
+describe("the receipt figure after a set-off (SCRUM-1068 D6)", () => {
+  const G = 11_900_000;
+  const SET_OFF = 1_200_000;
+  function dealServing(financeReceiptDueMinor: number | null | undefined): Args["deal"] {
+    return {
+      stages: [{ key: "DISBURSEMENT", state: "CURRENT", blocker: "AwaitingDisbursement" }],
+      forward: { applies: true, state: "SETTLED", financeReceiptDueMinor },
+    } as unknown as Args["deal"];
+  }
+  const app = () => closedApp({ companyId: "fc_1", financedSaleNetReceivableMinor: G });
+
+  test("SCRUM-1068: the confirm dialog shows and sends G - F once a set-off is on the books", () => {
+    const result = money(app(), dealServing(G - SET_OFF));
+    expect(result.expectedDisbursementMinor).toBe(10_700_000);
+    expect(result.expectedDisbursementLabel).toBe("10,700 KWD");
+  });
+
+  test("without a set-off the served figure is G, unchanged", () => {
+    const result = money(app(), dealServing(G));
+    expect(result.expectedDisbursementMinor).toBe(G);
+    expect(result.expectedDisbursementLabel).toBe("11,900 KWD");
+  });
+
+  test("a backend that predates the served figure, or a caller it is withheld from, keeps the frozen net", () => {
+    expect(money(app(), dealServing(undefined)).expectedDisbursementMinor).toBe(G);
+    expect(money(app(), dealServing(null)).expectedDisbursementMinor).toBe(G);
+  });
+});

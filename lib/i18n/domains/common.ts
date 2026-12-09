@@ -769,8 +769,8 @@ const accountingWorkspaceMessages = defineBilingualMessages({
   // finance company is unsettled (convex/utils/financeCompanyForward.ts forwardCancelRefusal).
   // The EN text equals the server message.
   ServerError_FORWARD_CANCEL_ON_BOOKS: [
-    "The deposit and the dealership's contribution have already been paid to the finance company. A manager reports the payment as returned by the company, or an accountant records the correction, before this deal can be cancelled.",
-    "تم سداد العربون ومساهمة المعرض إلى شركة التمويل بالفعل. يسجّل المدير أن الشركة أعادت الدفعة، أو يسجّل المحاسب التصحيح، قبل أن يمكن إلغاء هذه الصفقة.",
+    "The payment to the finance company is already on the books. If it was settled by set-off, a manager voids the set-off; if it was paid, a manager reports it as returned by the company, or an accountant records the correction. Then this deal can be cancelled.",
+    "الدفعة لشركة التمويل مسجّلة في الدفاتر بالفعل. إذا سُوّيت بالمقاصة يلغي المدير المقاصة، وإذا دُفعت يسجّل المدير أن الشركة أعادتها، أو يسجّل المحاسب التصحيح. بعدها يمكن إلغاء هذه الصفقة.",
   ],
   ServerError_FORWARD_CANCEL_POSTING_UNSETTLED: [
     "The payment to the finance company is not yet settled on the books. An accountant resolves it before this deal can be cancelled.",

@@ -1,0 +1,78 @@
+{
+  "id": "forward-set-off-late-refusal-not-shown-in-the-next-dialog",
+  "fingerprint": "3ddd193c7feb61a03d0b5f516a7e50e133a03e843e3e5210fb7fd59dfe520404",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.submit",
+      "input": {
+        "requestId": "req_1"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.served",
+      "input": {
+        "requestId": "req_2"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve.settles",
+      "input": {
+        "requestId": "req_1",
+        "refused": true
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.open",
+      "input": {
+        "requestId": "req_2"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.refusalShown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: a refusal that arrives after its request was replaced never shows in the next request's dialog"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1122",
+    "failingFirst": "7db8a76918d0057c705845c9d0cdc2ac375a3f21"
+  }
+}

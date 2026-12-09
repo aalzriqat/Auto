@@ -1,0 +1,51 @@
+{
+  "id": "forward-set-off-on-the-books-offers-void-only",
+  "fingerprint": "5ed0ab951405656b3e30c2a137ee001f3b271aaf6a323b55a2b983eb2f4a952c",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.header.render",
+      "input": {
+        "onBooksMethod": "SET_OFF",
+        "transferConfirmed": false
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "header.voidLabel",
+      "value": "ForwardSetOffVoidAction"
+    },
+    {
+      "observable": "header.reportReturnedShown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f",
+      "id": "SCRUM-1068#c26815"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealCockpitForwardSetOff.test.tsx",
+    "testName": "SCRUM-1068: the deal screen mounts the set-off section and offers only the set-off's void, with its own copy"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealCockpitHeader.tsx",
+    "components/applications/cockpit/useDealForwardActions.ts",
+    "components/applications/cockpit/DealTransferDialogs.tsx",
+    "components/applications/ForwardCorrectionDialog.tsx"
+  ]
+}

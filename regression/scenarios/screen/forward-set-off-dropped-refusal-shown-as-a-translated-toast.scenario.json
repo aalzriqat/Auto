@@ -1,0 +1,74 @@
+{
+  "id": "forward-set-off-dropped-refusal-shown-as-a-translated-toast",
+  "fingerprint": "78fa1ca25e08b30b15005acdf4e382f46a1ebd66b78ff5487a51d315ed9dfe97",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups-2",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approveDialog.submit",
+      "input": {
+        "requestId": "req_1",
+        "locale": "ar"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.pending.served",
+      "input": {
+        "requestId": "req_2"
+      }
+    },
+    {
+      "actor": {
+        "role": "manager",
+        "org": "A"
+      },
+      "action": "forwardSetOff.approve.settles",
+      "input": {
+        "requestId": "req_1",
+        "refusalCode": "FORWARD_SET_OFF_SECOND_PERSON"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "toast.error.dictionaryKey",
+      "value": "ServerError_FORWARD_SET_OFF_SECOND_PERSON"
+    },
+    {
+      "observable": "dialog.open",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: a refusal that arrives after its request was replaced is shown as a toast, translated by its code"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/DealForwardSetOffPanel.tsx",
+    "components/applications/cockpit/DealForwardSetOffSection.tsx"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1122",
+    "failingFirst": "90a611719007a92848bd32946a9bf75e959f2435"
+  }
+}

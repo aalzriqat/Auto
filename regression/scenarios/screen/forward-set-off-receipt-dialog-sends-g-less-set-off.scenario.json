@@ -1,0 +1,49 @@
+{
+  "id": "forward-set-off-receipt-dialog-sends-g-less-set-off",
+  "fingerprint": "0af8bd0779b36abfc650568269babcb7031c80ff02727b4b9efcc61836874d47",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "dealCockpit.confirmDisbursement.open",
+      "input": {
+        "purchaseMinor": 11900000,
+        "financeReceiptDueMinor": 10700000
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "disbursement.amountSentMinor",
+      "value": 10700000
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/financedDealMoneyPresentation.test.ts",
+    "testName": "SCRUM-1068: the confirm dialog shows and sends G - F once a set-off is on the books"
+  },
+  "sourceGlobs": [
+    "components/applications/cockpit/financedDealMoneyPresentation.ts",
+    "components/applications/cockpit/forwardSetOffFigures.ts"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1068",
+    "failingFirst": "0c5ac6724f8ab9f87ca1e6c4c2b54c6997356d08"
+  }
+}

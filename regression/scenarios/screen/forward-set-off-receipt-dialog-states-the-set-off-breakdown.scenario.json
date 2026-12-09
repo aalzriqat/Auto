@@ -1,0 +1,49 @@
+{
+  "id": "forward-set-off-receipt-dialog-states-the-set-off-breakdown",
+  "fingerprint": "af7c23d18194f7bd29eef0997650f13c33409ea14921aa18746de4ff187d0321",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1068-set-off-screen",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "disbursementDialog.render",
+      "input": {
+        "locale": "en",
+        "setOff": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "dialog.caption",
+      "value": "DisbursementDueAfterSetOff"
+    },
+    {
+      "observable": "dialog.breakdownShown",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1068: the confirm dialog states G - F and what it is made of"
+  },
+  "sourceGlobs": [
+    "components/applications/DisbursementConfirmationDialog.tsx",
+    "lib/i18n/domains/sales/financeSetOffScreen.ts"
+  ]
+}

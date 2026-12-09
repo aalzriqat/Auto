@@ -1,0 +1,59 @@
+{
+  "id": "forward-cash-payment-reasons-name-cancel-the-request",
+  "fingerprint": "04df7427fe71f7f9751b74c12f0e46fc4f4477c61887badae619a1ba266a708c",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1122-set-off-followups-2",
+    "firstSeen": "2026-12-09"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "accountant",
+        "org": "A"
+      },
+      "action": "i18n.read",
+      "input": {
+        "keys": [
+          "ForwardSetOffPendingReason",
+          "ForwardSetOffPendingRequesterReason"
+        ],
+        "locales": [
+          "en",
+          "ar"
+        ]
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "reason.namesCancelAction",
+      "value": true
+    },
+    {
+      "observable": "reason.saysWithdraw",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1068#c26815",
+      "digest": "b7407333e6b387b0b12c45ae3f18a59943f953231cb178d2b57d3a070251e65f"
+    }
+  ],
+  "impl": {
+    "file": "components/applications/cockpit/DealForwardSetOffPanel.test.tsx",
+    "testName": "SCRUM-1122: the cash-payment reasons name the request's own cancel action, in English and Arabic"
+  },
+  "sourceGlobs": [
+    "lib/i18n/domains/sales/dealStages.ts",
+    "lib/i18n/domains/sales/financeSetOffScreen.ts"
+  ],
+  "bugRef": {
+    "key": "SCRUM-1122",
+    "failingFirst": "90a611719007a92848bd32946a9bf75e959f2435"
+  }
+}

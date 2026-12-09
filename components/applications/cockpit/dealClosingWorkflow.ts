@@ -75,6 +75,7 @@ export function buildDisbursementStep({
   chequeDisbursementBlockKey,
   forwardBlocksTransfer,
   forward,
+  setOffPending = null,
   disbursementDenominationBlock,
   disbursementDenominationDetail,
   canConfirmDisbursement,
@@ -93,6 +94,11 @@ export function buildDisbursementStep({
     mayRecord?: boolean;
     transferConfirmed?: boolean;
   }> | null;
+  /**
+   * SCRUM-1122: a set-off request for this payment awaits approval AND its strip, which carries approve and cancel,
+   * is drawn (`pendingSetOffOnScreen`). Null otherwise, and the cash payment is offered as usual.
+   */
+  setOffPending?: Readonly<{ viewerIsRequester: boolean }> | null;
   disbursementDenominationBlock: ReturnType<
     typeof disbursementDenominationRefusal
   >;
@@ -132,6 +138,16 @@ export function buildDisbursementStep({
   // After the transfer the same step reopens ONLY for a returned payment
   // (the stage stays live then); a deal whose forward is settled is never here.
   if (forwardBlocksTransfer) {
+    // SCRUM-1122: while a set-off request for the same payment awaits approval, paying it in cash is not offered;
+    // approving the set-off afterwards would be refused. The set-off strip above carries approve and withdraw.
+    if (forward?.state === "DUE" && setOffPending) {
+      return {
+        stageKey: "DISBURSEMENT",
+        actionKey: "RecordForwardToFinanceCompany",
+        onStart: () => undefined,
+        unavailableReasonKey: setOffPending.viewerIsRequester ? "ForwardSetOffPendingRequesterReason" : "ForwardSetOffPendingReason",
+      };
+    }
     if (forward?.state === "DUE") {
       return {
         stageKey: "DISBURSEMENT",
