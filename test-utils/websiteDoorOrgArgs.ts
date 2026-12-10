@@ -110,6 +110,13 @@ export function traceOrgArgs(call: ts.CallExpression, callee: Callee, oe: OrgEnv
     if (isOrgIdType(parameter.type)) return note(argument, resolveOrg(argument, call, oe, 0), where);
     const members = orgMembers(parameter.type);
     if (members.length === 0) return;
+    // The door's own `args` handed on whole (a handler moved to a delegated function): its organisation is the caller's own.
+    const whole = unwrap(argument);
+    const wholeSymbol = ts.isIdentifier(whole) ? oe.checker.getSymbolAtLocation(whole) : undefined;
+    if (wholeSymbol && oe.argRoots.has(wholeSymbol)) {
+      members.forEach((member) => facts.push(`${whole.getText()}.${member} [args]`));
+      return;
+    }
     const literal = objectOf(argument, oe);
     if (!literal || literal.properties.some((property) => ts.isSpreadAssignment(property))) {
       problems.push(`${textOf(argument, sf)}: the options object passed to ${where} is not a plain object, so its organisation cannot be traced`);
