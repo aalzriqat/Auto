@@ -131,11 +131,11 @@ async function verifyLocalReview({ url, session, sha }, context) {
   if (error) return [error];
   const valid = reportLine(body, "Local Claude session")?.toLowerCase() === session &&
     reportLine(body, "Local Claude model") === "claude-opus-5-5" &&
-    reportLine(body, "Local Claude effort") === "high" &&
+    /^(?:medium|high)$/.test(reportLine(body, "Local Claude effort") ?? "") && // SCRUM-1129: owner 2026-12-09, seats run at medium (high stays valid)
     reportLine(body, "Local Claude SHA")?.toLowerCase() === sha &&
     reportLine(body, "Local Claude verdict") === "CERTIFY" &&
     reportLine(body, "Signed")?.length >= 5;
-  if (!valid) return ["Local Claude signed report must match the session, Opus 5.5 high, reviewed SHA and CERTIFY verdict."];
+  if (!valid) return ["Local Claude signed report must match the session, Opus 5.5 at medium or high effort, reviewed SHA and CERTIFY verdict."];
   if (sha === head.toLowerCase()) return [];
   try {
     await carry(sha);
