@@ -6,7 +6,7 @@
  * It verifies form only. The seats' own signed PR comments, not this check,
  * are the authoritative evidence that a review happened. It checks that the
  * evidence is present, well formed and internally consistent: Seat 1 is an independent Opus 5.5 or an eligible Gemini review, Seat 2 is gpt-6-sol,
- * gpt-6.1-sol at low or medium effort or gpt-6-luna at high effort (or, until 2026-12-25, Gemini 4 Hydrogen or claude-fable-5-2 with their own signed reports), the red run shows a failure, and certified SHAs are the
+ * gpt-6.1-sol at low or medium effort or gpt-6-luna at high effort (or, until 2026-12-25, Gemini 4 Hydrogen or claude-fable-5-2 at medium or high effort, with their own signed reports), the red run shows a failure, and certified SHAs are the
  * PR head or a commit in the PR's own range, and the red run names a test file
  * that is in the PR diff. It cannot prove the text is true; the links let the
  * owner verify.
@@ -48,11 +48,12 @@ export const GEMINI_SEAT2_HELP = `Gemini as Seat 2 (SCRUM-1002, valid until 2026
 // local Claude Fable 5.2 review may be Seat 2 until the same instant as the Gemini fallback. Exact model string only.
 export const FABLE_SEAT2_EXPIRES_AT = GEMINI_SEAT2_EXPIRES_AT;
 export const FABLE_SEAT2_MODEL = "claude-fable-5-2";
+const FABLE_EFFORT = /^(medium|high)(?:\s*\(.*\))?$/i;
 export const FABLE_SEAT2_HELP = `Claude Fable 5.2 as Seat 2 (SCRUM-1042, valid until 2026-12-25T00:00:00Z): Seat 1 stays a local Opus 5.5 review ` +
   `(Seat 1 session: local:<UUID>, Seat 1 review). Add "Seat 2 model: ${FABLE_SEAT2_MODEL}", "Seat 2 session: local:<a UUID different from ` +
-  `Seat 1, the implementer and every other line of the PR>", "Seat 2 effort: high", "Seat 2 review: <different same-PR issue-comment URL>" and ` +
+  `Seat 1, the implementer and every other line of the PR>", "Seat 2 effort: medium or high (SCRUM-1129; the signed report must say the same)", "Seat 2 review: <different same-PR issue-comment URL>" and ` +
   `"Seat 2 SHA: <full head SHA>". That comment, never edited and by an owner, member or collaborator, needs the lines "Local Claude session: ` +
-  `<the same UUID, without local:>", "Local Claude model: ${FABLE_SEAT2_MODEL}", "Local Claude effort: high", "Local Claude SHA: <full head SHA>", ` +
+  `<the same UUID, without local:>", "Local Claude model: ${FABLE_SEAT2_MODEL}", "Local Claude effort: <the same effort as Seat 2 effort>", "Local Claude SHA: <full head SHA>", ` +
   `"Local Claude verdict: CERTIFY" and "Signed: <name>".`;
 
 /** The one Seat 2 rule (owner 2026-11-25, SCRUM-994): Sol at low or medium, Luna only at high. */
@@ -219,12 +220,14 @@ async function checkFableSeat2(t, rawSessionText, { local, head, now, review }) 
   if (session === local || session === implementer || occurrences !== 1) {
     return ["Seat 2 session must be separate from Seat 1, the implementer and every other line of the PR."];
   }
-  if (!HIGH.test(line(t, "Seat 2 effort") ?? "")) return [`Fable Seat 2 effort must be high. ${FABLE_SEAT2_HELP}`];
+  // SCRUM-1129 (owner 2026-12-09): medium, or high for reviews already certified. The signed report must carry the same word.
+  const effort = line(t, "Seat 2 effort")?.match(FABLE_EFFORT)?.[1].toLowerCase();
+  if (!effort) return [`Fable Seat 2 effort must be medium or high. ${FABLE_SEAT2_HELP}`];
   const sha = line(t, "Seat 2 SHA")?.toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(head ?? "") || sha !== head.toLowerCase()) return ["Fable Seat 2 must certify the full current PR head SHA."];
   const url = line(t, "Seat 2 review");
   if (!url || url === line(t, "Seat 1 review") || !review) return ["Seat 1 and Seat 2 need two separate signed same-PR reports."];
-  return review({ url, session, sha, model: FABLE_SEAT2_MODEL, effort: "high", reviewer: "Fable" });
+  return review({ url, session, sha, model: FABLE_SEAT2_MODEL, effort, reviewer: "Fable" });
 }
 
 async function checkSeats(t, otherSessionText, localReview, seat2) {
