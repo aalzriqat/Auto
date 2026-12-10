@@ -31,7 +31,12 @@ const usesCtx = (node: ts.Node): boolean => mentions(node, (n) => ts.isIdentifie
 const hasAwait = (node: ts.Node): boolean => mentions(node, (n) => ts.isAwaitExpression(n));
 
 function labelOf(statement: ts.Statement, sf: ts.SourceFile): string {
-  const direct = ts.isVariableStatement(statement)
+  // `const auth = await requireTenantAuth(...), early = await read(ctx)`: a statement is one label, so a statement that
+  // declares several names and does anything but argument normalisation hides what its later declarators run (round 6, B3).
+  if (ts.isVariableStatement(statement) && statement.declarationList.declarations.length > 1 && (usesCtx(statement) || hasAwait(statement))) {
+    return "nested-declarators";
+  }
+  const direct =ts.isVariableStatement(statement)
     ? statement.declarationList.declarations[0]?.initializer
     : ts.isExpressionStatement(statement) || ts.isReturnStatement(statement)
       ? statement.expression

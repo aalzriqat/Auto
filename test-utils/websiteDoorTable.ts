@@ -38,6 +38,8 @@ function row(door: string, kind: string, overrides: Overrides = {}): DoorFacts {
     stateGuards: [],
     scopedReads: [],
     dbGets: [],
+    orgArgs: [],
+    optionalArgs: [],
     order: [],
     unresolved: [],
     ...overrides,
@@ -47,6 +49,7 @@ function row(door: string, kind: string, overrides: Overrides = {}): DoorFacts {
 const gated = (permission: string, overrides: Overrides = {}): Overrides => ({
   permissions: [[permission]],
   planGates: ["require:websiteBuilder"],
+  orgArgs: ["args.orgId [args]"],
   ...overrides,
 });
 
@@ -115,6 +118,7 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
     "mutation",
     gated("website.domain.manage", {
       registrar: ["configureDns", "purchaseDomain", "searchDomain"],
+      orgArgs: ["args.orgId [args]", "orgId [param]"],
       orgGuards: ["existing.orgId !== orgId"],
       dbGets: ["patch existingPrimary._id [row]", "insert websiteDomains [orgId=args.orgId]", "patch settings._id [row]"],
     }),
@@ -123,8 +127,10 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
     "publish",
     "mutation",
     gated("website.publish", {
+      orgArgs: ["args.orgId [args]", "orgId [param]"],
       dbGets: [
         "orgId [org]",
+        "storage.getUrl",
         "websiteSettings.activeFinanceCompanyId [unproven]",
         "insert websitePublishSnapshots [orgId=args.orgId]",
         "patch snapshotId [row]",
@@ -133,10 +139,11 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
       ],
     }),
   ),
-  row("unpublish", "mutation", gated("website.publish", { dbGets: ["patch settings._id [row]"] })),
-  row("preview", "query", gated("website.view", { dbGets: ["orgId [org]", "websiteSettings.activeFinanceCompanyId [unproven]"] })),
+  row("unpublish", "mutation", gated("website.publish", { orgArgs: ["args.orgId [args]", "orgId [param]"], dbGets: ["patch settings._id [row]"] })),
+  row("preview", "query", gated("website.view", { orgArgs: ["args.orgId [args]", "orgId [param]"], dbGets: ["orgId [org]", "storage.getUrl", "websiteSettings.activeFinanceCompanyId [unproven]"] })),
   row("resolveDomain", "query", {
     planGates: ["has:websiteBuilder"],
+    orgArgs: ["domain.orgId [host]"],
     orgGuards: ["settings.orgId !== domain.orgId", "snapshot.orgId !== domain.orgId"],
     dbGets: ["domain.websiteSettingsId [compared]", "snapshotId [compared]"],
   }),
@@ -148,6 +155,7 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
   }),
   row("createPublicLead", "internalMutation", {
     planGates: ["has:websiteBuilder"],
+    orgArgs: ["domain.orgId [host]"],
     rateLimits: ["websiteLeadContact", "websiteLeadFingerprint", "websiteLeadHost", "websiteLeadOrg"],
     orgGuards: ["snapshot.orgId !== domain.orgId", "vehicle.orgId !== domain.orgId"],
     dbGets: [
@@ -174,5 +182,5 @@ export const WEBSITE_DOOR_TABLE: readonly DoorFacts[] = [
     gated("website.leads.manage", { ownedRows: ["websiteLeadBlocklist"], dbGets: ["delete args.entryId [owned]"] }),
   ),
   // The one permission-checked door with no plan gate: it reads only the org's own rows.
-  row("listLeadBlocklist", "query", { permissions: [["website.leads.manage"]] }),
+  row("listLeadBlocklist", "query", { permissions: [["website.leads.manage"]], orgArgs: ["args.orgId [args]"] }),
 ];

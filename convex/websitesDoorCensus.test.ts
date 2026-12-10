@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { actionGeneric, internalMutationGeneric, queryGeneric } from "convex/server";
 import { describe, expect, test } from "vitest";
-import { authFirstProblems, classOfKind, extractWebsiteDoorFacts, registeredFunctions, type DoorFacts } from "../test-utils/websiteDoorFacts";
+import { authFirstProblems, classOfKind, extractWebsiteDoorFacts, registeredFunctions, unlistedRegistrations, type DoorFacts } from "../test-utils/websiteDoorFacts";
 import { findTests } from "../test-utils/websiteDoorTests";
 import * as websitesModule from "./websites";
 import { COVERAGE, DOOR_MARKERS, EXEMPT, PROJECTION_DOORS, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
@@ -23,7 +23,7 @@ import { PERMISSIONS } from "./utils/permissions";
 
 const productionFacts = extractWebsiteDoorFacts(resolve(process.cwd(), "convex/websites.ts"));
 
-const ORDER_FREE_FIELDS = ["ownedRows", "planGates", "rateLimits", "registrar", "internalCalls", "orgGuards", "dbGets", "unresolved"] as const;
+const ORDER_FREE_FIELDS = ["ownedRows", "planGates", "rateLimits", "registrar", "internalCalls", "orgGuards", "dbGets", "orgArgs", "unresolved"] as const;
 type OrderFreeField = (typeof ORDER_FREE_FIELDS)[number];
 
 /** "<door> | <branch>" and "<door> | read <table>:<index>[<terms>]" for every door of production. */
@@ -176,29 +176,36 @@ describe("website door census", () => {
     expect(inserts.length).toBeGreaterThan(0);
   });
 
-  test("a door with optional arguments has driver variants, including one with every optional argument filled (round 5, Seat 2 B2)", () => {
-    const source = readFileSync(resolve(process.cwd(), "convex/websites.ts"), "utf8");
+  test("a door with optional arguments has driver variants, including one with every optional argument filled (round 5 B2, round 6 V1)", () => {
+    // The optional arguments come from the validator through the checker, so `args: someConst`, spreads and `v.object` count.
     const problems: string[] = [];
-    for (const facts of WEBSITE_DOOR_TABLE) {
+    for (const facts of productionFacts) {
       if (facts.permissions.length === 0) continue;
-      const start = source.indexOf(`export const ${facts.door} = `);
-      const end = source.indexOf("handler:", start);
-      const optional = (source.slice(start, end).match(/\bv\.optional\(/g) ?? []).length;
-      if (optional === 0) continue;
+      const optional = facts.optionalArgs;
+      if (optional.length === 0) continue;
       const variants = Object.keys(DRIVERS[facts.door]?.variants ?? {});
       const filled = DRIVERS[facts.door]?.variants?.["every optional argument filled"];
-      if (!filled) problems.push(`${facts.door}: ${optional} optional arguments but no "every optional argument filled" variant`);
-      for (const [, name] of source.slice(start, end).matchAll(/\b(\w+): v\.optional\(/g)) {
+      if (!filled) problems.push(`${facts.door}: ${optional.length} optional arguments but no "every optional argument filled" variant`);
+      for (const name of optional) {
         if (filled && !new RegExp(`\\b${name}\\b`).test(filled.toString())) problems.push(`${facts.door}: the "every optional argument filled" variant never supplies "${name}"`);
       }
-      if (variants.length < 2) problems.push(`${facts.door}: ${optional} optional arguments but only ${variants.length} variant(s)`);
+      if (variants.length < 2) problems.push(`${facts.door}: ${optional.length} optional arguments but only ${variants.length} variant(s)`);
     }
     expect(problems).toEqual([]);
   });
 
-  test("no door hides its database handle: every ctx.db use is a direct get, patch, replace, delete, insert or query call", () => {
-    const hidden = productionFacts.flatMap((facts) => facts.unresolved.filter((entry) => /database|ctx is aliased|destructured/.test(entry)).map((entry) => `${facts.door}: ${entry}`));
-    expect(hidden).toEqual([]);
+  test("every use of ctx sits in an allowed position, and every organisation handed to a helper traces to the caller's own (round 6, closed world)", () => {
+    // `unresolved` holds every ctx occurrence outside the allowlist (bracket access, ?., an alias, an unknown callee, a destructured
+    // parameter ...) and every organisation argument that is not args.orgId, a helper's own organisation parameter or a row's orgId.
+    expect(productionFacts.flatMap((facts) => facts.unresolved.map((entry) => `${facts.door}: ${entry}`))).toEqual([]);
+    const labels = productionFacts.flatMap((facts) => facts.orgArgs.map((entry) => ({ door: facts.door, entry })));
+    expect(labels.filter(({ entry }) => !/\[(args|param|row|host)\]$/.test(entry))).toEqual([]);
+    // A row read through the public host's domain is the host's dealership: only the public doors may pass it on.
+    expect(labels.filter(({ entry }) => entry.endsWith("[host]")).map(({ door }) => door).sort()).toEqual(["createPublicLead", "resolveDomain"]);
+  });
+
+  test("no registration in the entry or its family is outside the door table (an httpAction, a second wrapper) (round 6, B4)", () => {
+    expect(unlistedRegistrations(resolve(process.cwd(), "convex/websites.ts"))).toEqual([]);
   });
 
   test("every permission the table names is a real PERMISSIONS value", () => {

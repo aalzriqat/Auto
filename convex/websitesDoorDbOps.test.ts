@@ -15,7 +15,7 @@ function door(body: string, prelude = ""): DoorFacts {
   try {
     writeFileSync(
       join(root, "websites.ts"),
-      `import { mutation } from "./functions";\n${prelude}\nexport const probe = mutation({ args: {}, handler: async (ctx, args) => {\n${body}\n} });\n`,
+      `import { mutation } from "./functions";\nimport { requireOwnedRow } from "./utils/tenancy";\n${prelude}\nexport const probe = mutation({ args: {}, handler: async (ctx, args) => {\n${body}\n} });\n`,
     );
     return extractWebsiteDoorFacts(join(root, "websites.ts"))[0];
   } finally {
@@ -31,7 +31,7 @@ describe("website door extractor: database writes and handle use", () => {
         "if (row) await ctx.db.patch(row._id, { x: 1 });",
         "await ctx.db.replace(args.rowId, { x: 1 });",
         "await ctx.db.delete(args.rowId);",
-        "const owned = await requireOwnedRow(ctx, args.orgId, 'customers', args.ownedId, 'no');",
+        "await requireOwnedRow(ctx, args.orgId, 'customers', args.ownedId, 'no');",
         "await ctx.db.delete(args.ownedId);",
       ].join("\n"),
     );

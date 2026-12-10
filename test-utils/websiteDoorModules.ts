@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { programOf } from "./websiteDoorProgram";
 
 export function textOf(node: ts.Node, sf: ts.SourceFile): string {
   return node.getText(sf).replace(/\s+/g, " ").trim();
@@ -15,7 +16,7 @@ export function pushUnique<T>(list: T[], value: T) {
   if (!list.some((existing) => JSON.stringify(existing) === JSON.stringify(value))) list.push(value);
 }
 
-export type Fn = { name: string; module: Module; params: string[]; body: ts.Node };
+export type Fn = { name: string; module: Module; params: string[]; body: ts.Node; node: ts.SignatureDeclaration };
 export type ImportRef = { file: string | undefined; name: string; specifier: string; unsupported?: "namespace" | "default" };
 export type Module = {
   file: string;
@@ -38,8 +39,10 @@ export function resolveRelative(from: string, specifier: string): string | undef
 export function loadModule(file: string, cache: Map<string, Module>, sources?: Map<string, string>): Module {
   const cached = cache.get(file);
   if (cached) return cached;
-  const text = sources?.get(file) ?? readFileSync(file, "utf8");
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
+  // The checker only knows the program's own source files, so a file the program holds is parsed once, there.
+  const sf =
+    programOf(cache)?.program.getSourceFile(file) ??
+    ts.createSourceFile(file, sources?.get(file) ?? readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
   const mod: Module = { file, sf, fns: new Map(), imports: new Map(), consts: new Set(), opaque: new Set(), hasClass: false };
   const findClass = (node: ts.Node): void => {
     if (ts.isClassLike(node)) mod.hasClass = true;
@@ -74,6 +77,7 @@ export function loadModule(file: string, cache: Map<string, Module>, sources?: M
         module: mod,
         params: statement.parameters.map((p) => p.name.getText(sf)),
         body: statement.body,
+        node: statement,
       });
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
@@ -84,6 +88,7 @@ export function loadModule(file: string, cache: Map<string, Module>, sources?: M
             module: mod,
             params: init.parameters.map((p) => p.name.getText(sf)),
             body: init.body,
+            node: init,
           });
         } else if (ts.isIdentifier(declaration.name) && init) {
           const data = unwrap(init);

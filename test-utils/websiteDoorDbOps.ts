@@ -1,16 +1,34 @@
 /**
- * SCRUM-1126 round 5 (B2). Every database access a website door makes is a census fact with the source of
+ * SCRUM-1126 rounds 5 and 6. Every database access a website door makes is a census fact with the source of
  * the id it acts on: `ctx.db.get`, `patch`, `replace`, `delete` and `insert`. A write or a get by an id that
  * does not come from a row the door already read, from requireOwnedRow or from a compared orgId needs a
- * reasoned entry in the door table. Any use of `ctx.db` that is not a direct `ctx.db.<method>(` call (an
- * alias, `.call`, `.apply`, bracket access, a destructured `db`, passing the handle on) is reported, because
- * it hides which method touches which id.
+ * reasoned entry in the door table. Which uses of ctx are allowed at all is decided by websiteDoorCtx.ts.
  */
 import ts from "typescript";
-import { stringLiteralOf, textOf, unwrap } from "./websiteDoorModules";
+import { stringLiteralOf, textOf, unwrap, type Fn } from "./websiteDoorModules";
 
-const DIRECT_METHODS = new Set(["get", "patch", "replace", "delete", "insert", "query"]);
 export const DB_OP_METHODS = new Set(["get", "patch", "replace", "delete", "insert"]);
+
+/** What a call resolves to inside the website family: a function whose body is read, or a named platform primitive. */
+export type Callee = { kind: "fn"; fn: Fn } | { kind: "primitive"; name: string };
+export type Resolver = (call: ts.CallExpression) => Callee | undefined;
+/** What the allowlist pass knows: how a call resolves, and which identifiers are a handler's ctx. */
+export type DbEnv = { resolve: Resolver; isCtx: (id: ts.Identifier) => boolean };
+
+/** Does the node read through ctx: `<ctx>.db`, `<ctx>.runQuery` or `<ctx>.runMutation`, however ctx is named? */
+function readsViaCtx(node: ts.Node, env: DbEnv): boolean {
+  let found = false;
+  const scan = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isPropertyAccessExpression(n) && ["db", "runQuery", "runMutation"].includes(n.name.text)) {
+      const base = unwrap(n.expression);
+      if (ts.isIdentifier(base) && env.isCtx(base)) found = true;
+    }
+    ts.forEachChild(n, scan);
+  };
+  scan(node);
+  return found;
+}
 
 const enclosingFunction = (node: ts.Node): ts.Node | undefined => {
   let fn: ts.Node | undefined = node.parent;
@@ -22,13 +40,14 @@ const enclosingFunction = (node: ts.Node): ts.Node | undefined => {
 const rootName = (idText: string): string => idText.split(/[.[!?(]/)[0];
 
 /** Is `<name>.orgId` compared with === or !== anywhere in the function? */
-const orgComparedIn = (fn: ts.Node | undefined, name: string, sf: ts.SourceFile): boolean => {
+export const orgComparedIn = (fn: ts.Node | undefined, name: string, sf: ts.SourceFile): boolean => {
   let found = false;
+  const pattern = new RegExp(`^${name.replace(/[$()]/g, "\\$&")}\\??\\.orgId$`);
   const scan = (node: ts.Node): void => {
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
       if (op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsEqualsToken) {
-        for (const side of [node.left, node.right]) if (new RegExp(`^${name.replace(/\$/g, "\\$")}\\??\\.orgId$`).test(textOf(side, sf))) found = true;
+        for (const side of [node.left, node.right]) if (pattern.test(textOf(side, sf))) found = true;
       }
     }
     ts.forEachChild(node, scan);
@@ -37,38 +56,70 @@ const orgComparedIn = (fn: ts.Node | undefined, name: string, sf: ts.SourceFile)
   return found;
 };
 
+/** Every `return <expr>` of a function body, not looking into nested functions. */
+function returnsOf(body: ts.Node): ts.ReturnStatement[] {
+  const found: ts.ReturnStatement[] = [];
+  const scan = (node: ts.Node): void => {
+    if (ts.isReturnStatement(node)) found.push(node);
+    if (!ts.isFunctionLike(node) || node === body) ts.forEachChild(node, scan);
+  };
+  scan(body);
+  return found;
+}
+
+/** Does every return of a family helper hand back a row (or nothing) that is read under org scope? */
+function returnsOrgRow(fn: Fn, env: DbEnv, depth: number): boolean {
+  if (depth > 6) return false;
+  const returns = returnsOf(fn.body);
+  if (returns.length === 0) return false;
+  return returns.every((statement) => {
+    const expression = statement.expression ? unwrap(statement.expression) : undefined;
+    if (!expression) return false;
+    if (expression.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(expression) && expression.text === "undefined")) return true;
+    if (ts.isIdentifier(expression)) return originOf(expression.text, statement, fn.module.sf, env, depth + 1) === "row";
+    return orgScopedRow(expression, "__none__", enclosingFunction(statement), fn.module.sf, env, depth + 1);
+  });
+}
+
 /**
- * Is the initializer a row of THIS org: an insert, a query with an orgId or websiteSettingsId index term, a helper
- * handed ctx and an org, or any other read whose orgId the function compares? A read by a global key (by_domain,
- * a get of a caller id) does not make the row the org's, so a write by its id needs the comparison (round 5, Seat 2 B3).
+ * Is the initializer a row of THIS org: an insert, a query with an orgId or websiteSettingsId index term, a call to a
+ * family helper that itself returns only a row read under org scope, requireOwnedRow, or any other read whose orgId the
+ * function compares? A read by a global key (by_domain, a get of a caller id) does not make the row the org's, however
+ * a helper is handed an org: what counts is the helper's own returned row (round 6, Seat 2 N09).
  */
-const orgScopedRow = (init: ts.Expression, name: string, fn: ts.Node | undefined, sf: ts.SourceFile): boolean => {
+function orgScopedRow(init: ts.Expression, name: string, fn: ts.Node | undefined, sf: ts.SourceFile, env: DbEnv, depth: number): boolean {
   const value = unwrap(init);
   const text = textOf(value, sf);
-  if (/\bctx\.db\.insert\(/.test(text)) return true;
+  if (readsViaCtx(value, env) && /\.insert\(/.test(text)) return true;
   if (/\.query\(/.test(text) && /\.eq\("(orgId|websiteSettingsId)"/.test(text)) return true;
-  if (ts.isCallExpression(value) && value.arguments[0] !== undefined && value.arguments[0].getText(sf) === "ctx") {
-    if (value.arguments.slice(1).some((argument) => /orgId|websiteSettingsId|settings\._id/.test(textOf(argument, sf)))) return true;
+  if (ts.isCallExpression(value)) {
+    const target = env.resolve(value);
+    if (target?.kind === "primitive" && target.name === "requireOwnedRow") return true;
+    if (target?.kind === "fn" && returnsOrgRow(target.fn, env, depth)) return true;
+    if (!target && !readsViaCtx(value, env)) return false;
+    return orgComparedIn(fn, name, sf);
   }
-  if (!/\bctx\.(db|run(Query|Mutation))\b/.test(text) && !(ts.isCallExpression(value) && value.arguments[0]?.getText(sf) === "ctx")) return false;
+  if (!readsViaCtx(value, env)) return false;
   return orgComparedIn(fn, name, sf);
-};
+}
 
 /**
  * Where the root of an id comes from, looking outwards from `from`: a row the door read or wrote
  * ("row"), a parameter of a helper ("param"), the caller's own input ("args"), or nothing known.
  */
-function originOf(name: string, from: ts.Node, sf: ts.SourceFile, depth = 0): "row" | "param" | "args" | "unknown" {
+export function originOf(name: string, from: ts.Node, sf: ts.SourceFile, env: DbEnv, depth = 0): "row" | "param" | "args" | "unknown" {
   if (name === "args") return "args";
-  if (!/^[A-Za-z_$][\w$]*$/.test(name) || depth > 4) return "unknown";
+  if (!/^[A-Za-z_$][\w$]*$/.test(name) || depth > 6) return "unknown";
   const binds = (pattern: ts.Node): boolean => new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, "\\$")}($|[^\\w$])`).test(pattern.getText(sf));
   const viaSource = (source: ts.Expression): "row" | "param" | "args" | "unknown" => {
-    const text = textOf(unwrap(source), sf);
-    if (/\bctx\.(db|run(Query|Mutation))\b/.test(text) || (ts.isCallExpression(unwrap(source)) && (unwrap(source) as ts.CallExpression).arguments[0]?.getText(sf) === "ctx")) {
-      return orgScopedRow(source, name, enclosingFunction(from), sf) ? "row" : "unknown";
+    const value = unwrap(source);
+    const text = textOf(value, sf);
+    const isCall = ts.isCallExpression(value) && env.resolve(value) !== undefined;
+    if (readsViaCtx(value, env) || isCall) {
+      return orgScopedRow(source, name, enclosingFunction(from), sf, env, depth) ? "row" : "unknown";
     }
     const sourceRoot = rootName(text);
-    return sourceRoot === name ? "unknown" : originOf(sourceRoot, from, sf, depth + 1);
+    return sourceRoot === name ? "unknown" : originOf(sourceRoot, from, sf, env, depth + 1);
   };
   for (let scope: ts.Node | undefined = from.parent; scope; scope = scope.parent) {
     if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
@@ -103,7 +154,7 @@ function originOf(name: string, from: ts.Node, sf: ts.SourceFile, depth = 0): "r
  * through requireOwnedRow in the same function), `compared` (the fetched row's orgId is compared in the same
  * function), and for writes also `row` (the id comes from a row this function read or inserted), or `unproven`.
  */
-export function proofOf(call: ts.CallExpression, sf: ts.SourceFile, write: boolean): string {
+export function proofOf(call: ts.CallExpression, sf: ts.SourceFile, write: boolean, env: DbEnv): string {
   const idText = textOf(call.arguments[0], sf);
   if (/^(args\.)?orgId$/.test(idText)) return "org";
   const fn = enclosingFunction(call);
@@ -117,14 +168,15 @@ export function proofOf(call: ts.CallExpression, sf: ts.SourceFile, write: boole
     }
   }
   const scan = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && textOf(node.expression, sf) === "requireOwnedRow" && node.arguments.slice(1).some((argument) => textOf(argument, sf) === idText)) proof = "owned";
+    const target = ts.isCallExpression(node) ? env.resolve(node) : undefined;
+    if (ts.isCallExpression(node) && target?.kind === "primitive" && target.name === "requireOwnedRow" && node.arguments.slice(1).some((argument) => textOf(argument, sf) === idText)) proof = "owned";
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
       if (op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsEqualsToken) {
         for (const side of [node.left, node.right]) {
           const text = textOf(side, sf);
           if (bound && new RegExp(`^${bound}\\??\\.orgId$`).test(text) && proof === "unproven") proof = "compared";
-          if (!bound && /\.orgId$/.test(text) && text.includes("ctx.db.get") && proof === "unproven") proof = "compared";
+          if (!bound && /\.orgId$/.test(text) && readsViaCtx(side, env) && /\.get\(/.test(text) && proof === "unproven") proof = "compared";
         }
       }
     }
@@ -132,22 +184,20 @@ export function proofOf(call: ts.CallExpression, sf: ts.SourceFile, write: boole
   };
   scan(fn);
   if (proof !== "unproven" || !write) return proof;
-  const origin = originOf(rootName(idText), call, sf);
+  const origin = originOf(rootName(idText), call, sf, env);
   // A helper parameter or the caller's args can carry any id, so only a row this function read or wrote counts.
   return origin === "row" ? origin : "unproven";
 }
 
 /** One fact for a `ctx.db.<method>(...)` call, or undefined when the call is not a get or a write. */
-export function dbOpFact(call: ts.CallExpression, sf: ts.SourceFile): string | undefined {
-  if (!ts.isPropertyAccessExpression(call.expression)) return undefined;
-  const method = call.expression.name.text;
+export function dbOpFact(call: ts.CallExpression, method: string, sf: ts.SourceFile, env: DbEnv): string | undefined {
   if (!DB_OP_METHODS.has(method) || !call.arguments[0]) return undefined;
-  if (method === "get") return `${textOf(call.arguments[0], sf)} [${proofOf(call, sf, false)}]`;
+  if (method === "get") return `${textOf(call.arguments[0], sf)} [${proofOf(call, sf, false, env)}]`;
   if (method === "insert") {
     const table = stringLiteralOf(call.arguments[0]) ?? `?${textOf(call.arguments[0], sf)}`;
     return `insert ${table} [orgId=${insertedOrgId(call, sf)}]`;
   }
-  return `${method} ${textOf(call.arguments[0], sf)} [${proofOf(call, sf, true)}]`;
+  return `${method} ${textOf(call.arguments[0], sf)} [${proofOf(call, sf, true, env)}]`;
 }
 
 /** The org a new row is filed under: the `orgId` property of the payload, looking through a local payload object. */
@@ -176,47 +226,4 @@ function insertedOrgId(call: ts.CallExpression, sf: ts.SourceFile): string {
     return found ?? `payload:${payload.text}`;
   }
   return payload ? `payload:${textOf(payload, sf)}` : "none";
-}
-
-/**
- * A use of `ctx.db` (or of a `db` handle) that is not a direct `.get(`, `.patch(`, `.replace(`, `.delete(`,
- * `.insert(` or `.query(` call, or an alias of ctx itself, hides which method touches which id.
- */
-export function dbHandleProblem(node: ts.Node, sf: ts.SourceFile): string | undefined {
-  if (ts.isVariableDeclaration(node) && node.initializer) {
-    const init = unwrap(node.initializer);
-    if (ts.isIdentifier(init) && init.text === "ctx") return `${textOf(node, sf)}: ctx is aliased, so the database calls on the alias cannot be read`;
-  }
-  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
-    const name = (node.propertyName ?? node.name).getText(sf);
-    const source = ts.isVariableDeclaration(node.parent.parent) && node.parent.parent.initializer ? textOf(node.parent.parent.initializer, sf) : "";
-    if (name === "db" && /^(ctx|\w+)$/.test(source)) return `{ db } is destructured from ${source}: the handle cannot be followed`;
-  }
-  if (ts.isElementAccessExpression(node) && /\bdb$/.test(textOf(node.expression, sf))) {
-    return `${textOf(node, sf)}: bracket access to the database handle hides the method`;
-  }
-  // `ctx.scheduler`, `ctx.storage`, `ctx.auth`, `ctx.runQuery`...: only a direct call (of a method of the object, or of the run function itself).
-  if (ts.isPropertyAccessExpression(node) && textOf(node.expression, sf) === "ctx" && node.name.text !== "db") {
-    const member = node.name.text;
-    const parent = node.parent;
-    const direct = /^run(Query|Mutation|Action)$/.test(member)
-      ? ts.isCallExpression(parent) && parent.expression === node
-      : ts.isPropertyAccessExpression(parent) && parent.expression === node && ts.isCallExpression(parent.parent) && parent.parent.expression === parent;
-    if (!direct) return `${textOf(node, sf)}: used as a value (alias or argument), so which method runs cannot be read`;
-    return undefined;
-  }
-  if (!ts.isPropertyAccessExpression(node) || node.name.text !== "db") return undefined;
-  if (textOf(node.expression, sf) !== "ctx") return `${textOf(node, sf)}: the database handle is reached through something other than ctx`;
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
-    const method = parent.name.text;
-    const grand = parent.parent;
-    if (DIRECT_METHODS.has(method)) {
-      if (ts.isCallExpression(grand) && grand.expression === parent) return undefined;
-      return `${textOf(parent, sf)}: used as a value (alias, .call, .apply or a stored reference), so the id it acts on cannot be read`;
-    }
-    if (method === "system" && ts.isPropertyAccessExpression(grand) && grand.expression === parent && grand.name.text === "query") return undefined;
-    return `${textOf(parent, sf)}: not a direct database method`;
-  }
-  return `${textOf(node, sf)}: the database handle is used as a value (alias, argument or return), so which method acts on which id cannot be read`;
 }

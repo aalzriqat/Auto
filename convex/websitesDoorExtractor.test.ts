@@ -39,7 +39,8 @@ export async function publishHandler(ctx: any, args: any) {
   if (settings.verified) return publishHandler(ctx, args);
 }
 `;
-  const GATES = `import { publishHandler } from "./draftHandlers";
+  const GATES = `import { requireFeature } from "../../subscriptions";
+import { publishHandler } from "./draftHandlers";
 export async function sharedGate(ctx: any, args: any) {
   await requireFeature(ctx, args.orgId, "websiteBuilder");
   if (row.status !== "active") await publishHandler(ctx, args);
@@ -74,6 +75,7 @@ describe("website door extractor: the shapes a branch or a read can take", () =>
   const door = (handler: string, extra: Record<string, string> = {}): DoorFacts => {
     const [first] = withTree({
       "websites.ts": `import { mutation } from "./functions";
+import { requireOwnedRow } from "./utils/tenancy";
 export const probe = mutation({ args: {}, handler: async (ctx, args) => {
 ${handler}
 } });
@@ -122,7 +124,7 @@ export const probe = mutation({ args: {}, handler: async (ctx, args) => { const 
 
   test("every ctx.db.get of a caller-supplied id is a fact with its proof", () => {
     const facts = door(
-      'const a = await ctx.db.get(args.rowId); const b = await ctx.db.get(args.otherId); if (b.orgId !== args.orgId) throw new Error("x"); await requireOwnedRow(ctx, args.thirdId, "customers", args.orgId); const c = await ctx.db.get(args.thirdId);',
+      'const a = await ctx.db.get(args.rowId); const b = await ctx.db.get(args.otherId); if (b.orgId !== args.orgId) throw new Error("x"); await requireOwnedRow(ctx, args.orgId, "customers", args.thirdId, "no"); const c = await ctx.db.get(args.thirdId);',
     );
     expect([...facts.dbGets].sort()).toEqual(["args.otherId [compared]", "args.rowId [unproven]", "args.thirdId [owned]"]);
   });
