@@ -207,19 +207,64 @@ describe("website door census allowlist: the statement order labels every declar
   });
 });
 
+describe("website door checker follows bound values", () => {
+  test.each([
+    ["the authorised dealership argument", "args.orgId", false],
+    ["a value without dealership provenance", "args.other", true],
+  ])("an aliased organisation identifier checks %s", (_case, value, rejected) => {
+    const facts = door(`await helper(ctx, ${value});`, [
+      'type DealerId = Id<"organizations">;',
+      'async function helper(ctx: unknown, dealership: DealerId) { return dealership; }',
+    ].join("\n"));
+    expect(facts.unresolved.some((message) => message.includes("organisation passed to helper"))).toBe(rejected);
+  });
+
+  test("an index condition follows the org binding rather than its name", () => {
+    const query = 'ctx.db.query("websiteSettings").withIndex("by_org", (q) => q.eq("orgId", orgId)).unique()';
+    const verified = door(`const orgId = args.orgId; return ${query};`);
+    const withoutProvenance = door(`const orgId = args.other; return ${query};`);
+    expect(verified.unresolved).toEqual([]);
+    expect(withoutProvenance.unresolved).toEqual([expect.stringContaining("orgId term is bound to")]);
+  });
+
+  test("a settings-only index needs an ID from the scoped settings document", () => {
+    const facts = door('return ctx.db.query("websitePublishedSections").withIndex("by_settings", (q) => q.eq("websiteSettingsId", args.settingsId)).take(1);');
+    expect(facts.unresolved).toEqual([expect.stringContaining("websiteSettingsId term")]);
+  });
+
+  test("a callback in a mutable binding cannot stand for a fixed body", () => {
+    const facts = door('return decide(ctx);', 'let decide = async (_ctx: unknown) => true;');
+    expect(facts.unresolved).toContainEqual(expect.stringContaining("does not identify a fixed function body"));
+  });
+});
+
 describe("website door census allowlist: registrations, callee choice and validators", () => {
-  test("C32 / B4: an httpAction (or any registration that is not a door) in the entry or the family is unlisted", () => {
-    const built = build("return 1;", 'import { httpAction } from "convex/server";\nexport const hook = httpAction(async (ctx, request) => { await ctx.runMutation(internal.websites.createPublicLead, {}); return new Response("ok"); });');
+  test.each([
+    ["framework builder", 'import { httpActionGeneric as register } from "convex/server";', "register"],
+    ["generated builder", 'import { httpAction } from "./_generated/server";', "httpAction"],
+    ["namespace import", 'import * as server from "./_generated/server";', "server.httpAction"],
+    ["local alias", 'import { httpAction } from "./_generated/server"; const register = httpAction;', "register"],
+  ])("an unlisted HTTP registration using the %s is reported", (_case, imports, builder) => {
+    const built = build("return 1;", `${imports}\nexport const hook = ${builder}(async () => new Response("ok"));`);
     try {
-      expect(unlistedRegistrations(join(built.root, "websites.ts")).join("\n")).toContain("hook");
+      expect(unlistedRegistrations(join(built.root, "websites.ts"))).toEqual([
+        expect.stringContaining("websites.ts: hook"),
+      ]);
     } finally {
       built.cleanup();
     }
-    const family = build("return 1;", "", { "utils/websites/hook.ts": 'import { httpAction } from "convex/server";\nexport const sneaky = httpAction(async () => new Response("ok"));' });
+  });
+
+  test("an HTTP registration in a delegated handler module is reported", () => {
+    const built = build("return 1;", "", {
+      "utils/websites/hook.ts": 'import { httpAction } from "../../_generated/server";\nexport const hook = httpAction(async () => new Response("ok"));',
+    });
     try {
-      expect(unlistedRegistrations(join(family.root, "websites.ts")).join("\n")).toContain("sneaky");
+      expect(unlistedRegistrations(join(built.root, "websites.ts"))).toEqual([
+        expect.stringContaining("hook.ts: hook"),
+      ]);
     } finally {
-      family.cleanup();
+      built.cleanup();
     }
   });
 

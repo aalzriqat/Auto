@@ -3,10 +3,11 @@
  * a registration that is not a door of the table (an `httpAction`, or any wrapper call in a family module), and the
  * arguments a door's validator marks optional, read through the checker so `args: someConst` and spreads count.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { PLATFORM_PRIMITIVES } from "./websiteDoorPlatform";
+import { originalSymbol } from "./pilotAstBindings";
+import { createDoorProgram } from "./websiteDoorProgram";
 import { unwrap } from "./websiteDoorModules";
 
 const REGISTRATION = /^(internal)?(query|mutation|action)(generic)?$|^httpaction(generic)?$/i;
@@ -31,36 +32,74 @@ function familyFiles(entry: string, sources?: Map<string, string>): string[] {
   return [...found];
 }
 
-/** Every top-level registration (query, mutation, action, httpAction, internal or Generic) of the entry or its family that is not a door. */
+/** Every registration outside the object-form Convex doors declared in the entry module. */
 export function unlistedRegistrations(entryFile: string, sources?: Map<string, string>): string[] {
   const entry = path.resolve(entryFile);
   const entryDir = path.dirname(entry);
+  const files = familyFiles(entry, sources);
+  const { program, checker } = createDoorProgram(entry, sources, files);
   const problems: string[] = [];
-  for (const file of familyFiles(entry, sources)) {
-    const sf = ts.createSourceFile(file, sources?.get(file) ?? readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-    const wrappers = new Set<string>();
-    for (const statement of sf.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      for (const element of bindings.elements) {
-        const imported = (element.propertyName ?? element.name).text;
-        const key = `${path.relative(entryDir, path.resolve(path.dirname(file), specifier)).split(path.sep).join("/")}#${imported}`;
-        if ((specifier === "convex/server" && REGISTRATION.test(imported)) || PLATFORM_PRIMITIVES[key] === "the Convex registration wrapper") wrappers.add(element.name.text);
+
+  const builderFrom = (imported: ts.Node, name: string): string | undefined => {
+    if (!ts.isImportDeclaration(imported) || !ts.isStringLiteral(imported.moduleSpecifier) || !REGISTRATION.test(name)) return undefined;
+    const module = imported.moduleSpecifier.text;
+    const relative = path.relative(entryDir, path.resolve(path.dirname(imported.getSourceFile().fileName), module))
+      .split(path.sep).join("/").replace(/\.[jt]s$/, "");
+    if (module === "convex/server" || relative === "_generated/server" || relative === "functions") return name;
+    return undefined;
+  };
+
+  // Follow the checker binding, including a local immutable alias of an imported builder.
+  const builderOf = (expression: ts.Expression, seen = new Set<ts.Symbol>()): string | undefined => {
+    const callee = unwrap(expression);
+    if (ts.isPropertyAccessExpression(callee)) {
+      const binding = checker.getSymbolAtLocation(callee.expression)?.declarations?.find(ts.isNamespaceImport);
+      if (binding) return builderFrom(binding.parent.parent, callee.name.text);
+    }
+    if (!ts.isIdentifier(callee) && !ts.isPropertyAccessExpression(callee)) return undefined;
+    const symbol = checker.getSymbolAtLocation(callee);
+    if (!symbol || seen.has(symbol)) return undefined;
+    seen.add(symbol);
+    const imported = symbol.declarations?.find(ts.isImportSpecifier);
+    if (imported) {
+      const found = builderFrom(imported.parent.parent.parent, (imported.propertyName ?? imported.name).text);
+      if (found) return found;
+    }
+    const declaration = originalSymbol(symbol, checker).valueDeclaration;
+    if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer &&
+        ts.isVariableDeclarationList(declaration.parent) && declaration.parent.flags & ts.NodeFlags.Const) {
+      return builderOf(declaration.initializer, seen);
+    }
+    return undefined;
+  };
+
+  for (const file of files) {
+    const sf = program.getSourceFile(file);
+    if (!sf) {
+      problems.push(`${path.basename(file)}: could not inspect registrations`);
+      continue;
+    }
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const builder = builderOf(node.expression);
+        if (builder) {
+          const config = node.arguments[0];
+          const declaration = node.parent;
+          const statement = ts.isVariableDeclaration(declaration) ? declaration.parent.parent : undefined;
+          const isDoor = file === entry && !/^httpaction/i.test(builder) &&
+            statement !== undefined && ts.isVariableStatement(statement) && statement.parent === sf &&
+            statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
+            config !== undefined && ts.isObjectLiteralExpression(config) &&
+            config.properties.some((property) => property.name?.getText(sf) === "handler");
+          if (!isDoor) {
+            const name = ts.isVariableDeclaration(declaration) ? declaration.name.getText(sf) : node.expression.getText(sf);
+            problems.push(`${path.basename(file)}: ${name} is a ${builder} registration that is not a door of the door table`);
+          }
+        }
       }
-    }
-    const check = (initializer: ts.Expression | undefined, name: string): void => {
-      const call = initializer ? unwrap(initializer) : undefined;
-      if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || !wrappers.has(call.expression.text)) return;
-      const config = call.arguments[0];
-      const isDoor = file === entry && config !== undefined && ts.isObjectLiteralExpression(config) && config.properties.some((property) => property.name?.getText(sf) === "handler");
-      if (!isDoor) problems.push(`${path.basename(file)}: ${name} is a ${call.expression.text} registration that is not a door of the door table`);
+      ts.forEachChild(node, visit);
     };
-    for (const statement of sf.statements) {
-      if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) check(declaration.initializer, declaration.name.getText(sf));
-      if (ts.isExportAssignment(statement)) check(statement.expression, "export default");
-    }
+    visit(sf);
   }
   return problems;
 }

@@ -14,7 +14,7 @@ const PROGRAMS = new WeakMap<object, DoorProgram>();
 export const registerProgram = (cache: object, program: DoorProgram): void => void PROGRAMS.set(cache, program);
 export const programOf = (cache: object): DoorProgram | undefined => PROGRAMS.get(cache);
 
-export function createDoorProgram(entryFile: string, sources?: Map<string, string>): DoorProgram {
+export function createDoorProgram(entryFile: string, sources?: Map<string, string>, extraRoots: string[] = []): DoorProgram {
   const entry = path.resolve(entryFile);
   const override = new Map<string, string>();
   for (const [file, text] of sources ?? []) override.set(path.resolve(file).toLowerCase(), text);
@@ -46,7 +46,7 @@ export function createDoorProgram(entryFile: string, sources?: Map<string, strin
     const text = overridden(file);
     return text !== undefined ? ts.createSourceFile(file, text, languageVersion, true) : originalGetSourceFile(file, languageVersion, onError, shouldCreate);
   };
-  const roots = [entry, ...[...(sources?.keys() ?? [])].map((file) => path.resolve(file))];
+  const roots = [entry, ...extraRoots, ...[...(sources?.keys() ?? [])].map((file) => path.resolve(file))];
   const program = ts.createProgram(roots.filter((file, index) => roots.indexOf(file) === index), options, host);
   return { program, checker: program.getTypeChecker() };
 }

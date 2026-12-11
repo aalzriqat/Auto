@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { actionGeneric, internalMutationGeneric, queryGeneric } from "convex/server";
+import { actionGeneric, httpActionGeneric, internalMutationGeneric, queryGeneric } from "convex/server";
 import { describe, expect, test } from "vitest";
 import { authFirstProblems, classOfKind, extractWebsiteDoorFacts, registeredFunctions, unlistedRegistrations, type DoorFacts } from "../test-utils/websiteDoorFacts";
 import { findTests } from "../test-utils/websiteDoorTests";
@@ -117,11 +117,13 @@ describe("website door census", () => {
       c: actionGeneric({ args: {}, handler: async () => 1 }),
       d: async () => 1,
       e: 7,
+      f: httpActionGeneric(async () => new Response(null)),
     });
     expect(seen).toEqual([
       { name: "a", visibility: "public", type: "query" },
       { name: "b", visibility: "internal", type: "mutation" },
       { name: "c", visibility: "public", type: "action" },
+      { name: "f", visibility: "public", type: "httpAction" },
     ]);
   });
 

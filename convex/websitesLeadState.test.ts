@@ -73,6 +73,39 @@ const patchDomain = (
     await ctx.db.patch(domain!._id, patch);
   });
 
+test("a public lead and its follow-up are recorded in the host dealership", async () => {
+  const cell = await dealer();
+  const assignee = cell.actorUserId;
+  if (!assignee) throw new Error("The website owner fixture needs a user");
+  await cell.t.run(async (ctx) => {
+    const settings = await ctx.db.query("websiteSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
+    if (!settings) throw new Error("The published site needs website settings");
+    const route = await ctx.db.query("websiteLeadRouting")
+      .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settings._id).eq("formType", "contact"))
+      .unique();
+    if (!route) throw new Error("The published site needs a contact form route");
+    await ctx.db.patch(route._id, { routeToUserId: assignee, createTask: true });
+  });
+
+  const result = await submitLead(cell);
+  if (!result.success || !result.leadId) throw new Error("The published site did not accept the contact form");
+  const leadId = result.leadId;
+  const followUp = await cell.t.run(async (ctx) => ({
+    lead: await ctx.db.get(leadId),
+    activities: (await ctx.db.query("leadActivities").collect()).filter((row) => row.leadId === leadId),
+    notifications: (await ctx.db.query("notifications").collect()).filter((row) => row.type === "lead.assigned"),
+    tasks: (await ctx.db.query("tasks").collect()).filter((row) => row.leadId === leadId),
+  }));
+
+  expect(followUp.lead).toMatchObject({ orgId: cell.orgId, assignedUserId: assignee });
+  expect(followUp.activities.map(({ action, orgId }) => ({ action, orgId }))).toEqual([
+    { action: "CREATED", orgId: cell.orgId },
+    { action: "ASSIGNED", orgId: cell.orgId },
+  ]);
+  expect(followUp.notifications).toEqual([expect.objectContaining({ orgId: cell.orgId, userId: assignee })]);
+  expect(followUp.tasks).toEqual([expect.objectContaining({ orgId: cell.orgId, assignedTo: assignee, leadId })]);
+});
+
 describe("public lead: the site must be live", () => {
   for (const status of ["draft", "disabled", "suspended"] as const) {
     test(`a site whose settings are ${status} refuses the lead and writes nothing`, async () => {

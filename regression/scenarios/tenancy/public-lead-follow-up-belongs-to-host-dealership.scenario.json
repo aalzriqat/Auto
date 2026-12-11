@@ -1,0 +1,60 @@
+{
+  "id": "public-lead-follow-up-belongs-to-host-dealership",
+  "domain": "tenancy",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "form": "contact",
+        "routeAssignee": "HOST_DEALER_MEMBER",
+        "createTask": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "lead.organisation",
+      "value": "HOST_DEALER"
+    },
+    {
+      "observable": "lead.assignee",
+      "value": "HOST_DEALER_MEMBER"
+    },
+    {
+      "observable": "activity.organisation",
+      "value": "HOST_DEALER"
+    },
+    {
+      "observable": "notification.organisation",
+      "value": "HOST_DEALER"
+    },
+    {
+      "observable": "task.organisation",
+      "value": "HOST_DEALER"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-follow-up",
+  "impl": {
+    "file": "convex/websitesLeadState.test.ts",
+    "testName": "a public lead and its follow-up are recorded in the host dealership"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-11"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "76f26c61c37c0c36f7a06db9228d72a43bf0e0b5bf33415e112b7c3c4769bce7"
+}

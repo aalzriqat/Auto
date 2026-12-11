@@ -20,10 +20,10 @@
 import path from "node:path";
 import ts from "typescript";
 import { PERMISSIONS } from "../convex/utils/permissions";
-import { loadModule, pushUnique, stringLiteralOf, textOf, unwrap, type Fn, type ImportRef, type Module } from "./websiteDoorModules";
+import { familyFunction, loadModule, pushUnique, stringLiteralOf, textOf, unwrap, type Fn, type ImportRef, type Module } from "./websiteDoorModules";
 import { PLATFORM_DATA, PLATFORM_PRIMITIVES } from "./websiteDoorPlatform";
 import { orderOf } from "./websiteDoorOrder";
-import type { Callee } from "./websiteDoorDbOps";
+import { indexEqualities, type Callee } from "./websiteDoorDbOps";
 import { analyseCtx, type CtxUnit } from "./websiteDoorCtx";
 import { createDoorProgram, registerProgram, type DoorProgram } from "./websiteDoorProgram";
 import { optionalArgsOf } from "./websiteDoorRegistrations";
@@ -105,11 +105,17 @@ function isOrgIdOperand(node: ts.Node, sf: ts.SourceFile): boolean {
 export { authFirstProblems } from "./websiteDoorOrder";
 
 /** Names of the registered Convex functions (public or internal) a loaded module exports. */
-export function registeredFunctions(moduleExports: Record<string, unknown>): Array<{ name: string; visibility: "public" | "internal"; type: "query" | "mutation" | "action" }> {
-  const found: Array<{ name: string; visibility: "public" | "internal"; type: "query" | "mutation" | "action" }> = [];
+type Registration = { name: string; visibility: "public" | "internal"; type: "query" | "mutation" | "action" | "httpAction" };
+
+export function registeredFunctions(moduleExports: Record<string, unknown>): Registration[] {
+  const found: Registration[] = [];
   for (const [name, value] of Object.entries(moduleExports)) {
     if (typeof value !== "function") continue;
     const flags = value as unknown as Record<string, unknown>;
+    if (flags.isHttp === true) {
+      found.push({ name, visibility: "public", type: "httpAction" });
+      continue;
+    }
     const type = flags.isQuery ? "query" : flags.isMutation ? "mutation" : flags.isAction ? "action" : undefined;
     const visibility = flags.isPublic ? "public" : flags.isInternal ? "internal" : undefined;
     if (type && visibility) found.push({ name, visibility, type });
@@ -125,6 +131,7 @@ export function classOfKind(kind: string): { visibility: "public" | "internal"; 
 }
 
 function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cache: Map<string, Module>, doorProgram: DoorProgram, sources?: Map<string, string>): DoorFacts {
+  const { checker } = doorProgram;
   const facts: DoorFacts = {
     door,
     kind,
@@ -154,6 +161,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
   const delegatedHandlers = new Set<ts.SignatureDeclaration>();
   /** `ctx.db.query(...)` calls the allowlist pass found; the read census starts from these. */
   let queryCalls = new Set<ts.CallExpression>();
+  let orgOf: ReturnType<typeof analyseCtx>["orgOf"] = () => undefined;
+  let settingsOf: ReturnType<typeof analyseCtx>["settingsOf"] = () => false;
   /** name -> what a bare read of it means ("membership", or "doc.field" for a destructured field). */
   const documentLocals = new Map<string, string>();
   /** `s.status` where `const s = settings` reads as `settings.status`: aliases and casts do not rename a branch. */
@@ -223,18 +232,18 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
       const table = tableOf(node.expression.expression);
       if (table === undefined) return;
       const terms: string[] = [];
-      const collect = (n: ts.Node): void => {
-        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "eq") {
-          terms.push(stringLiteralOf(n.arguments[0]) ?? "?");
-          // The org term must be bound to the org itself: `q.eq("orgId", other ?? args.orgId)` keeps the term and loses the scope.
-          if (stringLiteralOf(n.arguments[0]) === "orgId" && n.arguments[1]) {
-            const value = textOf(n.arguments[1], sf);
-            if (!/^(args\.orgId|orgId|domain\.orgId)$/.test(value)) pushUnique(facts.unresolved, `read of ${table}: the orgId term is bound to \`${value}\`, not to the org itself`);
-          }
+      for (const condition of indexEqualities(node)) {
+        const term = stringLiteralOf(condition.arguments[0]);
+        const bound = condition.arguments[1];
+        terms.push(term ?? "?");
+        if (term === "websiteSettingsId" && (!bound || !settingsOf(bound, condition))) {
+          pushUnique(facts.unresolved, `read of ${table}: the websiteSettingsId term does not trace to the website settings`);
         }
-        ts.forEachChild(n, collect);
-      };
-      if (node.arguments[1]) collect(node.arguments[1]);
+        if (term === "orgId" && (!bound || !orgOf(bound, condition))) {
+          const value = bound ? textOf(bound, sf) : "(missing)";
+          pushUnique(facts.unresolved, `read of ${table}: the orgId term is bound to \`${value}\`, not to the org itself`);
+        }
+      }
       // A `.filter(...)` chained after the index narrows the read by something the index terms do not show.
       let outer: ts.Node = node;
       let filtered = false;
@@ -309,27 +318,22 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
   const primitiveKey = (mod: Module, imported: ImportRef): string =>
     `${path.relative(entryDir, path.resolve(path.dirname(mod.file), imported.specifier)).split(path.sep).join("/")}#${imported.name}`;
 
-  /** The body of a function of the family named in this module: declared here, or imported from another family module. */
-  const lookupFn = (name: string, mod: Module): Fn | undefined => {
-    const local = mod.fns.get(name);
-    if (local) return local;
-    const imported = mod.imports.get(name);
-    return imported && !imported.unsupported && imported.file && inFamily(imported.file) ? loadModule(imported.file, cache, sources).fns.get(imported.name) : undefined;
-  };
+  const lookupFn = (reference: ts.Identifier) => familyFunction(reference, checker, cache, inFamily, sources);
 
   /** `byName` is a function passed as a value: followed only when it is a function of the family, never reported. */
-  const follow = (name: string, mod: Module, call: ts.CallExpression | undefined, byName = false): void => {
+  const follow = (reference: ts.Identifier, mod: Module, call: ts.CallExpression | undefined, byName = false): void => {
+    const name = reference.text;
     const local = mod.fns.get(name);
     const imported = mod.imports.get(name);
     // A function declared in the family under a primitive's name is the door's own code, not the platform's.
     if (byName) {
-      const target = lookupFn(name, mod);
+      const target = lookupFn(reference);
       if (target) walkFunction(target);
       return;
     }
     if (PRIMITIVES.has(name) && local) pushUnique(facts.unresolved, `${name}: a local function shadows the platform primitive of the same name`);
-    let helper: Fn | undefined = local;
-    if (!helper && imported) {
+    const helper = lookupFn(reference);
+    if (imported && (!helper || imported.unsupported)) {
       const specifierPath = path.resolve(path.dirname(mod.file), imported.specifier);
       const insideFamily = (imported.file && inFamily(imported.file)) || specifierPath.startsWith(family + path.sep) || specifierPath === projectionFile.replace(/\.ts$/, "");
       if (imported.unsupported) {
@@ -340,7 +344,6 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
       } else if (insideFamily) {
         if (imported.file) {
           const target = loadModule(imported.file, cache, sources);
-          helper = target.fns.get(imported.name);
           if (!helper && !target.consts.has(imported.name)) pushUnique(facts.unresolved, `${name} not found in ${imported.specifier}`);
         } else pushUnique(facts.unresolved, `${name}: ${imported.specifier} does not exist`);
       } else if (!PLATFORM_PRIMITIVES[primitiveKey(mod, imported)]) {
@@ -348,7 +351,10 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
         pushUnique(facts.unresolved, `${name}: ${primitiveKey(mod, imported)} is outside the website modules and is not a listed platform primitive`);
       }
     }
-    if (!helper) return;
+    if (!helper) {
+      if (local) pushUnique(facts.unresolved, `${name}: the local helper binding does not identify a fixed function body`);
+      return;
+    }
     if (call) {
       // A helper that wraps rateLimiter.limit(ctx, <param>, ...) takes the limit's
       // name from its caller, so the name is the literal at that argument position.
@@ -435,8 +441,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     if (ts.isPropertyAssignment(node) && node.name.getText(sf) === "handler") {
       const handler = unwrap(node.initializer);
       if (ts.isIdentifier(handler)) {
-        follow(handler.text, mod, undefined);
-        const delegated = lookupFn(handler.text, mod);
+        follow(handler, mod, undefined);
+        const delegated = lookupFn(handler);
         if (delegated) delegatedHandlers.add(delegated.node);
       } else if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) inlineHandlers.push(handler);
       else {
@@ -445,8 +451,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
       }
     }
     if (ts.isShorthandPropertyAssignment(node) && node.name.text === "handler") {
-      follow("handler", mod, undefined);
-      const delegated = lookupFn("handler", mod);
+      follow(node.name, mod, undefined);
+      const delegated = lookupFn(node.name);
       if (delegated) delegatedHandlers.add(delegated.node);
     }
     if (ts.isMethodDeclaration(node) && node.name.getText(sf) === "handler" && ts.isObjectLiteralExpression(node.parent)) inlineHandlers.push(node);
@@ -492,11 +498,11 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     if (root && mod.opaque.has(root.text) && !mod.fns.has(root.text)) {
       pushUnique(facts.unresolved, `${calleeText}: a method of the local object ${root.text} runs code that cannot be followed by name`);
     }
-    if (root) follow(root.text, mod, ts.isIdentifier(unwrap(callee)) ? call : undefined);
+    if (root) follow(root, mod, ts.isIdentifier(unwrap(callee)) ? call : undefined);
     // A function passed by name (`list.map(helper)`) runs too.
     for (const argument of args) {
       const passed = unwrap(argument);
-      if (ts.isIdentifier(passed) && (mod.fns.has(passed.text) || mod.imports.has(passed.text))) follow(passed.text, mod, undefined, true);
+      if (ts.isIdentifier(passed) && (mod.fns.has(passed.text) || mod.imports.has(passed.text))) follow(passed, mod, undefined, true);
     }
   };
 
@@ -519,7 +525,6 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
   visit(root, entry);
 
   // Round 6: every use of ctx is classified against the allowlist, and every organisation handed on is traced.
-  const { checker } = doorProgram;
   const isTopLevel = (declaration: ts.Declaration): boolean =>
     ts.isFunctionDeclaration(declaration)
       ? ts.isSourceFile(declaration.parent)
@@ -540,10 +545,10 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
     const imported = mod.imports.get(base.text);
     if (imported) {
       if (PLATFORM_PRIMITIVES[primitiveKey(mod, imported)] !== undefined) return { kind: "primitive", name: imported.name };
-      const target = viaMember || imported.unsupported ? undefined : lookupFn(base.text, mod);
+      const target = viaMember || imported.unsupported ? undefined : lookupFn(base);
       return target ? { kind: "fn", fn: target } : undefined;
     }
-    const local = mod.fns.get(base.text);
+    const local = lookupFn(base);
     return local && !viaMember ? { kind: "fn", fn: local } : undefined;
   };
   const units: CtxUnit[] = [];
@@ -554,6 +559,8 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
   for (const fn of visited.values()) addUnit(fn.node, fn.module, delegatedHandlers.has(fn.node));
   const analysis = analyseCtx(checker, units, resolveCall);
   queryCalls = analysis.queryCalls;
+  orgOf = analysis.orgOf;
+  settingsOf = analysis.settingsOf;
   const scanReads = (node: ts.Node, sf: ts.SourceFile): void => {
     recordRead(node, sf);
     ts.forEachChild(node, (child) => scanReads(child, sf));

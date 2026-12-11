@@ -13,7 +13,48 @@ export const DB_OP_METHODS = new Set(["get", "patch", "replace", "delete", "inse
 export type Callee = { kind: "fn"; fn: Fn } | { kind: "primitive"; name: string };
 export type Resolver = (call: ts.CallExpression) => Callee | undefined;
 /** What the allowlist pass knows: how a call resolves, and which identifiers are a handler's ctx. */
-export type DbEnv = { resolve: Resolver; isCtx: (id: ts.Identifier) => boolean };
+export type DbEnv = {
+  resolve: Resolver;
+  isCtx: (id: ts.Identifier) => boolean;
+  scopedTerm: (field: string, value: ts.Expression, at: ts.CallExpression) => boolean;
+};
+
+/** Equality calls actually chained from the range-builder parameter returned by an index callback. */
+export function indexEqualities(index: ts.CallExpression): ts.CallExpression[] {
+  const callback = index.arguments[1];
+  if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return [];
+  const parameter = callback.parameters[0]?.name;
+  if (!parameter || !ts.isIdentifier(parameter)) return [];
+  const body = callback.body;
+  const statement = ts.isBlock(body) && body.statements.length === 1 ? body.statements[0] : undefined;
+  let value = ts.isBlock(body) ? (statement && ts.isReturnStatement(statement) ? statement.expression : undefined) : body;
+  const terms: ts.CallExpression[] = [];
+  while (value) {
+    value = unwrap(value);
+    if (ts.isIdentifier(value)) return value.text === parameter.text ? terms.reverse() : [];
+    if (!ts.isCallExpression(value) || !ts.isPropertyAccessExpression(value.expression) ||
+        value.questionDotToken || value.expression.questionDotToken) break;
+    if (value.expression.name.text === "eq") terms.push(value);
+    value = value.expression.expression;
+  }
+  return [];
+}
+
+function hasScopedIndex(expression: ts.Expression, env: DbEnv): boolean {
+  const call = unwrap(expression);
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return false;
+  if (call.expression.name.text !== "withIndex") return hasScopedIndex(call.expression.expression, env);
+  const query = unwrap(call.expression.expression);
+  if (!ts.isCallExpression(query) || !ts.isPropertyAccessExpression(query.expression) || query.expression.name.text !== "query") return false;
+  const db = query.expression.expression;
+  if (!ts.isPropertyAccessExpression(db) || db.name.text !== "db") return false;
+  const ctx = unwrap(db.expression);
+  return ts.isIdentifier(ctx) && env.isCtx(ctx) && indexEqualities(call).some((term) => {
+    const field = stringLiteralOf(term.arguments[0]);
+    const value = term.arguments[1];
+    return field !== undefined && value !== undefined && env.scopedTerm(field, value, term);
+  });
+}
 
 /** Does the node read through ctx: `<ctx>.db`, `<ctx>.runQuery` or `<ctx>.runMutation`, however ctx is named? */
 function readsViaCtx(node: ts.Node, env: DbEnv): boolean {
@@ -91,7 +132,7 @@ function orgScopedRow(init: ts.Expression, name: string, fn: ts.Node | undefined
   const value = unwrap(init);
   const text = textOf(value, sf);
   if (readsViaCtx(value, env) && /\.insert\(/.test(text)) return true;
-  if (/\.query\(/.test(text) && /\.eq\("(orgId|websiteSettingsId)"/.test(text)) return true;
+  if (hasScopedIndex(value, env)) return true;
   if (ts.isCallExpression(value)) {
     const target = env.resolve(value);
     if (target?.kind === "primitive" && target.name === "requireOwnedRow") return true;
@@ -156,7 +197,7 @@ export function originOf(name: string, from: ts.Node, sf: ts.SourceFile, env: Db
  */
 export function proofOf(call: ts.CallExpression, sf: ts.SourceFile, write: boolean, env: DbEnv): string {
   const idText = textOf(call.arguments[0], sf);
-  if (/^(args\.)?orgId$/.test(idText)) return "org";
+  if (env.scopedTerm("orgId", call.arguments[0], call) && /^(args\.)?orgId$/.test(idText)) return "org";
   const fn = enclosingFunction(call);
   if (!fn) return "unproven";
   let proof = "unproven";

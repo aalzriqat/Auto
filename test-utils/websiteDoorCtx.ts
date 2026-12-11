@@ -14,7 +14,7 @@
  */
 import ts from "typescript";
 import { dbOpFact, DB_OP_METHODS, type Callee, type DbEnv } from "./websiteDoorDbOps";
-import { traceOrgArgs } from "./websiteDoorOrgArgs";
+import { orgIdProperty, resolveOrg, settingsIdFrom, traceOrgArgs } from "./websiteDoorOrgArgs";
 import { pushUnique, textOf, type Module } from "./websiteDoorModules";
 
 export type CtxUnit = { node: ts.SignatureDeclaration; mod: Module; isHandler: boolean };
@@ -28,6 +28,8 @@ export type CtxResult = {
   /** The `ctx.db.query(...)` calls, which the read census (table and index terms) starts from. */
   queryCalls: Set<ts.CallExpression>;
   isCtx: (id: ts.Identifier) => boolean;
+  orgOf: (value: ts.Expression, call: ts.CallExpression) => string | undefined;
+  settingsOf: (value: ts.Expression, call: ts.CallExpression) => boolean;
 };
 
 const CTX_TYPE = /^(Generic)?(Query|Mutation|Action)Ctx$/;
@@ -51,7 +53,7 @@ const directCall = (expression: ts.Expression): ts.CallExpression | undefined =>
 export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCall: (call: ts.CallExpression) => Callee | undefined): CtxResult {
   const roots = new Set<ts.Symbol>();
   const argRoots = new Set<ts.Symbol>();
-  const result: CtxResult = { dbFacts: [], internalCalls: [], orgArgs: [], unresolved: [], queryCalls: new Set(), isCtx: () => false };
+  const result: CtxResult = { dbFacts: [], internalCalls: [], orgArgs: [], unresolved: [], queryCalls: new Set(), isCtx: () => false, orgOf: () => undefined, settingsOf: () => false };
   const report = (node: ts.Node, why: string): void => {
     const text = textOf(node, node.getSourceFile());
     pushUnique(result.unresolved, `${text.length > 90 ? `${text.slice(0, 87)}...` : text}: ${why}`);
@@ -63,7 +65,22 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
     return symbol !== undefined && roots.has(symbol);
   };
   result.isCtx = isCtx;
-  const env: DbEnv = { resolve: resolveCall, isCtx };
+  const checkingTerm = new Set<ts.CallExpression>();
+  const env: DbEnv = {
+    resolve: resolveCall,
+    isCtx,
+    scopedTerm(field, value, at) {
+      if (checkingTerm.has(at)) return false;
+      checkingTerm.add(at);
+      try {
+        if (field === "orgId") return Boolean(result.orgOf(value, at));
+        if (field === "websiteSettingsId") return result.settingsOf(value, at);
+        return false;
+      } finally {
+        checkingTerm.delete(at);
+      }
+    },
+  };
 
   // ----- What a declared type says: a Convex ctx, or one of its handles (database, storage, scheduler, auth).
   const kindOfType = (type: ts.Type, depth = 0): "ctx" | "handle" | undefined => {
@@ -161,6 +178,11 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
     if (method === "query") result.queryCalls.add(call);
     else if (DB_OP_METHODS.has(method)) {
       const fact = dbOpFact(call, method, sf, env);
+      if (method === "insert") {
+        const payload = call.arguments[1];
+        const org = payload && orgIdProperty(payload, oe);
+        if (!org || !resolveOrg(org, call, oe)) report(call, "the insert orgId does not trace to the authorised organisation");
+      }
       if (fact) pushUnique(result.dbFacts, fact);
       else report(call, "a database call with no id argument");
     }
@@ -221,7 +243,51 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
     );
   };
 
-  const oe = { checker, argRoots, env };
+  // An assignment anywhere in a unit makes that binding unsuitable as an authority source.
+  const invalidated = new Set<ts.Symbol>();
+  const reassignments = new Map<ts.Symbol, ts.Expression[]>();
+  const invalidate = (target: ts.Expression, throughObject = false): void => {
+    const value = strip(target);
+    if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
+      invalidate(value.expression, true);
+    } else if (ts.isIdentifier(value)) {
+      const symbol = symbolOf(value);
+      if (!symbol || invalidated.has(symbol)) return;
+      invalidated.add(symbol);
+      const declaration = symbol.valueDeclaration;
+      if (throughObject && declaration && ts.isVariableDeclaration(declaration) && declaration.initializer) {
+        const origin = strip(declaration.initializer);
+        if (ts.isIdentifier(origin)) invalidate(origin, true);
+      }
+    }
+  };
+  const collectWrites = (node: ts.Node): void => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      const left = strip(node.left);
+      const symbol = ts.isIdentifier(left) ? symbolOf(left) : undefined;
+      if (symbol && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        const values = reassignments.get(symbol) ?? [];
+        values.push(node.right);
+        reassignments.set(symbol, values);
+      } else {
+        invalidate(left);
+      }
+    }
+    if (ts.isDeleteExpression(node)) invalidate(node.expression);
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) invalidate(node.operand);
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Object" &&
+        ["assign", "defineProperty", "defineProperties", "setPrototypeOf"].includes(node.expression.name.text) &&
+        node.arguments[0]) invalidate(node.arguments[0], true);
+    ts.forEachChild(node, collectWrites);
+  };
+  for (const unit of units) collectWrites(unit.node);
+
+  const oe = { checker, argRoots, invalidated, reassignments, env };
+  result.orgOf = (value, call) => resolveOrg(value, call, oe);
+  result.settingsOf = (value, call) => settingsIdFrom(value, call, oe);
   const inspectCall = (call: ts.CallExpression): void => {
     const callee = strip(call.expression);
     if (call.questionDotToken) report(call, "an optional call: whether, and which, function runs depends on a value");
@@ -244,8 +310,20 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
 
   for (const unit of units) {
     const walk = (node: ts.Node): void => {
-      if (ts.isIdentifier(node) && !isDeclarationName(node) && isCtx(node)) classifyOccurrence(node);
+      if (ts.isIdentifier(node) && !isDeclarationName(node)) {
+        if (isCtx(node)) classifyOccurrence(node);
+        if (node.text === "arguments" && !symbolOf(node)?.valueDeclaration) {
+          report(node, "the implicit arguments object hides which handler parameter is used");
+        }
+      }
       if (ts.isCallExpression(node)) inspectCall(node);
+      if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+        const target = strip(node.expression);
+        if (ts.isIdentifier(target) && (target.text === "eval" || target.text === "Function") &&
+            !symbolOf(target)?.declarations?.some((declaration) => !declaration.getSourceFile().isDeclarationFile)) {
+          report(node, "dynamically evaluated code has no source body to inspect");
+        }
+      }
       ts.forEachChild(node, walk);
     };
     walk(unit.node);

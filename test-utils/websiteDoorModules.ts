@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { originalSymbol } from "./pilotAstBindings";
 import { programOf } from "./websiteDoorProgram";
 
 export function textOf(node: ts.Node, sf: ts.SourceFile): string {
@@ -125,4 +126,55 @@ export function unwrap(node: ts.Expression): ts.Expression {
       current = current.expression;
     } else return current;
   }
+}
+
+const reboundFunctions = new WeakMap<ts.SourceFile, Set<ts.Symbol>>();
+
+function reassignsFunction(file: ts.SourceFile, symbol: ts.Symbol, checker: ts.TypeChecker): boolean {
+  let rebound = reboundFunctions.get(file);
+  if (!rebound) {
+    const found = new Set<ts.Symbol>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+          node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && ts.isIdentifier(node.left)) {
+        const target = checker.getSymbolAtLocation(node.left);
+        if (target?.valueDeclaration && ts.isFunctionDeclaration(target.valueDeclaration)) found.add(target);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    reboundFunctions.set(file, found);
+    rebound = found;
+  }
+  return rebound.has(symbol);
+}
+
+/** Follow the function's own declaration, including the actual target of a named re-export. */
+export function familyFunction(
+  reference: ts.Identifier,
+  checker: ts.TypeChecker,
+  cache: Map<string, Module>,
+  inFamily: (file: string) => boolean,
+  sources?: Map<string, string>,
+): Fn | undefined {
+  const symbol = ts.isShorthandPropertyAssignment(reference.parent)
+    ? checker.getShorthandAssignmentValueSymbol(reference.parent)
+    : checker.getSymbolAtLocation(reference);
+  if (!symbol) return undefined;
+  const binding = originalSymbol(symbol, checker);
+  const declaration = binding.valueDeclaration;
+  if (!declaration) return undefined;
+  const file = path.resolve(declaration.getSourceFile().fileName);
+  if (!inFamily(file)) return undefined;
+  const target = loadModule(file, cache, sources);
+  if (ts.isFunctionDeclaration(declaration) && declaration.name) {
+    const fn = target.fns.get(declaration.name.text);
+    if (fn?.node === declaration && !reassignsFunction(declaration.getSourceFile(), binding, checker)) return fn;
+  }
+  if (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) &&
+      ts.isVariableDeclarationList(declaration.parent) && declaration.parent.flags & ts.NodeFlags.Const) {
+    const fn = target.fns.get(declaration.name.text);
+    if (fn?.node === declaration.initializer) return fn;
+  }
+  return undefined;
 }
