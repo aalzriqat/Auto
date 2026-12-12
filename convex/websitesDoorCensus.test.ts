@@ -7,6 +7,7 @@ import { findTests } from "../test-utils/websiteDoorTests";
 import * as websitesModule from "./websites";
 import { COVERAGE, DOOR_MARKERS, EXEMPT, PROJECTION_DOORS, UNBOUND_READ_CHECKED_BY } from "../test-utils/websiteDoorCoverage";
 import { DRIVERS } from "../test-utils/websiteDoorDrivers";
+import { OWNER, seedWebsiteCell } from "../test-utils/websiteDoorFixture";
 import { UNPROVEN_GET_REASONS, WEBSITE_DOOR_TABLE } from "../test-utils/websiteDoorTable";
 import { PERMISSIONS } from "./utils/permissions";
 
@@ -178,8 +179,17 @@ describe("website door census", () => {
     expect(inserts.length).toBeGreaterThan(0);
   });
 
-  test("a door with optional arguments has driver variants, including one with every optional argument filled (round 5 B2, round 6 V1)", () => {
+  test("a door with optional arguments has driver variants, including one with every optional argument filled (round 5 B2, round 6 V1)", async () => {
     // The optional arguments come from the validator through the checker, so `args: someConst`, spreads and `v.object` count.
+
+    const source = await seedWebsiteCell(import.meta.glob("./**/*.*s"), { caller: OWNER, bootstrap: false });
+    const calls: Array<Record<string, unknown> | undefined> = [];
+    const intercepted = new Error("Website driver call captured");
+    const capture = async (_reference: unknown, args?: Record<string, unknown>): Promise<never> => {
+      calls.push(args);
+      throw intercepted;
+    };
+    const cell = { ...source, as: { query: capture, mutation: capture, action: capture } };
     const problems: string[] = [];
     for (const facts of productionFacts) {
       if (facts.permissions.length === 0) continue;
@@ -188,8 +198,19 @@ describe("website door census", () => {
       const variants = Object.keys(DRIVERS[facts.door]?.variants ?? {});
       const filled = DRIVERS[facts.door]?.variants?.["every optional argument filled"];
       if (!filled) problems.push(`${facts.door}: ${optional.length} optional arguments but no "every optional argument filled" variant`);
-      for (const name of optional) {
-        if (filled && !new RegExp(`\\b${name}\\b`).test(filled.toString())) problems.push(`${facts.door}: the "every optional argument filled" variant never supplies "${name}"`);
+      if (filled) {
+        calls.length = 0;
+        try {
+          await filled(cell);
+        } catch (error) {
+          if (error !== intercepted) throw error;
+        }
+        const args = calls.length === 1 ? calls[0] : undefined;
+        for (const name of optional) {
+          if (!args || !Object.hasOwn(args, name) || args[name] === undefined) {
+            problems.push(`${facts.door}: the "every optional argument filled" variant never supplies "${name}"`);
+          }
+        }
       }
       if (variants.length < 2) problems.push(`${facts.door}: ${optional.length} optional arguments but only ${variants.length} variant(s)`);
     }

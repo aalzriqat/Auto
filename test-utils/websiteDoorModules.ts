@@ -128,6 +128,26 @@ export function unwrap(node: ts.Expression): ts.Expression {
   }
 }
 
+/** Bindings or member expressions written by an assignment, excluding default values. */
+export function assignmentTargets(expression: ts.Expression): ts.Expression[] {
+  const target = unwrap(expression);
+  if (ts.isObjectLiteralExpression(target)) {
+    return target.properties.flatMap((property) => {
+      if (ts.isShorthandPropertyAssignment(property)) return [property.name];
+      if (ts.isPropertyAssignment(property)) return assignmentTargets(property.initializer);
+      if (ts.isSpreadAssignment(property)) return assignmentTargets(property.expression);
+      return [];
+    });
+  }
+  if (ts.isArrayLiteralExpression(target)) {
+    return target.elements.flatMap((element) => assignmentTargets(ts.isSpreadElement(element) ? element.expression : element));
+  }
+  if (ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    return assignmentTargets(target.left);
+  }
+  return ts.isOmittedExpression(target) ? [] : [target];
+}
+
 const reboundFunctions = new WeakMap<ts.SourceFile, Set<ts.Symbol>>();
 
 function reassignsFunction(file: ts.SourceFile, symbol: ts.Symbol, checker: ts.TypeChecker): boolean {
@@ -136,9 +156,14 @@ function reassignsFunction(file: ts.SourceFile, symbol: ts.Symbol, checker: ts.T
     const found = new Set<ts.Symbol>();
     const visit = (node: ts.Node): void => {
       if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-          node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && ts.isIdentifier(node.left)) {
-        const target = checker.getSymbolAtLocation(node.left);
-        if (target?.valueDeclaration && ts.isFunctionDeclaration(target.valueDeclaration)) found.add(target);
+          node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+        for (const target of assignmentTargets(node.left)) {
+          if (!ts.isIdentifier(target)) continue;
+          const binding = ts.isShorthandPropertyAssignment(target.parent)
+            ? checker.getShorthandAssignmentValueSymbol(target.parent)
+            : checker.getSymbolAtLocation(target);
+          if (binding?.valueDeclaration && ts.isFunctionDeclaration(binding.valueDeclaration)) found.add(binding);
+        }
       }
       ts.forEachChild(node, visit);
     };

@@ -15,7 +15,7 @@
 import ts from "typescript";
 import { dbOpFact, DB_OP_METHODS, type Callee, type DbEnv } from "./websiteDoorDbOps";
 import { orgIdProperty, resolveOrg, settingsIdFrom, traceOrgArgs } from "./websiteDoorOrgArgs";
-import { pushUnique, textOf, type Module } from "./websiteDoorModules";
+import { assignmentTargets, pushUnique, textOf, type Module } from "./websiteDoorModules";
 
 export type CtxUnit = { node: ts.SignatureDeclaration; mod: Module; isHandler: boolean };
 
@@ -250,18 +250,6 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
     const value = strip(target);
     if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
       invalidate(value.expression, true);
-    } else if (!throughObject && ts.isObjectLiteralExpression(value)) {
-      for (const property of value.properties) {
-        if (ts.isShorthandPropertyAssignment(property)) invalidate(property.name);
-        if (ts.isPropertyAssignment(property)) invalidate(property.initializer);
-        if (ts.isSpreadAssignment(property)) invalidate(property.expression);
-      }
-    } else if (!throughObject && ts.isArrayLiteralExpression(value)) {
-      for (const element of value.elements) {
-        invalidate(ts.isSpreadElement(element) ? element.expression : element);
-      }
-    } else if (!throughObject && ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      invalidate(value.left);
     } else if (ts.isIdentifier(value)) {
       const symbol = symbolOf(value);
       if (!symbol || invalidated.has(symbol)) return;
@@ -283,7 +271,7 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
         values.push(node.right);
         reassignments.set(symbol, values);
       } else {
-        invalidate(left);
+        for (const target of assignmentTargets(left)) invalidate(target);
       }
     }
     if (ts.isDeleteExpression(node)) invalidate(node.expression);

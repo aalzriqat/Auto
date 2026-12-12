@@ -257,6 +257,15 @@ describe("website door checker follows bound values", () => {
     expect(facts.unresolved).toContainEqual(expect.stringContaining("unresolved index callback"));
   });
 
+  test("a destructured assignment makes a declared handler body unresolved", () => {
+    const facts = door('return decide(ctx);', [
+      'async function decide(_ctx: unknown) { return true; }',
+      'async function fallback(_ctx: unknown) { return false; }',
+      '({ decide } = { decide: fallback });',
+    ].join("\n"));
+    expect(facts.unresolved).toContainEqual(expect.stringContaining("does not identify a fixed function body"));
+  });
+
   test("a callback in a mutable binding cannot stand for a fixed body", () => {
     const facts = door('return decide(ctx);', 'let decide = async (_ctx: unknown) => true;');
     expect(facts.unresolved).toContainEqual(expect.stringContaining("does not identify a fixed function body"));
