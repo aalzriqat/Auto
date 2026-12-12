@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { indexSpec, specProblems } from "./specIndex.mjs";
-import { validatorProblems, validatorTree } from "./contractTree.mjs";
+import { compareNode, SEVERITY, validatorProblems, validatorTree } from "./contractTree.mjs";
 
 /**
  * SCRUM-178 v2 F5-1. The spec sanity check rejects only entries this control
@@ -146,6 +146,7 @@ describe("validatorProblems accepts every validator kind the comparator handles 
     null: { type: "null" },
     number: { type: "number" },
     bigint: { type: "bigint" },
+    commitTs: { type: "commitTs" },
     boolean: { type: "boolean" },
     string: str,
     bytes: { type: "bytes" },
@@ -176,6 +177,15 @@ describe("validatorProblems accepts every validator kind the comparator handles 
 
   test("a type outside the set is still refused", () => {
     expect(validatorProblems({ type: "decimal128" }, "x")).toEqual(['x: unknown validator type "decimal128"']);
+  });
+
+  test("a commitTs argument remains an explicit coverage gap", () => {
+    const validator = validatorTree(KINDS.commitTs);
+    const clients = [{ kind: "scalar", type: "bigint" }, { kind: "object", fields: new Map(), keysComplete: true }] as const;
+    for (const client of clients) {
+      const result = compareNode(client, validator, "stamp", { site: { identifier: "a.js:b", file: "a.ts", line: 1 } });
+      expect(result.findings.map(({ severity }) => severity)).toEqual([SEVERITY.COVERAGE_GAP]);
+    }
   });
 
   test("the fixtures cover EVERY ValidatorJSON kind of the pinned convex SDK, no more and no fewer", () => {

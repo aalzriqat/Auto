@@ -130,6 +130,7 @@ export function validatorTree(node) {
   }
 
   if (type === "record") return { kind: "unsupported", reason: "v.record() is not modelled by this comparator", source: node };
+  if (type === "commitTs") return { kind: "unsupported", reason: "v.commitTs() placeholders are not modelled by this comparator", source: node };
 
   if (type === "id") return { kind: "id", table: node.tableName };
   return { kind: "scalar", type: type ?? "unknown" };
@@ -145,7 +146,7 @@ export function validatorTree(node) {
  * the spec being understood.
  * (`KNOWN_TYPES`, below `SCALAR_OK`.)
  */
-const STRUCTURAL_TYPES = ["any", "null", "literal", "object", "array", "union", "id", "record"];
+const STRUCTURAL_TYPES = ["any", "null", "literal", "object", "array", "union", "id", "record", "commitTs"];
 
 /**
  * One `fieldType`-bearing entry (an object field, or a record's `values`): its
