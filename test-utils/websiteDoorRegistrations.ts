@@ -42,10 +42,10 @@ export function unlistedRegistrations(entryFile: string, sources?: Map<string, s
 
   const builderFrom = (imported: ts.Node, name: string): string | undefined => {
     if (!ts.isImportDeclaration(imported) || !ts.isStringLiteral(imported.moduleSpecifier) || !REGISTRATION.test(name)) return undefined;
-    const module = imported.moduleSpecifier.text;
-    const relative = path.relative(entryDir, path.resolve(path.dirname(imported.getSourceFile().fileName), module))
+    const moduleSpecifier = imported.moduleSpecifier.text;
+    const relative = path.relative(entryDir, path.resolve(path.dirname(imported.getSourceFile().fileName), moduleSpecifier))
       .split(path.sep).join("/").replace(/\.[jt]s$/, "");
-    if (module === "convex/server" || relative === "_generated/server" || relative === "functions") return name;
+    if (moduleSpecifier === "convex/server" || relative === "_generated/server" || relative === "functions") return name;
     return undefined;
   };
 

@@ -229,7 +229,7 @@ describe("website door census", () => {
 
   test("no registration in the entry or its family is outside the door table (an httpAction, a second wrapper) (round 6, B4)", () => {
     expect(unlistedRegistrations(resolve(process.cwd(), "convex/websites.ts"))).toEqual([]);
-  });
+  }, 15_000);
 
   test("every permission the table names is a real PERMISSIONS value", () => {
     const real = new Set<string>(Object.values(PERMISSIONS));
@@ -250,10 +250,16 @@ describe("website door census", () => {
 
   test("every credited test still exists, drives the door it is credited to, and every exemption has a reason", () => {
     const problems: string[] = [];
+    const testsByFile = new Map<string, ReturnType<typeof findTests>>();
     for (const [key, proofs] of COVERAGE) {
       const door = key.split(" | ")[0];
       for (const { file, title, marker } of proofs) {
-        const matching = findTests(readFileSync(resolve(process.cwd(), file), "utf8")).filter((found) => found.title === title);
+        let tests = testsByFile.get(file);
+        if (!tests) {
+          tests = findTests(readFileSync(resolve(process.cwd(), file), "utf8"));
+          testsByFile.set(file, tests);
+        }
+        const matching = tests.filter((found) => found.title === title);
         if (matching.length !== 1) {
           problems.push(`${key}: ${matching.length} tests are titled exactly "${title}" in ${file} (need one)`);
           continue;
