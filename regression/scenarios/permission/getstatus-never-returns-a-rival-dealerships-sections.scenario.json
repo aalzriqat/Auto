@@ -1,0 +1,41 @@
+{
+  "id": "getstatus-never-returns-a-rival-dealerships-sections",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VIEWER",
+        "org": "A"
+      },
+      "action": "websites.getStatus",
+      "input": {
+        "rival": "HAS_SECTIONS"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "sections.rivalRows",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-38",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "getStatus | sections read: returns this dealership's sections, never a rival section"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "07fe24b141ef99822e2ee1a4978b6c9c1cf2b59be6501cc3976621269d22e0c4"
+}

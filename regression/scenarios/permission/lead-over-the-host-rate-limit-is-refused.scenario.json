@@ -1,0 +1,50 @@
+{
+  "id": "lead-over-the-host-rate-limit-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "limit": "HOST"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "TOO_MANY_SUBMISSIONS"
+    },
+    {
+      "observable": "abuseEvents.reason",
+      "value": "rate_limited"
+    },
+    {
+      "observable": "leads.count",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-19",
+  "impl": {
+    "file": "convex/websitesLeadAbuse.test.ts",
+    "testName": "websiteLeadHost limited: the lead is refused, a rate_limited event is recorded and no lead is created"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "2a34e668010243d11948f82a07d68fd3016fba3dbfa7cecbe744f0e95cc2b662"
+}

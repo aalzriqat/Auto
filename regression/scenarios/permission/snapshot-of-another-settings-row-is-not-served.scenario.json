@@ -1,0 +1,46 @@
+{
+  "id": "snapshot-of-another-settings-row-is-not-served",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "snapshot": "OF_RIVAL_SETTINGS"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "WEBSITE_NOT_ACTIVE"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-51",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "resolveDomain and createPublicLead | snapshot.websiteSettingsId linkage: a snapshot of another settings row is not served and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "3364f026c0d0b3d30968cf9929ff3986b3a2248171ef6fff30a082e1fe55fdc5"
+}

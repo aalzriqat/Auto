@@ -1,0 +1,46 @@
+{
+  "id": "same-lead-exactly-one-window-later-is-suppressed",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "repeat": "EXACT_WINDOW"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.duplicate",
+      "value": "true"
+    },
+    {
+      "observable": "leads.count",
+      "value": 1
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-25",
+  "impl": {
+    "file": "convex/websitesLeadAbuse.test.ts",
+    "testName": "the same lead exactly one window later is still suppressed"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "76bcdec557727d920fb27065ebde880f09ece6e3f8706d076bb9ee85dcd7e3c3"
+}

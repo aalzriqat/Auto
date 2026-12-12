@@ -1,0 +1,41 @@
+{
+  "id": "save-draft-never-patches-a-section-row-of-a-rival-linked-to-its-settings",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "websites.saveDraft",
+      "input": {
+        "section": "CROSS_ORG_ROW"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "crossRow.enabled",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-67",
+  "impl": {
+    "file": "convex/websitesDoorProjection.test.ts",
+    "testName": "saveDraft | section upsert read: a section row filed under the rival but linked to this settings row is not patched"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "7925695574c09b715cb69ab604f80bdecc48788c96df9a385709694ccd9e77b0"
+}

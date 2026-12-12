@@ -1,0 +1,45 @@
+{
+  "id": "owner-on-the-starter-plan-cannot-publish-the-website",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER_STARTER_PLAN",
+        "org": "A"
+      },
+      "action": "websites.publish",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "PLAN_UPGRADE_REQUIRED"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-13",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "an owner on the starter plan cannot publish the website"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "ee9ce5340f3caa92443d1055bcef81fc0027c55b9230b37d78162b4d8888b9f6"
+}

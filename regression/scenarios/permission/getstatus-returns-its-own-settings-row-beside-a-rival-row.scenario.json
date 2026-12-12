@@ -1,0 +1,41 @@
+{
+  "id": "getstatus-returns-its-own-settings-row-beside-a-rival-row",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VIEWER",
+        "org": "A"
+      },
+      "action": "websites.getStatus",
+      "input": {
+        "rival": "HAS_SETTINGS"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "settings.isOwn",
+      "value": true
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-40",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "getStatus | settings read: returns this dealership's settings row, never the rival's"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "4c520fc6975b6d411b8a71da364cd500b698cd0887371cff3e10537ed37315d3"
+}

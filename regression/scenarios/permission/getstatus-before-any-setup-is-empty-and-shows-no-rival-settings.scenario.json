@@ -1,0 +1,41 @@
+{
+  "id": "getstatus-before-any-setup-is-empty-and-shows-no-rival-settings",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VIEWER",
+        "org": "A"
+      },
+      "action": "websites.getStatus",
+      "input": {
+        "setup": "NONE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "status.settings",
+      "value": null
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-61",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "getStatus | settings: a dealership that never started its setup gets an empty status, not the rival's"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "62c3641f396a2bcee03d7037f48c28344752a12bf0f574d11db01a8dce156775"
+}

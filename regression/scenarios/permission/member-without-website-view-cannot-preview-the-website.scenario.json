@@ -1,0 +1,45 @@
+{
+  "id": "member-without-website-view-cannot-preview-the-website",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MEMBER_NO_WEBSITE_VIEW",
+        "org": "A"
+      },
+      "action": "websites.preview",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MISSING_WEBSITE_VIEW"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-09",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a member without website.view cannot preview the website"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "d03f44f3e4d1cf113d3b392568c360551d24b4a5db973fad7c0897dc31a75a42"
+}

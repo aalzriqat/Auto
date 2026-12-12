@@ -1,0 +1,41 @@
+{
+  "id": "saving-without-an-address-keeps-the-chosen-address",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "websites.saveDraft",
+      "input": {
+        "heroTitle": "NEW_TITLE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "settings.defaultSubdomain",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-65",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "saveDraft | settings.defaultSubdomain: saving without choosing an address keeps the chosen address and the active domain"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "9e152496f3aad4e29915841515147d277c0178126cc3955e2b2143469f7b908d"
+}

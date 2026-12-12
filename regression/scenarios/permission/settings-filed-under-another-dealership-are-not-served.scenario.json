@@ -1,0 +1,42 @@
+{
+  "id": "settings-filed-under-another-dealership-are-not-served",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.resolveDomain",
+      "input": {
+        "host": "DEALER_HOST",
+        "settings": "FILED_UNDER_RIVAL"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "site",
+      "value": null
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-49",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "resolveDomain | settings.orgId linkage: a settings row filed under another dealership is not served"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "e3bcf88e233fd2f6c90bbff6cc8c9e75c2a9872b0d37be984b94dfac95474906"
+}
