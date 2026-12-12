@@ -36,7 +36,8 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
 
   function fixture(options: { paths?: ReturnType<typeof file>[]; count?: number; codexVerdict?: string;
     codexSha?: string; codexSession?: string; codexModel?: string; codexEffort?: string; geminiAssociation?: string; declaredBody?: string;
-    commitCount?: number; editCodexAfterRead?: boolean; editedCodex?: boolean; missingCommitMessage?: boolean; requestedMode?: string; initiallyUnavailable?: boolean } = {}) {
+    commitCount?: number; editCodexAfterRead?: boolean; editedCodex?: boolean; missingCommitMessage?: boolean; requestedMode?: string;
+    initiallyUnavailable?: boolean; baseHasFile?: boolean; geminiModel?: string } = {}) {
     let codexReads = 0;
     let prReads = 0;
     const paths = options.paths ?? [nonfinancial];
@@ -52,7 +53,7 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
         created_at: "2026-11-14T00:00:00Z",
         updated_at: !isGemini && options.editedCodex ? "2026-11-14T00:01:00Z" : "2026-11-14T00:00:00Z",
         body: isGemini
-          ? `Gemini review source: ${gemini}\nGemini model: Gemini 3.8 Flash\nGemini SHA: ${sha}\nGemini verdict: CERTIFY\nSigned: Gemini reviewer`
+          ? `Gemini review source: ${gemini}\nGemini model: ${options.geminiModel ?? "Gemini 3.8 Flash"}\nGemini SHA: ${sha}\nGemini verdict: CERTIFY\nSigned: Gemini reviewer`
           : `Local Codex session: ${options.codexSession ?? codex}\nLocal Codex model: ${options.codexModel ?? "gpt-6.1-sol"}\nLocal Codex effort: ${options.codexEffort ?? "medium"}\nLocal Codex SHA: ${options.codexSha ?? sha}\nLocal Codex verdict: ${codexVerdict}\nSigned: Codex reviewer`,
       } : null;
       const commits = [{ sha, commit: options.missingCommitMessage ? undefined : { message: "Implement provider recovery" } }];
@@ -60,8 +61,9 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
         commits: options.commitCount ?? 1, changed_files: options.count ?? paths.length };
       const tree = (head: boolean) => ({
         sha: head ? headTree : beforeTree, truncated: false,
-        tree: [{ path: nonfinancial.filename, mode: head ? options.requestedMode ?? "100644" : "100644",
-          sha: head ? sha : baseSha, type: "blob" }],
+        tree: head || (options.baseHasFile ?? paths[0]?.status !== "added")
+          ? [{ path: nonfinancial.filename, mode: head ? options.requestedMode ?? "100644" : "100644",
+            sha: head ? sha : baseSha, type: "blob" }] : [],
       });
       if (url.pathname.endsWith("/pulls/7") && ++prReads === 1 && options.initiallyUnavailable) {
         return { ok: false, status: 503 } as Response;
@@ -86,6 +88,26 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
   test("accepts two separate exact-head Gemini and Codex reports on registered non-financial scope", async () => {
     expect((await check(env, fixture(), registry)).exitCode).toBe(0);
     expect((await check(env, fixture())).exitCode).toBe(1);
+  });
+
+  test("requires a protected registration for added files and their reviewer models", async () => {
+    const added = { ...nonfinancial, status: "added", deletions: 0, changes: 1, patch: "@@ -0,0 +1 @@\n+new" };
+    expect(scopeDigest([added])).toBeUndefined();
+    const digest = scopeDigest([added], true);
+    expect(digest).toMatch(/^[\da-f]{64}$/);
+    const geminiModel = "Gemini 4 Hydrogen";
+    const registered = new Map([[7, { digest, implementer, Gemini: gemini, Codex: codex, allowAdded: true, geminiModel }]]);
+    const options = {
+      paths: [added], geminiModel, codexModel: "gpt-6.2-sol",
+      declaredBody: lunaBody("gpt-6.2-sol", "medium").replace("Gemini 3.8 Flash", geminiModel),
+    };
+    expect((await check(env, fixture(options), registered)).exitCode).toBe(0);
+    expect((await check(env, fixture(options), registry)).exitCode).toBe(1);
+    expect((await check(env, fixture({ ...options, requestedMode: "100755" }), registered)).exitCode).toBe(1);
+    expect((await check(env, fixture({ ...options, baseHasFile: true }), registered)).exitCode).toBe(1);
+    const otherModel = "Gemini 3.8 Flash";
+    expect((await check(env, fixture({ ...options, geminiModel: otherModel,
+      declaredBody: options.declaredBody.replace(geminiModel, otherModel) }), registered)).exitCode).toBe(1);
   });
 
   test.each([
