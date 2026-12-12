@@ -110,7 +110,7 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     });
 
     test("an unregistered PR is refused earlier, so the registered route is the one under test", async () => {
-      expect((await evaluateRegistered(false)).result.problems.join("\n")).toContain("Opus 5.5 is required");
+      expect((await evaluateRegistered(false)).result.problems.join("\n")).toContain("not registered for this exact PR scope");
     });
   });
 
