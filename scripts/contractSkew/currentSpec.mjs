@@ -14,7 +14,7 @@ export async function renderCurrentSpec(root, concurrency = 4) {
   const require = createRequire(path.join(root, "package.json"));
   refusePatchedConvex(root, require);
   const convexPackage = require.resolve("convex/package.json");
-  if (JSON.parse(fs.readFileSync(convexPackage, "utf8")).version !== "1.42.1") {
+  if (JSON.parse(fs.readFileSync(convexPackage, "utf8")).version !== "1.48.0") {
     throw new Error("Native spec discovery and registration hooks require review for this Convex version");
   }
   const dir = path.join(root, "convex");
@@ -74,7 +74,7 @@ function isRegisteredFunction(fn) {
 }
 
 /**
- * Mirrors Convex 1.42.1 src/bundler/index.ts entryPoints. The published private
+ * Mirrors Convex 1.48.0 src/bundler/index.ts entryPoints. The published private
  * bundler cannot be imported directly (its CLI-only dependencies are bundled).
  * Discover source files, not a generated api.d.ts that may be stale. No list of
  * module or function names: re-exports are read from the imported namespaces.

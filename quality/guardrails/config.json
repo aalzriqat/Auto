@@ -170,7 +170,7 @@
     },
     {
       "path": "scripts/contractSkew/convexInventory.test.ts",
-      "reason": "The 54 keys the Convex SDK 1.42.1 exposes are pinned to that exact version and change only with an SDK upgrade."
+      "reason": "The 54 keys verified on Convex SDK 1.48.0 are pinned to that exact version and must be reviewed on SDK upgrades."
     },
     {
       "path": "scripts/reviewActionParity.test.ts",

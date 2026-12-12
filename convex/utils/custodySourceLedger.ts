@@ -1,5 +1,5 @@
 import { ConvexError, getDocumentSize } from "convex/values";
-import type { TransactionMetrics } from "convex/server";
+import type { HeadroomCtx } from "./transactionReadHeadroom";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { MAX_CUSTODY_ENTRIES, MAX_DEAL_CUSTODY_DECISION_RECORDS, MAX_LIVE_DEAL_FEE_LINES } from "./dealCostLimits";
@@ -159,15 +159,6 @@ export const CUSTODY_PROOF_CALLER_RESERVE_BYTES = 2 * 1024 * 1024;
 /** Documents and index ranges reserved for the caller the same way (limits: 32,000 documents, 4,096 queries). */
 export const CUSTODY_PROOF_CALLER_RESERVE_DOCUMENTS = 2_000;
 export const CUSTODY_PROOF_CALLER_RESERVE_QUERIES = 256;
-
-/**
- * The context surface the headroom check needs: `ctx.meta` as every query
- * and mutation context carries it. Optional at the type level only so a
- * test's wrapped context can omit it; a context WITHOUT it is a context
- * whose headroom cannot be read, and the check refuses rather than
- * assumes — it never fails open.
- */
-type HeadroomCtx = { meta?: { getTransactionMetrics?: () => Promise<TransactionMetrics> } };
 
 /**
  * The exact platform size of one document — `getDocumentSize`, the
