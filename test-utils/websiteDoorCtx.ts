@@ -250,6 +250,18 @@ export function analyseCtx(checker: ts.TypeChecker, units: CtxUnit[], resolveCal
     const value = strip(target);
     if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
       invalidate(value.expression, true);
+    } else if (!throughObject && ts.isObjectLiteralExpression(value)) {
+      for (const property of value.properties) {
+        if (ts.isShorthandPropertyAssignment(property)) invalidate(property.name);
+        if (ts.isPropertyAssignment(property)) invalidate(property.initializer);
+        if (ts.isSpreadAssignment(property)) invalidate(property.expression);
+      }
+    } else if (!throughObject && ts.isArrayLiteralExpression(value)) {
+      for (const element of value.elements) {
+        invalidate(ts.isSpreadElement(element) ? element.expression : element);
+      }
+    } else if (!throughObject && ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      invalidate(value.left);
     } else if (ts.isIdentifier(value)) {
       const symbol = symbolOf(value);
       if (!symbol || invalidated.has(symbol)) return;

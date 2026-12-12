@@ -232,7 +232,9 @@ function factsFor(door: string, kind: string, root: ts.Node, entry: Module, cach
       const table = tableOf(node.expression.expression);
       if (table === undefined) return;
       const terms: string[] = [];
-      for (const condition of indexEqualities(node)) {
+      const equalities = indexEqualities(node);
+      if (!equalities) pushUnique(facts.unresolved, `read of ${table}: unresolved index callback`);
+      for (const condition of equalities ?? []) {
         const term = stringLiteralOf(condition.arguments[0]);
         const bound = condition.arguments[1];
         terms.push(term ?? "?");

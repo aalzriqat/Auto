@@ -102,7 +102,11 @@ test("a public lead and its follow-up are recorded in the host dealership", asyn
     { action: "CREATED", orgId: cell.orgId },
     { action: "ASSIGNED", orgId: cell.orgId },
   ]);
-  expect(followUp.notifications).toEqual([expect.objectContaining({ orgId: cell.orgId, userId: assignee })]);
+  expect(followUp.notifications).toEqual([expect.objectContaining({
+    orgId: cell.orgId,
+    userId: assignee,
+    link: `/${cell.orgId}/leads?highlightId=${leadId}`,
+  })]);
   expect(followUp.tasks).toEqual([expect.objectContaining({ orgId: cell.orgId, assignedTo: assignee, leadId })]);
 });
 

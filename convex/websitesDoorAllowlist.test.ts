@@ -232,6 +232,31 @@ describe("website door checker follows bound values", () => {
     expect(facts.unresolved).toEqual([expect.stringContaining("websiteSettingsId term")]);
   });
 
+  test("a quoted property in a named options type is checked", () => {
+    const helper = 'type DealerOptions = { orgId?: Id<"organizations"> }; async function readOptions(_ctx: unknown, options: DealerOptions) { return options; }';
+    const scoped = door('await readOptions(ctx, { "orgId": args.orgId });', helper);
+    const unspecified = door('await readOptions(ctx, {});', helper);
+    const unscoped = door('await readOptions(ctx, { "orgId": args.sample });', helper);
+    expect(scoped.orgArgs).toContain("args.orgId [args]");
+    expect(scoped.unresolved).toEqual([]);
+    expect(unspecified.unresolved).toEqual([]);
+    expect(unscoped.unresolved).toContainEqual(expect.stringContaining("organisation passed to readOptions"));
+  });
+
+  test.each([
+    '({ orgId } = { orgId: args.sample });',
+    '[orgId] = [args.sample];',
+  ])("a destructured write invalidates the original binding (%s)", (assignment) => {
+    const helper = 'async function observe(_ctx: unknown, orgId: Id<"organizations">) { return orgId; }';
+    const facts = door(`let orgId = args.orgId; ${assignment} await observe(ctx, orgId);`, helper);
+    expect(facts.unresolved).toContainEqual(expect.stringContaining("organisation passed to observe"));
+  });
+
+  test("an index callback the checker cannot follow is reported", () => {
+    const facts = door('return ctx.db.query("websiteSettings").withIndex("by_org", (q) => { const range = q.eq("orgId", args.orgId); return range; }).first();');
+    expect(facts.unresolved).toContainEqual(expect.stringContaining("unresolved index callback"));
+  });
+
   test("a callback in a mutable binding cannot stand for a fixed body", () => {
     const facts = door('return decide(ctx);', 'let decide = async (_ctx: unknown) => true;');
     expect(facts.unresolved).toContainEqual(expect.stringContaining("does not identify a fixed function body"));

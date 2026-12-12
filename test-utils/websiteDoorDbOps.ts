@@ -20,24 +20,25 @@ export type DbEnv = {
 };
 
 /** Equality calls actually chained from the range-builder parameter returned by an index callback. */
-export function indexEqualities(index: ts.CallExpression): ts.CallExpression[] {
+export function indexEqualities(index: ts.CallExpression): ts.CallExpression[] | undefined {
   const callback = index.arguments[1];
-  if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return [];
+  if (!callback) return [];
+  if (!(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return undefined;
   const parameter = callback.parameters[0]?.name;
-  if (!parameter || !ts.isIdentifier(parameter)) return [];
+  if (!parameter || !ts.isIdentifier(parameter)) return undefined;
   const body = callback.body;
   const statement = ts.isBlock(body) && body.statements.length === 1 ? body.statements[0] : undefined;
   let value = ts.isBlock(body) ? (statement && ts.isReturnStatement(statement) ? statement.expression : undefined) : body;
   const terms: ts.CallExpression[] = [];
   while (value) {
     value = unwrap(value);
-    if (ts.isIdentifier(value)) return value.text === parameter.text ? terms.reverse() : [];
+    if (ts.isIdentifier(value)) return value.text === parameter.text ? terms.reverse() : undefined;
     if (!ts.isCallExpression(value) || !ts.isPropertyAccessExpression(value.expression) ||
         value.questionDotToken || value.expression.questionDotToken) break;
     if (value.expression.name.text === "eq") terms.push(value);
     value = value.expression.expression;
   }
-  return [];
+  return undefined;
 }
 
 function hasScopedIndex(expression: ts.Expression, env: DbEnv): boolean {
@@ -49,11 +50,11 @@ function hasScopedIndex(expression: ts.Expression, env: DbEnv): boolean {
   const db = query.expression.expression;
   if (!ts.isPropertyAccessExpression(db) || db.name.text !== "db") return false;
   const ctx = unwrap(db.expression);
-  return ts.isIdentifier(ctx) && env.isCtx(ctx) && indexEqualities(call).some((term) => {
+  return ts.isIdentifier(ctx) && env.isCtx(ctx) && (indexEqualities(call)?.some((term) => {
     const field = stringLiteralOf(term.arguments[0]);
     const value = term.arguments[1];
     return field !== undefined && value !== undefined && env.scopedTerm(field, value, term);
-  });
+  }) ?? false);
 }
 
 /** Does the node read through ctx: `<ctx>.db`, `<ctx>.runQuery` or `<ctx>.runMutation`, however ctx is named? */

@@ -185,6 +185,11 @@ function objectOf(argument: ts.Expression, oe: OrgEnv, depth = 0): ts.ObjectLite
   return undefined;
 }
 
+function propertyName(name: ts.PropertyName | undefined): string | undefined {
+  if (name && (ts.isIdentifier(name) || ts.isStringLiteral(name))) return name.text;
+  return undefined;
+}
+
 /** Exposes an unambiguous orgId value from a data write or a platform options object. */
 export function orgIdProperty(argument: ts.Expression, oe: OrgEnv): ts.Expression | undefined {
   const literal = objectOf(argument, oe);
@@ -197,8 +202,7 @@ export function orgIdProperty(argument: ts.Expression, oe: OrgEnv): ts.Expressio
       Boolean(oe.checker.getPropertyOfType(type, "orgId")) ||
       oe.checker.getIndexInfosOfType(type).length > 0 || type.isUnion();
   })) return undefined;
-  const matches = literal.properties.filter((property) => property.name &&
-    (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === "orgId");
+  const matches = literal.properties.filter((property) => propertyName(property.name) === "orgId");
   if (matches.length !== 1) return undefined;
   const property = matches[0];
   if (ts.isShorthandPropertyAssignment(property)) return property.name;
@@ -217,12 +221,18 @@ export function traceOrgArgs(call: ts.CallExpression, callee: Callee, oe: OrgEnv
   };
   const noteObject = (argument: ts.Expression, members: string[], where: string): void => {
     const literal = objectOf(argument, oe);
-    if (!literal || literal.properties.some((property) => ts.isSpreadAssignment(property))) {
+    if (!literal || literal.properties.some((property) => ts.isSpreadAssignment(property) ||
+        (property.name && ts.isComputedPropertyName(property.name)))) {
       problems.push(`${textOf(argument, sf)}: the options object passed to ${where} is not a plain object, so its organisation cannot be traced`);
       return;
     }
     for (const member of members) {
-      const property = literal.properties.find((candidate) => candidate.name?.getText() === member);
+      const matches = literal.properties.filter((candidate) => propertyName(candidate.name) === member);
+      if (matches.length > 1) {
+        problems.push(`${where}: the options object supplies ${member} more than once`);
+        continue;
+      }
+      const [property] = matches;
       if (!property) continue;
       if (ts.isShorthandPropertyAssignment(property)) note(property.name, resolveOrg(property.name, call, oe, 0), where);
       else if (ts.isPropertyAssignment(property)) note(property.initializer, resolveOrg(property.initializer, call, oe, 0), where);
