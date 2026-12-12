@@ -27,6 +27,7 @@ import ts from "typescript";
 /** The types that ARE a function reference (or a handle to / preload of one). */
 const REFERENCE_TYPE_NAMES = new Set([
   "FunctionReference",
+  "FunctionReference_future",
   "PaginatedQueryReference",
   "RequestForQueries",
   "FunctionHandle",
@@ -123,6 +124,11 @@ export function inventoryConvexEntryPoints(projectRoot) {
       if (objectType.objectFlags & ts.ObjectFlags.Reference) {
         const args = checker.getTypeArguments(/** @type {import("typescript").TypeReference} */ (objectType));
         if (args.some((argument) => containsReference(argument, seen, depth + 1))) return true;
+      }
+      // A mapped dictionary can hide its value type behind a named Record alias.
+      if (objectType.objectFlags & ts.ObjectFlags.Mapped &&
+          checker.getIndexInfosOfType(type).some(({ type: valueType }) => containsReference(valueType, seen, depth + 1))) {
+        return true;
       }
       // An ANONYMOUS object type (`{ query: Ref }`, whose symbol is named `__type`
       // / `__object`) is searched member by member. Anything else is not: a NAMED

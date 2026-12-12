@@ -98,7 +98,7 @@ describe("CS2-4: the pinned convex package still yields the same inventory", () 
   const result = inventory(process.cwd());
   // The 54 keys the regex version produced for convex 1.42.1 (recorded before
   // the rewrite). The checker version must produce exactly this set.
-  const EXPECTED_1_42_1 = [
+  const EXPECTED_KEYS = [
     "ConvexClient.action", "ConvexClient.mutation", "ConvexClient.onPaginatedUpdate_experimental",
     "ConvexClient.onUpdate", "ConvexClient.query", "ConvexHttpClient.action",
     "ConvexHttpClient.consistentQuery", "ConvexHttpClient.mutation", "ConvexHttpClient.query",
@@ -117,12 +117,12 @@ describe("CS2-4: the pinned convex package still yields the same inventory", () 
     "useQueriesHelper", "useQuery_experimental", "useQuery",
   ];
 
-  test("count is 54 on 1.42.1", () => {
-    expect(result.version).toBe("1.42.1");
-    expect(EXPECTED_1_42_1).toHaveLength(54);
+  test("count is 54 on 1.48.0", () => {
+    expect(result.version).toBe("1.48.0");
+    expect(EXPECTED_KEYS).toHaveLength(54);
     expect(result.keys.size).toBe(54);
   });
   test("the set is exactly the 54 the regex version produced (no key gained or lost)", () => {
-    expect([...result.keys.keys()].sort()).toEqual([...EXPECTED_1_42_1].sort());
+    expect([...result.keys.keys()].sort()).toEqual([...EXPECTED_KEYS].sort());
   });
 });
