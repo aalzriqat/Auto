@@ -193,4 +193,21 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
       : read(url)) as typeof fetch;
     expect(await refresh({ ...env, COMMENT_ID: commentId }, fetchImpl, registry)).toEqual({ refreshed: true, head: sha, conclusion: "failure" });
   });
+
+  test.each([["123", "edit"], ["123", "delete"], ["124", "edit"], ["124", "delete"]] as const)(
+    "Hydrogen refresh rejects report %s after %s", async (commentId, action) => {
+      const geminiModel = "Gemini 4 Hydrogen";
+      const read = fixture({ geminiModel, declaredBody: body.replace("Gemini 3.8 Flash", geminiModel) });
+      const registered = new Map([[7, { digest: registeredDigest, implementer, Gemini: gemini, Codex: codex, geminiModel }]]);
+      const fetchImpl = (async (url: string, init?: RequestInit) => {
+        if (init?.method) return { ok: true, json: async () => ({ id: 42 }) } as Response;
+        const response = await read(url);
+        if (!String(url).endsWith(`/issues/comments/${commentId}`)) return response;
+        if (action === "delete") return { ok: false, status: 404 } as Response;
+        const comment = await response.json();
+        return { ...response, json: async () => ({ ...comment, updated_at: "2026-11-14T01:00:00Z" }) } as Response;
+      }) as typeof fetch;
+      expect(await refresh({ ...env, COMMENT_ID: commentId }, fetchImpl, registered)).toEqual({ refreshed: true, head: sha, conclusion: "failure" });
+    },
+  );
 });

@@ -86,6 +86,7 @@ function section(body) {
 const linePattern = (label, flags) =>
   new RegExp(String.raw`^[ \t]*[-*]?[ \t]*${label}[ \t]*:[ \t]*(.*)$`, flags);
 const line = (text, label) => text.match(linePattern(label, "im"))?.[1].trim();
+const usesRegisteredGeminiSeat = (text) => REGISTERED_GEMINI_MODELS.has(line(text, "Seat 1 model") ?? "");
 // Prefix-only on purpose: a CRLF line (still ending in \r after the split) must be removed, as it was before Fable.
 const withoutSeat1Line = (body) =>
   String(body).split("\n").filter((l) => !/^[ \t]*[-*]?[ \t]*Seat 1 session[ \t]*:/i.test(l)).join("\n");
@@ -93,7 +94,7 @@ const withoutSeat1Line = (body) =>
 export function localReviewUrls(body) {
   const text = section(body ?? "")?.text;
   if (!text) return [];
-  const alternate = line(text, "Seat 1 model") === GEMINI_MODEL;
+  const alternate = usesRegisteredGeminiSeat(text);
   if (!alternate && !LOCAL_SESSION.test(line(text, "Seat 1 session") ?? "")) return [];
   const seat2Model = line(text, "Seat 2 model");
   const seat2Report = !alternate && (GEMINI_SEAT2_MODELS.includes(seat2Model) || seat2Model === FABLE_SEAT2_MODEL);
@@ -322,7 +323,7 @@ export async function evaluate({ body, files, isPrCommit, commitText = "", local
   if (classes.sensitive.length === 0 && classes.gate.length === 0) return { required: false, ok: true, problems: [] };
   const sec = section(body ?? "");
   if (!sec) return { required: true, ok: false, problems: [`PR body has no "${SECTION}" section.`] };
-  const wantsGemini = REGISTERED_GEMINI_MODELS.has(line(sec.text, "Seat 1 model") ?? "");
+  const wantsGemini = usesRegisteredGeminiSeat(sec.text);
   const reviewProblems = wantsGemini
     ? geminiEligible
       ? await checkAlternateSeats(sec.text, commitText, head, alternateReview)
