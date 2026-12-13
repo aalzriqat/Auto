@@ -24,7 +24,7 @@ export function refusePatchedConvex(root, require) {
 }
 
 /**
- * Use installed 1.42.1 innerEsbuild, including its production define, resolution
+ * Use installed Convex innerEsbuild, including its production define, resolution
  * conditions, platform defaults, splitting, minification and async-hooks shim.
  * CLI push: components/definition/bundle.ts:674-723; debugBundle.ts:16-97.
  * No external-package resolver is needed for the supported empty allowlist.

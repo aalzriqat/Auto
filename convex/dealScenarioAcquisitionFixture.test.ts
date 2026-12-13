@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { ConvexHttpClient } from "convex/browser";
+import { getFunctionName, makeFunctionReference } from "convex/server";
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import { createCostedVehicle } from "../playwright/fixtures/dealScenarios";
 import schema from "./schema";
@@ -39,10 +40,10 @@ describe("SCRUM-857 scenario acquisition fixture through public backend handlers
       // purchase-bank guard and database handlers all execute unchanged.
       const client = new ConvexHttpClient("https://fixture-test.convex.cloud");
       vi.spyOn(client, "query").mockImplementation((...args: Parameters<ConvexHttpClient["query"]>) =>
-        owner.query(args[0], args[1] ?? {}),
+        owner.query(makeFunctionReference<"query">(getFunctionName(args[0])), args[1] ?? {}),
       );
       vi.spyOn(client, "mutation").mockImplementation((...args: Parameters<ConvexHttpClient["mutation"]>) =>
-        owner.mutation(args[0], args[1] ?? {}),
+        owner.mutation(makeFunctionReference<"mutation">(getFunctionName(args[0])), args[1] ?? {}),
       );
 
       const vehicleId = await createCostedVehicle(client, orgId, {

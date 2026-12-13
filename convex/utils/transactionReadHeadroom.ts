@@ -24,8 +24,9 @@ import {
 /** The largest a single Convex document can be, https://docs.convex.dev/production/state/limits: what one more read can cost. */
 const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
+type ReadMetrics = Pick<TransactionMetrics, "bytesRead" | "documentsRead" | "databaseQueries">;
 /** The part of a query or mutation context the check needs. A context without it is one whose headroom cannot be read. */
-export type HeadroomCtx = { meta?: { getTransactionMetrics?: () => Promise<TransactionMetrics> } };
+export type HeadroomCtx = { meta?: { getTransactionMetrics?: () => Promise<ReadMetrics> } };
 
 /** Each step sees the budget spent by its predecessor; reads must not be admitted in parallel. */
 export function inTurn<T>(items: readonly T[], step: (item: T) => Promise<void>): Promise<void> {

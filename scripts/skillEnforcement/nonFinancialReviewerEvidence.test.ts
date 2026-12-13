@@ -94,6 +94,7 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
     const added = { ...nonfinancial, status: "added", deletions: 0, changes: 1, patch: "@@ -0,0 +1 @@\n+new" };
     expect(scopeDigest([added])).toBeUndefined();
     const digest = scopeDigest([added], true);
+    if (!digest) throw new Error("The added-file fixture must have a complete patch.");
     expect(digest).toMatch(/^[\da-f]{64}$/);
     const geminiModel = "Gemini 4 Hydrogen";
     const registered = new Map([[7, { digest, implementer, Gemini: gemini, Codex: codex, allowAdded: true, geminiModel }]]);
