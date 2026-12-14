@@ -2243,9 +2243,7 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
   const symbolMemo = new Map();
   /** @type {Set<import("typescript").Symbol>} */
   const visitingSymbols = new Set();
-  // Keep the preexisting installed-dependency contract assumption distinct from
-  // intrinsic identity. Semantic "external" alone also includes workspace links.
-  // Static dependency API contracts are assumed here, not runtime-certified.
+  // Workspace links are external to TypeScript too. Verify installed ownership separately.
   const dependencyRoots = [];
   let directory = projectRoot;
   for (;;) {
@@ -2293,6 +2291,8 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
     if (text === undefined) return null;
     const runtime = present ?? ts.createSourceFile(runtimeFile, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
     const imports = new Map(), exports = new Map();
+    const generatedServer = normalizeSurfacePath(runtimeFile) ===
+      normalizeSurfacePath(path.join(projectRoot, "convex/_generated/server.js"));
     for (const statement of runtime.statements) {
       if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) &&
         statement.importClause && !statement.importClause.isTypeOnly &&
@@ -2313,6 +2313,12 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
       } else if (ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const &&
         statement.modifiers?.length === 1 && statement.modifiers[0].kind === ts.SyntaxKind.ExportKeyword) {
         for (const declaration of statement.declarationList.declarations) {
+          const initializer = declaration.initializer;
+          // Convex 1.48 adds this export to the generated shim. It is never a callable alias.
+          if (generatedServer && statement === runtime.statements.at(-1) && statement.declarationList.declarations.length === 1 &&
+              !imports.has("process") && !exports.has("env") && !declaration.type && ts.isIdentifier(declaration.name) && declaration.name.text === "env" && initializer &&
+              ts.isPropertyAccessExpression(initializer) && !initializer.questionDotToken &&
+              ts.isIdentifier(initializer.expression) && initializer.expression.text === "process" && initializer.name.text === "env") continue;
           if (!ts.isIdentifier(declaration.name) || !declaration.initializer || !ts.isIdentifier(declaration.initializer) ||
             declaration.type || exports.has(declaration.name.text)) return null;
           exports.set(declaration.name.text, declaration.initializer.text);
@@ -2358,9 +2364,7 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
     if (visited.has(right)) return true;
     visited.add(right); seen.set(left, visited);
     if (left.flags & ts.TypeFlags.TypeParameter) {
-      // Only signature-local constraints/defaults are invariant under an
-      // enclosing interface's input specialization. An outer C in T extends C
-      // or T=C could narrow any/unknown, even with the same signature node.
+      // Outer constraints/defaults can specialize the same signature's result.
       return Boolean(left.getSymbol()) && left.getSymbol() === right.getSymbol() &&
         outputParameterIsClosed(left.getSymbol(), scope);
     }
@@ -2438,8 +2442,7 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
     const callee = unwrapAliasExpression(node.expression);
     const symbol = ts.isIdentifier(callee) ? resolveSymbol(checker, callee) :
       ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee) ? accessSymbol(checker, callee) : null;
-    // An overload's selected declaration has no body; its actual implementation
-    // may be another declaration of the same symbol.
+    // A body on another declaration can implement this overload.
     const declarations = symbol?.declarations ?? [];
     if (declarations.some((candidate) => hasImplementationBody(candidate) ||
       ((ts.isVariableDeclaration(candidate) || ts.isPropertyAssignment(candidate)) &&
@@ -2449,7 +2452,6 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
     const measured = (sourceFile, name) => boundaries.some((boundary) => boundary.sourceFile === sourceFile && boundary.name === name && boundary.relativeLeaf) &&
       hasMeasuredRuntimeAlias(sourceFile, name, declaration, construct);
     if (boundaries.some(({ sourceFile, name }) => !isInstalledDependencyDeclaration(sourceFile) && !measured(sourceFile, name))) return true;
-    // A source-owned augmentation must not inherit a dependency's ownership.
     const owned = (candidate) => !evidenceSourceOfDeclaration(candidate).node &&
       !program.isSourceFileDefaultLibrary(candidate.getSourceFile()) &&
       !isInstalledDependencyDeclaration(candidate.getSourceFile()) &&
@@ -2491,13 +2493,10 @@ function createEvidenceAnalysis(program, checker, projectRoot) {
   }
 
   function symbolHasAssertionOrigin(symbol) {
-    // The actual global undefined is immutable; assigning a local alias cannot
-    // mutate it. A local binding with the same spelling is a different symbol.
+    // A local binding named undefined is a different symbol from the immutable global.
     if (checker.isUndefinedSymbol(symbol)) return false;
     if (written.has(symbol)) return true;
-    // Standard constructors are ambient `var`s, not source-level casts or mutable
-    // payload producers. Assume unmodified native intrinsics; measured writes
-    // (including property/alias writes) still invalidate that assumption above.
+    // Native constructors are trusted only after the write check above.
     if (isNativeDataConstructor(program, symbol)) return false;
     const memoized = symbolMemo.get(symbol);
     if (memoized !== undefined) return memoized;

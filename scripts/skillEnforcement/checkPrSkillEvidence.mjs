@@ -34,6 +34,7 @@ const reportLine = (body, label) => {
 
 // Protected main registers exact non-accounting scopes. Shared controller files
 // can affect accounting, so a matching filename alone cannot grant eligibility.
+/** @type {Map<number, {digest: string, implementer: string, Gemini: string, Codex: string, allowAdded?: boolean, geminiModel?: string}>} */
 const GEMINI_NON_FINANCIAL_SCOPES = new Map([
   // SCRUM-360: Jev unavailability, reviewed at c9cf16eba6846676f0da7406c688f0b08dee254e.
   [814, {
@@ -51,8 +52,9 @@ const GEMINI_NON_FINANCIAL_SCOPES = new Map([
   }],
 ]);
 
-export function scopeDigest(rows) {
-  if (rows.length === 0 || rows.some((row) => row.status !== "modified" || row.previous_filename || !fullSha(row.sha))) {
+export function scopeDigest(rows, allowAdded = false) {
+  if (rows.length === 0 || rows.some((row) => (row.status !== "modified" && !(allowAdded && row.status === "added")) ||
+      row.previous_filename || !fullSha(row.sha))) {
     return undefined;
   }
   try {
@@ -60,18 +62,19 @@ export function scopeDigest(rows) {
   } catch {
     return undefined;
   }
-  const tuple = (row) => [row.filename, row.sha, row.patch];
+  const tuple = (row) => allowAdded ? [row.filename, row.sha, row.patch, row.status] : [row.filename, row.sha, row.patch];
   const entries = rows.map(tuple).sort(([a], [b]) => a === b ? 0 : a < b ? -1 : 1);
   return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
 }
 
 async function hasNonFinancialScope(pr, rows, registered, read) {
-  if (!registered || !registered.digest || scopeDigest(rows) !== registered.digest ||
+  if (!registered || !registered.digest || scopeDigest(rows, registered.allowAdded) !== registered.digest ||
       pr.base?.ref !== "main" || !fullSha(pr.base.sha) || !fullSha(pr.head?.sha)) return false;
   const range = await compare(read, pr.base.sha, pr.head.sha);
   const [before, after] = await Promise.all([readTree(read, range.merge_base_commit.sha), readTree(read, pr.head.sha)]);
   proveCompleteDiff(rows, before, after);
-  return rows.every((row) => before.get(row.filename)?.mode === "100644" &&
+  return rows.every((row) =>
+    (row.status === "added" ? !before.has(row.filename) : before.get(row.filename)?.mode === "100644") &&
     after.get(row.filename)?.mode === "100644" && after.get(row.filename)?.sha === row.sha);
 }
 
@@ -96,6 +99,9 @@ async function readSignedReport(url, { repo, pr, fetchImpl, token }) {
 async function verifyAlternateReview(evidence, context, verifiedReports, registered) {
   if (registered.implementer !== evidence.implementer || registered[evidence.reviewer] !== evidence.session) {
     return ["Reviewer and implementer identities must match the protected registration."];
+  }
+  if (evidence.reviewer === "Gemini" && evidence.model !== (registered.geminiModel ?? "Gemini 3.8 Flash")) {
+    return ["Gemini model must match the protected registration."];
   }
   return verifySignedReport(evidence, context, verifiedReports);
 }
@@ -494,7 +500,7 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
       `Add this to the PR body and fill it in:\n\n${TEMPLATE}`,
       GEMINI_SEAT2_HELP,
       FABLE_SEAT2_HELP,
-      "Registered non-financial scopes can provide Gemini 3.8 Flash (AutoFlow Slack review permalink) and independent Codex (local:<UUID>). Both need separate same-PR report links and the full current head SHA.",
+      "Registered scopes can provide the registered Gemini model (AutoFlow Slack review permalink) and independent Codex (local:<UUID>). Both need separate same-PR report links and the full current head SHA.",
     ],
   };
 }

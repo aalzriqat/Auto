@@ -129,7 +129,7 @@ export function validatorTree(node) {
     return branches.length ? { kind: "union", branches } : { kind: "unsupported", reason: "an empty v.union() accepts no value", source: node };
   }
 
-  if (type === "record") return { kind: "unsupported", reason: "v.record() is not modelled by this comparator", source: node };
+  if (type === "record" || type === "commitTs") return { kind: "unsupported", reason: `v.${type}() is not modelled by this comparator`, source: node };
 
   if (type === "id") return { kind: "id", table: node.tableName };
   return { kind: "scalar", type: type ?? "unknown" };
@@ -145,7 +145,7 @@ export function validatorTree(node) {
  * the spec being understood.
  * (`KNOWN_TYPES`, below `SCALAR_OK`.)
  */
-const STRUCTURAL_TYPES = ["any", "null", "literal", "object", "array", "union", "id", "record"];
+const STRUCTURAL_TYPES = ["any", "null", "literal", "object", "array", "union", "id", "record", "commitTs"];
 
 /**
  * One `fieldType`-bearing entry (an object field, or a record's `values`): its
