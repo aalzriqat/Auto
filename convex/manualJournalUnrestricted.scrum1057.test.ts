@@ -61,6 +61,14 @@ describe("SCRUM-1057 c26401: posting needs two people and no switch", () => {
     expect(draft?.journalEntryId).toBe(journal._id);
   });
 
+  // Layers of the same-person rule, so a reader knows which refusal each test reaches (they are separate checks):
+  //  1. The approve DOOR, financialAudit.approveManualJournal (financialAudit.ts, createdBy === caller), refuses first.
+  //     The test below reaches this layer. Its mutants are killed here and in manualJournalPosting.scrum1057
+  //     ("the preparer cannot approve their own draft").
+  //  2. The posting ENGINE hook, requireManualJournalPosting (accounting/manualJournalProof.ts, createdBy === actorId),
+  //     refuses the same person on the internal accountingLedger.post path. The engine test further down reaches this layer.
+  //     Its door-bypassing mutants are killed in manualJournalPosting.scrum1057 ("the preparer cannot post their own draft
+  //     through the engine").
   test("the same person approving their own draft is refused and posts nothing", async () => {
     const w = await seedManualJournalWorld(MODULE_GLOB, "u_self");
     const { draftId } = await createDraft(w);
@@ -122,6 +130,11 @@ describe("SCRUM-1057 c26401: reversal needs two people and no switch", () => {
     expect((await w.t.run((ctx) => ctx.db.get(requestId)))?.status).toBe("APPROVED");
   });
 
+  // Layers of the same-person rule for a reversal: the approve DOOR, manualJournalReversal.approveManualJournalReversal
+  // (manualJournalReversal.ts, requestedBy === caller), refuses first and is what this test reaches. The engine guard,
+  // requireManualJournalReversal (accounting/manualJournalReversalGuard.ts, request.requestedBy === cmd.actorId), is a
+  // separate check on the internal reversal path; its requester mutants are killed in manualJournalReversalProof.scrum1057,
+  // not here.
   test("the requester approving their own request is refused and writes nothing", async () => {
     const w = await seedManualJournalWorld(MODULE_GLOB, "u_revself");
     const { journalId } = await postJournal(w);
