@@ -6,6 +6,18 @@ const balanceSheetContraMessages = defineBilingualMessages({
   BalanceSheetContraDeducted: ["deducted from the section total", "مطروح من مجموع القسم"],
 });
 
+// SCRUM-997 part D: the recognised pre-system result, shown beside (never inside) the sale-row totals
+const preSystemResultMessages = defineBilingualMessages({
+  ReportPreSystemResultTitle: ["Pre-system result (deals before AutoFlow)", "نتيجة ما قبل النظام (صفقات قبل استخدام أوتوفلو)"],
+  ReportPreSystemWindow: ["Deals from {start} to {end}", "صفقات من {start} إلى {end}"],
+  ReportPreSystemNetPeriod: ["Net profit for the period including pre-system result", "صافي ربح الفترة شاملاً نتيجة ما قبل النظام"],
+  ReportPreSystemNetOnlyNote: [
+    "Sales and cost of these deals are not shown; only their net result was entered.",
+    "لا تظهر مبيعات هذه الصفقات ولا تكلفتها؛ فقد أُدخلت نتيجتها الصافية فقط.",
+  ],
+  ReportPreSystemUnavailable: ["Pre-system result can't be shown for this period", "تعذّر عرض نتيجة ما قبل النظام لهذه الفترة"],
+});
+
 export const reportsEn = {
   // Tab labels
   SalesProfit: "Sales & Profit",
@@ -128,6 +140,7 @@ export const reportsEn = {
   NoLeadMetrics: "No lead metrics found in this period.",
 
   ...balanceSheetContraMessages.en,
+  ...preSystemResultMessages.en,
 };
 
 export const reportsAr = {
@@ -240,4 +253,5 @@ export const reportsAr = {
   NoLeadMetrics: "لم يتم العثور على مقاييس عملاء محتملين في هذه الفترة.",
 
   ...balanceSheetContraMessages.ar,
+  ...preSystemResultMessages.ar,
 };
