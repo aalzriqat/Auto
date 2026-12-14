@@ -5,7 +5,7 @@
     {
       "surface": "web",
       "file": "components/accounting/ManualJournalTab.tsx",
-      "callSiteId": "components/accounting/ManualJournalTab.tsx:110:13",
+      "callSiteId": "components/accounting/ManualJournalTab.tsx:104:13",
       "functionId": "financialAudit:createManualJournal",
       "contractPath": "accountingDate",
       "kind": "TYPE_UNKNOWN",
@@ -20,7 +20,7 @@
     {
       "surface": "web",
       "file": "components/accounting/ManualJournalTab.tsx",
-      "callSiteId": "components/accounting/ManualJournalTab.tsx:110:13",
+      "callSiteId": "components/accounting/ManualJournalTab.tsx:104:13",
       "functionId": "financialAudit:createManualJournal",
       "contractPath": "idempotencyKey",
       "kind": "TYPE_UNKNOWN",
@@ -35,7 +35,7 @@
     {
       "surface": "web",
       "file": "components/accounting/ManualJournalTab.tsx",
-      "callSiteId": "components/accounting/ManualJournalTab.tsx:110:13",
+      "callSiteId": "components/accounting/ManualJournalTab.tsx:104:13",
       "functionId": "financialAudit:createManualJournal",
       "contractPath": "lines",
       "kind": "SHAPE_UNKNOWN",

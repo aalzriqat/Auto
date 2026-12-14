@@ -437,13 +437,9 @@ test("SCRUM-936 legacy opening edit draft and total copies are projected in ever
   await assertAllBranches(s, legacyRow, ["110003", String(s.employeeId)]);
 });
 
-test("SCRUM-936 legacy posted manual journal totals and memo are withheld while pilot posting stays blocked", async () => {
+test("SCRUM-936 legacy posted manual journal totals and memo are withheld from readers without the cost permission (manual journals are available, SCRUM-1057#c26401)", async () => {
   const s = await fixture();
   await expectCostReaderRefusals(s);
-  await expect(s.owner.mutation(api.financialAudit.createManualJournal, { orgId: s.orgId, memo: "private 1000000",
-    lines: [{ accountId: s.account("CASH_ON_HAND"), debitMinor: 1_000_000, creditMinor: 0 },
-      { accountId: s.account("RETAINED_EARNINGS"), debitMinor: 0, creditMinor: 1_000_000 }],
-    accountingDate: s.asOfDate, idempotencyKey: "legacy-control" })).rejects.toThrow(/pilot/i);
   // A pending manual draft has a broader existing audience than a posted journal.
   const pendingId = await s.t.run(ctx => ctx.db.insert("manualJournalDrafts", { orgId: s.orgId,
     status: "PENDING_APPROVAL", memo: "Pending manual 1000000", lines: [

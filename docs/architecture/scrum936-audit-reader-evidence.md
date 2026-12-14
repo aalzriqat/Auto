@@ -379,7 +379,7 @@ types. The schema/table test covers all 44 declared action types.
 | `scrum936-expected-payment-reader-tiers` | SCRUM-936 expected payment audit separates open method metadata from finance cheque evidence | `9956ef3e01b055416dd920bce89aa85210949c8f` |
 | `scrum936-legacy-cost-receipt` | SCRUM-936 historical supplier cost receipt audit inherits cost reader gates | `e5813b68f46b63546c3b448900efec0efa0241e9` |
 | `scrum936-legacy-cost-reversal` | SCRUM-936 historical supplier cost receipt reversal audit inherits cost reader gates | `e5813b68f46b63546c3b448900efec0efa0241e9` |
-| `scrum936-legacy-manual-post` | SCRUM-936 legacy posted manual journal totals and memo are withheld while pilot posting stays blocked | `e5813b68f46b63546c3b448900efec0efa0241e9` |
+| `scrum936-legacy-manual-post` | SCRUM-936 legacy posted manual journal totals and memo are withheld from readers without the cost permission (manual journals are available, SCRUM-1057#c26401) | `e5813b68f46b63546c3b448900efec0efa0241e9` |
 | `scrum936-legacy-migration-cogs` | SCRUM-936 historical consigned migration COGS audit inherits cost reader gates | `e5813b68f46b63546c3b448900efec0efa0241e9` |
 | `scrum936-legacy-opening-edit` | SCRUM-936 legacy opening edit draft and total copies are projected in every branch | `18992de610caea44ce5503f2362bfc27b36f5225` |
 | `scrum936-post-opening-approve-employee` | SCRUM-936 approved singleton employee posting audit inherits payroll withholding | `e5813b68f46b63546c3b448900efec0efa0241e9` |

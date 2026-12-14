@@ -59,7 +59,7 @@
   ],
   "impl": {
     "file": "convex/financialAudit.scrum936.test.ts",
-    "testName": "SCRUM-936 legacy posted manual journal totals and memo are withheld while pilot posting stays blocked"
+    "testName": "SCRUM-936 legacy posted manual journal totals and memo are withheld from readers without the cost permission (manual journals are available, SCRUM-1057#c26401)"
   },
   "matrixRow": "SCRUM-936-audit-reader-confidentiality",
   "bugRef": {

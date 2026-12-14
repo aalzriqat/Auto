@@ -86,11 +86,8 @@ async function proveTwoPersonRule(
   expect(refusalText(approveError)).toMatch(SAME_PERSON_REFUSAL);
   // The refusal text is asserted above; this read-back proves only that the seeded
   // draft is still pending in this org (it does not inspect the journal tables).
-  assertStillPending(
-    (await creatorClient.query(api.financialAudit.listPendingManualJournals, { orgId })) as Pending,
-    seeded._id,
-    orgId
-  );
+  const after = (await creatorClient.query(api.financialAudit.listPendingManualJournals, { orgId })) as Pending;
+  assertStillPending(after, seeded._id, orgId);
 
   // (ii-b) a DIFFERENT person (the approver seat) sees Approve and Reject enabled. Looked at, not clicked.
   const approverContext = await newContainedContext(browser, { storageState: APPROVER_AUTH_FILE });
