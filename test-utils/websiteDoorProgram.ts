@@ -14,8 +14,27 @@ const PROGRAMS = new WeakMap<object, DoorProgram>();
 export const registerProgram = (cache: object, program: DoorProgram): void => void PROGRAMS.set(cache, program);
 export const programOf = (cache: object): DoorProgram | undefined => PROGRAMS.get(cache);
 
+/**
+ * Type-checking the whole convex/ program is the census's dominant cost (seconds, and several times that under
+ * coverage instrumentation), and files on disk do not change inside one test process. A program built from disk only
+ * is therefore kept per entry and reused by any later request whose roots it already contains; a request with
+ * in-memory `sources` (a fixture) always builds its own.
+ */
+const DISK_PROGRAMS = new Map<string, DoorProgram>();
+
 export function createDoorProgram(entryFile: string, sources?: Map<string, string>, extraRoots: string[] = []): DoorProgram {
   const entry = path.resolve(entryFile);
+  if (sources === undefined || sources.size === 0) {
+    const kept = DISK_PROGRAMS.get(entry);
+    if (kept && extraRoots.every((file) => kept.program.getSourceFile(path.resolve(file)) !== undefined)) return kept;
+    const built = buildDoorProgram(entry, undefined, extraRoots);
+    DISK_PROGRAMS.set(entry, built);
+    return built;
+  }
+  return buildDoorProgram(entry, sources, extraRoots);
+}
+
+function buildDoorProgram(entry: string, sources: Map<string, string> | undefined, extraRoots: string[]): DoorProgram {
   const override = new Map<string, string>();
   for (const [file, text] of sources ?? []) override.set(path.resolve(file).toLowerCase(), text);
   const overridden = (file: string): string | undefined => override.get(path.resolve(file).toLowerCase());

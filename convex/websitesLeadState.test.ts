@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { domainRegistrarService } from "./domainRegistrar";
 import {
   HOST,
@@ -110,40 +111,119 @@ test("a public lead and its follow-up are recorded in the host dealership", asyn
   expect(followUp.tasks).toEqual([expect.objectContaining({ orgId: cell.orgId, assignedTo: assignee, leadId })]);
 });
 
-test("a lead routed to a user who has left the dealership is not assigned to that user", async () => {
-  const cell = await dealer();
-  const departed = cell.actorUserId;
-  if (!departed) throw new Error("The website owner fixture needs a user");
-  await cell.t.run(async (ctx) => {
+type CellUser = Id<"users">;
+
+/** Points the contact form route at `userId` (task on) and, optionally, switches the dealership's lead auto-assignment on. */
+const routeContactTo = (cell: DoorCell, userId: CellUser | undefined) =>
+  cell.t.run(async (ctx) => {
     const settings = await ctx.db.query("websiteSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
     if (!settings) throw new Error("The published site needs website settings");
     const route = await ctx.db.query("websiteLeadRouting")
       .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settings._id).eq("formType", "contact"))
       .unique();
     if (!route) throw new Error("The published site needs a contact form route");
-    await ctx.db.patch(route._id, { routeToUserId: departed, createTask: true });
-    const membership = await ctx.db.query("memberships")
-      .withIndex("by_org_user", (q) => q.eq("orgId", cell.orgId).eq("userId", departed))
-      .unique();
-    if (!membership) throw new Error("The website owner fixture needs a membership to remove");
-    await ctx.db.delete(membership._id);
+    await ctx.db.patch(route._id, { routeToUserId: userId, createTask: true });
   });
 
+const setAutoAssignment = (cell: DoorCell, enabled: boolean) =>
+  cell.t.run(async (ctx) => {
+    const settings = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
+    if (!settings) throw new Error("The dealership needs org settings");
+    await ctx.db.patch(settings._id, { generatedLeadAutoAssignmentEnabled: enabled });
+  });
+
+/** A user with a SALES membership in `orgId`, so round-robin considers them for generated leads. */
+const seedSalesUser = (cell: DoorCell, orgId: Id<"organizations">, clerkId: string, disabled = false) =>
+  cell.t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId, email: `${clerkId}@example.com`, ...(disabled ? { disabled: true } : {}) });
+    const roleId = await ctx.db.insert("roles", { orgId, name: "SALES", permissions: [] });
+    await ctx.db.insert("memberships", { orgId, userId, roleId });
+    return userId;
+  });
+
+/** Submits the public contact form and reads everything the lead set in motion. */
+async function submitAndFollowUp(cell: DoorCell) {
   const result = await submitLead(cell);
   if (!result.success || !result.leadId) throw new Error("The published site did not accept the contact form");
   const leadId = result.leadId;
-  const followUp = await cell.t.run(async (ctx) => ({
+  return cell.t.run(async (ctx) => ({
     lead: await ctx.db.get(leadId),
     notifications: (await ctx.db.query("notifications").collect()).filter((row) => row.type === "lead.assigned"),
     tasks: (await ctx.db.query("tasks").collect()).filter((row) => row.leadId === leadId),
   }));
+}
 
-  expect(followUp.lead?.orgId).toBe(cell.orgId);
-  expect(followUp.lead?.assignedUserId).not.toBe(departed);
-  expect(followUp.notifications.filter((row) => row.userId === departed)).toEqual([]);
-  expect(followUp.tasks.filter((row) => row.assignedTo === departed)).toEqual([]);
+type FollowUp = Awaited<ReturnType<typeof submitAndFollowUp>>;
+function expectNothingFor(followUp: FollowUp, userId: CellUser) {
+  expect(followUp.lead?.assignedUserId).not.toBe(userId);
+  expect(followUp.notifications.filter((row) => row.userId === userId)).toEqual([]);
+  expect(followUp.tasks.filter((row) => row.assignedTo === userId)).toEqual([]);
+}
+
+describe("public lead: a routed or round-robin assignee must be an active member of the host dealership", () => {
+  const ineligibleRoutes: Array<{ name: string; seed: (cell: DoorCell) => Promise<CellUser> }> = [
+    {
+      name: "a user who has left the dealership (no membership left)",
+      seed: async (cell) => {
+        const departed = cell.actorUserId;
+        if (!departed) throw new Error("The website owner fixture needs a user");
+        await cell.t.run(async (ctx) => {
+          const membership = await ctx.db.query("memberships")
+            .withIndex("by_org_user", (q) => q.eq("orgId", cell.orgId).eq("userId", departed))
+            .unique();
+          if (!membership) throw new Error("The website owner fixture needs a membership to remove");
+          await ctx.db.delete(membership._id);
+        });
+        return departed;
+      },
+    },
+    {
+      name: "a user whose only membership is in a rival dealership",
+      seed: async (cell) => cell.rivalOwnerId,
+    },
+    {
+      name: "a disabled member of the host dealership",
+      seed: (cell) => seedSalesUser(cell, cell.orgId, "wd_disabled_member", true),
+    },
+  ];
+
+  test.each(ineligibleRoutes)("a contact route to $name assigns, notifies and tasks nobody for them", async ({ seed }) => {
+    const cell = await dealer();
+    const ineligible = await seed(cell);
+    await routeContactTo(cell, ineligible);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead?.orgId).toBe(cell.orgId);
+    expectNothingFor(followUp, ineligible);
+  });
+
+  test("round-robin never picks a sales member of a rival dealership", async () => {
+    const cell = await dealer();
+    const rivalSales = await seedSalesUser(cell, cell.rivalOrgId, "wd_rival_sales");
+    await setAutoAssignment(cell, true);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead?.orgId).toBe(cell.orgId);
+    expectNothingFor(followUp, rivalSales);
+  });
+
+  test("round-robin gives the lead to the host dealership's own sales member", async () => {
+    const cell = await dealer();
+    const hostSales = await seedSalesUser(cell, cell.orgId, "wd_host_sales");
+    await seedSalesUser(cell, cell.rivalOrgId, "wd_rival_sales");
+    await setAutoAssignment(cell, true);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead).toMatchObject({ orgId: cell.orgId, assignedUserId: hostSales });
+    expect(followUp.notifications).toEqual([expect.objectContaining({ orgId: cell.orgId, userId: hostSales })]);
+    expect(followUp.tasks.every((row) => row.assignedTo === hostSales && row.orgId === cell.orgId)).toBe(true);
+  });
 });
-
 describe("public lead: the site must be live", () => {
   for (const status of ["draft", "disabled", "suspended"] as const) {
     test(`a site whose settings are ${status} refuses the lead and writes nothing`, async () => {
