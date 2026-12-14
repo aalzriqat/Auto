@@ -139,6 +139,17 @@ jobs:
       env:
         CI: true
 
+    # SCRUM-1057: synthetic DOM, no application server or credentials. The audit-readiness
+    # records bind this spec, so a PR that selects them must execute it, not skip it.
+    - name: Run the synthetic readiness control
+      if: ${{ !cancelled() }}
+      run: |
+        set -uo pipefail
+        mkdir -p regression-reports
+        PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=list,json
+      env:
+        CI: true
+
     - name: Upload static visual diagnostics
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       if: always()
@@ -264,9 +275,11 @@ jobs:
         mkdir -p regression-reports
         PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/visual.json pnpm run test:visual:deal-cockpit --reporter=list,json || status=1
         PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/opening-visual.json pnpm exec playwright test -c playwright.opening.visual.config.ts --reporter=list,json || status=1
+        PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=list,json || status=1
         NODE_ENV=test NODE_OPTIONS=--max-old-space-size=5632 node scripts/regression/prRunner.mjs --base "$BASE_SHA" \
           --playwright-report visual=regression-reports/visual.json \
-          --playwright-report opening-visual=regression-reports/opening-visual.json || status=1
+          --playwright-report opening-visual=regression-reports/opening-visual.json \
+          --playwright-report readiness=regression-reports/readiness.json || status=1
         exit "$status"
 
     - name: Upload legacy static visual diagnostics

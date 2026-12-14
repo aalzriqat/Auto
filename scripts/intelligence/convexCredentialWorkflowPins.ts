@@ -141,8 +141,11 @@ export const CREDENTIAL_WORKFLOW_PINS: Record<string, string> = {
   // Previous pin ec9b121da9e2bde3bc368631614749b6fb7c118690fb4693329fce7ec9622d52.
   // SCRUM-761d: the judge owns discovery; supplied inventory steps/arguments are removed.
   // Previous pin 4ea2cee021fa279d8140c5ebb8bd04067ded98420f1abc54c340286583f4e4ac.
+  // SCRUM-1057: one credential-free step (the synthetic readiness control, no server, no
+  // secret) and its report label on the judge. No credential step, grant or tripwire change.
+  // Previous pin 14c5a2390fbfe4c57c6a67b106185ec20fac8ed4daa562e92bfd0c686685b661.
   "regression-library.yml":
-    "14c5a2390fbfe4c57c6a67b106185ec20fac8ed4daa562e92bfd0c686685b661",
+    "03e13525706e6a12c3b5a6a6d14baefeccff745ab4c6c875720863d71d9c3387",
   "convex-preview-key-diagnostic.yml":
     "cb33b1b8f2e26457d00f78f31b6460e14df19b2b6f8254e720ca097a8c66dd8c",
   // SCRUM-1026 PR B: self-hosted release target (target selector step, a

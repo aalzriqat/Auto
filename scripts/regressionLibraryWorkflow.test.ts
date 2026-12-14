@@ -192,6 +192,17 @@ describe("SCRUM-761 regression library workflow: the whole job is pinned", () =>
         env: { CI: true },
       },
       {
+        name: "Run the synthetic readiness control",
+        if: "${{ !cancelled() }}",
+        run: [
+          "set -uo pipefail",
+          "mkdir -p regression-reports",
+          "PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=json",
+          "",
+        ].join("\n"),
+        env: { CI: true },
+      },
+      {
         name: "Upload static visual diagnostics",
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
         if: "always()",
@@ -202,7 +213,7 @@ describe("SCRUM-761 regression library workflow: the whole job is pinned", () =>
       {
         name: "Judge every active record",
         if: "always()",
-        run: "node scripts/regression/prRunner.mjs --tier full --playwright-report visual=regression-reports/visual.json --playwright-report opening-visual=regression-reports/opening-visual.json --playwright-report tests=regression-reports/tests.json --playwright-report scenarios=regression-reports/scenarios.json --playwright-report opening-proof=regression-reports/opening-proof.json > regression-library-summary.json",
+        run: "node scripts/regression/prRunner.mjs --tier full --playwright-report visual=regression-reports/visual.json --playwright-report opening-visual=regression-reports/opening-visual.json --playwright-report tests=regression-reports/tests.json --playwright-report scenarios=regression-reports/scenarios.json --playwright-report opening-proof=regression-reports/opening-proof.json --playwright-report readiness=regression-reports/readiness.json > regression-library-summary.json",
         env: { CI: true, AUTOFLOW_LOCAL_CONVEX_CI: "1", JEV_FORM_EXPLORER: "0", NODE_ENV: "test", NODE_OPTIONS: "--max-old-space-size=5632" },
       },
       {
@@ -291,6 +302,18 @@ describe("SCRUM-761 PR-tier workflow: no backend, no secret, advisory", () => {
       'exit "$status"', "",
     ].join("\n"));
     expect(run?.env).toEqual({ CI: true });
+    // SCRUM-1057: the synthetic readiness control runs at PR time, writes the report the judge requires, and
+    // never narrows the visual step above. It needs no server or secret.
+    const readiness = steps.find(step => step.name === "Run the synthetic readiness control");
+    expect(steps.indexOf(readiness!)).toBeLessThan(steps.findIndex(step => step.id === "local"));
+    expect(readiness).toEqual({
+      name: "Run the synthetic readiness control", if: "${{ !cancelled() }}",
+      run: [
+        "set -uo pipefail", "mkdir -p regression-reports",
+        "PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=list,json", "",
+      ].join("\n"),
+      env: { CI: true },
+    });
     const pkg = z.object({ scripts: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(path.resolve("package.json"), "utf8")));
     expect(pkg.scripts["test:visual:deal-cockpit"]).toBe("playwright test -c playwright.visual.config.ts");
     const judge = steps.find(step => step.name === "Run the library's bound local scenarios");
