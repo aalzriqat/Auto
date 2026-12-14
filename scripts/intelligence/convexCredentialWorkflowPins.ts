@@ -86,7 +86,9 @@ export const CREDENTIAL_WORKFLOW_PINS: Record<string, string> = {
     // and before organization-creating suite journeys. Its command, environment
     // and strict attestation are unchanged; evidence directories are created first.
     // SCRUM-877: carry the native job ID only in the protected publish step.
-    "f3e5679d0db586638eabb1417b3552573c091771419945646e22347cfa035c08",
+    // SCRUM-1131 (owner-approved): the four trusted Clerk JWT resolver steps gain CLERK_SECRET_KEY and
+    // E2E_LOGIN_USER in their own env (never job env or GITHUB_ENV) so a key rotation can be resolved.
+    "14371fc2fc232ab9870593ed21d082310fc445c60fc4fd8c915955dc2593ea57",
   "contract-skew.yml":
     // SCRUM-866: reviewed native-render step executes checked-out main before
     // the secret-bearing comparison, without a credential env. Triggers,
