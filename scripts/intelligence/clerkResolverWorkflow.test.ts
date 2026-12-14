@@ -110,4 +110,38 @@ describe("Clerk key resolver steps hold the test secret only in their own env (S
     }
     expect(inspected).toBeGreaterThan(0);
   });
+
+  it("runs nothing from candidate content, and sets no loader or PATH variable, before any resolver step", () => {
+    const install = /\b(npm|pnpm|yarn|bun)\s+(ci|install|i|add)\b|\b(npx|corepack)\b|\bpnpm\s+(exec|dlx|run)\b/;
+    const runsCandidate = /\b(node|npm|pnpm|npx|yarn|bun|corepack|sh|bash|python3?)\b[^\n]*\bcandidate\b/;
+    const loaderVars = /\b(NODE_OPTIONS|NODE_PATH|PATH|LD_PRELOAD|LD_LIBRARY_PATH|BASH_ENV|ENV|npm_config_\w+|NPM_CONFIG_\w+|PNPM_\w+)\b/i;
+    const jobs = [...new Set(resolverSteps().map(({ job }) => job))];
+    expect(jobs.length).toBeGreaterThanOrEqual(5);
+    for (const job of jobs) {
+      const steps = workflow.jobs?.[job]?.steps ?? [];
+      const resolverIndex = steps.findIndex((s) => RESOLVER.test(s.name ?? ""));
+      expect(resolverIndex, job).toBeGreaterThan(0);
+      for (const key of Object.keys({ ...(workflow.env ?? {}), ...(workflow.jobs?.[job]?.env ?? {}) })) {
+        expect(key, job + " env").not.toMatch(loaderVars);
+      }
+      for (const step of steps.slice(0, resolverIndex)) {
+        const where = job + " / " + String(step.name);
+        const run = String(step.run ?? "");
+        expect(String(step["working-directory"] ?? ""), where).not.toMatch(/^\.?\/?(\.\.\/)*candidate/);
+        expect(run, where).not.toMatch(runsCandidate);
+        if (install.test(run)) {
+          expect(step["working-directory"], where).toBe("trusted");
+          expect(run, where).not.toContain("candidate");
+        }
+        if (/GITHUB_ENV|GITHUB_PATH/.test(run)) {
+          expect(run, where).not.toMatch(loaderVars);
+          expect(run, where).not.toContain("candidate");
+          expect(run, where).not.toContain("GITHUB_PATH");
+        }
+        for (const key of Object.keys(step.env ?? {})) {
+          if (/^(NODE_OPTIONS|LD_PRELOAD|BASH_ENV)$/.test(key)) expect.unreachable(where + " sets " + key);
+        }
+      }
+    }
+  });
 });

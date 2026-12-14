@@ -14,6 +14,17 @@ const TEST_SECRET_PREFIX = ["sk", "test", ""].join("_");
 const USER_ID = /^user_[A-Za-z0-9]{1,64}$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]{1,64}$/;
 const SAFE_LABEL = /[^A-Za-z0-9._-]/g;
+// A Clerk test secret is the test prefix plus alphanumerics. Anything else (an
+// interior newline, a space) is refused before it can reach a header, because a
+// header error would echo the value.
+const TEST_SECRET_SHAPE = new RegExp("^" + TEST_SECRET_PREFIX + "[A-Za-z0-9]+$");
+
+/**
+ * Every message these errors carry is fixed text or an allowlisted label, never
+ * a response body, token, identifier or credential. The CLI prints only these.
+ */
+class ResolverError extends Error {}
+class ResolverTypeError extends TypeError {}
 
 /**
  * Derive the public Clerk Frontend API origin from a development-instance
@@ -25,30 +36,30 @@ const SAFE_LABEL = /[^A-Za-z0-9._-]/g;
  */
 export function clerkTestFrontendApiOrigin(publishableKey) {
   if (!publishableKey?.startsWith(TEST_PUBLISHABLE_PREFIX)) {
-    throw new Error(
+    throw new ResolverError(
       "Trusted browser swarm requires a Clerk pk_test_ publishable key.",
     );
   }
 
   const encoded = publishableKey.slice(TEST_PUBLISHABLE_PREFIX.length);
   if (!encoded || !/^[A-Za-z0-9_-]+={0,2}$/.test(encoded)) {
-    throw new Error("Clerk test publishable key payload is malformed.");
+    throw new ResolverError("Clerk test publishable key payload is malformed.");
   }
 
   let decoded;
   try {
     decoded = Buffer.from(encoded, "base64url").toString("utf8");
   } catch {
-    throw new Error("Clerk test publishable key payload is not valid base64url.");
+    throw new ResolverError("Clerk test publishable key payload is not valid base64url.");
   }
 
   if (!decoded.endsWith("$")) {
-    throw new Error("Clerk test publishable key payload is missing its host terminator.");
+    throw new ResolverError("Clerk test publishable key payload is missing its host terminator.");
   }
 
   const hostname = decoded.slice(0, -1).toLowerCase();
   if (!TEST_FRONTEND_API_HOST.test(hostname)) {
-    throw new Error(
+    throw new ResolverError(
       "Trusted browser swarm publishable key must resolve to *.clerk.accounts.dev.",
     );
   }
@@ -100,11 +111,11 @@ function isEligibleSigningKey(entry) {
  */
 function readJwks(value) {
   if (!isRecord(value)) {
-    throw new TypeError("Clerk JWKS payload must be an object.");
+    throw new ResolverTypeError("Clerk JWKS payload must be an object.");
   }
   const keys = value.keys;
   if (!Array.isArray(keys)) {
-    throw new TypeError("Clerk JWKS payload is missing keys.");
+    throw new ResolverTypeError("Clerk JWKS payload is missing keys.");
   }
   return { keys, eligible: keys.filter(isEligibleSigningKey) };
 }
@@ -145,11 +156,11 @@ function pemOf(key) {
       format: "jwk",
     });
   } catch {
-    throw new Error("Clerk JWKS signing key could not be converted to a public key.");
+    throw new ResolverError("Clerk JWKS signing key could not be converted to a public key.");
   }
 
   if (publicKey.asymmetricKeyType !== "rsa") {
-    throw new Error("Clerk JWKS signing key is not RSA.");
+    throw new ResolverError("Clerk JWKS signing key is not RSA.");
   }
 
   return publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -174,7 +185,7 @@ export function clerkJwtPemFromJwks(value, activeKid) {
   if (eligible.length === 1) return pemOf(eligible[0]);
 
   if (eligible.length === 0 || activeKid === undefined) {
-    throw new Error(
+    throw new ResolverError(
       "Trusted browser swarm requires exactly one Clerk RSA signing key (" +
         describeKeys(keys, eligible.length) + ").",
     );
@@ -182,7 +193,7 @@ export function clerkJwtPemFromJwks(value, activeKid) {
 
   const kids = eligible.map((key) => key.kid);
   if (new Set(kids).size !== kids.length) {
-    throw new Error(
+    throw new ResolverError(
       "Clerk publishes several eligible signing keys that share a kid (" +
         describeKeys(keys, eligible.length) + ").",
     );
@@ -190,7 +201,7 @@ export function clerkJwtPemFromJwks(value, activeKid) {
 
   const active = eligible.find((key) => key.kid === activeKid);
   if (!active) {
-    throw new Error(
+    throw new ResolverError(
       "Clerk's active signing kid " + label(activeKid) +
         " is not among the eligible published keys (" +
         describeKeys(keys, eligible.length) + ").",
@@ -221,11 +232,24 @@ async function backendCall(method, secretKey, urlPath, body, fetchImpl, what) {
   });
   if (!response.ok) {
     // Status only: the body of an error response is never echoed.
-    throw new Error(
+    throw new ResolverError(
       "Clerk Backend API " + what + " failed with HTTP " + String(response.status) + ".",
     );
   }
-  return response.json();
+  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_JWKS_BYTES) {
+    throw new ResolverError("Clerk Backend API " + what + " response exceeds the size limit.");
+  }
+  const raw = await response.text();
+  if (Buffer.byteLength(raw, "utf8") > MAX_JWKS_BYTES) {
+    throw new ResolverError("Clerk Backend API " + what + " response exceeds the size limit.");
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // The parser error would quote the body, which can hold a token or an id.
+    throw new ResolverError("Clerk Backend API " + what + " returned malformed JSON.");
+  }
 }
 
 /**
@@ -236,19 +260,19 @@ async function backendCall(method, secretKey, urlPath, body, fetchImpl, what) {
  * @param {unknown} jwt
  */
 function jwtHeaderKid(jwt) {
-  if (typeof jwt !== "string") throw new Error("Clerk session token is missing.");
+  if (typeof jwt !== "string") throw new ResolverError("Clerk session token is missing.");
   const [encodedHeader] = jwt.split(".");
   let header;
   try {
     header = JSON.parse(Buffer.from(encodedHeader ?? "", "base64url").toString("utf8"));
   } catch {
-    throw new Error("Clerk session token header is not valid JSON.");
+    throw new ResolverError("Clerk session token header is not valid JSON.");
   }
   if (!isRecord(header) || typeof header.kid !== "string" || header.kid === "") {
-    throw new Error("Clerk session token header carries no kid.");
+    throw new ResolverError("Clerk session token header carries no kid.");
   }
   if (header.alg !== "RS256") {
-    throw new Error("Clerk session token alg " + label(header.alg) + " is not RS256.");
+    throw new ResolverError("Clerk session token alg " + label(header.alg) + " is not RS256.");
   }
   return header.kid;
 }
@@ -265,14 +289,15 @@ function jwtHeaderKid(jwt) {
  *
  * @param {{ secretKey: string | undefined, loginUser: string | undefined, fetchImpl?: typeof fetch }} options
  */
-export async function fetchActiveClerkKid({ secretKey, loginUser, fetchImpl = fetch }) {
-  if (!secretKey?.startsWith(TEST_SECRET_PREFIX)) {
-    throw new Error(
-      "Clerk published several signing keys; resolving the active one needs a test-instance CLERK_SECRET_KEY, which is missing or not a test key.",
+export async function fetchActiveClerkKid({ secretKey: rawSecretKey, loginUser, fetchImpl = fetch }) {
+  const secretKey = rawSecretKey?.replace(/\s+$/, "");
+  if (!secretKey || !TEST_SECRET_SHAPE.test(secretKey)) {
+    throw new ResolverError(
+      "Clerk published several signing keys; resolving the active one needs a test-instance CLERK_SECRET_KEY, which is missing or not a test key of the expected shape.",
     );
   }
   if (!loginUser?.trim()) {
-    throw new Error(
+    throw new ResolverError(
       "Clerk published several signing keys; resolving the active one needs E2E_LOGIN_USER, which is not set.",
     );
   }
@@ -284,14 +309,14 @@ export async function fetchActiveClerkKid({ secretKey, loginUser, fetchImpl = fe
   );
   const list = Array.isArray(users) ? users : users?.data;
   if (!Array.isArray(list) || list.length !== 1) {
-    throw new Error(
+    throw new ResolverError(
       "E2E_LOGIN_USER must match exactly one Clerk user; found " +
         String(Array.isArray(list) ? list.length : "an unreadable result") + ".",
     );
   }
   const userId = list[0]?.id;
   if (typeof userId !== "string" || !USER_ID.test(userId)) {
-    throw new Error("Clerk returned a user id of an unexpected shape.");
+    throw new ResolverError("Clerk returned a user id of an unexpected shape.");
   }
 
   /** @type {string | undefined} */
@@ -302,7 +327,7 @@ export async function fetchActiveClerkKid({ secretKey, loginUser, fetchImpl = fe
     );
     const createdId = session?.id;
     if (typeof createdId !== "string" || !SESSION_ID.test(createdId)) {
-      throw new Error("Clerk returned a session id of an unexpected shape.");
+      throw new ResolverError("Clerk returned a session id of an unexpected shape.");
     }
     sessionId = createdId;
     const token = await backendCall(
@@ -346,26 +371,26 @@ export async function fetchClerkTestJwtPem({
   });
 
   if (!response.ok) {
-    throw new Error(
+    throw new ResolverError(
       "Clerk JWKS request failed with HTTP " + String(response.status) + ".",
     );
   }
 
   const declaredLength = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(declaredLength) && declaredLength > MAX_JWKS_BYTES) {
-    throw new Error("Clerk JWKS response exceeds the trusted size limit.");
+    throw new ResolverError("Clerk JWKS response exceeds the trusted size limit.");
   }
 
   const raw = await response.text();
   if (Buffer.byteLength(raw, "utf8") > MAX_JWKS_BYTES) {
-    throw new Error("Clerk JWKS response exceeds the trusted size limit.");
+    throw new ResolverError("Clerk JWKS response exceeds the trusted size limit.");
   }
 
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error("Clerk JWKS response is not valid JSON.");
+    throw new ResolverError("Clerk JWKS response is not valid JSON.");
   }
 
   // The Backend API is touched only when the JWKS is ambiguous.
@@ -401,5 +426,13 @@ export async function printClerkTestJwtPem({
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : undefined;
 if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
-  await printClerkTestJwtPem();
+  try {
+    await printClerkTestJwtPem();
+  } catch (error) {
+    // Never the stack, cause or a raw thrown value: only a message this module
+    // wrote. Anything else (a network or runtime error) is reduced to fixed text.
+    const known = error instanceof ResolverError || error instanceof ResolverTypeError;
+    console.error(known ? error.message : "Clerk key resolution failed unexpectedly.");
+    process.exitCode = 1;
+  }
 }
