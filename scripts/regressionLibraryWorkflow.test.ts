@@ -314,6 +314,9 @@ describe("SCRUM-761 PR-tier workflow: no backend, no secret, advisory", () => {
       ].join("\n"),
       env: { CI: true },
     });
+    // The legacy bootstrap job must also fail on a red readiness run, as it does for both visual runs.
+    expect(pr).toContain("PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=list,json || status=1");
+    expect(pr).toContain("--playwright-report readiness=regression-reports/readiness.json || status=1");
     const pkg = z.object({ scripts: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(path.resolve("package.json"), "utf8")));
     expect(pkg.scripts["test:visual:deal-cockpit"]).toBe("playwright test -c playwright.visual.config.ts");
     const judge = steps.find(step => step.name === "Run the library's bound local scenarios");

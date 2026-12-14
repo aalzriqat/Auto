@@ -11,7 +11,7 @@ const SHA = /^[a-f0-9]{40}$/u;
 const DIGEST = /^sha256:([a-f0-9]{64})$/u;
 const positiveId = value => Number.isSafeInteger(value) && value > 0;
 const PENDING = new Set(["requested", "queued", "pending", "waiting", "in_progress"]);
-const REQUIRED_LOCAL_STEPS = Object.freeze(["Run the static visual projects", "Run the library's bound local scenarios",
+const REQUIRED_LOCAL_STEPS = Object.freeze(["Run the static visual projects", "Run the synthetic readiness control", "Run the library's bound local scenarios",
   "Publish the selected local verdicts and bindings"]);
 const completedSuccessfully = value => value?.status === "completed" && value.conclusion === "success";
 const timestamp = value => typeof value === "string" ? Date.parse(value) : Number.NaN;

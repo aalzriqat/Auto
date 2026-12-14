@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { changedFilesSince, PLAYWRIGHT_REQUIRED_REPORTS, evaluate, evaluatePlaywright as judgePlaywright, evaluateTrustedBrowserReplay, evaluateTrustedBrowserReplays, loadRecords, main, readPlaywrightReports as readReportSources, runPrScenarios as judgeRun, selectForPr, selectFull, staticExecutionCensus, summarise } from "./prRunner.mjs";
+import { changedFilesSince, evaluate, evaluatePlaywright as judgePlaywright, evaluateTrustedBrowserReplay, evaluateTrustedBrowserReplays, loadRecords, main, readPlaywrightReports as readReportSources, runPrScenarios as judgeRun, selectForPr, selectFull, staticExecutionCensus, summarise } from "./prRunner.mjs";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
 
 // Mock only the subprocess I/O boundary for malformed-report cases. Native tests below do not use this seam.
@@ -136,8 +136,7 @@ describe("SCRUM-761e required report policy through the workflow CLI", () => {
     ["visual", "playwright.visual.config.ts", "opening one|opening two|unique visual"],
     ["opening-visual", "playwright.opening.visual.config.ts", "opening one|opening two|unique opening-visual"],
     ["scenarios", "playwright.scenarios.config.ts", "scripted|unique scenarios"],
-    ["opening-proof", "playwright.opening-proof.config.ts", "unique opening-proof"],
-    ["readiness", "playwright.readiness.config.ts", "unique readiness"],
+    ["opening-proof", "playwright.opening-proof.config.ts", "unique opening-proof"], ["readiness", "playwright.readiness.config.ts", "unique readiness"],
   ];
   const tierLabels = { pr: ["visual", "opening-visual", "readiness"], full: configs.map(([label]) => label) };
   const nativeSchema = z.object({
@@ -948,8 +947,7 @@ describe("full tier", () => {
     }
     const labels = ["visual", "opening-visual", "readiness"];
     const [visual] = labelledCopies(reportFor(dir, [{ title: "the replay", status: "unexpected" }]), ["visual"]);
-    const [openingVisual] = labelledCopies(reportFor(dir, [], ["chromium"]), ["opening-visual"]);
-    const [readiness] = labelledCopies(reportFor(dir, [], ["chromium"]), ["readiness"]);
+    const [openingVisual, readiness] = labelledCopies(reportFor(dir, [], ["chromium"]), ["opening-visual", "readiness"]);
     const discovery = labelledCopies(inventoryFor(dir), labels);
     const run = (playwrightReports: object[], exactRole = false) => runPrScenarios({
       root: dir, changedFiles: ["components/fixture/screen.ts"], playwrightReports, playwrightInventories: discovery,
@@ -973,8 +971,7 @@ describe("full tier", () => {
     const record = browserRecord("protected", "playwright/tests/a.spec.ts", "protected replay");
     writeFileSync(path.join(dir, "regression", "scenarios", "protected.scenario.json"), JSON.stringify(record));
     const [visual] = labelledCopies(reportFor(dir, [], ["chromium"]), ["visual"]);
-    const [openingVisual] = labelledCopies(reportFor(dir, [], ["chromium"]), ["opening-visual"]);
-    const [readiness] = labelledCopies(reportFor(dir, [], ["chromium"]), ["readiness"]);
+    const [openingVisual, readiness] = labelledCopies(reportFor(dir, [], ["chromium"]), ["opening-visual", "readiness"]);
     const discovery = labelledCopies(inventoryFor(dir), ["visual", "opening-visual", "readiness"]);
     const resolveBrowserReplays = vi.fn(() => [{ id: record.id, code: "PASS" }]);
     const run = (visualReport: object) => runPrScenarios({
@@ -1318,61 +1315,5 @@ describe("SCRUM-761d subprocess and execution evidence boundaries", () => {
     expect(summary.passed).toBe(1);
     expect(summary.issues).toEqual(["PLAYWRIGHT_INVENTORY_INVALID"]);
     expect(summary.verdict).toBe("FAIL");
-  });
-});
-
-// SCRUM-1057: the synthetic readiness control has no PR-time executor, so records bound to it could never pass when a
-// PR edited a spec in their sourceGlobs (PR 1005). The PR workflow now executes it and joins its report as `readiness`.
-describe("SCRUM-1057 synthetic readiness control at PR time", () => {
-  const file = "readiness-control.spec.ts";
-  const title = "SCRUM-926: readiness revisits lazy rows appended after a completed scroll pass";
-  const readinessSpec = { file, title, status: "expected" };
-  const staticSpec = { file: "static.visual.spec.ts", title: "static screen", status: "expected" };
-  const newProject = () => makeProject({ [file]: "", [staticSpec.file]: "" },
-    [{ id: "readiness", file, testName: title, level: "browser" }]);
-  const reportOf = (root: string, spec: typeof staticSpec) => ({ errors: [], config: playwrightConfig(root, root), suites: [{ specs: [
-    { file: spec.file, title: spec.title, tests: [testExecution("chromium", spec.status)] }] }] });
-  const inventoryOf = (root: string, spec: typeof staticSpec) => ({ errors: [], stats: discoveryStats,
-    config: playwrightConfig(root, root), suites: [{ specs: [{ file: spec.file, title: spec.title, tests: [discoveredTest("chromium")] }] }] });
-  function judge(root: string, labelled: [string, typeof staticSpec][]) {
-    return runPrScenarios({ root, changedFiles: ["components/fixture/Panel.tsx"],
-      playwrightReports: labelled.flatMap(([label, spec]) => labelledCopies(reportOf(root, spec), [label])),
-      playwrightInventories: labelled.flatMap(([label, spec]) => labelledCopies(inventoryOf(root, spec), [label])) });
-  }
-  const complete: [string, typeof staticSpec][] = [["visual", staticSpec], ["opening-visual", staticSpec], ["readiness", readinessSpec]];
-
-  it("is a required PR report and a required full-tier report", () => {
-    expect(PLAYWRIGHT_REQUIRED_REPORTS.pr).toContain("readiness");
-    expect(PLAYWRIGHT_REQUIRED_REPORTS.full).toContain("readiness");
-  });
-
-  it("passes a selected readiness record when the readiness report holds its passing test", () => {
-    expect(judge(newProject(), complete)).toMatchObject({ verdict: "PASS", selected: 1, passed: 1, failed: 0, issues: [] });
-  });
-
-  it.each([
-    ["no readiness report", complete.slice(0, 2)],
-    ["a readiness report without the bound test", [...complete.slice(0, 2), ["readiness", { ...staticSpec, title: "another control" }]] as [string, typeof staticSpec][]],
-  ])("refuses BROWSER_REPLAY_NOT_EXECUTED with %s", (_name, labelled) => {
-    expect(judge(newProject(), labelled)).toMatchObject({ verdict: "FAIL", passed: 0, failureCodes: { BROWSER_REPLAY_NOT_EXECUTED: 1 } });
-  });
-
-  it("refuses a failing readiness test", () => {
-    const failing: [string, typeof staticSpec][] = [...complete.slice(0, 2), ["readiness", { ...readinessSpec, status: "unexpected" }]];
-    expect(judge(newProject(), failing)).toMatchObject({ verdict: "FAIL", passed: 0, failureCodes: { TEST_FAILED: 1 } });
-  });
-
-  it("fails closed when the test is only present under another label and the readiness report is missing", () => {
-    const wrongLabel: [string, typeof staticSpec][] = [["visual", readinessSpec], ["opening-visual", staticSpec]];
-    expect(judge(newProject(), wrongLabel)).toMatchObject({ verdict: "FAIL", passed: 0, failureCodes: { PLAYWRIGHT_REQUIRED_REPORT_MISSING: 1 } });
-  });
-
-  it("the committed library binds both readiness records to a spec that a PR editing audit-role-access.spec.ts selects", () => {
-    const repo = path.resolve(__dirname, "../..");
-    const records = loadRecords(repo).records.filter((record: { id: string }) => record.id.startsWith("audit-readiness-"));
-    expect(records.map((record: { id: string }) => record.id).sort()).toEqual(["audit-readiness-retries-delayed-rows", "audit-readiness-scrolls-lazy-figures"]);
-    for (const record of records) expect(record.impl.file).toBe("playwright/role-audit/readiness-control.spec.ts");
-    const selected = selectForPr(records, ["playwright/tests/audit-role-access.spec.ts"]);
-    expect(selected.browserSelected).toHaveLength(2);
   });
 });

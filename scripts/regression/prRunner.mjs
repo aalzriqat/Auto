@@ -174,9 +174,7 @@ const PLAYWRIGHT_CONFIGS = Object.freeze({
   visual: { file: "playwright.visual.config.ts", env: {} },
   "opening-visual": { file: "playwright.opening.visual.config.ts", env: {} },
   scenarios: { file: "playwright.scenarios.config.ts", env: { CROSS_SCREEN_ORACLE: "1" } },
-  "opening-proof": { file: "playwright.opening-proof.config.ts", env: {} },
-  // Synthetic DOM control (no app server, no credentials): the PR-time executor of the audit-readiness records.
-  readiness: { file: "playwright.readiness.config.ts", env: {} },
+  "opening-proof": { file: "playwright.opening-proof.config.ts", env: {} }, readiness: { file: "playwright.readiness.config.ts", env: {} },
 });
 
 // Tier obligations are repository policy; omitting a report cannot remove an execution requirement.
