@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { OFFLINE_SWARM_CLERK_PLACEHOLDER_SECRET } from "../../lib/offlineSwarmClerk";
 
 interface Step {
   name?: string;
+  uses?: string;
+  with?: Record<string, unknown>;
   run?: string;
   env?: Record<string, unknown>;
   "working-directory"?: string;
@@ -33,7 +36,7 @@ function resolverSteps(): { job: string; step: Step }[] {
 describe("Clerk key resolver steps hold the test secret only in their own env (SCRUM-1131)", () => {
   it("finds the resolver in the four jobs that build or run the offline swarm", () => {
     const jobs = new Set(resolverSteps().map(({ job }) => job));
-    for (const expected of ["candidate-build", "trusted-e2e", "attack-worker", "opening-proof"]) {
+    for (const expected of ["candidate-build", "trusted-e2e", "attack-worker", "role-proof", "opening-proof"]) {
       expect(jobs.has(expected), expected).toBe(true);
     }
   });
@@ -53,5 +56,58 @@ describe("Clerk key resolver steps hold the test secret only in their own env (S
       expect(run, job).not.toContain("E2E_LOGIN_USER");
       expect(workflow.jobs?.[job]?.env ?? {}, job).not.toHaveProperty("CLERK_SECRET_KEY");
     }
+  });
+
+  it("checks out the immutable workflow revision as `trusted` in every job that resolves a key", () => {
+    for (const { job } of resolverSteps()) {
+      const checkouts = (workflow.jobs?.[job]?.steps ?? []).filter(
+        (s) => String(s.uses ?? "").startsWith("actions/checkout@") && s.with?.path === "trusted",
+      );
+      expect(checkouts.length, job).toBeGreaterThan(0);
+      for (const checkout of checkouts) {
+        expect(checkout.with?.ref, job).toBe("${{ github.workflow_sha }}");
+      }
+    }
+  });
+
+  it("invokes only trusted/scripts, never a path outside the trusted checkout", () => {
+    for (const { job, step } of resolverSteps()) {
+      const run = String(step.run ?? "");
+      const invocations = run.match(/node\s+\S*clerkPublicJwtKey\.mjs/g) ?? [];
+      expect(invocations, job).toEqual(["node scripts/intelligence/clerkPublicJwtKey.mjs"]);
+      expect(run, job).not.toContain("../");
+      expect(run, job).not.toMatch(/\bcandidate\/|GITHUB_WORKSPACE|RUNNER_TEMP\/[^"\s]*\.m?js/);
+    }
+  });
+
+  it("never dumps the environment into GITHUB_ENV or GITHUB_OUTPUT", () => {
+    const dump = /\bprintenv\b|(^|[\s;&|(])env\s*(>>|>|\|)|export\s+-p|\bdeclare\s+-p|\bset\s*>>/m;
+    for (const [job, body] of Object.entries(workflow.jobs ?? {})) {
+      for (const step of body.steps ?? []) {
+        const run = String(step.run ?? "");
+        if (!/GITHUB_ENV|GITHUB_OUTPUT/.test(run)) continue;
+        expect(run, job + " / " + String(step.name)).not.toMatch(dump);
+      }
+    }
+  });
+
+  it("passes the test secret and login user to no docker run (only the fixed offline placeholder is allowed)", () => {
+    let inspected = 0;
+    for (const [job, body] of Object.entries(workflow.jobs ?? {})) {
+      for (const step of body.steps ?? []) {
+        const run = String(step.run ?? "");
+        if (!run.includes("docker run")) continue;
+        inspected += 1;
+        const where = job + " / " + String(step.name);
+        for (const match of run.matchAll(/(?:--env|-e)[ =]+["']?(CLERK_SECRET_KEY|E2E_LOGIN_USER)\b(=\S*)?/g)) {
+          expect(match[1], where).toBe("CLERK_SECRET_KEY");
+          expect(match[2], where).toBe("=" + OFFLINE_SWARM_CLERK_PLACEHOLDER_SECRET);
+        }
+        expect(run, where).not.toContain("secrets.CLERK_SECRET_KEY");
+        expect(run, where).not.toContain("secrets.E2E_LOGIN_USER");
+        expect(run, where).not.toMatch(/--env-file|-e\s+\S*(CLERK|E2E_LOGIN)\S*\s/);
+      }
+    }
+    expect(inspected).toBeGreaterThan(0);
   });
 });
