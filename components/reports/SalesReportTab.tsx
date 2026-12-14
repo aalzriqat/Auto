@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { BadgeDollarSign, Download, LineChart, Printer, Receipt } from "lucide-react";
 import type { ReportRangeProblem } from "@/lib/reportRange";
 import { SalesReportRowWorking } from "./SalesReportRowWorking";
+import { SalesReportPreSystem, preSystemCsvRow, visiblePreSystemResult } from "./SalesReportPreSystem";
 import { ReportsDateFilter } from "./ReportsDateFilter";
 import { reportAccessMessage } from "./reportAccessMessage";
 
@@ -67,9 +68,13 @@ export function SalesReportTab({
   const accessMessage = rangeProblem !== null && canSeeCost ? null
     : reportAccessMessage({ permissionsLoading, canSeeCost, report: salesReport, requiresUpdate: salesReportRequiresUpdate });
   const rowMoney = (amount: number | null, currency: string) => amount === null ? "—" : formatMoneyDisplay(amount, currency, locale);
+  // The recognition belongs to no salesperson, so it exists on screen and in the export only for the unfiltered report.
+  const preSystem = visiblePreSystemResult(salesReport?.preSystemResult, selectedSalesperson !== "all");
+  // A combined total needs a complete net-after-commissions figure: served, no unknown-margin sale, no incomplete commission.
+  const netComplete = showCommissions && filteredUnknownMargin === 0 && (salesReport?.commissionIncompleteSaleCount ?? 0) === 0;
   const exportSales = () => {
     if (!filteredSales) return;
-    downloadCSV(filteredSales.map((sale) => ({
+    const saleRows = filteredSales.map((sale) => ({
       [t("Date")]: new Date(sale.saleDate).toISOString(),
       [t("Vehicle")]: `${sale.vehicleYear ?? ""} ${sale.vehicleMake ?? ""} ${sale.vehicleModel ?? ""}`.trim(),
       [t("VIN")]: sale.vehicleVin ?? "",
@@ -85,7 +90,12 @@ export function SalesReportTab({
       profitUnavailableReason: sale.profitUnavailableReason,
       salePriceUnavailableReason: sale.salePriceUnavailableReason,
       includedInTotals: sale.includedInTotals,
-    })), "sales_report.csv");
+    }));
+    // One separate labelled row in its own column; never mixed into the sale rows' figures.
+    if (preSystem?.status !== "AVAILABLE") { downloadCSV(saleRows, "sales_report.csv"); return; }
+    const columns = [...Object.keys(saleRows[0] ?? {}), t("ReportPreSystemResultTitle")];
+    downloadCSV([...saleRows.map((row) => ({ ...row, [t("ReportPreSystemResultTitle")]: "" })),
+      preSystemCsvRow(preSystem, t, columns, t("Vehicle"), t("Date"))], "sales_report.csv");
   };
   return (
           <TabsContent value="sales" className="space-y-4 m-0">
@@ -150,6 +160,10 @@ export function SalesReportTab({
                 </Card>
               )}
             </div>
+
+            {preSystem !== null && (
+              <SalesReportPreSystem result={preSystem} netAfterCommissions={netComplete ? filteredNetAfterCommissions : null} locale={locale} t={t} />
+            )}
 
             <p className="text-sm text-muted-foreground">{t("ReportDealFiguresHint")}</p>
 
