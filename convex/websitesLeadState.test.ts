@@ -125,9 +125,9 @@ const routeContactTo = (cell: DoorCell, userId: CellUser | undefined) =>
     await ctx.db.patch(route._id, { routeToUserId: userId, createTask: true });
   });
 
-const setAutoAssignment = (cell: DoorCell, enabled: boolean) =>
+const setAutoAssignment = (cell: DoorCell, enabled: boolean, orgId: Id<"organizations"> = cell.orgId) =>
   cell.t.run(async (ctx) => {
-    const settings = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
+    const settings = await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", orgId)).unique();
     if (!settings) throw new Error("The dealership needs org settings");
     await ctx.db.patch(settings._id, { generatedLeadAutoAssignmentEnabled: enabled });
   });
@@ -140,6 +140,9 @@ const seedSalesUser = (cell: DoorCell, orgId: Id<"organizations">, clerkId: stri
     await ctx.db.insert("memberships", { orgId, userId, roleId });
     return userId;
   });
+
+const cursorOf = (cell: DoorCell, orgId: Id<"organizations">) =>
+  cell.t.run(async (ctx) => await ctx.db.query("leadAssignmentCursors").withIndex("by_org", (q) => q.eq("orgId", orgId)).collect());
 
 /** Submits the public contact form and reads everything the lead set in motion. */
 async function submitAndFollowUp(cell: DoorCell) {
@@ -210,6 +213,64 @@ describe("public lead: a routed or round-robin assignee must be an active member
     expectNothingFor(followUp, rivalSales);
   });
 
+  test("round-robin reads and advances only the host dealership's cursor, never a rival's", async () => {
+    const cell = await dealer();
+    const hostSales = await seedSalesUser(cell, cell.orgId, "wd_host_sales");
+    const rivalSales = await seedSalesUser(cell, cell.rivalOrgId, "wd_rival_sales");
+    await cell.t.run((ctx) => ctx.db.insert("leadAssignmentCursors", { orgId: cell.rivalOrgId, lastAssignedUserId: rivalSales, updatedAt: 1 }));
+    const rivalCursorBefore = await cursorOf(cell, cell.rivalOrgId);
+    await setAutoAssignment(cell, true);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead).toMatchObject({ orgId: cell.orgId, assignedUserId: hostSales });
+    expect(await cursorOf(cell, cell.rivalOrgId)).toEqual(rivalCursorBefore);
+    expect(await cursorOf(cell, cell.orgId)).toEqual([expect.objectContaining({ orgId: cell.orgId, lastAssignedUserId: hostSales })]);
+  });
+
+  test("round-robin follows the host cursor when a rival also has one", async () => {
+    const cell = await dealer();
+    const first = await seedSalesUser(cell, cell.orgId, "wd_host_sales_1");
+    const second = await seedSalesUser(cell, cell.orgId, "wd_host_sales_2");
+    const rivalSales = await seedSalesUser(cell, cell.rivalOrgId, "wd_rival_sales");
+    await cell.t.run(async (ctx) => {
+      await ctx.db.insert("leadAssignmentCursors", { orgId: cell.rivalOrgId, lastAssignedUserId: rivalSales, updatedAt: 1 });
+      await ctx.db.insert("leadAssignmentCursors", { orgId: cell.orgId, lastAssignedUserId: first, updatedAt: 1 });
+    });
+    await setAutoAssignment(cell, true);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead?.assignedUserId).toBe(second);
+  });
+
+  test("a rival dealership's auto-assignment switch does not switch it on for the host", async () => {
+    const cell = await dealer();
+    const hostSales = await seedSalesUser(cell, cell.orgId, "wd_host_sales");
+    await setAutoAssignment(cell, true, cell.rivalOrgId);
+    await setAutoAssignment(cell, false);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead?.orgId).toBe(cell.orgId);
+    expectNothingFor(followUp, hostSales);
+  });
+
+  test("round-robin skips a disabled host sales member and picks the active one", async () => {
+    const cell = await dealer();
+    const disabled = await seedSalesUser(cell, cell.orgId, "wd_host_sales_disabled", true);
+    const active = await seedSalesUser(cell, cell.orgId, "wd_host_sales_active");
+    await setAutoAssignment(cell, true);
+    await routeContactTo(cell, undefined);
+
+    const followUp = await submitAndFollowUp(cell);
+
+    expect(followUp.lead?.assignedUserId).toBe(active);
+    expectNothingFor(followUp, disabled);
+  });
   test("round-robin gives the lead to the host dealership's own sales member", async () => {
     const cell = await dealer();
     const hostSales = await seedSalesUser(cell, cell.orgId, "wd_host_sales");
