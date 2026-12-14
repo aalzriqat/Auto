@@ -110,6 +110,40 @@ test("a public lead and its follow-up are recorded in the host dealership", asyn
   expect(followUp.tasks).toEqual([expect.objectContaining({ orgId: cell.orgId, assignedTo: assignee, leadId })]);
 });
 
+test("a lead routed to a user who has left the dealership is not assigned to that user", async () => {
+  const cell = await dealer();
+  const departed = cell.actorUserId;
+  if (!departed) throw new Error("The website owner fixture needs a user");
+  await cell.t.run(async (ctx) => {
+    const settings = await ctx.db.query("websiteSettings").withIndex("by_org", (q) => q.eq("orgId", cell.orgId)).unique();
+    if (!settings) throw new Error("The published site needs website settings");
+    const route = await ctx.db.query("websiteLeadRouting")
+      .withIndex("by_org_settings_form", (q) => q.eq("orgId", cell.orgId).eq("websiteSettingsId", settings._id).eq("formType", "contact"))
+      .unique();
+    if (!route) throw new Error("The published site needs a contact form route");
+    await ctx.db.patch(route._id, { routeToUserId: departed, createTask: true });
+    const membership = await ctx.db.query("memberships")
+      .withIndex("by_org_user", (q) => q.eq("orgId", cell.orgId).eq("userId", departed))
+      .unique();
+    if (!membership) throw new Error("The website owner fixture needs a membership to remove");
+    await ctx.db.delete(membership._id);
+  });
+
+  const result = await submitLead(cell);
+  if (!result.success || !result.leadId) throw new Error("The published site did not accept the contact form");
+  const leadId = result.leadId;
+  const followUp = await cell.t.run(async (ctx) => ({
+    lead: await ctx.db.get(leadId),
+    notifications: (await ctx.db.query("notifications").collect()).filter((row) => row.type === "lead.assigned"),
+    tasks: (await ctx.db.query("tasks").collect()).filter((row) => row.leadId === leadId),
+  }));
+
+  expect(followUp.lead?.orgId).toBe(cell.orgId);
+  expect(followUp.lead?.assignedUserId).not.toBe(departed);
+  expect(followUp.notifications.filter((row) => row.userId === departed)).toEqual([]);
+  expect(followUp.tasks.filter((row) => row.assignedTo === departed)).toEqual([]);
+});
+
 describe("public lead: the site must be live", () => {
   for (const status of ["draft", "disabled", "suspended"] as const) {
     test(`a site whose settings are ${status} refuses the lead and writes nothing`, async () => {
