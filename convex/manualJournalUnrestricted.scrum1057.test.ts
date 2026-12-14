@@ -121,7 +121,11 @@ describe("SCRUM-1057 c26401: reversal needs two people and no switch", () => {
       orgId: w.orgId, journalEntryId: journalId, reversalDate: Date.now(), reason: "Posted to the wrong account", idempotencyKey: nextKey("rev1057u"),
     });
     const before = await counts(w);
+    const idsBefore = new Set((await w.t.run((ctx) => ctx.db.query("journalEntries").collect())).map((j) => j._id));
     const done = await w.asReviewer.mutation(api.manualJournalReversal.approveManualJournalReversal, { orgId: w.orgId, requestId });
+    const mirrors = (await w.t.run((ctx) => ctx.db.query("journalEntries").collect())).filter((j) => !idsBefore.has(j._id));
+    expect(mirrors).toHaveLength(1);
+    expect(mirrors[0].status).toBe("POSTED");
     expect(done.alreadyReversed).toBe(false);
     const after = await counts(w);
     expect(after.journals - before.journals).toBe(1);
