@@ -34,7 +34,7 @@
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~57.0.3",
     "@expo/vector-icons": "^15.1.1",
-    "convex": "^1.42.1",
+    "convex": "1.48.0",
     "expo": "~57.0.4",
     "expo-auth-session": "~57.0.2",
     "expo-camera": "57.0.2",

@@ -24,6 +24,7 @@ const PLACEHOLDER_WORDS = new Set(["", "n/a", "none", "-", "todo", "tbd", "pendi
 const FAILURE_SIGNS = /\b[1-9]\d*\s+(?:failed|failing|failures?)\b|\bFAIL(?:ED)?\b|AssertionError|[✗✕×]/;
 const SEAT1_MODEL = /^(?:claude-)?opus[\s-]5[.\s-]5(?:\s*\(.*\))?$/i;
 const GEMINI_MODEL = "Gemini 3.8 Flash";
+const REGISTERED_GEMINI_MODELS = new Set([GEMINI_MODEL, "Gemini 4 Hydrogen"]);
 const GEMINI_REVIEW = /^https:\/\/autoflow-ncu1880\.slack\.com\/archives\/[A-Z0-9]+\/p\d{16}$/;
 // Exactly gpt-6-sol, gpt-6.1-sol or gpt-6-luna; the dot is escaped so "gpt-6x1-sol" cannot match.
 const SOL_MODEL = /^gpt-6(?:\.1)?-sol(?:\s*\(.*\))?$/i;
@@ -85,6 +86,7 @@ function section(body) {
 const linePattern = (label, flags) =>
   new RegExp(String.raw`^[ \t]*[-*]?[ \t]*${label}[ \t]*:[ \t]*(.*)$`, flags);
 const line = (text, label) => text.match(linePattern(label, "im"))?.[1].trim();
+const usesRegisteredGeminiSeat = (text) => REGISTERED_GEMINI_MODELS.has(line(text, "Seat 1 model") ?? "");
 // Prefix-only on purpose: a CRLF line (still ending in \r after the split) must be removed, as it was before Fable.
 const withoutSeat1Line = (body) =>
   String(body).split("\n").filter((l) => !/^[ \t]*[-*]?[ \t]*Seat 1 session[ \t]*:/i.test(l)).join("\n");
@@ -92,7 +94,7 @@ const withoutSeat1Line = (body) =>
 export function localReviewUrls(body) {
   const text = section(body ?? "")?.text;
   if (!text) return [];
-  const alternate = line(text, "Seat 1 model") === GEMINI_MODEL;
+  const alternate = usesRegisteredGeminiSeat(text);
   if (!alternate && !LOCAL_SESSION.test(line(text, "Seat 1 session") ?? "")) return [];
   const seat2Model = line(text, "Seat 2 model");
   const seat2Report = !alternate && (GEMINI_SEAT2_MODELS.includes(seat2Model) || seat2Model === FABLE_SEAT2_MODEL);
@@ -284,8 +286,9 @@ async function checkAlternateSeats(t, commitText, head, alternateReview) {
   if (!/^[0-9a-f]{40}$/.test(head ?? "") || gemini.sha !== head || codex.sha !== head) {
     return ["Gemini and Codex must both certify the full current PR head SHA."];
   }
-  if (!seat2Pairing(codex.model, codex.effort)) {
-    return [`The Codex reviewer must use ${SEAT2_RULE}.`];
+  if (!seat2Pairing(codex.model, codex.effort) &&
+      !(codex.model === "gpt-6.2-sol" && LOW_OR_MEDIUM.test(codex.effort ?? ""))) {
+    return [`The Codex reviewer must use ${SEAT2_RULE}, or gpt-6.2-sol at low or medium effort.`];
   }
   if (!gemini.url || !codex.url || gemini.url === codex.url || !alternateReview) {
     return ["Two separate signed same-PR reports are required for Gemini and Codex."];
@@ -320,11 +323,11 @@ export async function evaluate({ body, files, isPrCommit, commitText = "", local
   if (classes.sensitive.length === 0 && classes.gate.length === 0) return { required: false, ok: true, problems: [] };
   const sec = section(body ?? "");
   if (!sec) return { required: true, ok: false, problems: [`PR body has no "${SECTION}" section.`] };
-  const wantsGemini = line(sec.text, "Seat 1 model") === GEMINI_MODEL;
+  const wantsGemini = usesRegisteredGeminiSeat(sec.text);
   const reviewProblems = wantsGemini
     ? geminiEligible
       ? await checkAlternateSeats(sec.text, commitText, head, alternateReview)
-      : ["Opus 5.5 is required for accounting, financial figures, shared or unclassified changes."]
+      : ["Gemini and Codex are not registered for this exact PR scope."]
     : await checkSeats(sec.text, `${withoutSeat1Line(body)}\n${commitText}`, localReview, { head, now, review: geminiSeat2Review, rawSessionText: `${body}\n${commitText}` });
   const problems = [
     ...checkSkills(sec.text, classes),

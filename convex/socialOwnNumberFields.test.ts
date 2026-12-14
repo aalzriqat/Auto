@@ -157,7 +157,7 @@ function carriesFreeText(shape: ValidatorJSON): boolean {
     case "union": return shape.value.some(carriesFreeText);
     case "object": return Object.values(shape.value).some((field) => carriesFreeText(field.fieldType));
     case "record": return carriesFreeText(shape.values.fieldType);
-    case "null": case "number": case "bigint": case "boolean": case "literal": case "bytes": return false;
+    case "null": case "number": case "bigint": case "commitTs": case "boolean": case "literal": case "bytes": return false;
   }
 }
 
