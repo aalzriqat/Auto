@@ -1,0 +1,45 @@
+{
+  "id": "member-without-domain-manage-cannot-check-a-subdomain",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MEMBER_NO_DOMAIN_MANAGE",
+        "org": "A"
+      },
+      "action": "websites.checkSubdomain",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MISSING_WEBSITE_DOMAIN_MANAGE"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-03",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a member without website.domain.manage cannot check a subdomain"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "9511a8a5cee3bd68fa6f74b0597bfbfd8fa96e6558cdc06499057dbfa766dc7d"
+}

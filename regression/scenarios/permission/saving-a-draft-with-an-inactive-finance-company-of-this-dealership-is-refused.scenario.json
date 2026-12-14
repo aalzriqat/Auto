@@ -1,0 +1,45 @@
+{
+  "id": "saving-a-draft-with-an-inactive-finance-company-of-this-dealership-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER",
+        "org": "A"
+      },
+      "action": "websites.saveDraft",
+      "input": {
+        "activeFinanceCompany": "OWN_INACTIVE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FINANCE_COMPANY_NOT_FOUND"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-53",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "saveDraft | company.isActive: an inactive finance company of this dealership is refused and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "15469412e49a0d60776465de7d806b25851b512b664a0eada4f47eee9d1e4e1c"
+}

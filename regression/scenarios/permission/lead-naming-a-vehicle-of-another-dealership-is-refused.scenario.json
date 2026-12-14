@@ -1,0 +1,46 @@
+{
+  "id": "lead-naming-a-vehicle-of-another-dealership-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "vehicle": "OTHER_ORG"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "VEHICLE_NOT_FOUND"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-28",
+  "impl": {
+    "file": "convex/websitesLeadAbuse.test.ts",
+    "testName": "a vehicle that belongs to another dealership is refused and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "a329c30e0e9a42243698558545570ad5fb2ffe33a459308e0ac071351f35586d"
+}

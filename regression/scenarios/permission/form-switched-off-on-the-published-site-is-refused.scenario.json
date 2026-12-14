@@ -1,0 +1,46 @@
+{
+  "id": "form-switched-off-on-the-published-site-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "form": "CONTACT_SWITCHED_OFF"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORM_NOT_ENABLED"
+    },
+    {
+      "observable": "tables.changed",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-54",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "createPublicLead | sections[formSectionKey]: a form the published site switches off is refused and nothing is written"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "db3fcb4d3ce7a402a5c5972fff7fe1ea336e1d4aab675212e27484a3c0894ebb"
+}

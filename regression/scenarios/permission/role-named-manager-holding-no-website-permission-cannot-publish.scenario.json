@@ -1,0 +1,45 @@
+{
+  "id": "role-named-manager-holding-no-website-permission-cannot-publish",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MANAGER_NAME_NO_PERMISSIONS",
+        "org": "A"
+      },
+      "action": "websites.publish",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORBIDDEN"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-58",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a role named MANAGER that holds no website permission cannot publish the website"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "1ac36320d49fba6c123a629ae60ebae537d2d3d98dc025402503a6377689b3cc"
+}

@@ -1,0 +1,45 @@
+{
+  "id": "member-without-domain-manage-cannot-purchase-a-domain",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MEMBER_NO_DOMAIN_MANAGE",
+        "org": "A"
+      },
+      "action": "websites.purchaseDomain",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MISSING_WEBSITE_DOMAIN_MANAGE"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-06",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a member without website.domain.manage cannot purchase a domain"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "03b24e04b3124ba54968735cb1b0393dc6cc984dfd5c7a3ab61ae8e820ec5dd8"
+}

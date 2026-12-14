@@ -1,0 +1,46 @@
+{
+  "id": "non-owner-role-with-publish-permission-cannot-publish-on-the-starter-plan",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "CUSTOM_ALL_WEBSITE_PERMISSIONS",
+        "org": "A"
+      },
+      "action": "websites.publish",
+      "input": {
+        "orgId": "ORG_A",
+        "plan": "starter"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "UPGRADE_REQUIRED"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-59",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a non-owner role that holds website.publish cannot publish the website on the starter plan"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "602492c35c123c7bf2393eb14daf30c330c4289031744fe12ffff2ada2a3d439"
+}

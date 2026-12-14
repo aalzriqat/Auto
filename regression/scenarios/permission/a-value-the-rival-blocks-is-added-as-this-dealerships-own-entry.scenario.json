@@ -1,0 +1,46 @@
+{
+  "id": "a-value-the-rival-blocks-is-added-as-this-dealerships-own-entry",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "LEADS_MANAGER",
+        "org": "A"
+      },
+      "action": "websites.addLeadBlocklistEntry",
+      "input": {
+        "kind": "email",
+        "rivalEntry": "SAME_VALUE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "entry.org",
+      "value": "A"
+    },
+    {
+      "observable": "rival.rows",
+      "value": "UNCHANGED"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-47",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "addLeadBlocklistEntry | blocklist read: a value the rival already blocks is added for this dealership as its own entry, never merged into the rival's"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "0c29fcfd590c13372f8aa9acf369c3107c40fcc24ec1c784523c2750f50dee8e"
+}

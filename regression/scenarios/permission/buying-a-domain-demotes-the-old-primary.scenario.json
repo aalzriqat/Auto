@@ -1,0 +1,41 @@
+{
+  "id": "buying-a-domain-demotes-the-old-primary",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "OWNER",
+        "org": "A"
+      },
+      "action": "websites.purchaseDomain",
+      "input": {
+        "domain": "freshdealer.com"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "domains.primary",
+      "value": "BOUGHT_ONLY"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-64",
+  "impl": {
+    "file": "convex/websitesDoorGuards.test.ts",
+    "testName": "purchaseDomain | existingPrimary: buying a domain demotes the old primary and makes the bought one primary"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "ead4181127a9e1f8cc21c77328028c6fbb07fcd71ed6a917e485f519d6ee0b6e"
+}

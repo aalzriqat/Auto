@@ -1,0 +1,46 @@
+{
+  "id": "same-lead-past-the-duplicate-window-is-a-new-lead",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "repeat": "PAST_WINDOW"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.duplicate",
+      "value": "false"
+    },
+    {
+      "observable": "leads.count",
+      "value": 2
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-26",
+  "impl": {
+    "file": "convex/websitesLeadAbuse.test.ts",
+    "testName": "the same lead one millisecond past the window is accepted as a new lead for the same customer"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "962952849afd19c56bc229707fbc34e82541e62034ef1040f919947881273afa"
+}

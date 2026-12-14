@@ -1,0 +1,45 @@
+{
+  "id": "member-without-leads-manage-cannot-list-the-lead-blocklist",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "MEMBER_NO_LEADS_MANAGE",
+        "org": "A"
+      },
+      "action": "websites.listLeadBlocklist",
+      "input": {
+        "orgId": "ORG_A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MISSING_WEBSITE_LEADS_MANAGE"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-door-12",
+  "impl": {
+    "file": "convex/websitesDoorPermissions.test.ts",
+    "testName": "a member without website.leads.manage cannot list the lead blocklist"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "c33a60d42cce1ec9b74f5988a77ce831c19be3b2561f8b22b6421b567ab9cefb"
+}

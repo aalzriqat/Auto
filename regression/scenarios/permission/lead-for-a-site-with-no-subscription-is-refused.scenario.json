@@ -1,0 +1,46 @@
+{
+  "id": "lead-for-a-site-with-no-subscription-is-refused",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "VISITOR",
+        "org": "A"
+      },
+      "action": "websites.submitPublicLead",
+      "input": {
+        "host": "DEALER_HOST",
+        "plan": "NO_SUBSCRIPTION"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "WEBSITE_NOT_FOUND"
+    },
+    {
+      "observable": "database.rows.written",
+      "value": 0
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-27",
+  "impl": {
+    "file": "convex/websitesLeadAbuse.test.ts",
+    "testName": "a site with no subscription refuses the lead as not found and resolves to nothing"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "1dcfa4258e6b5cce2248d42cc8da5ed7e882e424b9729a3121523b2aacd17934"
+}

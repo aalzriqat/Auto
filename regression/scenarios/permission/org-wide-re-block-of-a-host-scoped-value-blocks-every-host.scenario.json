@@ -1,0 +1,57 @@
+{
+  "id": "org-wide-re-block-of-a-host-scoped-value-blocks-every-host",
+  "domain": "permission",
+  "level": "backend",
+  "steps": [
+    {
+      "actor": {
+        "role": "LEADS_MANAGER",
+        "org": "A"
+      },
+      "action": "websites.addLeadBlocklistEntry",
+      "input": {
+        "kind": "email",
+        "host": "HOST_A"
+      }
+    },
+    {
+      "actor": {
+        "role": "LEADS_MANAGER",
+        "org": "A"
+      },
+      "action": "websites.addLeadBlocklistEntry",
+      "input": {
+        "kind": "email",
+        "host": "NONE"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "hostA.refusal",
+      "value": "CANNOT_BE_ACCEPTED"
+    },
+    {
+      "observable": "hostB.refusal",
+      "value": "CANNOT_BE_ACCEPTED"
+    }
+  ],
+  "matrixRow": "SCRUM1126-lead-48",
+  "impl": {
+    "file": "convex/websitesDoorReads.test.ts",
+    "testName": "addLeadBlocklistEntry | host-scoped row: an org-wide re-block of a value that has a host-scoped row blocks every host"
+  },
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1126-website-doors",
+    "firstSeen": "2026-12-09"
+  },
+  "rulings": [
+    {
+      "id": "SCRUM-760#description",
+      "digest": "786d64fe9796257a35704c5dbe0ae31f8b802f238e6906c2fee2a65b348f6f69"
+    }
+  ],
+  "fingerprint": "61b11a1123eca0977eaa02b8a9d621b48ff4380363936add2f8e51dfa068caed"
+}
