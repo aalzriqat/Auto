@@ -26,7 +26,7 @@ test that calls the public door and asserts a coded refusal with nothing written
 
 ## Inventory: 461 public mutations
 
-EXCLUDED_GUARDED 31 · ENABLED_CERTIFIED 69 · ENABLED_UNCERTIFIED 7 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
+EXCLUDED_GUARDED 26 · ENABLED_CERTIFIED 74 · ENABLED_UNCERTIFIED 7 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
 
 SCRUM-1068 records the three finance-company forward set-off commands (`requestFinanceCompanyForwardSetOff`, `approveFinanceCompanyForwardSetOff`, `cancelFinanceCompanyForwardSetOffRequest`) as ENABLED_CERTIFIED against the named backend tests in `convex/financeCompanyForwardSetOff.scrum1068.test.ts`: two different people, one transaction, a coded refusal for every precondition. Five existing doors change behaviour for a set-off and their rows say so: `applications.confirmDisbursement` (the receipt is exactly G - F), `dealUnwind.startDealUnwind` (refused while a set-off is live), `financeCompanyForward.reverseFinanceCompanyForward` (void is proven or refused), `financeCompanyForward.reportFinanceCompanyForwardReturned` (a set-off is never returnable) and `applications.correctExpectedPayment` (refused while the set-off allocation exists). The last three stay UNCLASSIFIED: only their effect text changed, because no owner ruling places them. This is serial convex-test evidence, not pilot or production certification.
 
@@ -140,12 +140,9 @@ CASH, BANK_TRANSFER, CARD or PAYMENT_LINK counts as cheque-sourced).
 | `collections.createReceivable`, `applyRetainedCredit`, `registerCheque`/`replaceCheque` aimed at a sale | `saleDebtContainment.ts` (`assertSourceIsNotSaleDebt`, `assertReceiptTargetNotSaleLinked`, …) | `scrum571s1Containment.test.ts`, `scrum571ReceiptContainment.test.ts`, `scrum802CashSaleContainment.test.ts` |
 
 The unmocked `pilotBlockedDoors.scrum795.test.ts` pins the shipped values: payout switch `true`, cheque switch `true`, receipt switch `false`.
-### 3. Manual journals (`MANUAL_JOURNALS_PILOT_DISABLED = true`, `pilotSwitches.ts`)
+### 3. Manual journals (no switch since SCRUM-1057 part 3)
 
-| Door | Guard | Test |
-| --- | --- | --- |
-| `financialAudit.createManualJournal` | `assertManualJournalsEnabled()` (`financialAudit.ts:357`) | `manualJournalsPilotOff.scrum795.test.ts` (T+0W); records `manual-journal-*` |
-| `financialAudit.approveManualJournal` | `:447` | same file; legacy pending draft stays rejectable (control) |
+The manual-journal switch (`MANUAL_JOURNALS_PILOT_DISABLED`) and its server refusal were removed under owner ruling SCRUM-1057 c26401: manual journal is available as soon as it is released, with two different people. These five doors (`financialAudit.createManualJournal`, `financialAudit.approveManualJournal` and the three `manualJournalReversal` doors) moved from EXCLUDED_GUARDED to ENABLED_CERTIFIED. Their behaviour is proven in `manualJournalUnrestricted.scrum1057.test.ts`.
 
 ### 4. RT11 doors (`RT11_DOORS_PILOT_DISABLED`, `rt11DoorContainment.ts`, owner ruling SCRUM-760#c23862)
 
@@ -280,7 +277,7 @@ Run on `claude/scrum795-server-blocks-evidence` (merge base `origin/main` 440bd9
   round: their guard position is read from the cited lines (see "How a block is built").
 - The existing refusal suites cited above (`rt11DoorContainment`, `supplierSettlementContainment`,
   `fixedAssetLifecycleContainment.scrum560`, `legacyCollectionRefundContainment`,
-  `postDeliveryDoorContainment`, `manualJournalsPilotOff.scrum795`, `manualJournalsPilotOffControl.scrum795`,
+  `postDeliveryDoorContainment`,
   `partnerDistributionPilot`, `transactionsLegacyWriteContainment`, `chequeCancelledSaleCredit`) together with
   the new file: 11 files, 187 tests, all pass.
 - `pnpm test:regression-library`: 62 of 62 pass with the seven new records loaded.
@@ -461,7 +458,7 @@ The three new opening-maintenance commands are recorded as UNCLASSIFIED for pilo
 
 `requestCorrection`, `dismissCorrection` and `approveCorrection` are ENABLED_CERTIFIED against `convex/openingExpenseToPrepaid.certification.scrum1054.test.ts` and the oracle section "SCRUM-1054 opening expense to prepaid evidence". Ruling: owner ruling 2026-11-29 (SCRUM-1006 comment 26355); design `docs/adr/2026-11-29-opening-expense-moved-to-prepaid.md`. `approveCorrection` is the only door that posts. They were UNCLASSIFIED with "owner ruling needed" while the ruling was not cited; the ruling already existed, so no class, threshold, block or release gate is relaxed. The inventory contains 451 public mutations; the measured delta is three doors moving from UNCLASSIFIED to ENABLED_CERTIFIED. Backend evidence only: no screen exists yet.
 
-SCRUM-1057 stage B adds `requestManualJournalReversal`, `approveManualJournalReversal` and `dismissManualJournalReversal` as EXCLUDED_GUARDED (the manual journal is pilot-off). The inventory contains 454 public mutations after merging SCRUM-1054; the measured delta over SCRUM-1054's 451 is these three doors.
+SCRUM-1057 stage B adds `requestManualJournalReversal`, `approveManualJournalReversal` and `dismissManualJournalReversal` as EXCLUDED_GUARDED (the manual journal was pilot-off). SCRUM-1057 part 3 (owner ruling c26401) removed the switch: these three doors and `createManualJournal` and `approveManualJournal` are now ENABLED_CERTIFIED against `convex/manualJournalUnrestricted.scrum1057.test.ts` (two different people; see section 3). The inventory contained 454 public mutations after merging SCRUM-1054; the measured delta over SCRUM-1054's 451 is these three doors.
 
 SCRUM-968 PR 2 adds `collections.voidSaleInvoiceReceipt` as EXCLUDED_GUARDED: it refuses with `SALE_INVOICE_RECEIPT_DOORS_DISABLED` while the invoice-receipt switch is on, before any read or write (`convex/scrum968ReceiptVoid.test.ts`). The inventory contains 458 public mutations; the measured delta over the 457 above is this one door. Backend evidence only: no screen exists yet.
 

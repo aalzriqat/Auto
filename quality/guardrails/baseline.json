@@ -44,7 +44,7 @@
     "components/accounting/CollectionsTab.tsx": 2461,
     "components/accounting/FixedAssetsTab.tsx": 921,
     "components/accounting/GeneralLedgerTab.tsx": 768,
-    "components/accounting/ManualJournalTab.tsx": 618,
+    "components/accounting/ManualJournalTab.tsx": 602,
     "components/accounting/PartnerEquityTab.tsx": 816,
     "components/accounting/PrepaidExpensesTab.tsx": 1402,
     "components/accounting/collections/CashDrawerPanel.tsx": 647,
@@ -191,11 +191,6 @@
       "rule": "components-no-convex-utils",
       "from": "components/accounting/GeneralLedgerTab.tsx",
       "to": "convex/utils/permissions"
-    },
-    {
-      "rule": "components-no-convex-utils",
-      "from": "components/accounting/ManualJournalTab.tsx",
-      "to": "convex/utils/pilotSwitches"
     },
     {
       "rule": "components-no-convex-utils",

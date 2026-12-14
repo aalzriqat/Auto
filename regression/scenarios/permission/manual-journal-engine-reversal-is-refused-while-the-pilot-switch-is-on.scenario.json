@@ -3,7 +3,7 @@
   "fingerprint": "4250d8488c0bc15fab21747b40e27a97fc1968caa31311591f42096daa7fb8a3",
   "domain": "permission",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum1057-pilot-off",
@@ -46,5 +46,7 @@
     "file": "convex/manualJournalEngine.pilotOff.scrum1057.test.ts",
     "testName": "an internal engine reversal of a posted manual journal with a pending request is refused and writes nothing"
   },
-  "matrixRow": "SCRUM-50-manual-journal-off"
+  "matrixRow": "SCRUM-50-manual-journal-off",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Ruling SCRUM-1057 c26401 removed the pilot switch: a manual-journal reversal posts when a second person approves. Replaced by manual-journal-reversal-a-different-person-approves-and-the-mirror-posts and the requester-cannot-approve record."
 }

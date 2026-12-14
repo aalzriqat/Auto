@@ -1,7 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { assertManualJournalsEnabled } from "../utils/manualJournalContainment";
 import { MANUAL_JOURNAL_EVENT } from "../utils/manualJournalPayload";
 
 /**
@@ -48,8 +47,6 @@ export async function requireManualJournalReversal(
     if (target && target.orgId === original.orgId && target.eventType === MANUAL_JOURNAL_EVENT) throw new ConvexError(MANUAL_JOURNAL_MIRROR_REFUSAL);
   }
   if (original.eventType !== MANUAL_JOURNAL_EVENT) return;
-  // SCRUM-795/1057: the pilot switch holds for every caller of the engine, not only the public doors.
-  assertManualJournalsEnabled();
   const pending = await ctx.db.query("manualJournalReversalRequests")
     .withIndex("by_org_event_status", (q) => q.eq("orgId", original.orgId).eq("eventId", original._id).eq("status", "PENDING"))
     .take(2);

@@ -3,7 +3,7 @@
   "fingerprint": "02723759987016746b7308478a089a645381fd48a436ffdb95c8f21aca9a861b",
   "domain": "money",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum858-closure",
@@ -75,5 +75,7 @@
     "file": "convex/openingReversalDoors.scrum858.test.ts",
     "testName": "the manual-journal door refuses a journal that offsets the opening, creating no draft or journal"
   },
-  "matrixRow": "SCRUM-858-opening-journal-reversal-doors"
+  "matrixRow": "SCRUM-858-opening-journal-reversal-doors",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Owner ruling SCRUM-1057 c26401 removed the pilot switch that made this door refuse. createManualJournal now stores one pending draft and posts nothing; the opening journal is untouched, which convex/openingReversalDoors.scrum858.test.ts now asserts."
 }

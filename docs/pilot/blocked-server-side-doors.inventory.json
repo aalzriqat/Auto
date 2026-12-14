@@ -1676,27 +1676,19 @@
  },
  {
   "door": "financialAudit.approveManualJournal",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/financialAudit.ts",
-    "guard": "assertManualJournalsEnabled",
-    "code": "MANUAL_JOURNALS_DISABLED",
-    "test": "convex/manualJournalsPilotOff.scrum795.test.ts"
-   }
-  ]
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+   "row": "a different person approves a created draft and it posts one journal through the engine"
+  }
  },
  {
   "door": "financialAudit.createManualJournal",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/financialAudit.ts",
-    "guard": "assertManualJournalsEnabled",
-    "code": "MANUAL_JOURNALS_DISABLED",
-    "test": "convex/manualJournalsPilotOff.scrum795.test.ts"
-   }
-  ]
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+   "row": "a different person approves a created draft and it posts one journal through the engine"
+  }
  },
  {
   "door": "financialAudit.rejectManualJournal",
@@ -2014,39 +2006,27 @@
  },
  {
   "door": "manualJournalReversal.approveManualJournalReversal",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/manualJournalReversal.ts",
-    "guard": "assertManualJournalsEnabled",
-    "code": "MANUAL_JOURNALS_DISABLED",
-    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
-   }
-  ]
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+   "row": "request by one person and approval by another posts one mirror and marks the original reversed"
+  }
  },
  {
   "door": "manualJournalReversal.dismissManualJournalReversal",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/manualJournalReversal.ts",
-    "guard": "assertManualJournalsEnabled",
-    "code": "MANUAL_JOURNALS_DISABLED",
-    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
-   }
-  ]
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+   "row": "a pending request can be dismissed and the journal stays posted"
+  }
  },
  {
   "door": "manualJournalReversal.requestManualJournalReversal",
-  "class": "EXCLUDED_GUARDED",
-  "blocks": [
-   {
-    "guardFile": "convex/manualJournalReversal.ts",
-    "guard": "assertManualJournalsEnabled",
-    "code": "MANUAL_JOURNALS_DISABLED",
-    "test": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts"
-   }
-  ]
+  "class": "ENABLED_CERTIFIED",
+  "certification": {
+   "test": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+   "row": "request by one person and approval by another posts one mirror and marks the original reversed"
+  }
  },
  {
   "door": "marketplaceBuyerActions.acceptOffer",

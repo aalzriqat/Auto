@@ -4,8 +4,7 @@
  * manual amount over every control account they compare, which includes accounts the opening DECLARED (custom payable,
  * recoverable, capital and commission accounts), so the close warning must name movement on those too. Run through the real
  * close checklist (`accountingPeriods.closeChecklist`). Manual journals are written straight to the tables with the same
- * provenance the door writes (a MANUAL_JOURNAL_POSTED event that points back at the journal): the manual-journal pilot switch is
- * on in the shipped build, and some shapes (several currencies, two lines on one account) are ones the door cannot produce.
+ * provenance the door writes (a MANUAL_JOURNAL_POSTED event that points back at the journal): manual journals are available in the shipped build, but some shapes (several currencies, two lines on one account) are ones the door cannot produce.
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
 import { describe, expect, test as vitestTest } from "vitest";

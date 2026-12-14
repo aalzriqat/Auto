@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 2; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 2, ADR D5: what proves a journal is a manual journal, one claim at a time. Each row below breaks exactly ONE
  * fact of the proof on an otherwise valid journal (or mirror) and expects the journal to stop being manual. A door-posted
  * journal and its door-posted mirror are the valid controls. The free-text source type proves nothing.
@@ -11,7 +9,7 @@
  * primitives (`manualNetOfLines`, the close warning).
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -20,7 +18,6 @@ import { combineGlAndSubledger, isManualJournal, manualControlMovementWarnings }
 import { manualNetOfLines } from "./accounting/manualMark";
 import { reconciledCurrencyFields } from "./accounting/manualJournalReaderBridge";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

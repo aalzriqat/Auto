@@ -1,15 +1,12 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 2; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 2, ADR D5 (bank): `bankBookBalances.ts` is unchanged. A manual journal posted through the door with its bank on
  * the bank line stays attributed to that bank (status OK, nothing unattributed), and its mirror reversal nets it to zero.
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

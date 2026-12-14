@@ -3,7 +3,7 @@
   "fingerprint": "f6d2bf4240176670223721beceed52c81520e00d9b3bc4d3d76abd86090e683b",
   "domain": "permission",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum795-pilot-off",
@@ -41,5 +41,7 @@
     "file": "convex/manualJournalsPilotOff.scrum795.test.ts",
     "testName": "createManualJournal is refused with the coded reason and changes nothing"
   },
-  "matrixRow": "SCRUM-50-manual-journal-off"
+  "matrixRow": "SCRUM-50-manual-journal-off",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Ruling SCRUM-1057 c26401 removed the pilot switch: createManualJournal is available and stores one pending draft. Replaced by manual-journal-a-different-person-approves-and-it-posts and manual-journal-the-same-person-cannot-approve-their-own-draft."
 }

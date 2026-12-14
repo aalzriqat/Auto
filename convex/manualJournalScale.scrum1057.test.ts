@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 part 3a; the switch stays on in the shipped build).
- *
  * SCRUM-1057 part 3a, R2 and R4:
  *   R2  the readers do not stop at a number of manual journals (part 2 gave up past 150 events / 300 journals / 100 lines each),
  *       and the later-activity probe is one indexed read per account that asks for a line WITHOUT the mark.
@@ -20,7 +18,6 @@ vi.mock("./accounting/manualJournalControlSets", async (importOriginal) => {
   const real = await importOriginal<typeof import("./accounting/manualJournalControlSets")>();
   return { ...real, warningControlAccounts: (...args: Parameters<typeof real.warningControlAccounts>) => { sets.calls += 1; return real.warningControlAccounts(...args); } };
 });
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

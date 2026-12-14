@@ -520,7 +520,6 @@ import type * as utils_legalInvoiceRecord from "../utils/legalInvoiceRecord.js";
 import type * as utils_manualFinanceLetter from "../utils/manualFinanceLetter.js";
 import type * as utils_manualFinancePayer from "../utils/manualFinancePayer.js";
 import type * as utils_manualFinanceRefusals from "../utils/manualFinanceRefusals.js";
-import type * as utils_manualJournalContainment from "../utils/manualJournalContainment.js";
 import type * as utils_manualJournalDoorGuard from "../utils/manualJournalDoorGuard.js";
 import type * as utils_manualJournalDraftId from "../utils/manualJournalDraftId.js";
 import type * as utils_manualJournalPayload from "../utils/manualJournalPayload.js";
@@ -1288,7 +1287,6 @@ declare const fullApi: ApiFromModules<{
   "utils/manualFinanceLetter": typeof utils_manualFinanceLetter;
   "utils/manualFinancePayer": typeof utils_manualFinancePayer;
   "utils/manualFinanceRefusals": typeof utils_manualFinanceRefusals;
-  "utils/manualJournalContainment": typeof utils_manualJournalContainment;
   "utils/manualJournalDoorGuard": typeof utils_manualJournalDoorGuard;
   "utils/manualJournalDraftId": typeof utils_manualJournalDraftId;
   "utils/manualJournalPayload": typeof utils_manualJournalPayload;

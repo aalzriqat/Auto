@@ -112,16 +112,26 @@ test("the same public setup posts a supported cash opening once without fabricat
 });
 
 
-test("manual journal settlement remains explicitly unavailable in the same valid setup", async () => {
-  const { owner, orgId, account, effects } = await fixture();
+// SCRUM-1057 c26401: the manual journal door is open (no pilot switch). What the old refusal protected still holds here:
+// preparing a journal posts nothing, and the preparer cannot approve their own draft, so no journal, line or event exists
+// until a second person approves.
+test("a manual journal settlement draft posts nothing and its preparer cannot approve it in the same valid setup", async () => {
+  const { t, owner, orgId, account, effects } = await fixture();
   const before = await effects();
-  await expect(owner.mutation(api.financialAudit.createManualJournal, {
+  const { draftId, alreadyCreated } = await owner.mutation(api.financialAudit.createManualJournal, {
     orgId, memo: "Synthetic settlement containment", idempotencyKey: "remaining-family-manual-settlement",
     accountingDate: Date.now(), lines: [
       { accountId: account("CASH_ON_HAND"), debitMinor: 100_000, creditMinor: 0 },
       { accountId: account("RETAINED_EARNINGS"), debitMinor: 0, creditMinor: 100_000 },
     ],
-  })).rejects.toMatchObject({ data: { code: "MANUAL_JOURNALS_DISABLED" } });
+  });
+  expect(alreadyCreated).toBe(false);
+  expect(await effects()).toEqual(before);
+  await expect(owner.mutation(api.financialAudit.approveManualJournal, { orgId, draftId }))
+    .rejects.toThrow(/reviewer cannot be the same as the poster/i);
+  const draft = await t.run(ctx => ctx.db.get(draftId));
+  expect(draft?.orgId).toBe(orgId);
+  expect(draft?.status).toBe("PENDING_APPROVAL");
   expect(await effects()).toEqual(before);
 });
 

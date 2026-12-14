@@ -3,7 +3,7 @@
   "fingerprint": "b8743e667ac6e4e082c2377d5543b3156f6c0999a50a64f22f3bf23d99e11010",
   "domain": "permission",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum1057-pilot-off",
@@ -55,5 +55,7 @@
     "file": "convex/manualJournalEngine.pilotOff.scrum1057.test.ts",
     "testName": "an internal engine post of an untampered envelope for a pending draft by a second person is refused and writes nothing"
   },
-  "matrixRow": "SCRUM-50-manual-journal-off"
+  "matrixRow": "SCRUM-50-manual-journal-off",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Owner ruling SCRUM-1057 c26401 removed the pilot switch and the engine-post refusal: an untampered manual-journal envelope posts when a second person approves. Replaced by manual-journal-a-different-person-approves-and-it-posts and manual-journal-the-same-person-cannot-approve-their-own-draft."
 }

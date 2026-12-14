@@ -1,17 +1,14 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 3a; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 3a: the posting engine marks the lines of a manual journal, the reversal engine marks the mirror of one, and the
  * marked amount rides on the balance-snapshot row beside the ledger total. H2 caps a manual journal at 100 lines, H5 refuses the
  * settle path of an organization whose destructive purge has started.
  * Evidence boundary: convex-test only.
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

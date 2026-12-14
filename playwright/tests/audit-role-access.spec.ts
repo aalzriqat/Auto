@@ -158,8 +158,9 @@ test("pilot Accounting traversal paints every section and nested reader", { tag:
           }
           await pilotPaint(page, path, true, locale);
           if (view.section === "journal" && view.tabs.some(tab => tab === "manual")) {
-            await expect(page.getByTestId("manual-journals-pilot-off-notice")).toBeVisible();
-            await expect(page.getByTestId("new-manual-journal-btn")).toBeDisabled();
+            // SCRUM-1057 c26401: manual journals are available; no "turned off" notice, New is enabled.
+            await expect(page.getByTestId("manual-journals-pilot-off-notice")).toHaveCount(0);
+            await expect(page.getByTestId("new-manual-journal-btn")).toBeEnabled();
           }
         }
         await pilotCapture(page, testInfo, `${locale}-${viewport.name}-accounting-${index}`);

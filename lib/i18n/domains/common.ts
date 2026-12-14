@@ -540,14 +540,10 @@ const accountingWorkspaceMessages = defineBilingualMessages({
     "The opening balances are too large to post exactly: the debit or credit total exceeds the largest amount that can be stored safely. Nothing has been changed. Check the amounts and enter them in smaller units.",
     "الأرصدة الافتتاحية كبيرة جداً بحيث لا يمكن ترحيلها بدقة: إجمالي المدين أو الدائن يتجاوز أكبر مبلغ يمكن تخزينه بأمان. لم يتم تغيير أي شيء. راجع المبالغ وأدخلها بوحدات أصغر.",
   ],
-  // SCRUM-795 (SCRUM-50): manual journals are off for the pilot.
+  // Retired by SCRUM-1057 part 3; remove after the release, once no old client can still receive the code.
   ServerError_MANUAL_JOURNALS_DISABLED: [
     "Manual journal entries are turned off during the pilot. Nothing has been changed.",
     "القيود اليدوية متوقفة خلال فترة التجربة. لم يتم تغيير أي شيء.",
-  ],
-  ManualJournalsPilotOffNotice: [
-    "Manual journals are turned off for the pilot, so new ones cannot be created or approved. Drafts that were already pending can still be rejected. If a pending draft blocks closing a period and no second finance user can reject it, the owner can close the period with the audited close override.",
-    "القيود اليدوية متوقفة خلال فترة التجربة، لذا لا يمكن إنشاء قيود جديدة أو الموافقة عليها. ما زال بالإمكان رفض المسودات المعلّقة السابقة. وإذا كانت مسودة معلّقة تمنع إغلاق فترة ولم يتوفر مستخدم مالي ثانٍ لرفضها، يمكن للمالك إغلاق الفترة عبر تجاوز الإغلاق المدقَّق.",
   ],
   ServerError_CASH_SALE_BALANCE_UNPAID_REFUSED: [
     "A cash sale can only be completed once the customer's full payment is recorded as a deposit. Record the remaining payment as a deposit first. Nothing has been changed.",
@@ -1319,8 +1315,10 @@ export const commonEn = {
   OpeningBalanceBalanced: "Balanced",
   OpeningBalanceUnbalanced: "Debits and credits must match",
   OpeningBalanceSuspenseNotice: "The difference of {amount} will be posted to the Opening Balance Suspense account and stays an open item. Clearing it to its real accounts needs a manual journal, and manual journals are turned off during the pilot, so it cannot be cleared yet. It is never moved to equity automatically.",
+  OpeningBalanceSuspenseNoticeManualJournal: "The difference of {amount} will be posted to the Opening Balance Suspense account and stays an open item. It can be cleared to its real accounts with an approved manual journal. It is never moved to equity automatically.",
   ClosePeriodWarnOpeningSuspenseUnavailable: "[OPENING_SUSPENSE_UNAVAILABLE] The opening-balance suspense balance could not be verified. Review the opening source and ledger, then re-check.",
   ClosePeriodWarnOpeningSuspenseOpen: "The opening-balance suspense account still carries a balance. Clearing it to its real accounts needs a manual journal, and manual journals are turned off during the pilot, so it stays open for now; it is never moved to equity automatically.",
+  ClosePeriodWarnOpeningSuspenseOpenManualJournal: "The opening-balance suspense account still carries a balance. It can be cleared to its real accounts with an approved manual journal; it is never moved to equity automatically.",
   OpeningBalanceInvalidAmount: "Enter amounts using the currency's exact decimal places, without grouping or exponent notation.",
   OpeningBalanceCurrencyChanged: "The showroom currency changed while this form was open. Close and reopen it before submitting.",
   OpeningAllocationSection: "Historical allocations",
@@ -2496,8 +2494,10 @@ export const commonAr = {
   OpeningBalanceBalanced: "متوازن",
   OpeningBalanceUnbalanced: "يجب أن يتساوى المدين مع الدائن",
   OpeningBalanceSuspenseNotice: "سيُرحَّل الفرق البالغ {amount} إلى حساب «حساب معلق للأرصدة الافتتاحية» ويبقى بنداً مفتوحاً. تصفيته إلى حساباته الفعلية تحتاج إلى قيد يدوي، والقيود اليدوية متوقفة خلال فترة التجربة، لذا لا يمكن تصفيته الآن. ولا يُنقل إلى حقوق الملكية تلقائياً.",
+  OpeningBalanceSuspenseNoticeManualJournal: "سيُرحَّل الفرق البالغ {amount} إلى حساب «حساب معلق للأرصدة الافتتاحية» ويبقى بنداً مفتوحاً. يمكن تصفيته إلى حساباته الفعلية بقيد يدوي معتمد. ولا يُنقل إلى حقوق الملكية تلقائياً.",
   ClosePeriodWarnOpeningSuspenseUnavailable: "[OPENING_SUSPENSE_UNAVAILABLE] تعذر التحقق من رصيد حساب فروقات الأرصدة الافتتاحية. راجع مصدر الأرصدة الافتتاحية ودفتر الأستاذ، ثم أعد التحقق.",
   ClosePeriodWarnOpeningSuspenseOpen: "حساب الأرصدة الافتتاحية المعلق ما زال يحمل رصيداً. تصفيته إلى حساباته الفعلية تحتاج إلى قيد يدوي، والقيود اليدوية متوقفة خلال فترة التجربة، لذا يبقى مفتوحاً حالياً؛ ولا يُنقل إلى حقوق الملكية تلقائياً.",
+  ClosePeriodWarnOpeningSuspenseOpenManualJournal: "حساب الأرصدة الافتتاحية المعلق ما زال يحمل رصيداً. يمكن تصفيته إلى حساباته الفعلية بقيد يدوي معتمد؛ ولا يُنقل إلى حقوق الملكية تلقائياً.",
   OpeningBalanceInvalidAmount: "أدخل المبالغ بعدد المنازل العشرية الصحيح للعملة، دون فواصل الآلاف أو الصيغة الأسية.",
   OpeningBalanceCurrencyChanged: "تغيرت عملة المعرض أثناء فتح النموذج. أغلقه ثم افتحه مجددًا قبل الإرسال.",
   OpeningAllocationSection: "التوزيعات الافتتاحية التاريخية",

@@ -16,9 +16,8 @@
 import { convexTestWithComponents } from "../test-utils/convexTest";
 import { describe, expect, test, vi } from "vitest";
 
-// SCRUM-795: manual journals are OFF in the shipped pilot build. This suite proves
-// the ENABLED behaviour (the switch is reversible), so it runs with the leaf off.
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
+// SCRUM-1057 part 3 (owner ruling c26401): manual journals are available; the pilot switch no longer exists.
+// This suite runs against the shipped build with nothing mocked.
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";

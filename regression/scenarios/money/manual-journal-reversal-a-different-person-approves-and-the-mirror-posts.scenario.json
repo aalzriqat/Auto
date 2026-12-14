@@ -1,0 +1,40 @@
+{
+  "id": "manual-journal-reversal-a-different-person-approves-and-the-mirror-posts",
+  "fingerprint": "983e86a1435c3d17ab6673c640d235d3a03a9b53f40a60d2d93dae70570c23f4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3-unrestricted",
+    "firstSeen": "2026-12-14"
+  },
+  "steps": [
+    {
+      "actor": { "role": "finance", "org": "A" },
+      "action": "manualJournalReversal.requestManualJournalReversal",
+      "input": { "journal": "posted-manual-journal" }
+    },
+    {
+      "actor": { "role": "finance-reviewer", "org": "A" },
+      "action": "manualJournalReversal.approveManualJournalReversal",
+      "input": { "request": "step1" }
+    }
+  ],
+  "expected": [
+    { "observable": "mirror.count", "value": 1 },
+    { "observable": "mirror.status", "value": "POSTED" },
+    { "observable": "original.status", "value": "REVERSED" }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+    "testName": "request by one person and approval by another posts one mirror and marks the original reversed"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

@@ -47,6 +47,10 @@ Plus, from earlier PRs: three `saleEconomics` rule records and the financed-fina
 - Added (AF-98 verified, I re-read both bodies): sales-member-cannot-confirm-a-deposit-request (depositRequests.confirm; refusal + no money rows) and sales-member-cannot-allocate-or-release-a-deposit-hold (the test calls allocateToVehicles, releaseVehicleAllocation and resolveReleasedAllocation x2; the record's single step names allocateToVehicles as the representative and claims only that the hold row is unchanged, NOT the money tables).
 - vehicles.createReservation with a deposit stays a GAP: its test (DA-01) uses a custom-permission editor, not the SALES template, so it proves 'lacking confirm:finance_disbursement is refused', not 'SALES is refused'. The SALES half needs PR #518's template pin.
 
+## SCRUM-1057 part 3 (manual journals available, no switch)
+
+Owner ruling SCRUM-1057#c26401 removed the manual-journal pilot switch and its server refusal. The seven refusal records (five bound to SCRUM-760#c22474, two to SCRUM-858#c23884) are retired with that ruling. The five records that stayed true (legacy draft still rejectable, the org-without-accounting and support-session rejections, and both opening-balance paths) are re-bound to `convex/manualJournalUnrestricted.scrum1057.test.ts` and the new ruling; the two opening-balance records lost the "with-manual-journals-off" id suffix. Four new records pin the available state: a different person approves and it posts, the same person is refused, and the same pair for the reversal. The history below describes the switch-off period and is kept as history.
+
 ## SCRUM-795 item 1 (manual journals off)
 
 - Five records bind exact titles in convex/manualJournalsPilotOff.scrum795.test.ts and cite SCRUM-760#c22474 (digest added to rulings.json): create refused, approve refused with the legacy draft left pending, the legacy draft still rejectable (permission domain, matrix row label `SCRUM-50-manual-journal-off`), and both opening-balance paths still posting (money domain, label `SCRUM-50-opening-balance-paths`). The matrix labels are descriptive, not joined SCRUM-486 row ids.

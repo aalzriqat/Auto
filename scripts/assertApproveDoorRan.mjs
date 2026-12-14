@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-// SCRUM-795: the real-backend approve-door proof in playwright/tests/accounting.spec.ts
+// SCRUM-795 / SCRUM-1057: the real-backend two-person proof in playwright/tests/accounting.spec.ts
 // is registered only when E2E_SEED_LEGACY_MANUAL_JOURNAL === "1". A lane that is
 // EXPECTED to prove it (trusted-main E2E) must not go green if the flag is dropped,
 // because then the test is simply never registered. This reads the Playwright JSON
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 // block, project and title exists and it passed (not skipped, not failed, not
 // interrupted, not duplicated).
 export const APPROVE_DOOR_TITLE =
-  "approve of the seeded legacy draft is refused by the backend and the draft stays pending";
+  "approve of the seeded legacy draft is refused to its preparer and enabled for a different person";
 
 // The match is bound to the spec FILE, the describe block and the project, not the
 // title alone, so a same-titled passing test elsewhere cannot satisfy the proof.

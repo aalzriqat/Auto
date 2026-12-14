@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 1 remediation batch 2: a draft's journal is bound to the CANONICAL draft id (Seat 2 B3), an internally
  * posted draft converges at approve instead of stranding (round 2), and rejection looks at the event family (R3).
  *
@@ -13,7 +11,6 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 vi.mock("./utils/manualJournalDraftId", async (importOriginal) => {
   const real = await importOriginal<typeof import("./utils/manualJournalDraftId")>();
   return { ...real, canonicalManualJournalDraftId: (ctx: never, raw: string) => real.canonicalManualJournalDraftId(ctx, raw.replace(/^alias:/, "")) };

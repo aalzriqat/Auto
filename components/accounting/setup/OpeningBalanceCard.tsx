@@ -638,7 +638,7 @@ export function OpeningBalanceCard() {
                 </div>
                 {totals.toSuspense && (
                   <output className="block text-sm text-amber-700 dark:text-amber-300">
-                    {t("OpeningBalanceSuspenseNotice").replace(
+                    {t("OpeningBalanceSuspenseNoticeManualJournal").replace(
                       "{amount}",
                       fromMinorUnits(totals.differenceMinor, currency).toFixed(scaleForCurrency(currency)),
                     )}

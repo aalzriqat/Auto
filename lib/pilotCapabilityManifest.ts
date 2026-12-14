@@ -17,9 +17,8 @@
 import { PAYMENT_LINKS_PILOT_DISABLED } from "./pilotCapabilities";
 import { conditional, whole, type PilotCapability } from "./pilotCapabilityTypes";
 export type { PilotCapability, PilotDoor, PilotUiCaller } from "./pilotCapabilityTypes";
-import { MANUAL_JOURNALS_PILOT_DISABLED, OPENING_REFUND_BANK_PILOT_DISABLED } from "../convex/utils/pilotSwitches";
+import { OPENING_REFUND_BANK_PILOT_DISABLED } from "../convex/utils/pilotSwitches";
 import { assertOpeningRefundBankAllowed } from "../convex/utils/openingDepositContainment";
-import { assertManualJournalsEnabled } from "../convex/utils/manualJournalContainment";
 import {
   assertFixedAssetLifecycleAllowed,
   isFixedAssetLifecycleDisabled,
@@ -63,7 +62,6 @@ export const PILOT_SWITCHES = {
   PAYMENT_LINKS_PILOT_DISABLED: () => PAYMENT_LINKS_PILOT_DISABLED as boolean,
   OPENING_REFUND_BANK_PILOT_DISABLED: () => OPENING_REFUND_BANK_PILOT_DISABLED as boolean,
   FIXED_ASSET_LIFECYCLE_PILOT_DISABLED: () => isFixedAssetLifecycleDisabled(),
-  MANUAL_JOURNALS_PILOT_DISABLED: () => MANUAL_JOURNALS_PILOT_DISABLED as boolean,
   PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED: () => PARTNER_PROFIT_DISTRIBUTION_PILOT_DISABLED as boolean,
   CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED: () => isCustomerCreditPayoutDisabled(),
   SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: () => areSaleInvoiceReceiptDoorsDisabled(),
@@ -113,7 +111,6 @@ export const PILOT_SERVER_BINDINGS: Readonly<
  */
 export const PILOT_SERVER_GUARDS: Readonly<Partial<Record<PilotSwitchKey, () => void>>> = {
   OPENING_REFUND_BANK_PILOT_DISABLED: () => assertOpeningRefundBankAllowed(),
-  MANUAL_JOURNALS_PILOT_DISABLED: () => assertManualJournalsEnabled(),
   FIXED_ASSET_LIFECYCLE_PILOT_DISABLED: () => assertFixedAssetLifecycleAllowed(),
   CUSTOMER_CREDIT_PAYOUT_PILOT_DISABLED: () => assertCustomerCreditPayoutAllowed(),
   SALE_INVOICE_RECEIPT_DOORS_PILOT_DISABLED: () => assertSaleInvoiceReceiptDoorsAllowed(),
@@ -200,25 +197,6 @@ export const PILOT_CAPABILITIES: readonly PilotCapability[] = [
         file: "components/accounting/FixedAssetsTab.tsx",
         doors: ["fixedAssets.capitalize", "fixedAssets.impair", "fixedAssets.dispose"],
         gate: 'isPilotSwitchOn("FIXED_ASSET_LIFECYCLE_PILOT_DISABLED")',
-      },
-    ],
-  },
-  {
-    id: "MANUAL_JOURNALS",
-    switches: ["MANUAL_JOURNALS_PILOT_DISABLED"],
-    refusalKeys: ["ServerError_MANUAL_JOURNALS_DISABLED"],
-    doors: [
-      whole("financialAudit.createManualJournal", "assertManualJournalsEnabled"),
-      whole("financialAudit.approveManualJournal", "assertManualJournalsEnabled"),
-      whole("manualJournalReversal.requestManualJournalReversal", "assertManualJournalsEnabled"),
-      whole("manualJournalReversal.approveManualJournalReversal", "assertManualJournalsEnabled"),
-      whole("manualJournalReversal.dismissManualJournalReversal", "assertManualJournalsEnabled"),
-    ],
-    uiCallers: [
-      {
-        file: "components/accounting/ManualJournalTab.tsx",
-        doors: ["financialAudit.createManualJournal", "financialAudit.approveManualJournal"],
-        gate: "MANUAL_JOURNALS_PILOT_DISABLED",
       },
     ],
   },

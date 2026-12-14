@@ -66,7 +66,7 @@ const KNOWN_WARNING_KEYS: Readonly<Record<string, string>> = {
   [SUPPLIER_PAYABLES_RECON_OPENING_SOURCE_WARNING]: "ClosePeriodWarnSupplierPayablesReconOpeningSource",
   [CUSTOMER_DEPOSITS_RECON_UNAVAILABLE_WARNING]: "ClosePeriodWarnCustomerDepositsReconUnavailable",
   // Owner ruling 2026-11-04: the opening difference sits in suspense as an open item, never closed to equity.
-  [OPENING_SUSPENSE_OPEN_WARNING]: "ClosePeriodWarnOpeningSuspenseOpen",
+  [OPENING_SUSPENSE_OPEN_WARNING]: "ClosePeriodWarnOpeningSuspenseOpenManualJournal",
   [OPENING_SUSPENSE_UNAVAILABLE_WARNING]: "ClosePeriodWarnOpeningSuspenseUnavailable",
   // SCRUM-1083: the owner-approved unexplained November 2026 difference (account 1910) stays visible until reclassified.
   [CLOSE_DIFFERENCE_OPEN_WARNING]: "ClosePeriodWarnCloseDifferenceOpen",

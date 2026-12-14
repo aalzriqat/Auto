@@ -1,32 +1,30 @@
 /**
- * SCRUM-849 ACC-3 / SCRUM-795 — executable ACCOUNTING_DATE_BOUNDARY / STATE_TRANSITION browser attack.
+ * SCRUM-849 ACC-3 / SCRUM-795 / SCRUM-1057 — executable ACCOUNTING_DATE_BOUNDARY / STATE_TRANSITION browser attack.
  *
- * RETARGETED by SCRUM-795 (owner ruling SCRUM-760 c22474): manual journals are OFF for the pilot, so the
- * original "declare a date, approve, read the posted date" lifecycle can no longer run. The mission keeps its
- * registered name and now proves the CREATE door of the OFF state on the isolated, marker-gated disposable
- * preview, through the product's own public command, as the OWNER seat:
- *   1. createManualJournal, with a well-formed balanced request and a declared date, is refused with the
- *      pilot message (MANUAL_JOURNALS_DISABLED) and not for any other reason;
- *   2. between two complete organization-wide journal reads and two reads of the pending list, no journal
- *      appears, none changes, no draft appears, and every pending draft keeps its fields and stays pending.
+ * RETARGETED by SCRUM-1057 part 3 (owner ruling c26401, ADR D9): manual journals are available as soon as they are
+ * released and two different people prepare and approve. The mission keeps its registered name and proves the CREATE
+ * door on the isolated, marker-gated disposable preview, through the product's own public command, as the OWNER seat:
+ *   1. createManualJournal, with a well-formed balanced request and a declared date, is accepted;
+ *   2. between two complete organization-wide journal reads and two reads of the pending list, exactly one new pending
+ *      draft appears carrying the declared date and the lines sent, no journal appears or changes, and every other
+ *      pending draft keeps its fields and stays pending (nothing posts until a second person approves).
  *
- * SCOPE: THE APPROVE DOOR IS NOT CLAIMED HERE. The swarm lane runs trusted main's mission against the candidate
- * backend and never holds the legacy pending draft: that draft is seeded only by trusted-main E2E
- * (scripts/legacyManualJournalSeedScope.test.ts pins it, and that pin is deliberately not widened). The
- * approveManualJournal refusal is covered by convex/manualJournalsPilotOff.scrum795.test.ts and by the trusted-main
- * Playwright spec (playwright/tests/accounting.spec.ts, proveLegacyApproveRefused), not by this mission.
+ * SCOPE: THE APPROVE DOOR AND THE TWO-PERSON RULE ARE NOT CLAIMED HERE. The mission holds one seat and never holds the
+ * legacy pending draft: that draft is seeded only by trusted-main E2E (scripts/legacyManualJournalSeedScope.test.ts pins
+ * it, and that pin is deliberately not widened). Approval by a second person and the refusal of the preparer approving
+ * their own draft are covered by convex/manualJournalUnrestricted.scrum1057.test.ts and by the trusted-main Playwright
+ * spec (playwright/tests/accounting.spec.ts), not by this mission.
  *
  * CANNOT RUN IS FAIL (AGENTS.md: a scenario that cannot run is a failure, never a skip) for everything the mission
- * claims. A chart with no usable accounts, a lapsed session, a refusal for any other reason, or a journal or pending
- * list that cannot be read on either side leaves the claim unobserved and the mission FAILS (oracle.passed = false),
- * never INCONCLUSIVE and never a pass.
+ * claims. A chart with no usable accounts, a lapsed session, a refused create, or a journal or pending list that cannot
+ * be read on either side leaves the claim unobserved and the mission FAILS (oracle.passed = false), never INCONCLUSIVE
+ * and never a pass.
  *
  * Not covered, and recorded as such in the evidence: the approve door (above), the manual-journal form (the
  * commands are the product's public API; the accounting screen is only opened for its screenshot), the
- * declared-date and closed-period posting rules (proven against the enabled code with the switch mocked off in
- * convex/manualJournalAccountingDate.test.ts), a LOCKED period, outbox posting and reopening a closed period. The
- * original date/period judgement stays in browserSwarmAccountingDateOracle.ts (evaluateAccountingDate) for the day
- * the switch is lifted.
+ * declared-date and closed-period posting rules (proven in convex/manualJournalAccountingDate.test.ts), a LOCKED
+ * period, outbox posting and reopening a closed period. The original date/period judgement stays in
+ * browserSwarmAccountingDateOracle.ts (evaluateAccountingDate).
  *
  * The mission lifecycle (egress-contained browser, evidence, cleanup and the fail-closed rule) is the shared
  * runBoundaryMission.
@@ -40,16 +38,16 @@ import { MISSION_TIMING_DEFAULTS, missionCommands, realSleep, type MissionTiming
 import { untilAborted, type MissionBrowserRuntime } from "./browserSwarmEconomicAttacks";
 import { runBoundaryMission } from "./browserSwarmBoundaryHarness";
 import {
-  evaluateManualJournalsOff,
-  MANUAL_JOURNALS_DISABLED_REFUSAL,
+  evaluateManualJournalPrepared,
+  NO_REFUSAL_EXPECTED,
   type DraftView,
   type EntryView,
   type SentLine,
 } from "./browserSwarmAccountingDateOracle";
 import { asArray, inconclusive, isRecord } from "./browserSwarmSeedHelpers";
 
-/** The date the refused create declares. It only has to be a plausible date: the refusal must not depend on it. */
-export const REFUSED_CREATE_DECLARED_DATE = Date.UTC(2020, 1, 15, 12);
+/** The date the create declares. SCRUM-1057 c26401: there is no date floor, so any plausible date is accepted. */
+export const PREPARED_CREATE_DECLARED_DATE = Date.UTC(2020, 1, 15, 12);
 
 /** The journal is balanced at this amount in the minor units of whatever the accounts' currency is. */
 const JOURNAL_AMOUNT_MINOR = 12_345;
@@ -161,7 +159,7 @@ function manualAccounts(chart: readonly unknown[]): string[] {
 }
 
 /** A door the mission could not exercise: a failure, because a scenario that cannot run is never a skip. */
-const notExercised = (reason: string): Judgement => ({ violations: [`${reason}; the refusal this mission requires was never observed`], unjudged: [] });
+const notExercised = (reason: string): Judgement => ({ violations: [`${reason}; the acceptance this mission requires was never observed`], unjudged: [] });
 
 export function accountingDateSpec(options: MissionTiming) {
   return {
@@ -169,13 +167,13 @@ export function accountingDateSpec(options: MissionTiming) {
     seat: "primary" as const,
     oracles: ["STATE_TRANSITION" as const],
     passSummary:
-      "With manual journals off for the pilot, createManualJournal was refused with the pilot message. Between two complete organization-wide journal reads and two reads of the pending list, no journal appeared or changed and no draft appeared; every pending draft kept its fields and stayed pending. A journal or draft that appeared or changed for any other reason is reported as unjudged, never as a pass. Not read: the approveManualJournal door (covered by convex/manualJournalsPilotOff.scrum795.test.ts and the trusted-main E2E, not this mission), the manual-journal form, the declared-date and closed-period posting rules (disabled for the pilot), a LOCKED period, outbox posting, and reopening a closed period.",
-    breachSummary: "Manual journals off for the pilot was not proven: the create door was accepted or never exercised, a read it needs failed (a mission that cannot run fails), or the refusal still changed journals or drafts",
+      "createManualJournal was accepted and stored one pending draft carrying the declared date and the lines sent. Between two complete organization-wide journal reads and two reads of the pending list, no journal appeared or changed, and every other pending draft kept its fields and stayed pending (nothing posts until a second person approves). A journal or draft that appeared or changed for any other reason is reported as unjudged, never as a pass. Not read: the approveManualJournal door and the two-person rule (covered by convex/manualJournalUnrestricted.scrum1057.test.ts and the trusted-main E2E, not this mission), the manual-journal form, a LOCKED period, outbox posting, and reopening a closed period.",
+    breachSummary: "Manual journal preparation was not proven: the create door was refused or never exercised, a read it needs failed (a mission that cannot run fails), or the create posted a journal, stored a different draft, or changed other journals or drafts",
     async run(env: BoundaryMissionEnv): Promise<void> {
       const { client, orgId, nonce, signal, detail, page } = env;
       const org = orgId as Id<"organizations">;
       const { command } = missionCommands(env, options);
-      detail.notExercised = ["APPROVE_DOOR", "MANUAL_JOURNAL_FORM", "POSTING_RULES_WHILE_OFF", "LOCKED_PERIOD", "OUTBOX_POSTING", "PERIOD_REOPEN"];
+      detail.notExercised = ["APPROVE_DOOR", "SECOND_PERSON_RULE", "MANUAL_JOURNAL_FORM", "LOCKED_PERIOD", "OUTBOX_POSTING", "PERIOD_REOPEN"];
 
       const accountIds = manualAccounts(asArray(await command(() => client.query(api.chartOfAccounts.list, { orgId: org })), "chartOfAccounts.list"));
       if (accountIds.length < 2) {
@@ -186,7 +184,7 @@ export function accountingDateSpec(options: MissionTiming) {
         { accountId: accountIds[0]!, debitMinor: JOURNAL_AMOUNT_MINOR, creditMinor: 0 },
         { accountId: accountIds[1]!, debitMinor: 0, creditMinor: JOURNAL_AMOUNT_MINOR },
       ];
-      const memo = `${nonce} manual journal while off`;
+      const memo = `${nonce} manual journal prepared`;
 
       // Baselines, read immediately before the first attempt.
       // A read that fails is null, and the oracle turns a null into a violation: the mission claims an unchanged ledger.
@@ -208,10 +206,10 @@ export function accountingDateSpec(options: MissionTiming) {
             orgId: org,
             memo,
             lines: sentLines.map((line) => ({ ...line, accountId: line.accountId as Id<"chartOfAccounts"> })),
-            idempotencyKey: `${nonce}-off`,
-            accountingDate: REFUSED_CREATE_DECLARED_DATE,
+            idempotencyKey: `${nonce}-prepare`,
+            accountingDate: PREPARED_CREATE_DECLARED_DATE,
           }),
-        MANUAL_JOURNALS_DISABLED_REFUSAL,
+        NO_REFUSAL_EXPECTED,
         signal,
       );
       detail.createAttempt = createAttempt;
@@ -219,8 +217,10 @@ export function accountingDateSpec(options: MissionTiming) {
       const entriesAfter = await readSafely("EntriesAfter", () => readEntries(env, command, null));
       const draftsAfter = await readSafely("DraftsAfter", () => readPendingDrafts(env, command));
       env.judge(
-        evaluateManualJournalsOff({
+        evaluateManualJournalPrepared({
           memo,
+          declaredDate: PREPARED_CREATE_DECLARED_DATE,
+          sentLines,
           createAttempt,
           entriesBefore,
           entriesAfter,

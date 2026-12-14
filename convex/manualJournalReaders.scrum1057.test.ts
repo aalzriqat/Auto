@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 2; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 2, ADR D5: every ledger-versus-sub-ledger reader names the amount manual journals put on its control account
  * (`manualMinor`) and judges only what is left (`residualMinor` = gl - sub - manual). `discrepancyMinor` keeps its meaning.
  * A manual journal is proven by its accounting event (MANUAL_JOURNAL_POSTED, or the JOURNAL_REVERSAL of one), or, for a legacy
@@ -10,7 +8,7 @@
  * that no door can make are seeded with t.run. The organization has opening history so the opening-difference label can appear.
  * Evidence boundary: convex-test only (no Convex runtime limits, no OCC).
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -23,7 +21,6 @@ import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 import type { QueryCtx } from "./_generated/server";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();
