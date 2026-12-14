@@ -145,7 +145,7 @@ Reusable E2E passwords are entered only against the immutable trusted-controller
 
 The resulting browser storage state is then reused by the trusted Playwright controller when driving the candidate frontend with `--no-deps`; candidate code is never given the login passwords or verification code.
 
-The candidate server retains its real Clerk middleware. Instead of deleting middleware or supplying `CLERK_SECRET_KEY`, the trusted controller derives Clerk's public JWT verification key and passes only `CLERK_JWT_KEY` to candidate build/runtime.
+The candidate server retains its real Clerk middleware. Instead of deleting middleware or supplying `CLERK_SECRET_KEY`, the trusted controller derives Clerk's public JWT verification key and passes only `CLERK_JWT_KEY` to candidate build/runtime. When the instance publishes several signing keys (a rotation), the trusted resolver step alone uses `CLERK_SECRET_KEY` and `E2E_LOGIN_USER` to read the kid Clerk currently signs new session tokens with, and emits only that key; the secret never reaches `GITHUB_ENV` or the candidate.
 
 The trusted controller requires a development/test-instance Clerk publishable key before deriving public JWT verification material. Reusable Clerk secrets and E2E passwords exist only in trusted-main steps and are never passed to candidate containers or retyped into candidate DOM.
 

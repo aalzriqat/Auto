@@ -1210,7 +1210,7 @@ describe("SCRUM-350 trusted browser swarm workflow authority", () => {
     const resolverEnv = resolver.env ?? {};
     const resolverRun = String(resolver.run ?? "");
     expect(resolverEnv).toHaveProperty("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY");
-    expect(resolverEnv).not.toHaveProperty("CLERK_SECRET_KEY");
+    expect(resolverEnv).toMatchObject({ CLERK_SECRET_KEY: "${{ secrets.CLERK_SECRET_KEY }}", E2E_LOGIN_USER: "${{ secrets.E2E_LOGIN_USER }}" }); // SCRUM-1131: trusted resolver only
     expect(resolverRun).toContain("pk_test_*");
     expect(resolverRun).not.toContain("sk_test_*");
     expect(resolverRun).toContain("clerkPublicJwtKey.mjs");
