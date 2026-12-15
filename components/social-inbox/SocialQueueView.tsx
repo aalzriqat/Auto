@@ -53,6 +53,15 @@ function buildRowLink(
   return null;
 }
 
+function leadUrl(row: ConversationRow, q: SocialQueue) {
+  if (row.leadId) return "/" + q.activeOrgId + "/leads/" + row.leadId;
+  return q.canCreateLead
+    ? "/" +
+        q.activeOrgId +
+        "/leads?customerId=" +
+        encodeURIComponent(row.customerId)
+    : undefined;
+}
 function Thread({
   row,
   q,
@@ -64,6 +73,7 @@ function Thread({
 }) {
   const { t, locale } = q,
     link = buildRowLink(row);
+  const href = leadUrl(row, q);
   const instagram = row.platform === "instagram";
   return (
     <li className="relative grid items-center gap-1 px-1 py-3 sm:px-3 @[54rem]:grid-cols-[minmax(0,1fr)_minmax(10rem,0.47fr)_auto] @[54rem]:gap-4 hover:bg-muted/40 focus-within:bg-muted/50">
@@ -130,12 +140,20 @@ function Thread({
           </bdi>
           {row.vehicleCount > 1 && "+" + (row.vehicleCount - 1)}
         </span>
-        {row.leadId && (
+        {!row.vehicleCount && q.isManager && (
+          <button
+            className="relative min-h-8 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+            onClick={() => q.setActiveConversation(row, true)}
+          >
+            {t("ChatVehicle")}
+          </button>
+        )}
+        {href && (
           <Link
             className="relative inline-flex min-h-7 items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-            href={`/${q.activeOrgId}/leads/${row.leadId}`}
+            href={href}
           >
-            {t("InboxLead")}
+            {t(row.leadId ? "InboxLead" : "ChatCreateLead")}
             <ChevronRight className="size-3 rtl:rotate-180" />
           </Link>
         )}
@@ -316,6 +334,11 @@ export function SocialQueueView() {
       )}
       <SocialConversationDialog
         conversationKey={q.conversationKey}
+        linkVehicle={q.linkVehicle}
+        leadHref={
+          q.activeConversation ? leadUrl(q.activeConversation, q) : undefined
+        }
+        creatingLead={!q.activeConversation?.leadId}
         recipient={q.activeConversation?.senderDisplayName}
         open={!!q.activeConversation}
         onOpenChange={(open) => !open && q.setActiveConversation(null)}

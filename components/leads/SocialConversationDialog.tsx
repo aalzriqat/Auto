@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {ReplyDestination} from "./ReplyDestination";
 import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
@@ -20,10 +21,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Send, Loader2, MessageCircle, Car, ExternalLink, RefreshCw } from "lucide-react";
 import { getCodedErrorMessage } from "@/lib/errors";
 import { SocialDmReplyBar } from "./SocialDmReplyBar";
-import { SocialVehicleLinker, type VehicleSuggestion } from "./SocialVehicleLinker";
 
 /** Identifies a specific conversation thread in the Social Inbox. */
 export type ConversationKey = {
@@ -33,6 +40,16 @@ export type ConversationKey = {
   conversationPostId: string | null;
 };
 
+type VehicleSuggestion = {
+  source: "message" | "post";
+  detectedDetails: string[];
+  missingDetails: string[];
+  candidates: Array<{
+    vehicleId: Id<"vehicles">;
+    summary: string;
+    status?: string;
+  }>;
+};
 
 interface SocialConversationDialogProps {
   open: boolean;
@@ -43,6 +60,9 @@ interface SocialConversationDialogProps {
    */
   conversationKey?: ConversationKey | null;
   recipient?: string;
+  leadHref?: string;
+  creatingLead?: boolean;
+  linkVehicle?: boolean;
   /**
    * Leads page path: opens all events for this customer across all platforms
    * and threads. Ignored when conversationKey is provided.
@@ -74,7 +94,7 @@ export function SocialConversationDialog({
   open,
   onOpenChange,
   conversationKey,
-  recipient,
+  recipient, leadHref, creatingLead, linkVehicle,
   customerId,
 }: SocialConversationDialogProps) {
   const { activeOrgId } = useOrg();
@@ -249,11 +269,79 @@ export function SocialConversationDialog({
               )}
             </span>
           </DialogTitle>
+          {ck && leadHref && (
+            <Link href={leadHref} className="inline-flex min-h-7 items-center gap-1 self-start text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
+              {t(creatingLead ? "ChatCreateLead" : "InboxLead")} <ExternalLink className="size-3"/>
+            </Link>
+          )}
         </DialogHeader>
 
         {/* Manager-only: vehicle linker */}
         {isManager && anyUnlinked && vehicles && (
-          <SocialVehicleLinker vehicles={vehicles} conversationVehicleId={conversationVehicleId} vehicleSuggestion={vehicleSuggestion} linkingVehicle={linkingVehicle} handleLinkVehicle={handleLinkVehicle} t={t} locale={locale} />
+          <div className="px-4 py-2 bg-muted/40 border-b shrink-0 max-h-[28dvh] overflow-y-auto">
+            <div className="flex items-center gap-2">
+              <Car className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <span className="text-xs text-muted-foreground flex-1">
+                {conversationVehicleId
+                  ? t("VehicleAutoLinked")
+                  : t("LinkVehiclePrompt")}
+              </span>
+              <Select defaultOpen={linkVehicle} dir={locale==="ar"?"rtl":"ltr"} onValueChange={handleLinkVehicle} disabled={linkingVehicle} value={conversationVehicleId ?? ""}>
+                <SelectTrigger aria-label={t("SelectVehicle")} className="h-10 rounded-xl text-xs w-44 shrink-0">
+                  <SelectValue placeholder={t("SelectVehicle")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {vehicles.map((v: Doc<"vehicles">) => (
+                    <SelectItem key={v._id} value={v._id}>
+                      <bdi>{v.year} {v.make} {v.model}</bdi>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {linkingVehicle && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+            </div>
+
+            {!conversationVehicleId && vehicleSuggestion && (
+              <div className="mt-2 ms-5 rounded-md border bg-background/80 px-2.5 py-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="font-medium text-foreground">
+                    {vehicleSuggestion.source === "post"
+                      ? t("VehicleSuggestionFromPost")
+                      : t("VehicleSuggestionFromMessage")}
+                  </span>
+                  {vehicleSuggestion.detectedDetails.length > 0 && (
+                    <span>
+                      {t("VehicleSuggestionDetected")}: {vehicleSuggestion.detectedDetails.join(", ")}
+                    </span>
+                  )}
+                  {vehicleSuggestion.missingDetails.length > 0 && (
+                    <span>
+                      {t("VehicleSuggestionMissing")}: {vehicleSuggestion.missingDetails.join(", ")}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {vehicleSuggestion.candidates.map((candidate) => (
+                    <Button
+                      key={candidate.vehicleId}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      disabled={linkingVehicle}
+                      onClick={() => handleLinkVehicle(candidate.vehicleId)}
+                    >
+                      <Car className="h-3 w-3 me-1" />
+                      {candidate.summary}
+                      {candidate.status && (
+                        <span className="ms-1 text-xs text-muted-foreground">{candidate.status}</span>
+                      )}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* ── Scrollable message area ── */}

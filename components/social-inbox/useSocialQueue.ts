@@ -39,6 +39,8 @@ export function useSocialQueue() {
   const { activeOrgId } = useOrg();
   const { t, locale } = useLanguage();
   const { hasPermission } = usePermissions();
+  const canCreateLead = hasPermission(PERMISSIONS.CREATE_LEADS);
+  const [linkVehicle, setLinkVehicle] = useState(false);
   const isManager = hasPermission(PERMISSIONS.APPROVE_REQUESTS);
 
   // Filters
@@ -218,7 +220,12 @@ export function useSocialQueue() {
     filterNeedsReply,
     setFilterNeedsReply,
     activeConversation,
-    setActiveConversation,
+    canCreateLead,
+    linkVehicle,
+    setActiveConversation(row: ConversationRow | null, link = false) {
+      setLinkVehicle(link);
+      setActiveConversation(row);
+    },
     conversationKey: activeConversation
       ? rowToConversationKey(activeConversation)
       : null,

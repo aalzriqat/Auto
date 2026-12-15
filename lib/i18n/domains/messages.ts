@@ -1,4 +1,6 @@
 export const messagesEn = {
+  ChatCreateLead: "Create lead",
+  ChatVehicle: "Link vehicle",
   ChatSendDM: "Send DM",
   ChatPublic: "Reply publicly",
   ChatEveryone: "Everyone can see your reply.",
@@ -76,6 +78,8 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatCreateLead: "إنشاء عميل محتمل",
+  ChatVehicle: "ربط مركبة",
   ChatSendDM: "إرسال رسالة خاصة",
   ChatPublic: "ردّ علني",
   ChatEveryone: "يمكن للجميع رؤية ردّك.",
