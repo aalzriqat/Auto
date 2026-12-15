@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -45,13 +46,21 @@ export function Money({
   currency = p.code,
   deduction = false,
   minor = false,
+  ledger = false,
 }: {
   p: { locale: MoneyLocale; code: string };
   value?: number | string | null;
   currency?: string;
   deduction?: boolean;
   minor?: boolean;
+  ledger?: boolean;
 }) {
+  if (ledger && value === 0)
+    return (
+      <bdi className="text-slate-500 dark:text-slate-400" aria-label="0">
+        —
+      </bdi>
+    );
   const amount =
     typeof value === "string"
       ? value.trim()
@@ -62,7 +71,15 @@ export function Money({
         : "—";
   if (!amount || amount === "—") return <>—</>;
   return (
-    <bdi dir="ltr" className="inline-block whitespace-nowrap tabular-nums">
+    <bdi
+      dir="ltr"
+      className={
+        "inline-block whitespace-nowrap tabular-nums" +
+        (ledger && deduction
+          ? " font-semibold text-rose-700 dark:text-rose-300"
+          : "")
+      }
+    >
       {deduction && typeof value === "number" && value > 0 && "−"}
       {amount}
       {"\u00a0"}
@@ -113,10 +130,12 @@ export function RunBadge({ status }: { status: Run["status"] }) {
 export function Ledger({
   title,
   columns,
+  footer,
   children,
 }: {
   title: string;
   columns: string[];
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -138,6 +157,7 @@ export function Ledger({
         </TableRow>
       </TableHeader>
       <TableBody>{children}</TableBody>
+      {footer && <TableFooter className="max-md:block">{footer}</TableFooter>}
     </Table>
   );
 }

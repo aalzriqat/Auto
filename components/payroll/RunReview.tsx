@@ -283,16 +283,42 @@ export function RunReview({ p }: { p: Payroll }) {
             aria-label={t("Payslips")}
             role="region"
             className={
-              "md:max-h-[43dvh] md:overflow-auto max-md:[&_tbody>tr]:gap-y-1 max-md:[&_tbody>tr]:py-2 " +
+              "md:[&_td]:!py-1.5 max-md:[&_tfoot_tr]:!py-1 md:max-h-[43dvh] md:overflow-auto max-md:[&_tbody>tr]:gap-y-1 max-md:[&_tbody>tr]:py-2 " +
               (expanded
                 ? ""
                 : paymentReview
-                  ? "max-md:max-h-[36dvh] max-md:overflow-auto max-md:[&_tbody>tr]:grid-cols-[1fr_auto] max-md:[&_tbody>tr]:!py-0 max-md:[&_td:first-child]:col-span-1 max-md:[&_td:not(:first-child):not(:last-child)]:hidden max-md:[&_td:last-child>span]:hidden"
+                  ? "max-md:max-h-[36dvh] max-md:overflow-auto max-md:[&_tbody>tr]:grid-cols-[1fr_auto] max-md:[&_tbody>tr]:!py-0 max-md:[&_td:first-child]:col-span-1 max-md:[&_td:not(:first-child):not(:last-child)]:hidden max-md:[&_tbody_td:last-child>span]:hidden"
                   : "max-md:[&_tbody>tr:nth-child(n+3)]:hidden")
             }
             tabIndex={0}
           >
             <Ledger
+              footer={
+                <TableRow className="font-bold">
+                  <TableCell colSpan={4} className="max-md:!text-start">
+                    <span className="block text-xs font-medium text-muted-foreground">
+                      {t("PayGross")}
+                    </span>
+                    <Money
+                      ledger
+                      p={p}
+                      value={r.totalGross}
+                      currency={r.currency}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <span className="block text-xs font-medium text-muted-foreground">
+                      {t("PayNet")}
+                    </span>
+                    <Money
+                      ledger
+                      p={p}
+                      value={r.totalNet}
+                      currency={r.currency}
+                    />
+                  </TableCell>
+                </TableRow>
+              }
               title={t("Payslips")}
               columns={[
                 "TeamMember",
@@ -313,6 +339,7 @@ export function RunReview({ p }: { p: Payroll }) {
                   <TableCell className="max-md:!text-start">
                     <MobileLabel text={t("Salary")} />
                     <Money
+                      ledger
                       p={p}
                       currency={item.currency}
                       value={item.baseSalary}
@@ -321,6 +348,7 @@ export function RunReview({ p }: { p: Payroll }) {
                   <TableCell>
                     <MobileLabel text={t("Commission")} />
                     <Money
+                      ledger
                       p={p}
                       currency={item.currency}
                       value={item.commission}
@@ -329,6 +357,7 @@ export function RunReview({ p }: { p: Payroll }) {
                   <TableCell className="max-md:!text-start">
                     <MobileLabel text={t("AdvanceDeduction")} />
                     <Money
+                      ledger
                       p={p}
                       currency={item.currency}
                       value={item.advanceDeduction}
@@ -337,7 +366,12 @@ export function RunReview({ p }: { p: Payroll }) {
                   </TableCell>
                   <TableCell className="font-semibold">
                     <MobileLabel text={t("Net")} />
-                    <Money p={p} currency={item.currency} value={item.net} />
+                    <Money
+                      ledger
+                      p={p}
+                      currency={item.currency}
+                      value={item.net}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
