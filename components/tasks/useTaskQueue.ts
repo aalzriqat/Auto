@@ -147,7 +147,18 @@ export function useTaskQueue() {
             taskId,
             status: task.status === "COMPLETED" ? "PENDING" : "COMPLETED",
           });
-          toast.success(t("TaskMarkedStatus"));
+          if (task.status === "COMPLETED") {
+            toast.success(t("QueueReopened"), { description: task.title });
+          } else {
+            toast.success(t("QueueDone"), {
+              description: task.title,
+              duration: 9000,
+              action: {
+                label: t("QueueUndo"),
+                onClick: () => void change({ ...task, status: "COMPLETED" }, "toggle"),
+              },
+            });
+          }
           break;
         case "move":
           if (!date || !Number.isFinite(date.getTime())) {

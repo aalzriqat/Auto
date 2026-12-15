@@ -2,6 +2,9 @@ import { defineBilingualMessages } from "../../defineBilingualMessages";
 
 const salesOperationsMessages = defineBilingualMessages({
   // Tasks
+  QueueUndo: ["Undo", "تراجع"],
+  QueueDone: ["Task completed", "تم إكمال المهمة"],
+  QueueReopened: ["Task reopened", "تمت إعادة فتح المهمة"],
   QueueOpen: ["Open tasks", "المهام المفتوحة"],
   QueueToday: ["Due today", "مستحقة اليوم"],
   QueueLate: ["Overdue", "متأخرة"],

@@ -90,9 +90,13 @@ try {
   assert.doesNotMatch(await p.evaluate(() => window.printed), /Noor/);
   await button(main, "Clear filters").click();
   await button(row, /Complete/).click();
+  const feedback = p.locator("[data-sonner-toast]").filter({ hasText: "Confirm test drive" });
+  await button(feedback, "Undo").click();
+  await p.waitForFunction(() => window.calls.length === 2);
   await button(main.locator('[data-task="t7"]'), /Reopen/).click();
   assert.deepEqual(await calls(), [
     ["tasks:update", { ...ids, status: "COMPLETED" }],
+    ["tasks:update", { ...ids, status: "PENDING" }],
     ["tasks:update", { orgId, taskId: "t7", status: "PENDING" }],
   ]);
   await button(row, "Kareem Haddad").click();
@@ -126,7 +130,7 @@ try {
   });
   await menu("Delete Task");
   await shot("delete");
-  assert.equal((await calls()).length, 4);
+  assert.equal((await calls()).length, 5);
   await close();
   await menu("Delete Task");
   await send("softDelete", ids);

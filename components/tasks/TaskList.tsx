@@ -28,20 +28,20 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
     Toggle = done ? RotateCcw : Check;
   const label = (key: string) => t(key) + " · " + task.title;
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-1 max-xl:col-span-2">
       {q.canEdit && (
         <>
           <Button
             variant="outline"
             size="sm"
-            className="rounded-lg text-indigo-700 dark:text-indigo-300 max-sm:h-9 max-sm:w-9"
+            className="rounded-lg text-indigo-700 dark:text-indigo-300 max-xl:me-auto max-xl:h-10"
             disabled={!!q.busy}
             aria-label={label(done ? "QueueReopen" : "QueueComplete")}
             title={t(done ? "QueueReopen" : "QueueComplete")}
             onClick={() => q.change(task, "toggle")}
           >
             <Toggle />
-            <span className="hidden sm:inline">
+            <span>
               {t(done ? "QueueReopen" : "QueueComplete")}
             </span>
           </Button>
