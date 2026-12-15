@@ -23,6 +23,17 @@ export async function capture(page, url, out, { blind, baseline }) {
           .first()
           .waitFor({ timeout: 5000 });
         await page.evaluate(() => document.fonts.ready);
+        assert(
+          await page.evaluate(
+            (font) =>
+              getComputedStyle(document.body).fontFamily.startsWith(font) &&
+              [...document.fonts].some(
+                (face) => face.family === font && face.status === "loaded",
+              ),
+            language === "ar" ? "Cairo" : "Inter",
+          ),
+          "App font unavailable",
+        );
         await page.waitForTimeout(baseline ? 2000 : 300);
         if (!baseline) {
           assert(

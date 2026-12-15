@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
-  existsSync,
+  readdirSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -131,53 +131,70 @@ const source = Object.keys(bundle.metafile.inputs)
   .filter((file) => /^(app|components|lib|scripts)\/.*\.[jt]sx?$/.test(file))
   .map((file) => originals.get(resolve(file)) ?? readFileSync(file, "utf8"))
   .join("\n");
-writeFileSync(cache + "/sources.tsx", source);
+writeFileSync(cache + "/sources.tsx", source + "\nfont-cairo antialiased");
 const sources = ["../" + cache + "/sources.tsx"];
 const result = await postcss([tailwind()]).process(
   styles + sources.map((s) => '@source "' + s + '";').join("\n"),
   { from },
 );
-let fonts = "";
+// Reuse Next's generated faces, fallback metrics and variable classes.
+const media = resolve(
+  process.env.DASHBOARD_FONTS || "E:/Auto/Auto/.next/static/media",
+);
+const chunks = join(media, "../chunks");
 const files = ["icon.png", "index.html", "app.js", "app.css", "logo.png"];
-for (const [name, file, range] of [
-  ["Inter", "83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2", "U+0000-00FF"],
-  [
-    "Cairo",
-    "9ff27b8a0a8f3dc0-s.p.40_3w74kn95bo.woff2",
-    "U+0600-06FF,U+0750-077F,U+08A0-08FF",
-  ],
-  ["Cairo", "d41831e24743a3c1-s.p.08tn9snzkmifr.woff2", "U+0000-00FF"],
-]) {
-  const src = join(
-    process.env.DASHBOARD_FONTS || "E:/Auto/Auto/.next/static/media",
-    file,
-  );
-  if (!existsSync(src)) {
-    console.warn("Using system font fallback for", name);
-    continue;
-  }
-  copyFileSync(src, join(assets, file));
-  files.push(file);
-  fonts +=
-    "@font-face{font-family:" +
-    name +
-    ';font-weight:200 900;src:url("./' +
-    file +
-    '");unicode-range:' +
-    range +
-    "}";
+const variables = new Map();
+const faces = new Set();
+for (const chunk of readdirSync(chunks).filter((name) =>
+  name.endsWith(".css"),
+)) {
+  const css = readFileSync(join(chunks, chunk), "utf8");
+  if (!css.includes("__variable")) continue;
+  const sheet = postcss.parse(css);
+  sheet.walkRules((rule) => {
+    if (!rule.selector.endsWith("__variable")) return;
+    rule.walkDecls(
+      /^--font-(inter|cairo|ibm-plex-sans-arabic|montserrat|playfair-display)$/,
+      (decl) => {
+        variables.set(decl.prop, rule);
+      },
+    );
+  });
+  sheet.walkAtRules("font-face", (face) => {
+    if (
+      !/font-family:\s*["']?(Cairo|Inter|IBM Plex Sans Arabic|Montserrat|Playfair Display)\b/.test(
+        face.toString(),
+      )
+    )
+      return;
+    faces.add(
+      face.toString().replace(/\.\.\/media\/([\w.-]+\.woff2)/g, (_, file) => {
+        copyFileSync(join(media, file), join(assets, file));
+        files.push(file);
+        return "./" + file;
+      }),
+    );
+  });
 }
+assert.equal(
+  variables.size,
+  5,
+  "Set DASHBOARD_FONTS to an AutoFlow build's static/media directory",
+);
+const body = [...variables.values()]
+  .map((rule) => rule.selector.slice(1))
+  .join(" ");
 writeFileSync(
   join(assets, "app.css"),
-  result.css +
-    fonts +
-    ":root{--font-inter:Inter,Arial,sans-serif;--font-cairo:Cairo,Arial,sans-serif}",
+  result.css + [...faces, ...variables.values()].join("\n"),
 );
 copyFileSync("public/icon.png", join(assets, "icon.png"));
 copyFileSync("public/logo.png", join(assets, "logo.png"));
 writeFileSync(
   join(assets, "index.html"),
-  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoFlow · Sample</title><link rel="stylesheet" href="./app.css"><body class="antialiased"><div id="root"></div><script src="./app.js"></script>',
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoFlow · Sample</title><link rel="stylesheet" href="./app.css"><body class="' +
+    body +
+    ' font-cairo antialiased"><div id="root"></div><script src="./app.js"></script>',
 );
 if (mode === "serve") {
   const types = {
