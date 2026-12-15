@@ -1,0 +1,41 @@
+{
+  "id": "manual-journal-org-currency-a-view-only-finance-reader-can-read",
+  "fingerprint": "97943e756ae8d2679dd73b4aeea0b1edd8d836be5408134502bc88aec44f5fd1",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1143-org-currency-query",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance-view-only",
+        "org": "A"
+      },
+      "action": "manualJournalCurrency.getManualJournalOrgCurrency",
+      "input": {
+        "Current": null
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.currency",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalOrgCurrency.scrum1143.test.ts",
+    "testName": "a view-only finance reader (view:finance, not manage:finance) reads the currency"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

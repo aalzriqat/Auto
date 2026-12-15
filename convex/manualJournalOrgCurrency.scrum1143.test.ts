@@ -74,6 +74,34 @@ describe("SCRUM-1143: getManualJournalOrgCurrency", () => {
     await expect(outsider.query(api.manualJournalCurrency.getManualJournalOrgCurrency, { orgId: w.orgId })).rejects.toThrow(/UNAUTHORIZED/);
   });
 
+  test("a view-only finance reader (view:finance, not manage:finance) reads the currency", async () => {
+    const w = await world("c1143_viewonly");
+    await setCurrency(w, "USD");
+    await w.t.run(async (ctx) => {
+      const roleId = await ctx.db.insert("roles", { orgId: w.orgId, name: "FinanceViewer", permissions: ["view:finance"] });
+      const userId = await ctx.db.insert("users", { clerkId: "c1143_viewonly_reader", email: "viewer@example.com", name: "Viewer" });
+      await ctx.db.insert("memberships", { orgId: w.orgId, userId, roleId });
+    });
+    const viewer = w.t.withIdentity({ subject: "c1143_viewonly_reader", clerkId: "c1143_viewonly_reader" });
+    await expect(viewer.query(api.manualJournalCurrency.getManualJournalOrgCurrency, { orgId: w.orgId })).resolves.toBe("USD");
+  });
+
+  test("each organization reads its own settings row (A is USD, B is AED, no shared default)", async () => {
+    const w = await world("c1143_select");
+    await setCurrency(w, "USD");
+    const orgB = await w.t.run(async (ctx) => {
+      const orgId = await ctx.db.insert("organizations", { name: "Org B", createdAt: Date.now() });
+      await ctx.db.insert("orgSettings", { orgId, currency: "AED", currencySymbol: "AED", enabledPaymentTypes: ["CASH"] });
+      const roleId = await ctx.db.insert("roles", { orgId, name: "Finance", permissions: ["view:finance"] });
+      const userId = await ctx.db.insert("users", { clerkId: "c1143_select_b", email: "b@example.com", name: "B reader" });
+      await ctx.db.insert("memberships", { orgId, userId, roleId });
+      return orgId;
+    });
+    const readerB = w.t.withIdentity({ subject: "c1143_select_b", clerkId: "c1143_select_b" });
+    expect(await read(w)).toBe("USD");
+    await expect(readerB.query(api.manualJournalCurrency.getManualJournalOrgCurrency, { orgId: orgB })).resolves.toBe("AED");
+  });
+
   test("parity: the screen's value equals what the server resolves for an unrestricted journal", async () => {
     const w = await world("c1143_parity");
     for (const currency of ["JOD", "USD", "AED", null] as const) {
