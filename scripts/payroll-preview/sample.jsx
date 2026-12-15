@@ -7,6 +7,8 @@ const { params } = base;
 const state = params.get("state"),
   empty = state === "empty",
   ar = params.get("lang") === "ar";
+const slip = params.get("slip");
+const runId = slip ? "j97k2gp4tn7cqx1h89ev3mf5ys" : "r0";
 const names = ar
   ? ["ليان خليل", "عمر حسن", "سمر علي", "يزن عمر", "نور الخطيب", "خالد مراد"]
   : [
@@ -17,7 +19,11 @@ const names = ar
       "Noor Khatib",
       "Khaled Murad",
     ];
-const members = names.map((userName, i) => ({ userName, userId: "u" + i }));
+const members = names.map((userName, i) => ({
+  userName,
+  userId: "u" + i,
+  roleName: ar ? "مندوب مبيعات" : "Sales representative",
+}));
 const items = [
   [1200, 350, 100, 1450],
   [900, 225, 0, 1125],
@@ -27,6 +33,12 @@ const items = [
   [800, 125, 0, 925],
 ].map(([baseSalary, commission, advanceDeduction, net], i) => ({
   ...members[i],
+  orgId: slip === "outsider" ? "other" : "sample",
+  runId: slip === "wrong-run" ? "other" : runId,
+  currency: "JOD",
+  gross: slip === "probe" ? 891.234 : [1550, 1125, 850, 1050, 950, 925][i],
+  otherEarningsMinor: slip === "probe" ? 1234 : 0,
+  otherDeductionMinor: slip === "probe" ? 2345 : 0,
   _id: "p" + i,
   baseSalary,
   commission,
@@ -36,11 +48,13 @@ const items = [
 const runs = [
   [
     12,
-    state === "approved"
-      ? "APPROVED"
-      : state === "drift"
-        ? "NEEDS_REAPPROVAL"
-        : "DRAFT",
+    state === "paid"
+      ? "PAID"
+      : state === "approved"
+        ? "APPROVED"
+        : state === "drift"
+          ? "NEEDS_REAPPROVAL"
+          : "DRAFT",
     6450,
     6300,
   ],
@@ -50,7 +64,16 @@ const runs = [
   [8, "CANCELLED", 5800, 5700],
   [8, "PAID", 6025, 5925],
 ].map(([periodMonth, status, totalGross, totalNet], i) => ({
-  _id: "r" + i,
+  _id: i === 0 ? runId : "r" + i,
+  orgId: slip === "foreign" ? "other" : "sample",
+  currency: "JOD",
+  ...(status === "PAID"
+    ? {
+        paidAt: Date.UTC(2026, 11, 31, 12),
+        paidMethod: "BANK_TRANSFER",
+        paidBankAccountId: "bank1",
+      }
+    : {}),
   periodMonth,
   periodYear: 2026,
   status,
@@ -65,11 +88,34 @@ export function useQuery(ref, args) {
   if (name === "payroll:listRuns" && state === "error")
     throw Error("Sample outage");
   if (state === "loading" && name.startsWith("payroll:")) return;
+  if (slip && name === "orgSettings:get")
+    return params.get("role") === "reader"
+      ? null
+      : {
+          orgId: "sample",
+          currency: "JOD",
+          currencySymbol: "د.أ",
+          legalCompanyName: ar
+            ? "شركة بلوم لتجارة السيارات"
+            : "Bloom Automotive Trading LLC",
+          dealershipName: ar ? "بلوم للسيارات" : "Bloom Cars",
+          dealershipAddress: ar
+            ? "شارع مكة، عمّان، الأردن"
+            : "Mecca Street, Amman, Jordan",
+          dealershipPhone: "+962 6 555 0100",
+        };
+  if (slip && name === "orgSettings:getLogoUrl")
+    return params.get("role") === "reader"
+      ? null
+      : "data:image/svg+xml," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="16" fill="#172554"/><path fill="#5eead4" d="M13 14Q51 12 31 31Q12 51 13 14M51 50Q13 52 33 33Q52 13 51 50"/><path fill="white" d="M51 14Q52 32 34 30Q32 12 51 14M13 50Q12 32 30 34Q32 52 13 50"/></svg>',
+          );
   switch (name) {
     case "payroll:listRuns":
       return empty ? [] : runs;
     case "payroll:listRunItems":
-      return args.runId === "r0" ? items : [];
+      return args.runId === runId ? items : [];
     case "payroll:listCompensation":
       return empty
         ? []
