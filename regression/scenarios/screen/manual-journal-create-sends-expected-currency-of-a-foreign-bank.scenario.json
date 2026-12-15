@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-create-sends-expected-currency-of-a-foreign-bank",
-  "fingerprint": "c56dac406657945b453d4a07c5f51abc92f55404d70c45f5037fc98cd6a044ec",
+  "fingerprint": "44e7d21b966bb835ef6e1c72c26a297df932fd75bd51f95326e106c9339bc3f1",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -15,7 +15,7 @@
         "role": "finance",
         "org": "A"
       },
-      "action": "manualJournalTab.createOnUsdBankLine",
+      "action": "manualJournalTab.pickUsdBankThenEnterAmount",
       "input": {
         "renderer": "jsdom",
         "orgCurrency": "JOD",
@@ -26,8 +26,16 @@
   ],
   "expected": [
     {
+      "observable": "step1.driftNoteShown",
+      "value": false
+    },
+    {
       "observable": "step1.expectedCurrencySent",
       "value": "USD"
+    },
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 700
     }
   ],
   "rulings": [
@@ -38,6 +46,6 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
-    "testName": "a USD bank on a bank-control line sends USD in a JOD organization"
+    "testName": "a USD bank picked before the amounts are typed sends USD with no drift notice"
   }
 }
