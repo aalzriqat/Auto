@@ -28,7 +28,7 @@ import { localizedAccountName } from "./journalEntryDisplay";
 import { useManualJournalLookups } from "./useManualJournalLookups";
 import { dateInputToUtcMs } from "@/lib/dateInput";
 import { getLocalizedErrorMessage } from "@/lib/errors";
-import { interpolate } from "@/lib/i18n/interpolate";
+import { CurrencyDriftNotice, useEnteredCurrency } from "./manualJournalCurrencyDrift";
 
 const BANK_CONTROL_KEY = "BANK_ACCOUNT";
 
@@ -98,21 +98,8 @@ export function ManualJournalCreateDialog() {
     // The organization's real currency or null: never a guess (useCurrency would assume JOD for a role without view:settings).
     orgCurrency: lookups.orgCurrency,
   });
-  // The amounts keep the currency they were entered in. It is recorded once amounts exist and the journal's currency is
-  // settled (every line has its account, and its bank on a bank-control line), and forgotten when every amount is
-  // cleared. If the live resolution later differs (an account's restriction or the organization currency changed under
-  // the open form, or the user changed an account), the typed text would silently be re-read in the new currency's scale:
-  // Submit is blocked until the user confirms the amounts in the new currency or clears them. React's documented
-  // "adjust state while rendering" pattern, guarded so it settles in one extra render.
-  const [enteredCurrency, setEnteredCurrency] = useState<string | null>(null);
-  const anyAmountTyped = watchLines.some((l) => String(l?.amount ?? "").trim() !== "");
-  const currencySettled = watchLines.every((l) => {
-    const account = accountsById.get(l?.accountId ?? "");
-    return !!account && (account.systemKey !== BANK_CONTROL_KEY || !!l?.bankAccountId);
-  });
-  if (!anyAmountTyped && enteredCurrency !== null) setEnteredCurrency(null);
-  else if (anyAmountTyped && enteredCurrency === null && resolution.ok && currencySettled) setEnteredCurrency(resolution.currency);
-  const currencyDrifted = anyAmountTyped && enteredCurrency !== null && resolution.ok && resolution.currency !== enteredCurrency;
+  // The amounts keep the currency they were entered in (manualJournalCurrencyDrift.tsx).
+  const drift = useEnteredCurrency({ lines: watchLines, accountsById, resolution });
   const journalCurrency = resolution.ok ? resolution.currency : (lookups.orgCurrency ?? "");
   const scale = resolution.ok ? resolution.scale : 0;
   const currencyError = resolution.ok
@@ -148,7 +135,7 @@ export function ManualJournalCreateDialog() {
     total.ok && resolution.ok ? formatMinorExact(total.minor, scale, journalCurrency, isRtl ? "ar" : "en-US") : "-";
 
   function resetForm() {
-    setEnteredCurrency(null);
+    drift.forget();
     form.reset({ memo: "", accountingDate: "", lines: [emptyLine(), emptyLine()] });
   }
 
@@ -156,7 +143,7 @@ export function ManualJournalCreateDialog() {
     if (!activeOrgId) return;
     if (!resolution.ok) return;
     // Never send amounts scaled in a currency other than the one they were entered in.
-    if (currencyDrifted) return;
+    if (drift.drifted) return;
     if (!balanced) {
       toast.error(t("JournalOutOfBalance"));
       return;
@@ -426,27 +413,10 @@ export function ManualJournalCreateDialog() {
               currencyError={currencyError}
             />
 
-            {currencyDrifted && resolution.ok && enteredCurrency !== null && (
-              <div
-                role="alert"
-                data-testid="manual-journal-currency-drift"
-                className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
-              >
-                <p>{interpolate(t("ManualJournalCurrencyDrifted"), { from: enteredCurrency, to: resolution.currency })}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="manual-journal-currency-drift-confirm"
-                  onClick={() => setEnteredCurrency(resolution.currency)}
-                >
-                  {interpolate(t("ManualJournalCurrencyDriftConfirm"), { currency: resolution.currency })}
-                </Button>
-              </div>
-            )}
+            <CurrencyDriftNotice drift={drift} resolution={resolution} t={t} />
 
             <DialogFooter>
-              <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok || currencyDrifted} className="gap-2">
+              <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok || drift.drifted} className="gap-2">
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {t("SubmitForApproval")}
               </Button>
