@@ -14,6 +14,8 @@ const salesOperationsMessages = defineBilingualMessages({
   QueueDue: ["Due", "الاستحقاق"],
   QueueCustomer: ["Customer", "العميل"],
   QueueRemoveFilter: ["Remove filter", "إزالة التصفية"],
+  QueueEmail: ["Email", "إرسال بريد"],
+  QueueContact: ["Contact", "تواصل"],
   QueueOpen: ["Open tasks", "المهام المفتوحة"],
   QueueToday: ["Due today", "مستحقة اليوم"],
   QueueLate: ["Overdue", "متأخرة"],

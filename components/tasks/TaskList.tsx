@@ -112,40 +112,54 @@ function Customer({ q, task }: { q: Queue; task: Task }) {
           ? Phone
           : UserRound;
   const name = task.customerName;
-  const content = (
-    <>
-      <span className="sr-only">{q.t("QueueCustomer")}</span>
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <span className="flex flex-wrap gap-x-2 xl:flex-col">
-        <bdi>{name || q.t("QueueGeneral")}</bdi>
-        {method && (
-          <span className="text-xs text-muted-foreground">
-            {q.t(
-              method === "PHONE"
-                ? "Phone"
-                : method === "EMAIL"
-                  ? "Email"
-                  : "Fax",
-            )}
-          </span>
-        )}
+  const label =
+    method === "PHONE"
+      ? q.t("Call")
+      : method === "EMAIL"
+        ? q.t("QueueEmail")
+        : method === "FAX"
+          ? q.t("Fax")
+          : q.t("QueueContact");
+  if (!q.canContact || !name || !task.customerId) {
+    return (
+      <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Icon className="size-4 shrink-0" />
+        <span>
+          <bdi>{name || q.t("QueueGeneral")}</bdi>
+          {method && (
+            <span className="ms-1 text-xs">
+              {q.t(
+                method === "PHONE"
+                  ? "Phone"
+                  : method === "EMAIL"
+                    ? "Email"
+                    : "Fax",
+              )}
+            </span>
+          )}
+        </span>
       </span>
-    </>
-  );
-  return q.canContact && name && task.customerId ? (
+    );
+  }
+  // The task list carries only the customer ID and display name. Contact
+  // addresses are available inside the permission-guarded details dialog.
+  return (
     <button
       type="button"
+      aria-haspopup="dialog"
+      aria-label={[label, name, q.t("CustomerDetails")].join(" · ")}
       onClick={() => q.select({ kind: "customer", task })}
-      className="flex min-h-9 min-w-0 items-center gap-1.5 rounded-md text-start text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+      className="group flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 rounded-md text-start text-sm font-medium xl:flex-col xl:items-start"
     >
-      {content}
+      <bdi>{name}</bdi>
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 underline underline-offset-2 group-hover:decoration-2 dark:text-indigo-300">
+        <Icon className="size-3.5 shrink-0" />
+        {label}
+      </span>
     </button>
-  ) : (
-    <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-      {content}
-    </span>
   );
 }
+
 const columns =
   "xl:grid-cols-[7rem_minmax(0,1.9fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_17rem] xl:gap-3";
 

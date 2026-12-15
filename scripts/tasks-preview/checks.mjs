@@ -125,7 +125,12 @@ try {
     ["tasks:update", { ...ids, status: "PENDING" }],
     ["tasks:update", { orgId, taskId: "t7", status: "PENDING" }],
   ]);
-  assert.match(await button(row, /Kareem Haddad/).innerText(), /Phone/);
+  assert.match(await button(row, /Call.*Kareem Haddad/).innerText(), /Call/);
+  await button(main, /Email.*Tala Hussein/)
+    .first()
+    .click();
+  await dialog.locator('a[href^="mailto:"]').waitFor();
+  await close();
   await button(row, /Kareem Haddad/).click();
   await shot("customer");
   assert.equal(
