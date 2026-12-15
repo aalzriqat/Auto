@@ -216,7 +216,9 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
               {p.runItems?.map((i) => (
                 <li key={i._id} className="flex justify-between gap-2 py-1.5">
                   <bdi>{i.userName}</bdi>
-                  <Money p={p} value={i.net} currency={i.currency} />
+                  <strong>
+                    <Money p={p} value={i.net} currency={i.currency} />
+                  </strong>
                 </li>
               ))}
             </ul>
@@ -392,7 +394,7 @@ export function RunReview({ p }: { p: Payroll }) {
                       deduction
                     />
                   </TableCell>
-                  <TableCell className="font-semibold">
+                  <TableCell className="font-bold">
                     <MobileLabel text={t("Net")} />
                     <Money
                       ledger

@@ -57,9 +57,7 @@ export function Money({
 }) {
   if (ledger && value === 0)
     return (
-      <bdi className="text-slate-500 dark:text-slate-400" aria-label="0">
-        —
-      </bdi>
+      <bdi className="tabular-nums text-slate-500 dark:text-slate-400">0</bdi>
     );
   const amount =
     typeof value === "string"

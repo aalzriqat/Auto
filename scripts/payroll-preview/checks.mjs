@@ -65,6 +65,17 @@ try {
   await main.locator("[data-open-run]").click();
   const slips = dialog.locator("tbody tr:visible");
   assert.equal(await slips.count(), 2);
+  assert.equal(
+    await slips.nth(1).locator("td").nth(3).locator("bdi").innerText(),
+    "0",
+  );
+  assert.ok(
+    await slips
+      .first()
+      .locator("td")
+      .last()
+      .evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 700),
+  );
   await button(dialog, "Show all 6 payslips").click();
   assert.equal(await slips.count(), 6);
   await slips.last().scrollIntoViewIfNeeded();
