@@ -48,7 +48,12 @@ export const payrollEn = {
   PaySearch: "Find a team member",
   PayNoMatch: "No matching team members.",
   PayAmount: "Advance amount",
-  PayConfirmCancel: "Cancel this payroll run?",
+  PayConfirmCancel:
+    "Confirm cancellation to close this draft and free the month for a new run. Nothing is posted.",
+  PayApproveEffect:
+    "Confirm approval to recheck pay, accrue amounts owed and lock the run against cancellation. No payment is recorded.",
+  PayAgainEffect:
+    "Confirm re-approval to update the authorized amounts using current commissions and advances.",
   PayDisburse: "Record this advance?",
   PayDetail: "Run details",
   PayRepayment: "Repayment amount",
@@ -148,7 +153,12 @@ export const payrollAr = {
   PaySearch: "البحث عن عضو في الفريق",
   PayNoMatch: "لا يوجد أعضاء مطابقون.",
   PayAmount: "قيمة السلفة",
-  PayConfirmCancel: "هل تريد إلغاء دورة الرواتب هذه؟",
+  PayConfirmCancel:
+    "تأكيد الإلغاء يُغلق المسودة ويتيح إنشاء دورة جديدة للشهر دون تسجيل قيود.",
+  PayApproveEffect:
+    "تأكيد الاعتماد يعيد التحقق من الرواتب ويسجّل المستحقات ويمنع إلغاء الدورة. لا تُسجّل دفعة.",
+  PayAgainEffect:
+    "تأكيد إعادة الاعتماد يحدّث المبالغ المعتمدة وفق العمولات والسلف الحالية.",
   PayDisburse: "هل تريد تسجيل هذه السلفة؟",
   PayDetail: "تفاصيل الدورة",
   PayRepayment: "مبلغ السداد",

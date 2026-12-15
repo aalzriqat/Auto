@@ -96,25 +96,43 @@ function Actions({ p, r }: { p: Payroll; r: Run }) {
   );
   if (!p.canManage || r.status === "PAID" || r.status === "CANCELLED")
     return null;
-  return (
-    <div className="flex flex-wrap items-end justify-end gap-3 border-t pt-4 max-sm:[&>*]:w-full">
-      {r.status === "DRAFT" && (
-        <Confirm action={t("PayCancel")} danger onConfirm={() => p.cancel(id)}>
-          <p>{t("PayConfirmCancel")}</p>
-          {summary}
-        </Confirm>
-      )}
-      {(r.status === "DRAFT" || r.status === "NEEDS_REAPPROVAL") && (
-        <Confirm
-          action={t(r.status === "DRAFT" ? "Approve" : "Reapprove")}
-          onConfirm={() => p.approve(id)}
-        >
-          {summary}
+  if (r.status === "DRAFT" || r.status === "NEEDS_REAPPROVAL")
+    return (
+      <div className="grid gap-4 border-t pt-4 text-sm text-muted-foreground sm:grid-cols-[1fr_1.45fr]">
+        {r.status === "DRAFT" && (
+          <div className="flex flex-col items-start justify-between gap-2 max-sm:order-last max-sm:border-t max-sm:pt-3 sm:border-e sm:pe-4">
+            <p>{t("PayConfirmCancel")}</p>
+            <Confirm
+              action={t("PayCancel")}
+              danger
+              onConfirm={() => p.cancel(id)}
+            >
+              <p>{t("PayConfirmCancel")}</p>
+              {summary}
+            </Confirm>
+          </div>
+        )}
+        <div className="flex flex-col gap-2 sm:items-end sm:text-end sm:only:col-span-2">
           <p>
-            {t("PayGross")} · <Money p={p} value={r.totalGross} />
+            {t(r.status === "DRAFT" ? "PayApproveEffect" : "PayAgainEffect")}
           </p>
-        </Confirm>
-      )}
+          <Confirm
+            action={t(r.status === "DRAFT" ? "Approve" : "Reapprove")}
+            onConfirm={() => p.approve(id)}
+          >
+            <p>
+              {t(r.status === "DRAFT" ? "PayApproveEffect" : "PayAgainEffect")}
+            </p>
+            {summary}
+            <p>
+              {t("PayGross")} · <Money p={p} value={r.totalGross} />
+            </p>
+          </Confirm>
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-end justify-end gap-2 border-t pt-3 sm:gap-3 max-sm:[&>*]:w-full">
       {r.status === "APPROVED" && (
         <>
           <PaymentFields {...payment} />
