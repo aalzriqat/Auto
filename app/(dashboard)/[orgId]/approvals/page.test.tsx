@@ -6,7 +6,7 @@
  * deposit queue they came for.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within, fireEvent } from "@testing-library/react";
 import { DEFAULT_ROLE_TEMPLATES } from "@/convex/utils/permissions";
 
 const stubs = vi.hoisted(() => ({
@@ -46,7 +46,7 @@ vi.mock("convex/react", async () => {
       if (!stubs.permissions.includes("approve:requests")) throw new Error("Forbidden: approve:requests");
       const value = stubs.queryResults.get(name);
       if (typeof value === "function") return (value as (a: unknown) => unknown)(args);
-      return value ?? stubs.firstPageLoading;
+      return value ?? { ...stubs.firstPageLoading, status: "Exhausted" };
     },
     useMutation: () => async () => null,
   };
@@ -126,7 +126,7 @@ describe("ApprovalsPage: customer-credit refund approval queue (SCRUM-831)", () 
     expect(stubs.queryArgs.get(QUEUE)).toEqual({ orgId: "org1" });
     expect(stubs.queryOptions.get(QUEUE)).toEqual({ initialNumItems: 25 });
     expect(stubs.queryArgs.has("retainedCreditRefunds:listRetainedCreditRefundRequests")).toBe(false);
-    expect(screen.getByTestId("refund-approval-queue")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("review-refund-r1"));
     expect(screen.getAllByTestId("refund-approval-row")).toHaveLength(1);
     expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
@@ -140,13 +140,15 @@ describe("ApprovalsPage: customer-credit refund approval queue (SCRUM-831)", () 
     render(<ApprovalsPage />);
     // Not mounted at all, so the narrow read is never even asked of them.
     expect(stubs.queryArgs.has(QUEUE)).toBe(false);
-    expect(screen.queryByTestId("refund-approval-queue")).toBeNull();
+    expect(screen.queryByTestId("refund-approval-row")).toBeNull();
     expect(screen.queryByTestId("refund-approval-loading")).toBeNull();
   });
 
   test("a refused queue read degrades to its own alert instead of taking the page down", () => {
     stubs.permissions = ["approve:requests"];
-    stubs.queryResults.set("approvals:listPendingApprovals", []);
+    stubs.queryResults.set("approvals:listPendingApprovals", [
+      { _id: "price1", vehicleId: "v1", vehicleMakeModel: "Camry", requestedProfit: 400, minimumProfit: 500 },
+    ]);
     const original = console.error;
     console.error = () => undefined;
     try {
@@ -157,7 +159,8 @@ describe("ApprovalsPage: customer-credit refund approval queue (SCRUM-831)", () 
     }
     expect(screen.getByRole("alert").textContent).toBe("RetainedCreditRefundsLoadFailed");
     // The rest of the page is unaffected.
-    expect(screen.getByText("NoPendingApprovals")).toBeTruthy();
+    expect(screen.getByTestId("approval-card").textContent).toContain("Camry");
+    expect(screen.queryByText("NoPendingApprovals")).toBeNull();
   });
 });
 
@@ -170,7 +173,7 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
     decisionMode: "MAY_DECIDE", approvalAvailable: true,
   };
 
-  test("the default MANAGER (approve:requests) is shown the pending balance approvals, newest page first", () => {
+  test("the default MANAGER (approve:requests) is shown the pending balance approvals, and can review its decision controls", () => {
     stubs.permissions = permissionsOf("MANAGER");
     stubs.queryResults.set(QUEUE, { results: [pending], status: "Exhausted", loadMore: () => undefined });
     stubs.queryResults.set("approvals:listPendingApprovals", []);
@@ -179,11 +182,12 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
 
     expect(stubs.queryArgs.get(QUEUE)).toEqual({ orgId: "org1" });
     expect(stubs.queryOptions.get(QUEUE)).toEqual({ initialNumItems: 25 });
-    const queue = screen.getByTestId("cash-balance-approval-queue");
+    const queue = screen.getByTestId("cash-balance-approval-row");
+    fireEvent.click(screen.getByTestId("review-balance-cba1"));
     expect(screen.getAllByTestId("cash-balance-approval-row")).toHaveLength(1);
     expect(queue.textContent).toContain("Layla Haddad");
-    expect((screen.getByRole("button", { name: "CashBalanceApprove" }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "CashBalanceReject" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   test("an impersonated session sees the request but no decision buttons, with the reason why", () => {
@@ -204,7 +208,7 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
     stubs.queryResults.set(QUEUE, { results: [], status: "Exhausted", loadMore: () => undefined });
     stubs.queryResults.set("approvals:listPendingApprovals", []);
     render(<ApprovalsPage />);
-    expect(screen.getByText("CashBalanceQueueEmpty")).toBeTruthy();
+    expect(screen.getByText("NoPendingApprovals")).toBeTruthy();
     expect(screen.queryByTestId("cash-balance-approval-row")).toBeNull();
   });
 
@@ -212,13 +216,15 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
     stubs.permissions = permissionsOf("ACCOUNTANT");
     render(<ApprovalsPage />);
     expect(stubs.queryArgs.has(QUEUE)).toBe(false);
-    expect(screen.queryByTestId("cash-balance-approval-queue")).toBeNull();
+    expect(screen.queryByTestId("cash-balance-approval-row")).toBeNull();
     expect(screen.queryByTestId("cash-balance-approval-loading")).toBeNull();
   });
 
   test("a refused queue read degrades to its own alert instead of taking the page down", () => {
     stubs.permissions = ["approve:requests"];
-    stubs.queryResults.set("approvals:listPendingApprovals", []);
+    stubs.queryResults.set("approvals:listPendingApprovals", [
+      { _id: "price1", vehicleId: "v1", vehicleMakeModel: "Camry", requestedProfit: 400, minimumProfit: 500 },
+    ]);
     const original = console.error;
     console.error = () => undefined;
     try {
@@ -229,6 +235,7 @@ describe("ApprovalsPage: cash unpaid-balance approval queue (SCRUM-968)", () => 
     }
     const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent);
     expect(alerts).toContain("CashBalanceQueueLoadFailed");
-    expect(screen.getByText("NoPendingApprovals")).toBeTruthy();
+    expect(screen.getByTestId("approval-card").textContent).toContain("Camry");
+    expect(screen.queryByText("NoPendingApprovals")).toBeNull();
   });
 });
