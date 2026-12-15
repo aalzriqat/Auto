@@ -1,5 +1,6 @@
 "use client";
 
+import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { Lock, CheckCheck } from "lucide-react";
@@ -26,20 +27,47 @@ const COLLAPSED_COUNT = 3;
  * the conversation from the lead itself. Nothing here is editable — these are
  * the customer's own words, and there is no mutation behind the query.
  */
-export function LeadCustomerMessages({ orgId, leadId,showEmpty }: LeadCustomerMessagesProps & {showEmpty?:boolean}) {
+export function LeadCustomerMessages({
+  orgId,
+  leadId,
+}: LeadCustomerMessagesProps) {
+  const data = useQuery(api.leads.customerMessages, { orgId, leadId });
+  return <CustomerMessageList data={data} />;
+}
+export function CustomerMessageList({
+  data,
+  showEmpty,
+  target,
+}: {
+  data: FunctionReturnType<typeof api.leads.customerMessages> | undefined;
+  showEmpty?: boolean;
+  target?: string;
+}) {
   const { t, locale } = useLanguage();
   const [expanded, setExpanded] = useState(false);
 
-  const data = useQuery(api.leads.customerMessages, { orgId, leadId });
-
   if (data === undefined) {
-    return <div className="h-16 rounded-md bg-muted animate-pulse" aria-busy="true" />;
+    return (
+      <div
+        className="h-16 rounded-md bg-muted animate-pulse"
+        aria-busy="true"
+      />
+    );
   }
 
   // Not every lead comes from social — a walk-in has nothing to show here.
-  if (!data?.messages?.length) return showEmpty?<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("LeadNoMessages")}</p>:null;
+  if (!data?.messages?.length)
+    return showEmpty ? (
+      <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        {t("LeadNoMessages")}
+      </p>
+    ) : null;
 
-  const shown = expanded ? data.messages : data.messages.slice(0, COLLAPSED_COUNT);
+  const shown = expanded
+    ? data.messages
+    : data.messages.filter(
+        (message, index) => index < COLLAPSED_COUNT || message.id === target,
+      );
   const hiddenCount = data.total - shown.length;
 
   const formatTimestamp = (ts: number) =>
@@ -70,9 +98,15 @@ export function LeadCustomerMessages({ orgId, leadId,showEmpty }: LeadCustomerMe
       <ul className="divide-y">
         {shown.map((message) => {
           // lucide dropped its brand icons, so the platform is named in text.
-          const platformLabel = message.platform === "instagram" ? "Instagram" : "Facebook";
+          const platformLabel =
+            message.platform === "instagram" ? "Instagram" : "Facebook";
           return (
-            <li key={message.id} className="px-3 py-2">
+            <li
+              key={message.id}
+              tabIndex={message.id === target ? -1 : undefined}
+              id={message.id === target ? "lead-reply-target" : undefined}
+              className="scroll-mt-24 px-3 py-2 target:bg-indigo-500/10 target:ring-2 target:ring-inset target:ring-indigo-500"
+            >
               <div className="flex items-center gap-1.5 flex-wrap text-xs text-muted-foreground">
                 <span className="font-medium">{platformLabel}</span>
                 <span aria-hidden="true">·</span>
@@ -90,7 +124,12 @@ export function LeadCustomerMessages({ orgId, leadId,showEmpty }: LeadCustomerMe
                   </span>
                 )}
               </div>
-              <p dir="auto" className="text-sm mt-1 break-words whitespace-pre-wrap">{message.text}</p>
+              <p
+                dir="auto"
+                className="text-sm mt-1 break-words whitespace-pre-wrap"
+              >
+                {message.text}
+              </p>
             </li>
           );
         })}
@@ -107,7 +146,7 @@ export function LeadCustomerMessages({ orgId, leadId,showEmpty }: LeadCustomerMe
           >
             {(t("ShowAllMessages") || "Show all {count}").replace(
               "{count}",
-              String(data.total)
+              String(data.total),
             )}
           </Button>
         </div>

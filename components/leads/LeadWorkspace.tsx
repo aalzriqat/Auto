@@ -45,7 +45,7 @@ import { LeadBoundary } from "./LeadBoundary";
 import { SocialConversationDialog } from "./SocialConversationDialog";
 import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import { LeadActivityTrail } from "@/components/leads/LeadActivityTrail";
-import { LeadCustomerMessages } from "@/components/leads/LeadCustomerMessages";
+import { CustomerMessageList } from "@/components/leads/LeadCustomerMessages";
 import { LeadDialog } from "@/components/leads/LeadDialog";
 
 interface LeadWorkspaceProps {
@@ -102,6 +102,13 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
     api.leads.get,
     activeOrgId ? { orgId: activeOrgId, leadId } : "skip",
   );
+  const messages = useQuery(
+    api.leads.customerMessages,
+    activeOrgId && lead ? { orgId: activeOrgId, leadId: lead._id } : "skip",
+  );
+  const latest = messages?.messages?.find(
+    (message) => !message.manualRepliedAt,
+  );
   const relations = useQuery(
     api.customers.getRelations,
     activeOrgId && lead?.customerId && canViewCustomers
@@ -113,6 +120,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
     () => relations?.tasks?.filter((task) => task.leadId === leadId) ?? [],
     [leadId, relations],
   );
+  const nextTask = leadTasks
+    .filter((task) => task.status === "PENDING")
+    .sort((x, y) => x.dueDate - y.dueDate)[0];
   const leadQuotes = useMemo(
     () => relations?.quotes?.filter((quote) => quote.leadId === leadId) ?? [],
     [leadId, relations],
@@ -206,7 +216,8 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
         )}
         {canCreateQuote && vehicle && (
           <Button
-            title={t("LeadWizardHint")} className="rounded-xl h-10 bg-indigo-600 text-white hover:bg-indigo-700"
+            title={t("LeadWizardHint")}
+            className="rounded-xl h-10 bg-indigo-600 text-white hover:bg-indigo-700"
             size="sm"
             onClick={() =>
               router.push(
@@ -235,7 +246,18 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                 )}
               </p>
               <h2 className="mt-1 text-lg font-semibold">
-                {t(NEXT_ACTION_TRANSLATION_KEYS[lead.stage])}
+                {messages === undefined ? (
+                  t("Loading")
+                ) : messages?.unansweredCount ? (
+                  <a
+                    className="underline decoration-teal-300 underline-offset-4"
+                    href={latest ? "#lead-reply-target" : "#lead-messages"}
+                  >
+                    {t(latest ? "LeadReplyNext" : "LeadReviewMessages")}
+                  </a>
+                ) : (
+                  t(NEXT_ACTION_TRANSLATION_KEYS[lead.stage])
+                )}
               </h2>
             </div>
           </div>
@@ -284,11 +306,39 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           ))}
         </dl>
       </OverviewPanel>
+      {canViewCustomers && nextTask && (
+        <div className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2 text-sm lg:hidden">
+          <CheckSquare className="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
+          <div>
+            <p className="text-xs text-muted-foreground">
+              {t("LeadTaskNext")} ·{" "}
+              <span
+                className={
+                  nextTask.dueDate < currentTime ? "text-destructive" : ""
+                }
+              >
+                {new Date(nextTask.dueDate).toLocaleString(localeCode, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                  hour12: false,
+                  numberingSystem: "latn",
+                })}
+              </span>
+            </p>
+            <p className="font-semibold">{nextTask.title}</p>
+          </div>
+        </div>
+      )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           <OverviewPanel className="gap-3 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">{t("Messages")}</h2>
+              <h2
+                id="lead-messages"
+                className="scroll-mt-24 text-lg font-semibold"
+              >
+                {t("Messages")}
+              </h2>
               {social && (
                 <Button
                   size="sm"
@@ -301,9 +351,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
               )}
             </div>
             <LeadBoundary>
-              <LeadCustomerMessages
-                orgId={activeOrgId}
-                leadId={lead._id}
+              <CustomerMessageList
+                data={messages}
+                target={latest?.id}
                 showEmpty
               />
             </LeadBoundary>
