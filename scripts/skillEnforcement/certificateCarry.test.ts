@@ -283,6 +283,20 @@ describe("certificate carry across update-from-main (SCRUM-874)", () => {
     expect(refused.exitCode).toBe(1);
     expect(refused.lines.join("\n")).toContain("Seat 2 must certify the full current PR head SHA");
   });
+  test("Seat 2's own carry proof refuses alone: Seat 1 at the exact head, no other check refuses", async () => {
+    const f = fixture(true);
+    const body = f.pr.body.replace(`Seat 2 SHA: ${head}`, `Seat 2 SHA: ${certified}`);
+    f.pr.body = body;
+    f.routes.set("/issues/comments/124", { ...(f.routes.get("/issues/comments/124") as object), body: seat2Report(certified) });
+    expect((await f.run()).exitCode).toBe(0);
+    f.routes.set(`/commits/${main}?per_page=100&page=1`, { sha: main, files: [file(source)] });
+    const result = await f.run();
+    expect(result.exitCode).toBe(1);
+    const problems = result.lines.filter((text) => text.startsWith("- "));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("Seat 2 must certify the full current PR head SHA. Carry refused:");
+    expect(problems[0]).toContain("disjointness failed");
+  });
   test("a second update merge carries across the entire first-parent path", async () => {
     const f = fixture();
     const middle = addMiddleUpdate(f);

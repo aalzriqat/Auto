@@ -22,13 +22,18 @@ const formProblems = async (over: Record<string, string>) =>
 const signedProblems = async (over: Record<string, string>) =>
   (await signedEvaluate({ body: fillSigned(over), files: money, isPrCommit: async () => true })).problems;
 
-describe("normalizeModel", () => {
+describe("normalizeModel (canonical model identity, SCRUM-1139 review round 2)", () => {
   test.each([
-    ["claude-opus-5-5", "opus-5-5"], ["  Claude-Opus-5-5 ", "opus-5-5"], ["Opus 5.5", "opus-5-5"],
-    ["claude-opus-5-5-20261201", "opus-5-5"], ["claude-opus-5-5@20261201", "opus-5-5"],
-    ["gpt-6.1-sol (Codex)", "gpt-6-1-sol"], ["GPT-6-1-SOL", "gpt-6-1-sol"], ["some-new-model-9", "some-new-model-9"],
-    ["gemini-4-hydrogen-2026-12-01", "gemini-4-hydrogen"],
-  ])("%s -> %s", (raw, expected) => {
+    ["claude-opus-5-5", "opus55"], ["  Claude-Opus-5-5 ", "opus55"], ["Opus 5.5", "opus55"],
+    ["claude-opus-5-5-20261201", "opus55"], ["claude-opus-5-5@20261201", "opus55"],
+    ["gpt-6.1-sol (Codex)", "gpt61sol"], ["GPT-6-1-SOL", "gpt61sol"], ["gpt-6.2-sol", "gpt62sol"], ["some-new-model-9", "somenewmodel9"],
+    ["gemini-4-hydrogen-2026-12-01", "gemini4hydrogen"], ["Gemini 4 Hydrogen", "gemini4hydrogen"],
+    // The aliases of one model that were accepted as a "different" Seat 2.
+    ["anthropic/claude-opus-5-5", "opus55"], ["us.anthropic.claude-opus-5-5", "opus55"], ["claude-opus-5-5-latest", "opus55"],
+    ["opus5.5", "opus55"], ["claude-claude-opus-5-5", "opus55"], ["opus-5-5:thinking", "opus55"], ["opus-5-5 (note)@stable", "opus55"],
+    ["vertex_ai/claude-opus-5-5@20261201", "opus55"], ["openai.gpt-6.1-sol", "gpt61sol"], ["claude-opus-5-5-2026-12-01-latest", "opus55"],
+    ["ｃｌａｕｄｅ-opus-5-5", "opus55"], ["claude-\u200Bopus-5-5", "opus55"], ["claude-opus-5-5\u202E", "opus55"],
+  ])("%j -> %s", (raw, expected) => {
     expect(normalizeModel(raw)).toBe(expected);
   });
 
@@ -38,6 +43,26 @@ describe("normalizeModel", () => {
   });
 });
 
+describe("one model is not two, and non-models are not models", () => {
+  test.each([
+    "anthropic/claude-opus-5-5", "us.anthropic.claude-opus-5-5", "claude-opus-5-5-latest", "opus5.5", "claude-claude-opus-5-5",
+    "opus-5-5:thinking", "opus-5-5 (note)@stable", "CLAUDE-OPUS-5-5-20261201", "claude-\u200Bopus-5-5",
+  ])("refuses %j as the same model as claude-opus-5-5", async (model) => {
+    expect((await signedProblems({ "Seat 2 model": model })).join("\n")).toContain("two different models");
+  });
+
+  test.each(["unknown", "default", "a ()", "a@b", "model", "none", "n/a", "na", "tbd", "same", "any", "auto", "Unknown-9", "opus", "1234"])(
+    "refuses the non-model %j", async (model) => {
+      expect((await signedProblems({ "Seat 2 model": model })).join("\n")).toContain("must name the reviewing model");
+    });
+
+  test.each([
+    ["gpt-6.1-sol", "gpt-6.2-sol"], ["claude-opus-5-5", "claude-fable-5-2"], ["claude-opus-5-5", "gpt-6.2-sol"],
+    ["Gemini 4 Hydrogen", "claude-opus-5-5"], ["anthropic/claude-opus-5-5", "openai/gpt-6.1-sol"],
+  ])("keeps %s and %s as two different models", async (one, other) => {
+    expect(await signedProblems({ "Seat 1 model": one, "Seat 2 model": other })).toEqual([]);
+  });
+});
 describe("every Seat 2 must be signed (coordinator ruling after SCRUM-1139 review)", () => {
   test.each(["gpt-6.1-sol", "gpt-6-luna", "claude-fable-5-2", "some-new-model-9"])(
     "Seat 2 without a Seat 2 review line is refused (any model, incl. gpt-6.1-sol): %s", async (model) => {

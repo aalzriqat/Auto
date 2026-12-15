@@ -33,34 +33,56 @@ const EFFORT_WORD = /^(low|medium|high)(?:\s*\(.*\))?$/i;
 // A model name is one short token string: letters, digits and . _ - : @ / ( ) and spaces; the dot is escaped.
 const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._:@/()-]{1,79}$/;
 
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g; // zero-width and bidi control characters
+// "<region>.anthropic." / "anthropic." / "openai." / "google." / "vertex_ai." provider prefixes (Bedrock, Vertex style ids).
+const PROVIDER_PREFIX = /^(?:[a-z0-9-]+\.)?(?:anthropic|openai|google|vertex_ai)\./;
+// Words that are not model names. Most refuse an exact match or a prefix; "na" and "any" refuse an exact match only,
+// because they are prefixes of real names (for example "nano-...").
+const NON_MODEL_PREFIX = ["unknown", "default", "model", "none", "tbd", "same", "auto"];
+const NON_MODEL_EXACT = ["na", "any"];
+
 /**
- * Identity of a reviewer model, used only to decide whether two seats used the SAME model. Steps, in order:
- * trim and lower-case; drop a trailing "(annotation)"; drop "@..." (a version or channel suffix such as @20261201);
- * turn runs of spaces, dots and underscores into "-" (so "Opus 5.5" and "opus-5-5" agree); drop a trailing date suffix
- * (-YYYYMMDD or -YYYY-MM-DD); drop a leading "claude-"; trim stray "-".
+ * Canonical identity of a reviewer model, used to decide whether two seats used the SAME model. Fixed order:
+ * 1. Unicode NFKC, strip zero-width and bidi control characters, lower-case, trim.
+ * 2. Repeat until stable: strip every "(...)" annotation and any "@..." or ":..." suffix.
+ * 3. Strip a provider path (everything up to the last "/") and a leading provider prefix (see PROVIDER_PREFIX).
+ * 4. Repeat until stable: strip a trailing "-latest", "-YYYYMMDD" or "-YYYY-MM-DD".
+ * 5. Strip any repeated leading "claude-".
+ * 6. Keep only [a-z0-9], so "gpt-6.1-sol" is "gpt61sol" (distinct from "gpt62sol") and "Opus 5.5" is "opus55".
  */
 export function normalizeModel(raw) {
-  return String(raw ?? "").trim().toLowerCase()
-    .replace(/\s*\([^)]*\)\s*$/, "")
-    .replace(/@.*$/, "")
-    .replace(/[\s._]+/g, "-")
-    .replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, "")
-    .replace(/^claude-/, "")
-    .replace(/^-+|-+$/g, "");
+  let s = String(raw ?? "").normalize("NFKC").replace(INVISIBLE, "").toLowerCase().trim();
+  for (let previous = ""; previous !== s;) {
+    previous = s;
+    s = s.replace(/\([^)]*\)/g, "").replace(/[@:].*$/, "").trim();
+  }
+  s = s.slice(s.lastIndexOf("/") + 1).replace(PROVIDER_PREFIX, "");
+  for (let previous = ""; previous !== s;) {
+    previous = s;
+    s = s.replace(/-(?:latest|\d{8}|\d{4}-\d{2}-\d{2})$/, "").trim();
+  }
+  return s.replace(/^(?:claude[-_ ]+)+/, "").replace(/[^a-z0-9]/g, "");
 }
 
-const validModel = (model) => typeof model === "string" && MODEL_SHAPE.test(model) && !isPlaceholder(model) && normalizeModel(model) !== "";
+/** A model needs a canonical form of at least 4 characters with a letter and a digit, and must not be a non-model word. */
+function validModel(model) {
+  if (typeof model !== "string") return false;
+  const visible = model.normalize("NFKC").replace(INVISIBLE, "").trim(); // the shape is judged on what a reader sees
+  if (!MODEL_SHAPE.test(visible) || isPlaceholder(visible)) return false;
+  const canonical = normalizeModel(model);
+  return canonical.length >= 4 && /[a-z]/.test(canonical) && /\d/.test(canonical) &&
+    !NON_MODEL_EXACT.includes(canonical) && !NON_MODEL_PREFIX.some((word) => canonical.startsWith(word));
+}
 
-/** Both seats must name a usable model, and the two must differ after normalisation. */
+/** Both seats must name a usable model, and the two must differ on the canonical form. */
 function modelProblems(seat1, seat2) {
   const problems = ["Seat 1", "Seat 2"].filter((_, i) => !validModel(i === 0 ? seat1 : seat2))
-    .map((seat) => `"${seat} model" must name the reviewing model (letters, digits and . _ - : @ / ( ) only, up to 80 characters).`);
+    .map((seat) => `"${seat} model" must name the reviewing model (up to 80 characters of letters, digits and . _ - : @ / ( ) and spaces; once canonicalised at least 4 characters with a letter and a digit, and not "unknown", "default", "none" or similar).`);
   if (problems.length === 0 && normalizeModel(seat1) === normalizeModel(seat2)) {
-    problems.push(`Seat 1 and Seat 2 must use two different models; both normalise to "${normalizeModel(seat1)}".`);
+    problems.push(`Seat 1 and Seat 2 must use two different models; both canonicalise to "${normalizeModel(seat1)}".`);
   }
   return problems;
 }
-
 /** Effort for a seat: low, medium or high. A slack-permalink (Gemini style) report records no effort and may say "not applicable". */
 function effortProblems(label, effort, { allowNotApplicable = false } = {}) {
   if (EFFORT_WORD.test(effort ?? "") || (allowNotApplicable && /^not applicable$/i.test(effort ?? ""))) return [];
@@ -108,12 +130,13 @@ export function localReviewUrls(body) {
   const text = section(body ?? "")?.text;
   if (!text) return [];
   const alternate = usesRegisteredGeminiSeat(text);
-  if (!alternate && !LOCAL_SESSION.test(line(text, "Seat 1 session") ?? "")) return [];
-  const seat2Report = !alternate && line(text, "Seat 2 review") !== undefined;
-  return (alternate || seat2Report ? ["Seat 1", "Seat 2"] : ["Seat 1"])
-    .map((seat) => line(text, `${seat} review`)).filter(Boolean);
+  // Every signed seat's report is discovered, whatever Seat 1 is: an edit to any of them must re-evaluate the check. A cloud
+  // (claude.ai) Seat 1 has no report of its own, but a signed Seat 2 still does.
+  const seats = [];
+  if (alternate || LOCAL_SESSION.test(line(text, "Seat 1 session") ?? "")) seats.push("Seat 1");
+  if (alternate || line(text, "Seat 2 review") !== undefined) seats.push("Seat 2");
+  return seats.map((seat) => line(text, `${seat} review`)).filter(Boolean);
 }
-
 /**
  * The fenced block that belongs to this item: it must open on the label's line
  * or before the next list item. A fence further down the section, under another
