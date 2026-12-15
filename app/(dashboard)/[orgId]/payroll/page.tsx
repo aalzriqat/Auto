@@ -63,6 +63,8 @@ function PayrollContent() {
       run.status !== "CANCELLED" &&
       run.status !== "PAID",
   );
+  const createInHero =
+    tab === "PayRuns" && p.runs?.length === 0 && !!p.compensation?.length;
   const readyForRun =
     tab === "PayRuns" &&
     p.runs &&
@@ -85,32 +87,40 @@ function PayrollContent() {
               <HandCoins />
               {t(p.uncertainAdvance ? "PayRetry" : "RecordAdvance")}
             </Button>
-            {!currentOpen && (tab !== "PayRuns" || !!p.runs?.length) && (
-              <Button
-                variant={readyForRun ? "default" : "outline"}
-                className={
-                  readyForRun ? payrollPrimary + " h-10" : "h-10 rounded-xl"
-                }
-                onClick={() => setModal("create")}
-              >
-                <Plus />
-                {t("PayNew")}
-              </Button>
+            {!createInHero && (
+              <div className="flex items-center gap-2">
+                {currentOpen && (
+                  <span
+                    id="open-period"
+                    className="hidden text-xs text-muted-foreground md:inline"
+                  >
+                    {t("PayMonthOpen")}
+                  </span>
+                )}
+                <Button
+                  aria-label={t("PayNew")}
+                  aria-describedby={currentOpen ? "open-period" : undefined}
+                  variant={readyForRun ? "default" : "outline"}
+                  className={
+                    readyForRun ? payrollPrimary + " h-10" : "h-10 rounded-xl"
+                  }
+                  onClick={() => setModal("create")}
+                >
+                  <Plus className="max-sm:hidden" />
+                  <span>
+                    {t("PayNew")}
+                    {currentOpen && (
+                      <span className="block text-[10px] leading-3 text-muted-foreground md:hidden">
+                        {t("PayOpenShort")}
+                      </span>
+                    )}
+                  </span>
+                </Button>
+              </div>
             )}
           </div>
         )}
       </header>
-      {canManage && currentOpen && (
-        <div className="flex flex-wrap items-center justify-end gap-x-2 text-xs text-muted-foreground !mt-1">
-          {t("PayMonthOpen")}
-          <button
-            className="min-h-7 font-semibold text-indigo-700 underline underline-offset-4 dark:text-indigo-300"
-            onClick={() => setModal("create")}
-          >
-            {t("PayOtherMonth")}
-          </button>
-        </div>
-      )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList
           aria-label={t("Payroll")}

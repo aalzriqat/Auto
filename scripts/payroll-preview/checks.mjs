@@ -144,12 +144,7 @@ try {
     "payroll:setCompensation",
     { orgId: "sample", userId: "u0", monthlySalary: 950 },
   ]);
-  const monthOpen = await button(main, "Another month").count();
-  if (monthOpen) {
-    assert.equal(await button(main, "New run").count(), 0);
-    await main.getByText("This month already has an open run.").waitFor();
-  }
-  await button(main, monthOpen ? "Another month" : "New run").click();
+  await button(main, "New run").click();
   await dialog.getByRole("spinbutton").first().fill("11");
   await dialog.getByRole("spinbutton").last().fill("2026");
   await button(dialog, "Create Run").click();
@@ -157,7 +152,17 @@ try {
     "payroll:createRun",
     { orgId: "sample", periodYear: 2026, periodMonth: 11 },
   ]);
+  for (const state of ["empty", "ready", "overview"]) {
+    await go(state);
+    assert.equal(
+      await main.getByRole("button", { name: "New run", exact: true }).count(),
+      1,
+    );
+    await button(main, "New run").click();
+    await dialog.getByRole("spinbutton").first().waitFor();
+  }
   await go("overview", "reader");
+  assert.equal(await button(main, "New run").count(), 0);
   assert.equal(await main.locator("[data-new-advance]").count(), 0);
   await main.locator("[data-open-run]").click();
   assert.equal(

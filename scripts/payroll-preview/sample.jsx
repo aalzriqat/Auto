@@ -113,7 +113,7 @@ export function useQuery(ref, args) {
           );
   switch (name) {
     case "payroll:listRuns":
-      return empty ? [] : runs;
+      return empty || state === "ready" ? [] : runs;
     case "payroll:listRunItems":
       return args.runId === runId ? items : [];
     case "payroll:listCompensation":
