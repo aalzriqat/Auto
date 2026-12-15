@@ -33,6 +33,11 @@ try {
         : button(dialog, action)
     ).click();
     await dialog.getByText("Confirm details").waitFor();
+    if (fn === "payRun") {
+      const payees = dialog.locator("[data-payees] li");
+      assert.equal(await payees.count(), 6);
+      assert.match(await payees.last().innerText(), /Khaled Murad[\s\S]*925/);
+    }
     assert.deepEqual(await calls(), before);
     if (abort) {
       await button(dialog, "Go back").click();
@@ -68,6 +73,9 @@ try {
   await confirm("Re-approve", "approveRun", { runId: "r0" });
   await go("approved");
   await main.locator("[data-open-run]").click();
+  assert.equal(await slips.count(), 6);
+  await button(dialog, "Show breakdown").click();
+  await button(dialog, "Show net pay only").click();
   const record = dialog.getByRole("button", { name: /^Record payment/ });
   assert(await record.isDisabled());
   await dialog.locator("#payroll-paying-bank-r0").click();

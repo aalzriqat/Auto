@@ -136,10 +136,10 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
       </div>
     );
   return (
-    <div className="flex flex-wrap items-start justify-end gap-3 border-t pt-3 max-sm:[&>*]:w-full">
+    <div className="flex flex-wrap items-start justify-end gap-2 border-t pt-2 max-sm:[&>*]:w-full">
       {r.status === "APPROVED" && (
         <>
-          <div className="grid w-full gap-3 sm:grid-cols-[1fr_1.4fr]">
+          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1.4fr]">
             <PaymentFields
               {...payment}
               hint={
@@ -179,6 +179,19 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
             {summary}
             {people}
             <PaymentSummary {...payment} />
+            <ul
+              data-payees
+              aria-label={t("PayNet")}
+              tabIndex={0}
+              className="max-h-[30dvh] overflow-auto divide-y border-y text-sm"
+            >
+              {p.runItems?.map((i) => (
+                <li key={i._id} className="flex justify-between gap-2 py-1.5">
+                  <bdi>{i.userName}</bdi>
+                  <Money p={p} value={i.net} currency={i.currency} />
+                </li>
+              ))}
+            </ul>
             <p>{t("PayRecordEffect")}</p>
           </Confirm>
         </>
@@ -201,6 +214,7 @@ export function RunReview({ p }: { p: Payroll }) {
         <Button onClick={close}>{t("Close")}</Button>
       </Modal>
     );
+  const paymentReview = r.status === "APPROVED";
   const hint =
     r.status === "NEEDS_REAPPROVAL"
       ? r.reapprovalReason || t("PayrollNeedsReapproval")
@@ -227,7 +241,7 @@ export function RunReview({ p }: { p: Payroll }) {
       close={close}
       wide
     >
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 px-4 py-3 dark:bg-slate-800/70">
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 px-4 py-2 dark:bg-slate-800/70">
         {(
           [
             [t("PayGross"), r.totalGross],
@@ -242,10 +256,17 @@ export function RunReview({ p }: { p: Payroll }) {
           </div>
         ))}
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
-            {t("Payslips")}
+            {paymentReview && !expanded ? (
+              <>
+                <span className="md:hidden">{t("PayNet")}</span>
+                <span className="hidden md:inline">{t("Payslips")}</span>
+              </>
+            ) : (
+              t("Payslips")
+            )}
             {p.runItems && (
               <span className="rounded-full bg-indigo-500/10 px-2 text-sm text-indigo-700 dark:text-indigo-300">
                 {p.runItems.length}
@@ -263,7 +284,11 @@ export function RunReview({ p }: { p: Payroll }) {
             role="region"
             className={
               "md:max-h-[43dvh] md:overflow-auto max-md:[&_tbody>tr]:gap-y-1 max-md:[&_tbody>tr]:py-2 " +
-              (!expanded ? "max-md:[&_tbody>tr:nth-child(n+3)]:hidden" : "")
+              (expanded
+                ? ""
+                : paymentReview
+                  ? "max-md:max-h-[36dvh] max-md:overflow-auto max-md:[&_tbody>tr]:grid-cols-[1fr_auto] max-md:[&_tbody>tr]:!py-0 max-md:[&_td:first-child]:col-span-1 max-md:[&_td:not(:first-child):not(:last-child)]:hidden max-md:[&_td:last-child>span]:hidden"
+                  : "max-md:[&_tbody>tr:nth-child(n+3)]:hidden")
             }
             tabIndex={0}
           >
@@ -319,20 +344,26 @@ export function RunReview({ p }: { p: Payroll }) {
             </Ledger>
           </div>
         )}
-        {p.runItems && p.runItems.length > 2 && (
-          <Button
-            className="w-full rounded-lg text-primary md:hidden"
-            variant="outline"
-            aria-expanded={expanded}
-            aria-controls="run-payslips"
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded
-              ? t("PayFewer")
-              : t("PayShowAll").replace("{count}", String(p.runItems.length))}
-            <ChevronDown className={expanded ? "rotate-180" : ""} />
-          </Button>
-        )}
+        {p.runItems &&
+          (paymentReview ? p.runItems.length > 0 : p.runItems.length > 2) && (
+            <Button
+              className="w-full rounded-lg text-primary dark:text-indigo-300 md:hidden"
+              variant="outline"
+              aria-expanded={expanded}
+              aria-controls="run-payslips"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {paymentReview
+                ? t(expanded ? "PayCompact" : "PayDetails")
+                : expanded
+                  ? t("PayFewer")
+                  : t("PayShowAll").replace(
+                      "{count}",
+                      String(p.runItems.length),
+                    )}
+              <ChevronDown className={expanded ? "rotate-180" : ""} />
+            </Button>
+          )}
       </div>
       <Actions key={r.status} p={p} r={r} />
     </Modal>

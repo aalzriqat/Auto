@@ -185,7 +185,7 @@ export function Modal({
         }}
         className={
           "grid-cols-1 dark:[color-scheme:dark] [&_input[type=number]]:text-start [&_input[type=number]]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none max-h-[92dvh] w-[calc(100%-1.5rem)] gap-5 overflow-y-auto rounded-2xl bg-card p-5 [overflow-wrap:anywhere] sm:rounded-2xl sm:p-6 " +
-          (wide ? "max-w-4xl" : "max-w-md")
+          (wide ? "max-w-4xl max-sm:gap-3 max-sm:p-4" : "max-w-md")
         }
       >
         <div className="space-y-1 pe-6">
@@ -234,7 +234,7 @@ export function Confirm({
           {trigger ?? action}
         </Button>
       </DialogTrigger>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-card sm:rounded-2xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto [overflow-wrap:anywhere] w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-card sm:rounded-2xl">
         <DialogTitle className="pe-6 tracking-normal">
           {t("PayCheck")}
         </DialogTitle>
