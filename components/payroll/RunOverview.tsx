@@ -17,7 +17,6 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
   Money,
-  payrollPrimary,
   period,
   RunBadge,
   State,
@@ -35,6 +34,8 @@ function featured(p: Payroll, runs: Run[]) {
     runs[0]
   );
 }
+const heroAction =
+  "rounded-lg bg-teal-300 text-slate-950 font-semibold hover:bg-teal-200 focus-visible:ring-white";
 function Spotlight({ p, r }: { p: Payroll; r: Run }) {
   const { t } = p,
     stage = r.status === "PAID" ? 2 : r.status === "APPROVED" ? 1 : 0;
@@ -110,7 +111,7 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
         className={
           stage === 2 || r.status === "CANCELLED"
             ? "self-start rounded-lg border border-white/40 bg-transparent text-white hover:bg-white/10"
-            : payrollPrimary + " self-start ring-1 ring-white/60"
+            : heroAction + " self-start"
         }
       >
         {t(
@@ -262,7 +263,7 @@ export function RunOverview({
             </h2>
             <p className="text-sm text-indigo-100">{t("PayEmptyHelp")}</p>
             <Button
-              className={payrollPrimary + " ring-1 ring-white/60"}
+              className={heroAction}
               onClick={
                 p.canManage && p.compensation?.length ? onCreate : onTeam
               }
