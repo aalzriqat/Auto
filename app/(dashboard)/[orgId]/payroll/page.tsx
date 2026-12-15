@@ -131,18 +131,12 @@ function PayrollContent() {
               aria-label={t(key)}
               value={key}
               key={key}
-              className="min-h-12 gap-2 whitespace-normal rounded-none border-b-2 border-transparent px-3 py-2 text-center text-slate-600 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none max-sm:justify-start max-sm:flex-col max-sm:gap-1 max-sm:self-stretch max-sm:px-0.5 max-sm:text-xs dark:text-slate-300 dark:data-[state=active]:text-indigo-300"
+              className="min-h-12 gap-2 whitespace-normal rounded-none border-b-2 border-transparent px-3 py-2 text-center text-slate-600 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none max-sm:justify-start max-sm:flex-col max-sm:gap-1 max-sm:self-stretch max-sm:px-0.5 max-sm:text-xs max-sm:leading-4 dark:text-slate-300 dark:data-[state=active]:text-indigo-300"
             >
               <Icon size={17} />
               <span className="hidden sm:inline">{t(key)}</span>
               <span aria-hidden className="sm:hidden">
-                {t(
-                  key === "PayHeld"
-                    ? "PayHeldShort"
-                    : key === "PayTeam"
-                      ? "PayTeamShort"
-                      : key,
-                )}
+                {t(key === "PayTeam" ? "PayTeamShort" : key)}
               </span>
             </TabsTrigger>
           ))}

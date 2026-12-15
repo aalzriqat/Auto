@@ -190,6 +190,10 @@ try {
   for (const lang of ["en", "ar"]) {
     await p.goto(url + "?lang=" + lang + "&theme=dark");
     const tabs = main.getByRole("tab");
+    assert.equal(
+      (await tabs.last().innerText()).trim(),
+      lang === "ar" ? "العمولات المعلّقة" : "Held commissions",
+    );
     await tabs.first().focus();
     await p.keyboard.press(lang === "ar" ? "ArrowLeft" : "ArrowRight");
     await p.waitForFunction(
