@@ -1,3 +1,4 @@
+import { verifyDashboard } from "./checks.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import {
@@ -99,6 +100,7 @@ writeFileSync(
 );
 const sources = [
   "../components/dashboard",
+  "../components/providers/LanguageProvider.tsx",
   "../components/ui",
   "../components/layout",
   "../scripts/dashboard-preview",
@@ -148,7 +150,7 @@ writeFileSync(
 copyFileSync("public/logo.png", join(assets, "logo.png"));
 writeFileSync(
   join(assets, "index.html"),
-  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoFlow · Sample</title><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script>',
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoFlow · Sample</title><link rel="stylesheet" href="./app.css"><body class="antialiased"><div id="root"></div><script src="./app.js"></script>',
 );
 if (mode === "serve") {
   const types = {
@@ -199,6 +201,13 @@ if (mode === "serve") {
               document.body.scrollHeight,
             ]),
           );
+          if (mode === "after")
+            assert(
+              await page.evaluate(
+                () => document.body.scrollWidth <= innerWidth,
+              ),
+              key,
+            );
           for (const fullPage of [false, true])
             await page.screenshot({
               path: join(out, key + (fullPage ? "-full" : "") + ".png"),
@@ -207,6 +216,7 @@ if (mode === "serve") {
             });
         }
     }
+    if (mode === "after") await verifyDashboard(page, url);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

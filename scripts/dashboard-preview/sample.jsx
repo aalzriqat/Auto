@@ -6,17 +6,19 @@ const state = params.get("state");
 const role = params.get("role") || "OWNER";
 const full = Object.values(PERMISSIONS);
 const permissions =
-  role === "LIMITED"
-    ? ["view:leads"]
-    : role === "MANAGER"
-      ? [
-          "view:reports",
-          "view:sales",
-          "view:vehicles",
-          "view:leads",
-          "view:finance",
-        ]
-      : full;
+  role === "REPORTS"
+    ? ["view:reports"]
+    : role === "LIMITED"
+      ? ["view:leads"]
+      : role === "MANAGER"
+        ? [
+            "view:reports",
+            "view:sales",
+            "view:vehicles",
+            "view:leads",
+            "view:finance",
+          ]
+        : full;
 const ar = params.get("lang") === "ar";
 const banks = [
   {
@@ -154,6 +156,7 @@ function stats(range) {
 export function useQuery(ref, args) {
   if (args === "skip") return;
   const name = getFunctionName(ref);
+  performance.mark(name);
   if (name === "memberships:getMyMembership")
     return { roleName: role, isSystemOwnerRole: role === "OWNER", permissions };
   if (name === "orgSettings:get")
@@ -201,6 +204,7 @@ export function useQuery(ref, args) {
   }
 }
 export function usePaginatedQuery(ref, args) {
+  if (args !== "skip") performance.mark(getFunctionName(ref));
   return {
     results:
       empty || args === "skip"
@@ -239,4 +243,3 @@ export function Image({ alt }) {
   return <img src="./logo.png" className="h-10" alt={alt} />;
 }
 export function captureException() {}
-
