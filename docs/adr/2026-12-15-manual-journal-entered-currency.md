@@ -33,7 +33,11 @@ review rounds found paths where the recorded currency and the displayed one came
    recorded). While the notice is open every amount input and the add/remove line buttons are locked; the account and bank
    pickers stay usable. The ways out are: confirm (records the displayed currency), the notice's "Clear the amounts" action,
    or the displayed currency returning to the recorded one (safe: no amount could change in between). Without this, amounts
-   typed during the drift could be sent in the old currency after switching back (review round 4).
+   typed during the drift could be sent in the old currency after switching back (review round 4). "Different" includes no
+   displayed currency at all (a mix, an unsupported currency): with a currency recorded, the inputs stay locked and the
+   notice says the currency cannot be determined right now, offering only "Clear the amounts" (nothing to confirm). Leaving
+   that state: the display returns to the recorded currency (unlocks, amounts untouched), becomes a different currency (the
+   normal notice with Confirm and Clear), or the amounts are cleared (review round 5).
 
 ## Not covered
 

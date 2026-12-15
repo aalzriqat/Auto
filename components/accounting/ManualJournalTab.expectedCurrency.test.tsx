@@ -338,7 +338,6 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     expect(sent().expectedCurrency).toBe("USD");
   });
-  // The currency recorded for the amounts is exactly the one the user saw beside them: one source (displayedJournalCurrency).
   const label = () => screen.getByTestId("manual-journal-currency").textContent ?? "";
   const setRestriction = (id: string, restriction: string | undefined) =>
     (state.accounts = ACCOUNTS.map((a) => (a._id === id ? { ...a, currencyRestriction: restriction } : a)) as Array<Record<string, unknown>>);
@@ -399,11 +398,8 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     expect(sent().expectedCurrency).toBe("USD");
   });
-  // While the notice is open nothing typed can be re-read in another currency: amounts can only be edited while the
-  // displayed currency equals the recorded one.
   const amountInput = (i: number) => screen.getByTestId(`journal-line-amount-${i}`) as HTMLInputElement;
   const unrestrictCash = () => setRestriction("acc_cash", undefined);
-
   test("while the drift notice is open every amount input and the add-line button are locked, pickers stay usable", async () => {
     const { rerender } = render(<ManualJournalTab />);
     await fillTwoLines(/Cash on hand/, /Vehicle sales/);
@@ -446,6 +442,7 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     expect(amountInput(0).value).toBe("");
     expect(amountInput(1).value).toBe("");
     expect(amountInput(0).disabled).toBe(false);
+    expect(amountInput(1).disabled).toBe(false);
     setAmount(0, "5");
     setAmount(1, "5");
     await waitFor(() => expect(submitBtn().disabled).toBe(false));
@@ -474,6 +471,95 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     rerender(<ManualJournalTab />);
     expect(screen.getByTestId("manual-journal-currency-drift-confirm").textContent).toMatch(/[\u0600-\u06FF]/);
     expect(screen.getByTestId("manual-journal-currency-drift-clear").textContent).toMatch(/[\u0600-\u06FF]/);
+  });
+  // Recorded currency + nothing displayed (a mix, an unsupported currency) is a closed state too.
+  const undetermined = () => screen.queryByTestId("manual-journal-currency-undetermined");
+  const setRestrictions = (map: Record<string, string | undefined>) =>
+    (state.accounts = ACCOUNTS.map((a) => (a._id in map ? { ...a, currencyRestriction: map[a._id as string] } : a)) as Array<Record<string, unknown>>);
+  const mixedNow = () => setRestrictions({ acc_cash: "USD", acc_sales: "JOD" });
+
+  test("a mix of currencies under recorded JOD amounts keeps the inputs locked, and the original amounts are sent only after the display returns to JOD", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    mixedNow();
+    rerender(<ManualJournalTab />);
+    expect(label()).not.toMatch(/JOD|USD/);
+    expect(amountInput(0).disabled).toBe(true);
+    expect(amountInput(1).disabled).toBe(true);
+    expect(undetermined()).not.toBeNull();
+    expect(submitBtn().disabled).toBe(true);
+    setRestrictions({ acc_cash: undefined, acc_sales: undefined });
+    rerender(<ManualJournalTab />);
+    expect(undetermined()).toBeNull();
+    expect(driftNote()).toBeNull();
+    expect(amountInput(0).disabled).toBe(false);
+    expect(amountInput(0).value).toBe("12.50");
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("JOD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 12500 });
+  });
+
+  test("the notice for a currency that cannot be determined offers only Clear, in English", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    mixedNow();
+    rerender(<ManualJournalTab />);
+    expect(undetermined()?.textContent).toContain("JOD");
+    expect(screen.getByTestId("manual-journal-currency-drift-clear")).toBeTruthy();
+    expect(screen.queryByTestId("manual-journal-currency-drift-confirm")).toBeNull();
+  });
+
+  test("the notice for a currency that cannot be determined is in Arabic and offers only Clear", async () => {
+    state.locale = "ar";
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/الصندوق/, /مبيعات المركبات/);
+    mixedNow();
+    rerender(<ManualJournalTab />);
+    expect(undetermined()?.textContent).toMatch(/[\u0600-\u06FF]/);
+    expect(undetermined()?.textContent).toContain("JOD");
+    expect(screen.getByTestId("manual-journal-currency-drift-clear").textContent).toMatch(/[\u0600-\u06FF]/);
+    expect(screen.queryByTestId("manual-journal-currency-drift-confirm")).toBeNull();
+  });
+
+  test("from no displayed currency to a different one the normal notice appears with Confirm and Clear", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    mixedNow();
+    rerender(<ManualJournalTab />);
+    setRestrictions({ acc_cash: "USD", acc_sales: "USD" });
+    rerender(<ManualJournalTab />);
+    expect(undetermined()).toBeNull();
+    expect(driftNote()?.textContent).toMatch(/JOD/);
+    expect(driftNote()?.textContent).toMatch(/USD/);
+    expect(screen.getByTestId("manual-journal-currency-drift-confirm")).toBeTruthy();
+    expect(screen.getByTestId("manual-journal-currency-drift-clear")).toBeTruthy();
+    expect(amountInput(0).disabled).toBe(true);
+  });
+
+  test("clearing the amounts from the undetermined notice unlocks the inputs", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    mixedNow();
+    rerender(<ManualJournalTab />);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-clear"));
+    await waitFor(() => expect(undetermined()).toBeNull());
+    expect(amountInput(0).disabled).toBe(false);
+    expect(amountInput(1).disabled).toBe(false);
+    expect(amountInput(0).value).toBe("");
+  });
+
+  test("with three lines every remove-line button is disabled while drifted", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    fireEvent.click(screen.getByTestId("add-line-btn"));
+    const removes = () => screen.getAllByLabelText(en.ManualJournalRemoveLine) as HTMLButtonElement[];
+    await waitFor(() => expect(removes()).toHaveLength(3));
+    expect(removes().every((b) => !b.disabled)).toBe(true);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(removes().every((b) => b.disabled)).toBe(true);
   });
   test("with no drift Submit is enabled, no note is shown and the journal is sent in the entered currency", async () => {
     render(<ManualJournalTab />);

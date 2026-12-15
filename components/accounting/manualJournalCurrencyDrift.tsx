@@ -23,10 +23,11 @@ interface DriftLine {
  * back different from the recorded one is a drift, the same one comes back without a notice.
  *
  * CLOSED STATE: amounts can only be edited while the displayed currency equals the recorded one (or none is recorded). While
- * `drifted` the dialog locks every amount input and the add/remove line buttons; the account and bank pickers stay usable.
- * The ways out are (a) `confirm`, which records the displayed currency, (b) clearing every amount (the notice's "clear"
- * action), or (c) the displayed currency returning to the recorded one, which is safe because no amount could change in
- * between.
+ * `drifted` (a currency is recorded and the displayed currency is anything else, INCLUDING none: a mix, an unsupported
+ * currency) the dialog locks every amount input and the add/remove line buttons; the account and bank pickers stay usable.
+ * The ways out are (a) `confirm`, which records the displayed currency (only offered when one is displayed), (b) clearing
+ * every amount (the notice's "clear" action), or (c) the displayed currency returning to the recorded one, which is safe
+ * because no amount could change in between.
  *
  * Accepted case: amounts typed while NO currency was displayed record the first currency shown afterwards. The user never
  * saw a different currency beside those amounts, and the form shows (and sends) exactly that one. Decision record:
@@ -43,7 +44,7 @@ export function useEnteredCurrency(input: {
   const anyAmountTyped = lines.some((l) => String(l?.amount ?? "").trim() !== "");
   if (!anyAmountTyped && entered !== null) setEntered(null);
   else if (anyAmountTyped && entered === null && displayed !== null) setEntered(displayed);
-  const drifted = anyAmountTyped && entered !== null && displayed !== null && displayed !== entered;
+  const drifted = anyAmountTyped && entered !== null && displayed !== entered;
   return {
     drifted,
     entered,
@@ -59,7 +60,21 @@ export function CurrencyDriftNotice(props: {
   t: (key: string) => string;
 }) {
   const { drift, displayed, onClear, t } = props;
-  if (!drift.drifted || drift.entered === null || displayed === null) return null;
+  if (!drift.drifted || drift.entered === null) return null;
+  if (displayed === null) {
+    return (
+      <div
+        role="alert"
+        data-testid="manual-journal-currency-undetermined"
+        className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
+      >
+        <p>{interpolate(t("ManualJournalCurrencyUndetermined"), { currency: drift.entered })}</p>
+        <Button type="button" size="sm" variant="ghost" data-testid="manual-journal-currency-drift-clear" onClick={onClear}>
+          {t("ManualJournalCurrencyDriftClear")}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       role="alert"
