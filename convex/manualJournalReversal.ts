@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { query } from "./_generated/server";
 import { mutation } from "./functions";
 import { reverseAccountingEvent } from "./accounting/reversals";
 import { manualJournalReversalKey, requireNoStatementMatch, requireReversalNotAlreadyPosted } from "./accounting/manualJournalReversalGuard";
@@ -165,5 +166,59 @@ export const dismissManualJournalReversal = mutation({
       after: { journalEntryId: request.journalEntryId },
     });
     return null;
+  },
+});
+
+const pendingReversalRow = v.object({
+  requestId: v.id("manualJournalReversalRequests"),
+  journalEntryId: v.id("journalEntries"),
+  journalNumber: v.string(),
+  journalMemo: v.string(),
+  accountingDate: v.number(),
+  reversalDate: v.number(),
+  reason: v.string(),
+  requestedBy: v.id("users"),
+  requesterName: v.string(),
+  requestedAt: v.number(),
+});
+
+/** Scan cap and page cap for the pending list. Requests are never deleted, so the scan is bounded; a manual journal reversal is rare. */
+const PENDING_SCAN_LIMIT = 500;
+const PENDING_RETURN_LIMIT = 100;
+
+/**
+ * SCRUM-1057 PR 4a: the reversal requests waiting for a decision, so the approver can see them (the requester alone
+ * learned the id from the request door). Read-only. Same guard as listPendingManualJournals (MANAGE_FINANCE through
+ * requireTenantAuth). The by_org_event_status index cannot answer "all PENDING of an organization" (its prefix is the
+ * event), so this reads by_org newest first, at most PENDING_SCAN_LIMIT rows, and returns at most PENDING_RETURN_LIMIT.
+ * A request whose journal is missing or belongs to another organization is dropped, never served.
+ */
+export const listPendingManualJournalReversals = query({
+  args: { orgId: v.id("organizations") },
+  returns: v.array(pendingReversalRow),
+  handler: async (ctx, args) => {
+    await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
+    const rows = await ctx.db.query("manualJournalReversalRequests")
+      .withIndex("by_org", (q) => q.eq("orgId", args.orgId)).order("desc").take(PENDING_SCAN_LIMIT);
+    const pending = rows.filter((r) => r.status === "PENDING").slice(0, PENDING_RETURN_LIMIT);
+    const out = [];
+    for (const request of pending) {
+      const journal = await ctx.db.get(request.journalEntryId);
+      if (!journal || journal.orgId !== args.orgId) continue;
+      const requester = await ctx.db.get(request.requestedBy);
+      out.push({
+        requestId: request._id,
+        journalEntryId: journal._id,
+        journalNumber: journal.journalNumber,
+        journalMemo: journal.memo,
+        accountingDate: journal.accountingDate,
+        reversalDate: request.reversalDate,
+        reason: request.reason,
+        requestedBy: request.requestedBy,
+        requesterName: requester?.name || requester?.email || "Unknown",
+        requestedAt: request.requestedAt,
+      });
+    }
+    return out;
   },
 });

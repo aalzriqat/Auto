@@ -1,0 +1,41 @@
+{
+  "id": "manual-journal-reversal-list-refuses-a-member-without-finance-authority",
+  "fingerprint": "3ad39b87bd21c073fb20cd910bf3fae6af2ed35c3216f371ef8047e06fffb5f0",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4a-pending-reversals",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "sales",
+        "org": "A"
+      },
+      "action": "manualJournalReversal.listPendingManualJournalReversals",
+      "input": {
+        "orgId": "A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "FORBIDDEN"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalReversalList.scrum1057.test.ts",
+    "testName": "a member without MANAGE_FINANCE is refused"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

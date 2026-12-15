@@ -1,0 +1,70 @@
+{
+  "id": "manual-journal-reversal-list-hides-another-organization-and-foreign-journals",
+  "fingerprint": "35e490bc1be97cde7f4d59b3ac0f18413c1ac76e5163206f69c66a1ada7e620e",
+  "domain": "tenancy",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4a-pending-reversals",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalReversal.requestManualJournalReversal",
+      "input": {
+        "journal": "own"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "B"
+      },
+      "action": "manualJournalReversal.listPendingManualJournalReversals",
+      "input": {
+        "orgId": "B"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalReversal.listPendingManualJournalReversals",
+      "input": {
+        "orgId": "A",
+        "extraRowPointsAtJournalOfOrg": "B"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.rows",
+      "value": 0
+    },
+    {
+      "observable": "step3.rows",
+      "value": 1
+    },
+    {
+      "observable": "step3.foreignJournalRowServed",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalReversalList.scrum1057.test.ts",
+    "testName": "another organization's requests are invisible, and a row whose journal is another organization's is dropped"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}
