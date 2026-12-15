@@ -64,6 +64,7 @@ export const payrollEn = {
   PayReviewHint: "Review each payslip before approval.",
   PayMethodHint:
     "Select how you paid the team. AutoFlow records the payment without sending funds.",
+  PaySelectFirst: "Select an account to enable payment recording.",
   PayRecord: "Record payment",
   PayPeople: "{count} employees",
   PayChooseSource: "Select bank account",
@@ -200,6 +201,7 @@ export const payrollAr = {
     "تُخصم السلف الأقدم أولًا عند دفع الرواتب بحدّ أقصى إجمالي الراتب، ويمكن تسجيل سداد مباشر.",
   PayReviewHint: "راجع كل قسيمة قبل الاعتماد.",
   PayMethodHint: "حدّد كيف دفعت الرواتب. يسجّل النظام الدفعة دون تحويل أموال.",
+  PaySelectFirst: "اختر الحساب أولاً لتتمكن من تسجيل الدفع.",
   PayRecord: "تسجيل الدفع",
   PayPeople: "عدد الموظفين {count}",
   PayChooseSource: "اختر الحساب البنكي",

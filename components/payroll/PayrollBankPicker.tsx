@@ -16,6 +16,7 @@ export function PayrollBankPicker({
   onChange,
   options,
   disabled,
+  hint,
   frozenName,
   dir,
   t,
@@ -35,6 +36,7 @@ export function PayrollBankPicker({
     | undefined;
   disabled: boolean;
   dir?: "ltr" | "rtl";
+  hint?: string;
   frozenName?: string | null;
   t: (key: string) => string;
 }>) {
@@ -64,6 +66,7 @@ export function PayrollBankPicker({
           }
         >
           <SelectTrigger
+            aria-describedby={hint ? id + "-hint" : undefined}
             id={id}
             aria-label={t("DirectPaymentBankLabel")}
             className="h-auto min-h-9 w-full whitespace-normal text-start [&>span]:line-clamp-none [&>svg]:shrink-0"
@@ -78,6 +81,11 @@ export function PayrollBankPicker({
             ))}
           </SelectContent>
         </Select>
+      )}
+      {hint && (
+        <p id={id + "-hint"} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
       )}
       {!frozenName && options?.truncated && (
         <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">

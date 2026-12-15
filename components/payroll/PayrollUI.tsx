@@ -197,6 +197,8 @@ export function Modal({
     </Dialog>
   );
 }
+export const payrollPrimary =
+  "rounded-lg bg-indigo-700 text-white font-semibold shadow-sm hover:bg-indigo-800 dark:bg-indigo-300 dark:text-slate-950 dark:hover:bg-indigo-200";
 export function Confirm({
   trigger,
   action,
@@ -222,7 +224,8 @@ export function Confirm({
           variant={danger ? "ghost" : "default"}
           className={
             trigger
-              ? "h-auto min-h-11 w-full flex-wrap gap-x-2 gap-y-1 whitespace-normal rounded-lg py-2 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-slate-300 disabled:opacity-100 max-sm:px-2 max-sm:text-xs"
+              ? payrollPrimary +
+                " h-auto min-h-11 border border-transparent flex-wrap gap-x-2 gap-y-1 whitespace-normal py-2 disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:border-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:opacity-100 disabled:shadow-none max-sm:px-2"
               : danger
                 ? "text-destructive"
                 : "rounded-lg"
@@ -247,6 +250,7 @@ export function Confirm({
           <DialogClose asChild>
             <Button
               disabled={disabled || busy}
+              className={trigger ? payrollPrimary : undefined}
               variant={danger ? "destructive" : "default"}
               onClick={async () => {
                 setBusy(true);
@@ -266,6 +270,7 @@ export function Confirm({
   );
 }
 export type Payment = {
+  hint?: string;
   p: Payroll;
   id: string;
   method: PayrollMethod;
@@ -287,6 +292,7 @@ export function PaymentFields({
   locked,
   frozen,
   showBank,
+  hint,
   retry,
 }: Payment) {
   const { t } = p;
@@ -316,6 +322,7 @@ export function PaymentFields({
       </div>
       {showBank && (
         <PayrollBankPicker
+          hint={hint}
           dir={p.locale === "ar" ? "rtl" : "ltr"}
           id={id}
           value={bankId}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableRow, TableCell } from "@/components/ui/table";
@@ -136,16 +136,31 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
       </div>
     );
   return (
-    <div className="flex flex-wrap items-end justify-end gap-2 border-t pt-3 sm:gap-3 max-sm:[&>*]:w-full">
+    <div className="flex flex-wrap items-start justify-end gap-3 border-t pt-3 max-sm:[&>*]:w-full">
       {r.status === "APPROVED" && (
         <>
-          <PaymentFields {...payment} />
+          <div className="grid w-full gap-3 sm:grid-cols-[1fr_1.4fr]">
+            <PaymentFields
+              {...payment}
+              hint={
+                !validSource &&
+                p.payrollBanks?.banks.length &&
+                !p.payrollBanks.truncated
+                  ? t("PaySelectFirst")
+                  : undefined
+              }
+            />
+          </div>
           <Confirm
             action={t("PayRecord")}
             trigger={
               <>
-                <span>{t("PayRecord")}</span> ·{" "}
-                <Money p={p} value={r.totalNet} /> · {people ?? t("Loading")}
+                <span className="inline-flex items-center gap-2">
+                  {t("PayRecord")} <ArrowRight className="rtl:rotate-180" />
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Money p={p} value={r.totalNet} /> · {people ?? t("Loading")}
+                </span>
                 {validSource && source && (
                   <span>
                     {t("PayFrom")} <bdi>{source}</bdi>
