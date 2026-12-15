@@ -73,8 +73,6 @@ export interface NavGroup {
   id: NavGroupId;
   /** Translation key of the section caption; omit for the uncaptioned top block. */
   captionKey?: string;
-  /** Only Settings collapses: daily-work sections stay open so nothing is hidden. */
-  collapsible?: boolean;
 }
 
 /** Sidebar sections in display order. */
@@ -83,7 +81,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "customersSales", captionKey: "NavGroupCustomersSales" },
   { id: "inventorySourcing", captionKey: "NavGroupInventorySourcing" },
   { id: "financeReports", captionKey: "NavGroupFinanceReports" },
-  { id: "settings", captionKey: "Settings", collapsible: true },
+  { id: "settings", captionKey: "Settings" },
 ];
 
 /**

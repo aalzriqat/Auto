@@ -40,6 +40,7 @@ export type Locale = "en" | "ar";
 
 const en = {
   ...commonEn,
+  NavWorkspaces: "Workspaces",
   ...dashboardEn,
   ...vehiclesEn,
   ...customersEn,
@@ -100,6 +101,7 @@ const en = {
  */
 const ar: Record<keyof typeof en, string> = {
   ...commonAr,
+  NavWorkspaces: "مساحات العمل",
   ...dashboardAr,
   ...vehiclesAr,
   ...customersAr,
