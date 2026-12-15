@@ -136,7 +136,7 @@ function Jump({ href, label }: { href: string; label: string }) {
   return (
     <Link
       prefetch={false}
-      className="inline-flex min-h-10 items-center gap-2 rounded text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+      className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
       href={href}
     >
       {label}
@@ -245,15 +245,18 @@ export function Pipeline({ orgId, stats }: Summary) {
   const counts = stats?.leadsByStage;
   return (
     <section className={panel}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <UsersRound size={20} />
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold rtl:max-sm:text-[15px] sm:gap-2 sm:text-lg">
+          <UsersRound
+            size={20}
+            className="hidden shrink-0 min-[370px]:block rtl:max-sm:hidden"
+          />
           {t("ActiveLeads")}{" "}
-          <span className="rounded-md bg-indigo-500/10 px-2 text-base text-indigo-700 dark:text-indigo-300">
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-indigo-500/10 px-1.5 text-sm sm:px-2 sm:text-base text-indigo-700 dark:text-indigo-300">
             {stats?.activeLeads ?? "—"}
           </span>
         </h2>
-        <Jump href={"/" + orgId + "/leads"} label={t("Leads")} />
+        <Jump href={"/" + orgId + "/leads"} label={t("DashLeadsLink")} />
       </div>
       {stats === undefined ? (
         <Skeleton className="mt-3 h-40" />
@@ -322,8 +325,8 @@ export function Quality({
       <Jump href={`/${orgId}/customers`} label={t("Customers")} />
     ) : null;
   return (
-    <section className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border bg-card px-5 py-3">
-      <h2 className="font-semibold">{t("DashboardRecords")}</h2>
+    <section className="grid items-center gap-x-6 gap-y-1 md:grid-cols-3 rounded-2xl border bg-card px-5 py-3">
+      <h2 className="col-span-full font-semibold">{t("DashboardRecords")}</h2>
       {rows.map(({ label, value, path }) => (
         <Link
           prefetch={false}
