@@ -6,12 +6,14 @@ import {
   ResponsiveContainer,
   Tooltip,
   XAxis,
+  YAxis,
+  type XAxisTickContentProps,
 } from "recharts";
 import { CalendarDays, ChartColumn, Table2 } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { useLanguage } from "@/components/providers/LanguageProvider";
-import { formatMoneyDisplay } from "@/lib/moneyDisplay";
+import { formatMoneyDisplay, moneyDisplayLabel } from "@/lib/moneyDisplay";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export type Stats = FunctionReturnType<typeof api.dashboard.stats>;
@@ -46,6 +48,35 @@ function arabicPeriod(name: string) {
       ? arabicMonths[month] + " " + value
       : value + " " + arabicMonths[month];
   return name.replace(/ AM$/, " ص").replace(/ PM$/, " م");
+}
+
+// Keep the same labelled categories at every width. Stagger whole dates
+// on narrow cards, anchoring each label to its own bar center.
+function periodTick({ x, y, payload, index }: XAxisTickContentProps) {
+  return (
+    <text
+      x={x}
+      y={y}
+      dy={12}
+      fill="#e0e7ff"
+      textAnchor="middle"
+      fontSize={12}
+      className={
+        index % 2
+          ? "text-[11px] translate-y-4 @[560px]:translate-y-0 @[560px]:text-xs"
+          : "text-[11px] @[560px]:text-xs"
+      }
+    >
+      {String(payload.value)}
+    </text>
+  );
+}
+const axisFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const largeAxisFormat = new Intl.NumberFormat("en-US", { notation: "compact" });
+function scaleLabel(value: number) {
+  return (Math.abs(value) >= 100000 ? largeAxisFormat : axisFormat).format(
+    value,
+  );
 }
 
 export function SalesPanel({
@@ -85,6 +116,22 @@ export function SalesPanel({
     valid &&
     points.length > 0 &&
     points.every((p) => p?.name && Number.isFinite(p.Revenue));
+  // Reserve room for adjacent labels when a period has fewer bars.
+  const tickCount = Math.min(
+    points.length,
+    8,
+    Math.max(4, Math.ceil(points.length / 2)),
+  );
+  const edge = period === "MONTH" || period === "DAY" ? 19 : 27;
+  const dates = chart
+    ? Array.from(
+        { length: tickCount },
+        (_, i) =>
+          points[
+            Math.round((i * (points.length - 1)) / Math.max(1, tickCount - 1))
+          ].name,
+      )
+    : [];
   return (
     <section className="relative flex min-w-0 flex-col gap-4 rounded-2xl bg-linear-to-br from-[#182343] via-[#202c60] to-[#373887] p-4 text-white shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -167,11 +214,17 @@ export function SalesPanel({
                   </table>
                 </div>
               ) : (
-                <div dir="ltr" className="h-32">
+                <div dir="ltr" className="@container h-[136px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={points}
-                      margin={{ left: 14, right: 14, top: 8, bottom: 0 }}
+                      barCategoryGap="3%"
+                      margin={{
+                        left: isRtl ? edge : 0,
+                        right: isRtl ? 0 : edge,
+                        top: 8,
+                        bottom: 0,
+                      }}
                       title={basis}
                     >
                       <defs>
@@ -188,18 +241,30 @@ export function SalesPanel({
                       </defs>
                       <CartesianGrid
                         vertical={false}
+                        syncWithTicks
                         stroke="#ffffff30"
                         strokeDasharray="3 5"
+                      />
+                      <YAxis
+                        width={45}
+                        orientation={isRtl ? "right" : "left"}
+                        tickCount={3}
+                        tickFormatter={scaleLabel}
+                        tick={{ fill: "#e0e7ff", fontSize: 11 }}
+                        tickLine={false}
+                        axisLine={false}
                       />
                       <XAxis
                         reversed={isRtl}
                         dataKey="name"
-                        tick={{ fill: "#e0e7ff", fontSize: 12 }}
+                        tick={periodTick}
+                        height={38}
+                        tickSize={0}
+                        ticks={dates}
                         tickLine={false}
                         axisLine={false}
-                        minTickGap={22}
-                        interval="preserveStartEnd"
-                        tickMargin={9}
+                        interval={0}
+                        tickMargin={3}
                       />
                       <Tooltip
                         cursor={{ fill: "#ffffff12" }}
@@ -225,14 +290,19 @@ export function SalesPanel({
                   </ResponsiveContainer>
                 </div>
               )}
-              <button
-                type="button"
-                className="mt-1 flex min-h-9 items-center gap-2 rounded text-sm text-indigo-100 hover:underline"
-                onClick={() => setTable(!table)}
-              >
-                {table ? <ChartColumn size={16} /> : <Table2 size={16} />}
-                {t(table ? "DashChart" : "DashTable")}
-              </button>
+              <div className="flex items-center justify-between gap-2 text-sm text-indigo-100">
+                <span>
+                  {basis} · {moneyDisplayLabel(currency ?? "", locale)}
+                </span>
+                <button
+                  type="button"
+                  className="mt-1 flex min-h-9 items-center gap-2 rounded text-sm text-indigo-100 hover:underline"
+                  onClick={() => setTable(!table)}
+                >
+                  {table ? <ChartColumn size={16} /> : <Table2 size={16} />}
+                  {t(table ? "DashChart" : "DashTable")}
+                </button>
+              </div>
             </div>
           ) : (
             !capped && (
