@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE,
+  ManualJournalCurrencyCode,
   ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE,
   manualJournalCurrencyChangedMessage,
   manualJournalCurrencyNotAsEnteredMessage,
 } from "../../convex/utils/manualJournalSnapshot";
-import { AppErrorCode } from "../../convex/utils/errors";
 import { getDictionary } from "./dictionaries";
 import { interpolate } from "./interpolate";
 
@@ -14,10 +14,10 @@ describe("SCRUM-1142 manual journal currency refusals in English and Arabic", ()
   const en = getDictionary("en") as Record<string, string>;
   const ar = getDictionary("ar") as Record<string, string>;
   const cases: Array<[string, string, Record<string, string>]> = [
-    [AppErrorCode.MANUAL_JOURNAL_CURRENCY_CHANGED, manualJournalCurrencyChangedMessage("JOD", "USD"), { savedCurrency: "JOD", currentCurrency: "USD" }],
-    [AppErrorCode.MANUAL_JOURNAL_CURRENCY_UNRECORDED, MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE, {}],
-    [AppErrorCode.MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED, manualJournalCurrencyNotAsEnteredMessage("JOD", "USD"), { enteredCurrency: "JOD", currentCurrency: "USD" }],
-    [AppErrorCode.ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT, ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE, {}],
+    [ManualJournalCurrencyCode.CHANGED, manualJournalCurrencyChangedMessage("JOD", "USD"), { savedCurrency: "JOD", currentCurrency: "USD" }],
+    [ManualJournalCurrencyCode.UNRECORDED, MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE, {}],
+    [ManualJournalCurrencyCode.NOT_AS_ENTERED, manualJournalCurrencyNotAsEnteredMessage("JOD", "USD"), { enteredCurrency: "JOD", currentCurrency: "USD" }],
+    [ManualJournalCurrencyCode.ORG_LOCKED, ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE, {}],
   ];
 
   test.each(cases)("%s: English equals the thrown text, Arabic is Arabic and different, no placeholder is left unfilled", (code, thrown, values) => {

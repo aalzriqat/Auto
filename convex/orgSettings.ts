@@ -10,7 +10,7 @@ import { AppErrorCode, throwAppError } from "./utils/errors";
 import { effectiveCommissionMode } from "./utils/commissionMode";
 import { isCommissionOwed } from "./utils/commission";
 import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
-import { ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE } from "./utils/manualJournalSnapshot";
+import { refuseCurrencyChangeWhileDraftPending } from "./utils/manualJournalSnapshot";
 
 const commissionModeValidator = v.union(v.literal("AUTO_TIERS"), v.literal("AUTO_MEMBER"), v.literal("MANUAL"));
 
@@ -214,12 +214,7 @@ export const upsert = mutation({
       // JOD 20,000 quote and reading it as USD 20,000 misstates the deal. Any
       // stored quote counts, expired ones included, because history and
       // readouts still show them. An org with no quote is unaffected.
-      // `manualJournalDrafts` (SCRUM-1142), PENDING_APPROVAL only, the same shape as `openingBalanceDrafts`: a waiting
-      // manual journal stores minor units in the currency it was saved in and posts nothing, so on a fresh org nothing
-      // else here is present. Approval refuses a draft whose currency changed, so this lock is defence in depth (it
-      // stops the change before a preparer's work is invalidated), not the control. A resolved draft is history: a
-      // posted one is already covered by `journalEntries`, a rejected one stores nothing that can be posted.
-      const [ledger, pending, txns, comp, advances, expenseRow, obDraft, journal, dealFee, dealCustody, financeApp, financeCompany, pendingDepositRequest, anyQuote, pendingManualJournal] = await Promise.all([
+      const [ledger, pending, txns, comp, advances, expenseRow, obDraft, journal, dealFee, dealCustody, financeApp, financeCompany, pendingDepositRequest, anyQuote] = await Promise.all([
         ctx.db.query("accountingEvents").withIndex("by_org", (q) => q.eq("orgId", args.orgId)).first(),
         ctx.db.query("pendingAccountingEvents").withIndex("by_org_status", (q) => q.eq("orgId", args.orgId)).first(),
         ctx.db.query("transactions").withIndex("by_org", (q) => q.eq("orgId", args.orgId)).first(),
@@ -240,27 +235,17 @@ export const upsert = mutation({
           .withIndex("by_org_status", (q) => q.eq("orgId", args.orgId).eq("status", "PENDING"))
           .first(),
         ctx.db.query("quotes").withIndex("by_org", (q) => q.eq("orgId", args.orgId)).first(),
-        ctx.db
-          .query("manualJournalDrafts")
-          .withIndex("by_org_status", (q) => q.eq("orgId", args.orgId).eq("status", "PENDING_APPROVAL"))
-          .first(),
       ]);
-      const otherRecords =
+      if (
         ledger || pending || txns || comp || advances || expenseRow || obDraft || journal ||
-        dealFee || dealCustody || financeApp || financeCompany || pendingDepositRequest || anyQuote;
-      // Only a waiting manual journal stands in the way: say so, and name the way out (the generic text sends the owner
-      // to support, which cannot help here).
-      if (!otherRecords && pendingManualJournal) {
-        throw new ConvexError({
-          code: AppErrorCode.ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT,
-          message: ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE,
-        });
-      }
-      if (otherRecords) {
+        dealFee || dealCustody || financeApp || financeCompany || pendingDepositRequest || anyQuote
+      ) {
         throw new ConvexError(
           "The organization currency cannot be changed after financial records exist — stored amounts are not converted and would be misread. Contact support for a currency migration."
         );
       }
+      // SCRUM-1142: only a waiting manual journal is in the way here (anything else threw above); it has its own refusal.
+      await refuseCurrencyChangeWhileDraftPending(ctx, args.orgId);
     }
 
     // SCRUM-778: the commission mode decides whether sales accrue commission

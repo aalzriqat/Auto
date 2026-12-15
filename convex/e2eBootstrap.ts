@@ -155,8 +155,6 @@ import { DEFAULT_SETTINGS } from "./orgSettings";
 import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import { DEFAULT_CHART } from "./utils/defaultChart";
 import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
-import { canonicalCurrency } from "./utils/manualJournalSnapshot";
-import { resolveManualJournalDefaultCurrency } from "./utils/manualJournalValidation";
 import { requireOwnedRow } from "./utils/tenancy";
 import { beginResetGenerationPatch, orgResetState } from "./utils/orgResetGeneration";
 import { OPENING_CLEANUP_PAGE_BYTES, OPENING_CLEANUP_PAGE_ROWS } from "./utils/openingResetCleanup";
@@ -1065,8 +1063,7 @@ export const E2E_LEGACY_MANUAL_JOURNAL_MEMO = "E2E legacy pending draft (SCRUM-7
  * Stands in for a manual-journal draft written BEFORE the pilot switch, so the
  * trusted E2E can prove on a REAL backend that `approveManualJournal` is refused
  * (owner verification requirement, SCRUM-795 c22479). It runs only under the
- * preview marker the bootstrap already requires, and is idempotent: the fixed
- * key is looked up first and nothing is inserted when it already exists.
+ * preview marker the bootstrap already requires, and is idempotent (fixed key, looked up first). SCRUM-1142: saved in the org currency.
  */
 async function seedLegacyManualJournalDraft(
   ctx: MutationCtx,
@@ -1101,9 +1098,7 @@ async function seedLegacyManualJournalDraft(
       { accountId: manual[1]._id, debitMinor: 0, creditMinor: 10_000 },
     ],
     accountingDate: Date.UTC(2026, 7, 15),
-    // SCRUM-1142: approval refuses a draft with no saved currency. This seed proves the two-person rule, so it is saved
-    // in the organization's currency like a draft the create door would have written.
-    currency: canonicalCurrency(await resolveManualJournalDefaultCurrency(ctx, orgId)) ?? "JOD",
+    currency: DEFAULT_SETTINGS.currency,
     idempotencyKey: E2E_LEGACY_MANUAL_JOURNAL_KEY,
     createdBy: ownerUserId,
     createdAt: Date.now(),

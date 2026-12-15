@@ -1,7 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { AppErrorCode } from "./errors";
 import { supportedCurrencyScale } from "./money";
 import { resolveManualJournalCurrency } from "./manualJournalValidation";
 
@@ -12,6 +11,14 @@ import { resolveManualJournalCurrency } from "./manualJournalValidation";
  * This module is the ONE rule. Create, approval and the posting-engine hook all call it, so no door can agree with the live
  * resolution while another door agrees with the draft.
  */
+
+/** The machine codes (a local table, like COMMISSION_BASE_UNUSABLE_CODE: the shared AppErrorCode registry file is at its size ceiling). */
+export const ManualJournalCurrencyCode = {
+  CHANGED: "MANUAL_JOURNAL_CURRENCY_CHANGED",
+  UNRECORDED: "MANUAL_JOURNAL_CURRENCY_UNRECORDED",
+  NOT_AS_ENTERED: "MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED",
+  ORG_LOCKED: "ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT",
+} as const;
 
 /**
  * THE one currency rule: trimmed, upper-case, and a code the product can price (the table `supportedCurrencyScale` reads).
@@ -37,13 +44,13 @@ export const ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE =
   "The organization currency cannot be changed while a manual journal is waiting for approval: its amounts were saved in the current currency and would be misread. A finance user other than the person who prepared it must reject the draft first (an organization with one finance user needs a second one for this). Then change the currency.";
 
 export function refuseCurrencyUnrecorded(): never {
-  throw new ConvexError({ code: AppErrorCode.MANUAL_JOURNAL_CURRENCY_UNRECORDED, message: MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE });
+  throw new ConvexError({ code: ManualJournalCurrencyCode.UNRECORDED, message: MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE });
 }
 
 /** Create-side refusal: the caller converted its decimals with a currency the journal would not be saved in. */
 export function refuseCurrencyNotAsEntered(entered: string, current: string): never {
   throw new ConvexError({
-    code: AppErrorCode.MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED,
+    code: ManualJournalCurrencyCode.NOT_AS_ENTERED,
     message: manualJournalCurrencyNotAsEnteredMessage(entered, current),
     enteredCurrency: entered,
     currentCurrency: current,
@@ -75,11 +82,27 @@ export async function requireDraftCurrencyUnchanged(
   const current = canonicalCurrency(currency);
   if (current !== saved) {
     throw new ConvexError({
-      code: AppErrorCode.MANUAL_JOURNAL_CURRENCY_CHANGED,
+      code: ManualJournalCurrencyCode.CHANGED,
       message: manualJournalCurrencyChangedMessage(saved, current ?? currency),
       savedCurrency: saved,
       currentCurrency: current ?? currency,
     });
   }
   return saved;
+}
+
+/**
+ * Org-currency lock (convex/orgSettings.ts): a PENDING_APPROVAL manual journal draft stores minor units in the currency it
+ * was saved in and posts nothing, so on a fresh organization nothing else locks the currency. Called only when no other
+ * financial record locks it (otherwise the generic refusal is the honest one). Defence in depth: the approval refusal is
+ * the control. One indexed probe on `by_org_status`.
+ */
+export async function refuseCurrencyChangeWhileDraftPending(ctx: Pick<MutationCtx, "db">, orgId: Id<"organizations">): Promise<void> {
+  const pending = await ctx.db
+    .query("manualJournalDrafts")
+    .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", "PENDING_APPROVAL"))
+    .first();
+  if (pending) {
+    throw new ConvexError({ code: ManualJournalCurrencyCode.ORG_LOCKED, message: ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE });
+  }
 }
