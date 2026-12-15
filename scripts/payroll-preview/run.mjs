@@ -1,33 +1,59 @@
 import { buildPreview } from "../dashboard-preview/build.mjs";
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, copyFileSync, readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 const mode = process.argv[2] ?? "after";
-assert(["before", "after"].includes(mode));
+const capture = mode === "capture";
+assert(["before", "after", "capture"].includes(mode));
+if (capture)
+  assert(
+    process.argv[3] &&
+      (process.argv.length === 4 ||
+        (process.argv.length === 5 && process.argv[4] === "--before")),
+    "capture <dir> [--before]",
+  );
+const baseline = capture && process.argv[4] === "--before";
+const manifest = "C:/tmp/payroll-hillclimb/evidence/redesign-v1/manifest.json";
+const expected = capture ? JSON.parse(readFileSync(manifest, "utf8")) : [];
 const pinned = mode === "before";
 const root = resolve("C:/tmp/payroll-redesign"),
-  out = join(root, mode),
-  assets = join(root, "site-" + mode);
+  out = capture ? resolve(process.argv[3]) : join(root, mode),
+  assets = join(
+    root,
+    "site-" + (baseline ? "baseline" : capture ? "after" : mode),
+  );
 mkdirSync(out, { recursive: true });
+const filesToPin = [
+  "components/layout/TopNav.tsx",
+  "app/(dashboard)/[orgId]/payroll/page.tsx",
+  ...[
+    "AdvanceStatusCell",
+    "AdvanceOriginBadge",
+    "PayrollBankPicker",
+    "HeldCommissionsPanel",
+  ].map((n) => "components/payroll/" + n + ".tsx"),
+  "lib/i18n/domains/payroll.ts",
+];
+if (baseline)
+  filesToPin.push(
+    ...[
+      "PayrollUI.tsx",
+      "RunOverview.tsx",
+      "RunReview.tsx",
+      "Team.tsx",
+      "usePayroll.ts",
+    ].map((f) => "components/payroll/" + f),
+  );
 await buildPreview({
   assets,
-  pinned,
+  pinned: pinned || baseline,
   directory: "scripts/payroll-preview",
-  // The approved dashboard shell immediately before payroll gained its own heading.
-  revisions: { "components/layout/TopNav.tsx": "1b05517a9" },
-  filesToPin: [
-    "components/layout/TopNav.tsx",
-    "app/(dashboard)/[orgId]/payroll/page.tsx",
-    ...[
-      "AdvanceStatusCell",
-      "AdvanceOriginBadge",
-      "PayrollBankPicker",
-      "HeldCommissionsPanel",
-    ].map((n) => "components/payroll/" + n + ".tsx"),
-    "lib/i18n/domains/payroll.ts",
-  ],
+  filesToPin,
+  revisions: baseline
+    ? Object.fromEntries(filesToPin.map((f) => [f, "2b177a8ee"]))
+    : { "components/layout/TopNav.tsx": "1b05517a9" },
 });
 const url = pathToFileURL(join(assets, "index.html")).href;
 const browser = await chromium.launch();
@@ -54,6 +80,19 @@ try {
           "advance",
           "empty",
         ]) {
+          const key = [device, lang, theme, state].join("-");
+          if (
+            capture &&
+            !expected.some(
+              (entry) =>
+                entry.file === key + ".png" &&
+                entry.viewport === width + "x" + height &&
+                entry.state === state &&
+                entry.theme === theme &&
+                entry.language === (ar ? "Arabic" : "English"),
+            )
+          )
+            continue;
           await p.goto(
             url + "?lang=" + lang + "&theme=" + theme + "&state=" + state,
           );
@@ -106,7 +145,11 @@ try {
               ar ? "Cairo" : "Inter",
             ),
           );
-          if (!pinned && ["draft", "approved", "advance"].includes(state)) {
+          if (
+            !baseline &&
+            !pinned &&
+            ["draft", "approved", "advance"].includes(state)
+          ) {
             const active = p.getByRole("dialog");
             await active.waitFor();
             assert(
@@ -114,7 +157,6 @@ try {
               state,
             );
           }
-          const key = [device, lang, theme, state].join("-");
           if (!pinned)
             assert(
               await p.evaluate(() => document.body.scrollWidth <= innerWidth),
@@ -129,6 +171,16 @@ try {
       }
   }
   assert.deepEqual(errors, []);
+  if (capture) {
+    assert.equal(expected.length, 16);
+    assert.deepEqual(
+      readdirSync(out)
+        .filter((f) => f !== "manifest.json")
+        .sort(),
+      expected.map((e) => e.file).sort(),
+    );
+    copyFileSync(manifest, join(out, "manifest.json"));
+  }
 } finally {
   await browser.close();
 }
