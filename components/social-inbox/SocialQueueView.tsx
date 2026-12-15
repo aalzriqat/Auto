@@ -7,7 +7,7 @@ import {
   MessagesSquare,
   Clock3,
   CheckCheck,
-  ChevronRight,
+  UserRound,
   Inbox,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -76,107 +76,106 @@ function Thread({
   const href = leadUrl(row, q);
   const instagram = row.platform === "instagram";
   return (
-    <li className="relative grid items-center gap-1 px-1 py-3 sm:px-3 @[54rem]:grid-cols-[minmax(0,1fr)_minmax(10rem,0.47fr)_auto] @[54rem]:gap-4 hover:bg-muted/40 focus-within:bg-muted/50">
+    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1 py-2 hover:bg-muted/40 focus-within:bg-muted/50 @[40rem]:px-2 @[40rem]:ps-14">
+      <span
+        aria-hidden
+        className={
+          "absolute start-2 hidden size-9 place-items-center rounded-xl text-sm font-bold @[40rem]:grid " +
+          (instagram
+            ? "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300"
+            : "bg-blue-500/10 text-blue-700 dark:text-blue-300")
+        }
+      >
+        {row.senderDisplayName?.slice(0, 2).toUpperCase() || "?"}
+      </span>
       <button
         type="button"
+        className="min-w-0 text-start after:absolute after:inset-0"
         onClick={() => q.setActiveConversation(row)}
-        className="group flex min-w-0 items-start gap-3 text-start after:absolute after:inset-0"
       >
-        <span
-          aria-hidden
-          className={
-            "grid size-10 shrink-0 place-items-center rounded-2xl font-bold " +
-            (instagram
-              ? "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300"
-              : "bg-blue-500/10 text-blue-700 dark:text-blue-300")
-          }
-        >
-          {row.senderDisplayName?.slice(0, 2).toUpperCase() || "?"}
+        <span className="sr-only">
+          {t(row.needsReply ? "InboxThread" : "ViewConversation")} ·{" "}
         </span>
-        <span className="min-w-0 flex-1 space-y-1">
-          <span className="sr-only">
-            {t(row.needsReply ? "InboxThread" : "ViewConversation")} ·{" "}
+        <span className="flex items-center gap-2">
+          <bdi className="truncate text-sm font-semibold">
+            {row.senderDisplayName || t("UnknownCustomer")}
+          </bdi>
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <MessageCircle className="size-3" />
+            {row.eventCount}
+            <span className="sr-only">{t("Messages")}</span>
           </span>
-          <span className="flex items-center gap-2">
-            <bdi className="truncate text-sm font-semibold">
-              {row.senderDisplayName || t("UnknownCustomer")}
-            </bdi>
-            {!row.needsReply && (
-              <span className="ms-auto text-xs text-muted-foreground">
-                <span className="sr-only">{t("InboxLatest")} </span>
-                {time(row.latestCreationTime)}
-              </span>
-            )}
-          </span>
-          {row.needsReply && time(row.latestCreationTime, true)}
-          <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span
-              className={
-                instagram
-                  ? "font-medium text-fuchsia-700 dark:text-fuchsia-300"
-                  : "font-medium text-blue-700 dark:text-blue-300"
-              }
-            >
-              {leadSource(instagram ? "Instagram" : "Facebook", locale)}
-            </span>{" "}
-            · {t(row.conversationKind === "dm" ? "LeadSendAs" : "InboxPublic")}{" "}
-            ·{" "}
-            <span className="inline-flex items-center gap-1">
-              <MessageCircle className="size-3" />
-              {row.eventCount}
-              <span className="sr-only">{t("Messages")}</span>
-            </span>
-          </span>
-          <bdi className="line-clamp-2 break-words text-sm text-muted-foreground">
+          <bdi className="hidden min-w-0 flex-1 break-words text-sm text-muted-foreground @[40rem]:line-clamp-2">
             {row.latestText || "—"}
           </bdi>
         </span>
       </button>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs @max-[54rem]:ms-[52px] @[54rem]:flex-col @[54rem]:items-start">
-        <span className="flex max-w-full items-center gap-1.5">
-          <Car className="size-4 shrink-0 text-muted-foreground" />
-          <bdi className="truncate">
-            {row.vehicleSummary || t("FilterWithoutVehicle")}
-          </bdi>
-          {row.vehicleCount > 1 && "+" + (row.vehicleCount - 1)}
-        </span>
-        {!row.vehicleCount && q.isManager && (
-          <button
-            className="relative min-h-8 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
-            onClick={() => q.setActiveConversation(row, true)}
-          >
-            {t("ChatVehicle")}
-          </button>
-        )}
-        {href && (
-          <Link
-            className="relative inline-flex min-h-7 items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-            href={href}
-          >
-            {t(row.leadId ? "InboxLead" : "ChatCreateLead")}
-            <ChevronRight className="size-3 rtl:rotate-180" />
-          </Link>
-        )}
-      </div>
-      <div className="flex items-center justify-between gap-3 text-xs @max-[54rem]:ms-[52px]">
+      <div className="flex items-center gap-1 text-xs @[40rem]:row-span-2">
         {link && (
           <a
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="relative inline-flex min-h-8 items-center gap-1 text-muted-foreground hover:underline"
+            title={t(link.label === "post" ? "ViewPost" : "OpenInbox")}
+            className="relative inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg text-muted-foreground hover:bg-muted"
           >
             <ExternalLink className="size-3.5" />
-            {t(link.label === "post" ? "ViewPost" : "OpenInbox")}
+            <span className="sr-only @[58rem]:not-sr-only">
+              {t(link.label === "post" ? "ViewPost" : "OpenInbox")}
+            </span>
           </a>
         )}
         <span
-          aria-hidden="true"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 px-2.5 py-2 font-semibold text-indigo-700 dark:text-indigo-200"
+          aria-hidden
+          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 px-2 py-2 font-semibold text-indigo-700 dark:text-indigo-200"
         >
-          <MessageCircle className="size-4" />
+          <MessageCircle className="hidden size-4 @[48rem]:block" />
           {t(row.needsReply ? "InboxThread" : "ViewConversation")}
         </span>
+      </div>
+      <bdi className="col-span-2 line-clamp-2 break-words text-sm text-muted-foreground @[40rem]:hidden">
+        {row.latestText || "—"}
+      </bdi>
+      <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] text-muted-foreground @[40rem]:col-span-1 @[52rem]:gap-x-3 @[52rem]:text-xs">
+        <span
+          className={
+            instagram
+              ? "font-medium text-fuchsia-700 dark:text-fuchsia-300"
+              : "font-medium text-blue-700 dark:text-blue-300"
+          }
+        >
+          {leadSource(instagram ? "Instagram" : "Facebook", locale)}
+        </span>
+        <span>{t(row.conversationKind === "dm" ? "DM" : "Comment")}</span>
+        {time(row.latestCreationTime, row.needsReply)}
+        <div className="flex min-w-0 max-w-full items-center gap-1 @[52rem]:gap-2 @max-[40rem]:w-full">
+          {row.vehicleCount || !q.isManager ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <Car className="size-3.5 shrink-0" />
+              <bdi className="truncate">
+                {row.vehicleSummary || t("FilterWithoutVehicle")}
+              </bdi>
+              {row.vehicleCount > 1 && "+" + (row.vehicleCount - 1)}
+            </span>
+          ) : (
+            <button
+              className="relative inline-flex min-h-6 items-center gap-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+              onClick={() => q.setActiveConversation(row, true)}
+            >
+              <Car className="size-3.5" />
+              {t("ChatVehicle")}
+            </button>
+          )}
+          {href && (
+            <Link
+              className="relative inline-flex min-h-6 shrink-0 items-center gap-1 font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+              href={href}
+            >
+              <UserRound className="size-3.5" />
+              {t(row.leadId ? "InboxLead" : "ChatCreateLead")}
+            </Link>
+          )}
+        </div>
       </div>
     </li>
   );
@@ -222,7 +221,7 @@ export function SocialQueueView() {
           />
         ))}
       </OverviewPanel>
-      <OverviewPanel className="space-y-3 p-3 sm:p-5">
+      <OverviewPanel className="space-y-3 p-3 sm:p-4">
         <SocialFilters q={q} />
         <div id="threads">
           {more && (
