@@ -106,8 +106,8 @@ async function verifyAlternateReview(evidence, context, verifiedReports, registe
   return verifySignedReport(evidence, context, verifiedReports);
 }
 
-const LOCAL_LABELS = ["Local Claude", "Local Codex"];
-// SCRUM-1139: a local report may use either prefix whatever the model; exactly one prefix family must be present.
+const LOCAL_LABELS = ["Local Claude", "Local Codex", "Claude", "Codex"];
+// SCRUM-1139: a report may use any of these prefixes whatever the model (PR 1005 used "Codex ..."); exactly one prefix family must be present.
 const reportLabel = (body) => {
   const found = LOCAL_LABELS.filter((label) => reportLine(body, `${label} session`) !== undefined);
   return found.length === 1 ? found[0] : undefined;

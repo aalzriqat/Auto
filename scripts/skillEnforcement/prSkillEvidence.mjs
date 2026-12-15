@@ -17,7 +17,8 @@ import { classifyPaths, requiredSkills } from "./policy.mjs";
 export const SECTION = "## Skill evidence";
 const SESSION_URL = /https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+/g;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const LOCAL_SESSION = new RegExp(`^local:(${UUID})$`, "i");
+// The session prefix names where the review ran (local: Claude, codex: Codex CLI); it is not tied to a model (SCRUM-1139).
+const LOCAL_SESSION = new RegExp(`^(?:local|codex):(${UUID})$`, "i");
 const SESSION_ID = new RegExp(`^${UUID}$`, "i");
 const PLACEHOLDER_WORDS = new Set(["", "n/a", "none", "-", "todo", "tbd", "pending", "placeholder"]);
 // A failure needs a non-zero count ("1 failed"), an upper-case FAIL, an AssertionError or a cross mark.

@@ -134,9 +134,9 @@ describe("signed report prefixes are not tied to a model", () => {
     [`${prefix} session: ${session}`, `${prefix} model: ${model}`, `${prefix} effort: ${effort}`, `${prefix} SHA: ${sha}`,
       `${prefix} verdict: CERTIFY`, "Signed: Some reviewer"].join("\n");
 
-  function fetchFor(seat1Report: string, seat2Report: string, over: Record<string, string> = {}) {
+  function fetchFor(seat1Report: string, seat2Report: string, over: Record<string, string> = {}, seat2Session = `local:${second}`) {
     const body = fill({ "Seat 1 session": `local:${opus}`, "Seat 1 SHA": sha, "Seat 2 SHA": sha, "Seat 2 effort": "medium", ...over }) +
-      `- Implementer session: ${implementer}\n- Seat 1 review: ${reviewUrl(123)}\n- Seat 2 session: local:${second}\n- Seat 2 review: ${reviewUrl(124)}\n`;
+      `- Implementer session: ${implementer}\n- Seat 1 review: ${reviewUrl(123)}\n- Seat 2 session: ${seat2Session}\n- Seat 2 review: ${reviewUrl(124)}\n`;
     const comment = (id: number, text: string) => ({ html_url: reviewUrl(id), issue_url: "https://api.github.com/repos/o/r/issues/7",
       author_association: "OWNER", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", body: text });
     const pr = { state: "open", body, head: { sha }, base: { ref: "main", sha: "b".repeat(40) }, commits: 1, changed_files: files.length };
@@ -147,8 +147,20 @@ describe("signed report prefixes are not tied to a model", () => {
       return { ok: true, status: 200, json: async () => json } as Response;
     }) as typeof fetch;
   }
-  const run = (seat1: string, seat2: string, over: Record<string, string> = {}) =>
-    check(env, fetchFor(seat1, seat2, over), new Map(), () => new Date("2027-01-01T00:00:00Z"));
+  const run = (seat1: string, seat2: string, over: Record<string, string> = {}, seat2Session?: string) =>
+    check(env, fetchFor(seat1, seat2, over, seat2Session), new Map(), () => new Date("2027-01-01T00:00:00Z"));
+
+  test("a codex:<UUID> session with a plain Codex report prefix is accepted (PR 1005 form)", async () => {
+    const result = await run(lines("Local Claude", opus, "claude-opus-5-5", "medium"),
+      lines("Codex", second, "gpt-6.1-sol", "medium"), { "Seat 2 model": "gpt-6.1-sol" }, `codex:${second}`);
+    expect(result.lines.join("\n")).toContain("section present and consistent");
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("a report that mixes two prefix families is refused", async () => {
+    const mixed = `${lines("Codex", second, "gpt-6.1-sol", "medium")}\nLocal Codex session: ${second}`;
+    expect((await run(lines("Local Claude", opus, "claude-opus-5-5", "medium"), mixed, { "Seat 2 model": "gpt-6.1-sol" })).exitCode).toBe(1);
+  });
 
   test("a Local Codex report serves as Seat 2 for a Claude model, and a Local Claude report as Seat 1", async () => {
     const result = await run(lines("Local Claude", opus, "claude-opus-5-5", "medium"),
