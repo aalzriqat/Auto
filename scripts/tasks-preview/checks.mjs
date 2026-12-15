@@ -265,7 +265,7 @@ try {
   );
   for (const lang of ["en", "ar"])
     for (const width of [390, 1440]) {
-      await p.setViewportSize({ width, height: 844 });
+      await p.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await go("list", "OWNER", lang, "dark");
       await row.waitFor();
       assert.equal(
@@ -275,6 +275,16 @@ try {
       assert.ok(
         await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
+      if (width === 1440) {
+        const visible = await rows.evaluateAll(
+          (items) =>
+            items.filter(
+              (el) => el.getBoundingClientRect().bottom <= innerHeight,
+            ).length,
+        );
+        console.log(lang, "fully visible rows", visible);
+        assert.ok(visible >= 6);
+      }
       await button(row, /Kareem Haddad|كريم حداد/).click();
       await dialog.waitFor();
       assert.ok(

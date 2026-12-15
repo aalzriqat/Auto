@@ -29,12 +29,12 @@ function Summary({ q }: { q: Queue }) {
   return (
     <OverviewPanel
       featured
-      className="grid grid-cols-2 gap-1 p-1 sm:p-3 sm:grid-cols-4"
+      className="grid grid-cols-2 gap-1 p-1 sm:p-2 sm:grid-cols-4"
     >
       {shortcuts.map(([key, icon, color]) => (
         <div
           key={key}
-          className="flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:p-4"
+          className="flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:px-4 lg:py-2"
         >
           <IconTile icon={icon} color={"bg-white/10 " + color} />
           <span className="flex flex-col gap-0.5">
@@ -294,7 +294,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
         <>
           <Summary q={q} />
           <OverviewPanel className="p-3 sm:p-5">
-            <div className="mb-2 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-2 sm:mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 {t("QueueHeading")}
                 <span
@@ -320,7 +320,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
               )}
             </div>
             <Controls q={q} />
-            <div className="mt-2 sm:mt-4 border-t">
+            <div className="mt-2 sm:mt-2 border-t">
               {q.rows.length ? (
                 <TaskList q={q} />
               ) : (

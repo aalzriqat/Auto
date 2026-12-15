@@ -35,7 +35,7 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
           <Button
             variant="outline"
             size="sm"
-            className="rounded-lg text-indigo-700 dark:text-indigo-300 max-xl:me-auto max-xl:h-10"
+            className="xl:px-2 rounded-lg text-indigo-700 dark:text-indigo-300 max-xl:me-auto max-xl:h-10"
             disabled={!!q.busy}
             aria-label={label(done ? "QueueReopen" : "QueueComplete")}
             title={t(done ? "QueueReopen" : "QueueComplete")}
@@ -47,7 +47,7 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
           <Button
             variant="ghost"
             size="sm"
-            className="max-xl:h-10 max-sm:px-2"
+            className="max-xl:h-10 px-2"
             title={t("QueueMove")}
             aria-label={label("QueueMove")}
             onClick={() => select({ kind: "move", task })}
@@ -119,7 +119,13 @@ function Customer({ q, task }: { q: Queue; task: Task }) {
         <bdi>{name || q.t("QueueGeneral")}</bdi>
         {method && (
           <span className="text-xs text-muted-foreground">
-            {q.t(method === "PHONE" ? "Phone" : method === "EMAIL" ? "Email" : "Fax")}
+            {q.t(
+              method === "PHONE"
+                ? "Phone"
+                : method === "EMAIL"
+                  ? "Email"
+                  : "Fax",
+            )}
           </span>
         )}
       </span>
@@ -174,7 +180,7 @@ export function TaskList({ q }: { q: Queue }) {
         <section key={bucket}>
           <h3
             className={
-              "flex items-center gap-2 border-b py-2 text-sm font-bold " +
+              "flex items-center gap-2 border-b py-1 text-sm font-bold " +
               (bucket === "Late" ? "text-rose-700 dark:text-rose-300" : "")
             }
           >
@@ -209,19 +215,21 @@ export function TaskList({ q }: { q: Queue }) {
               data-task={task._id}
               data-overdue={bucket === "Late"}
               key={task._id}
-              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:gap-y-2 md:py-4 xl:grid-cols-[7rem_minmax(0,1.7fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_auto] xl:gap-4"
+              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:gap-y-2 xl:py-1.5 xl:grid-cols-[7rem_minmax(0,1.9fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_17rem] xl:gap-3"
             >
-              <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-0.5">
                 <span
                   className={
-                    "inline-flex items-center gap-1.5 font-semibold " +
-                    {
-                      Late: "text-rose-700 dark:text-rose-300",
-                      Today: "text-indigo-700 dark:text-indigo-300",
-                      Later: "text-slate-600 dark:text-slate-300",
-                      Closed: "text-emerald-700 dark:text-emerald-300",
-                      Cancelled: "text-muted-foreground",
-                    }[bucket]
+                    q.controls.sortKey === "dueDate"
+                      ? "sr-only"
+                      : "inline-flex items-center gap-1.5 font-semibold " +
+                        {
+                          Late: "text-rose-700 dark:text-rose-300",
+                          Today: "text-indigo-700 dark:text-indigo-300",
+                          Later: "text-slate-600 dark:text-slate-300",
+                          Closed: "text-emerald-700 dark:text-emerald-300",
+                          Cancelled: "text-muted-foreground",
+                        }[bucket]
                   }
                 >
                   <span className="size-1.5 rounded-full bg-current" />
@@ -236,9 +244,30 @@ export function TaskList({ q }: { q: Queue }) {
                   {bucket !== "Today" && day + " · "}
                   <bdi dir="ltr">{valid ? time.format(task.dueDate) : "—"}</bdi>
                 </time>
+                {priority && (
+                  <span
+                    className={
+                      "whitespace-nowrap rounded-md px-1.5 py-px text-xs font-semibold " +
+                      {
+                        HIGH: "bg-rose-500/10 text-rose-800 dark:text-rose-300",
+                        MEDIUM:
+                          "bg-amber-500/10 text-amber-900 dark:text-amber-300",
+                        LOW: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
+                      }[priority]
+                    }
+                  >
+                    {t(
+                      priority === "HIGH"
+                        ? "High"
+                        : priority === "MEDIUM"
+                          ? "Medium"
+                          : "Low",
+                    )}
+                  </span>
+                )}
               </div>
               <div className="col-span-2 min-w-0 xl:col-span-1">
-                <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-2 gap-y-1">
+                <div className="flex min-w-0 items-center gap-1">
                   <h3
                     className={
                       "text-[15px] font-semibold " +
@@ -262,34 +291,13 @@ export function TaskList({ q }: { q: Queue }) {
                     title={t("TaskHistory")}
                     aria-label={t("TaskHistory") + " · " + task.title}
                     onClick={() => q.select({ kind: "history", task })}
-                    className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <History className="size-4" />
                   </button>
-                  {priority && (
-                    <span
-                      className={
-                        "rounded-md px-1.5 py-0.5 text-xs font-semibold " +
-                        {
-                          HIGH: "bg-rose-500/10 text-rose-800 dark:text-rose-300",
-                          MEDIUM:
-                            "bg-amber-500/10 text-amber-900 dark:text-amber-300",
-                          LOW: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
-                        }[priority]
-                      }
-                    >
-                      {t(
-                        priority === "HIGH"
-                          ? "High"
-                          : priority === "MEDIUM"
-                            ? "Medium"
-                            : "Low",
-                      )}
-                    </span>
-                  )}
                 </div>
                 {task.description && (
-                  <p className="mt-0.5 text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground xl:text-[13px] xl:leading-4">
                     <bdi>{task.description}</bdi>
                   </p>
                 )}
