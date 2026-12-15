@@ -15,6 +15,7 @@ export const payrollEn = {
   PayFilter: "Filter runs",
   PayAll: "All statuses",
   PayNothing: "No runs match this status.",
+  PayReady: "Salaries are set for your first run",
   PayEmpty: "Start with monthly salaries",
   PayEmptyHelp:
     "Review the team’s salaries and advances before creating a payroll run.",
@@ -125,6 +126,7 @@ export const payrollAr = {
   PayFilter: "تصفية الدورات",
   PayAll: "كل الحالات",
   PayNothing: "لا توجد دورات بهذه الحالة.",
+  PayReady: "الرواتب محددة للدورة الأولى",
   PayEmpty: "ابدأ بالرواتب الشهرية",
   PayEmptyHelp: "راجع رواتب الفريق والسلف قبل إنشاء دورة الرواتب.",
   PayNoTeam: "لا يوجد أعضاء في الفريق بعد.",

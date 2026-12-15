@@ -102,7 +102,11 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
       <Button
         data-open-run
         onClick={() => p.setOpenRun(r._id)}
-        className="self-start rounded-lg bg-white text-indigo-950 hover:bg-indigo-50"
+        className={
+          stage === 2 || r.status === "CANCELLED"
+            ? "self-start rounded-lg border border-white/40 bg-transparent text-white hover:bg-white/10"
+            : "self-start rounded-lg bg-teal-300 font-semibold text-slate-950 hover:bg-teal-200"
+        }
       >
         {t(
           p.uncertainRun === r._id
@@ -174,10 +178,16 @@ export function RunOverview({
         ) : (
           <OverviewPanel featured className="items-start justify-center">
             <CalendarDays className="text-teal-300" />
-            <h2 className="text-xl font-semibold">{t("PayEmpty")}</h2>
+            <h2 className="text-xl font-semibold">
+              {t(p.compensation?.length ? "PayReady" : "PayEmpty")}
+            </h2>
             <p className="text-sm text-indigo-100">{t("PayEmptyHelp")}</p>
             <Button
-              className="bg-white text-indigo-950 hover:bg-indigo-50"
+              className={
+                p.compensation?.length
+                  ? "bg-transparent text-white hover:bg-white/10"
+                  : "bg-teal-300 font-semibold text-slate-950 hover:bg-teal-200"
+              }
               onClick={onTeam}
             >
               {t("MonthlySalaries")}

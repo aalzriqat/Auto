@@ -54,6 +54,11 @@ function PayrollContent() {
   const [tab, setTab] = useState("PayRuns"),
     [modal, setModal] = useState("");
   const close = () => setModal("");
+  const readyForRun =
+    tab === "PayRuns" &&
+    p.runs &&
+    (p.runs.length > 0 || !!p.compensation?.length) &&
+    p.runs.every((run) => run.status === "CANCELLED" || run.status === "PAID");
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 pb-6 text-slate-950 [overflow-wrap:anywhere] dark:text-slate-50">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -64,7 +69,7 @@ function PayrollContent() {
           <div className="flex flex-wrap gap-2 max-sm:[&_button]:px-2.5 max-sm:[&_button]:text-xs">
             <Button
               data-new-advance
-              variant="outline"
+              variant={tab === "PayAdvances" ? "default" : "outline"}
               className="h-10 rounded-xl"
               onClick={() => setModal("advance")}
             >
@@ -72,6 +77,7 @@ function PayrollContent() {
               {t(p.uncertainAdvance ? "PayRetry" : "RecordAdvance")}
             </Button>
             <Button
+              variant={readyForRun ? "default" : "outline"}
               className="h-10 rounded-xl"
               onClick={() => setModal("create")}
             >
