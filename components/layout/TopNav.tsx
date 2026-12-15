@@ -57,7 +57,9 @@ export function TopNav() {
   const currentNavItem = navigation.find((item) =>
     pathname.startsWith(`/${activeOrgId}${item.href}`),
   );
-  const onDashboard = currentNavItem?.name === "Dashboard";
+  const pageHasHeading =
+    currentNavItem?.name === "Dashboard" ||
+    pathname === `/${activeOrgId}/payroll`;
   const pageTitle = currentNavItem ? t(currentNavItem.name) : "AutoFlow";
   // SCRUM-631: the tab says which section this is, in the user's language. Off-nav
   // routes and the deal pages keep their own metadata title.
@@ -185,14 +187,14 @@ export function TopNav() {
           </Sheet>
 
           {/* Mobile: page title */}
-          {!onDashboard && (
+          {!pageHasHeading && (
             <h1 className="truncate text-sm font-bold md:hidden">
               {pageTitle}
             </h1>
           )}
 
           <div className="hidden min-w-0 flex-1 items-center gap-4 md:flex">
-            {!onDashboard && (
+            {!pageHasHeading && (
               <h1 className="max-w-[45%] truncate text-lg font-bold">
                 {pageTitle}
               </h1>

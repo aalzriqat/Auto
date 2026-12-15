@@ -1,0 +1,237 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { TableRow, TableCell } from "@/components/ui/table";
+import {
+  Modal,
+  PaymentFields,
+  PaymentSummary,
+  Confirm,
+  Money,
+  RunBadge,
+  Ledger,
+  MobileLabel,
+  period,
+  State,
+  type Payment,
+} from "./PayrollUI";
+import type { Payroll, Run } from "./usePayroll";
+
+export function CreateRun({ p, close }: { p: Payroll; close: () => void }) {
+  const { t } = p;
+  return (
+    <Modal title={t("PayNew")} description={t("PayPeriod")} close={close}>
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <label>
+          {t("Month")}
+          <Input
+            className="mt-2"
+            type="number"
+            min="1"
+            max="12"
+            value={p.runMonth}
+            onChange={(e) => p.setRunMonth(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("Year")}
+          <Input
+            className="mt-2"
+            type="number"
+            value={p.runYear}
+            onChange={(e) => p.setRunYear(e.target.value)}
+          />
+        </label>
+      </div>
+      <Button
+        onClick={async () => {
+          if (await p.create()) close();
+        }}
+      >
+        {t("CreateRun")}
+      </Button>
+    </Modal>
+  );
+}
+
+function Actions({ p, r }: { p: Payroll; r: Run }) {
+  const { t } = p,
+    id = r._id;
+  const method = p.payMethods[id] ?? "BANK_TRANSFER",
+    retry = p.uncertainRun === id;
+  const payment: Payment = {
+    p,
+    id: "payroll-paying-bank-" + id,
+    method,
+    bankId: p.payBankIds[id] ?? "",
+    locked: p.uncertainRun !== null,
+    retry,
+    frozen: retry ? p.uncertainRunBankName : null,
+    showBank: method !== "CASH",
+    chooseBank: (v) => p.setPayBankIds((m) => ({ ...m, [id]: v })),
+    chooseMethod: (v) => {
+      p.setPayMethods((m) => ({ ...m, [id]: v }));
+      p.setPayBankIds((m) => ({ ...m, [id]: "" }));
+    },
+  };
+  const summary = (
+    <>
+      <p className="font-semibold">{period(p, r)}</p>
+      <p>
+        {t("PayNet")} · <Money p={p} value={r.totalNet} />
+      </p>
+    </>
+  );
+  if (!p.canManage || r.status === "PAID" || r.status === "CANCELLED")
+    return null;
+  return (
+    <div className="flex flex-wrap items-end justify-end gap-3 border-t pt-4 max-sm:[&>*]:w-full">
+      {r.status === "DRAFT" && (
+        <Confirm action={t("PayCancel")} danger onConfirm={() => p.cancel(id)}>
+          <p>{t("PayConfirmCancel")}</p>
+          {summary}
+        </Confirm>
+      )}
+      {(r.status === "DRAFT" || r.status === "NEEDS_REAPPROVAL") && (
+        <Confirm
+          action={t(r.status === "DRAFT" ? "Approve" : "Reapprove")}
+          onConfirm={() => p.approve(id)}
+        >
+          {summary}
+          <p>
+            {t("PayGross")} · <Money p={p} value={r.totalGross} />
+          </p>
+        </Confirm>
+      )}
+      {r.status === "APPROVED" && (
+        <>
+          <PaymentFields {...payment} />
+          <Confirm
+            action={t("Pay")}
+            disabled={p.uncertainRun !== null && !retry}
+            onConfirm={() => p.payRunHandler(id)}
+          >
+            {summary}
+            <PaymentSummary {...payment} />
+          </Confirm>
+        </>
+      )}
+    </div>
+  );
+}
+export function RunReview({ p }: { p: Payroll }) {
+  const { t } = p,
+    r = p.runs?.find((run) => run._id === p.openRun),
+    close = () => p.setOpenRun(null);
+  if (!r)
+    return (
+      <Modal
+        close={close}
+        title={t("PayDetail")}
+        description={t(p.runs ? "PayUnavailable" : "Loading")}
+      >
+        <Button onClick={close}>{t("Close")}</Button>
+      </Modal>
+    );
+  const hint =
+    r.status === "NEEDS_REAPPROVAL"
+      ? r.reapprovalReason || t("PayrollNeedsReapproval")
+      : t(
+          !p.canManage
+            ? "Payslips"
+            : r.status === "APPROVED"
+              ? "PayMethodHint"
+              : r.status === "DRAFT"
+                ? "PayReviewHint"
+                : r.status === "PAID"
+                  ? "PayRunPaid"
+                  : "PayrollStatus_CANCELLED",
+        );
+  return (
+    <Modal
+      title={
+        <span className="flex flex-wrap items-center gap-3">
+          {period(p, r)}
+          <RunBadge status={r.status} />
+        </span>
+      }
+      description={hint}
+      close={close}
+      wide
+    >
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted px-4 py-3">
+        {(
+          [
+            [t("PayGross"), r.totalGross],
+            [t("PayNet"), r.totalNet],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <p className="text-sm text-muted-foreground">{label}</p>
+            <strong className="text-lg">
+              <Money p={p} value={value} />
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2">
+        <h3 className="flex items-center gap-2 font-semibold">
+          {t("Payslips")}
+          {p.runItems && (
+            <span className="rounded-full bg-indigo-500/10 px-2 text-sm text-indigo-700 dark:text-indigo-300">
+              {p.runItems.length}
+            </span>
+          )}
+        </h3>
+        {!p.runItems?.length ? (
+          <State text={t(p.runItems ? "PayNoItems" : "Loading")} />
+        ) : (
+          <div
+            aria-label={t("Payslips")}
+            role="region"
+            className="max-h-[36dvh] overflow-auto sm:max-h-[43dvh]"
+            tabIndex={0}
+          >
+            <Ledger
+              title={t("Payslips")}
+              columns={[
+                "TeamMember",
+                "Salary",
+                "Commission",
+                "AdvanceDeduction",
+                "Net",
+              ].map(t)}
+            >
+              {p.runItems.map((item) => (
+                <TableRow key={item._id}>
+                  <TableCell className="font-medium max-md:col-span-2">
+                    {item.userName}
+                  </TableCell>
+                  <TableCell className="max-md:!text-start">
+                    <MobileLabel text={t("Salary")} />
+                    <Money p={p} value={item.baseSalary} />
+                  </TableCell>
+                  <TableCell>
+                    <MobileLabel text={t("Commission")} />
+                    <Money p={p} value={item.commission} />
+                  </TableCell>
+                  <TableCell className="max-md:!text-start">
+                    <MobileLabel text={t("AdvanceDeduction")} />
+                    <span dir="ltr">
+                      {item.advanceDeduction > 0 && "−"}
+                      <Money p={p} value={item.advanceDeduction} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="font-semibold">
+                    <MobileLabel text={t("Net")} />
+                    <Money p={p} value={item.net} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </Ledger>
+          </div>
+        )}
+      </div>
+      <Actions key={r.status} p={p} r={r} />
+    </Modal>
+  );
+}

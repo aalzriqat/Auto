@@ -1,0 +1,320 @@
+import { useRef, useState, type ReactNode } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { formatMoneyDisplay } from "@/lib/moneyDisplay";
+import { PayrollBankPicker } from "./PayrollBankPicker";
+import {
+  METHODS,
+  type PayrollMethod,
+  type Payroll,
+  type Run,
+} from "./usePayroll";
+
+export function Money({ p, value }: { p: Payroll; value?: number }) {
+  return (
+    <bdi dir="ltr" className="inline-block max-w-full tabular-nums">
+      {typeof value === "number"
+        ? formatMoneyDisplay(value, p.code, p.locale)
+        : "—"}
+    </bdi>
+  );
+}
+export function period(p: Payroll, r: Run) {
+  return new Intl.DateTimeFormat(p.locale === "ar" ? "ar-JO" : "en", {
+    month: "long",
+    year: "numeric",
+    numberingSystem: "latn",
+  }).format(new Date(r.periodYear, r.periodMonth - 1, 1));
+}
+export function State({ text }: { text: string }) {
+  return (
+    <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+      {text}
+    </p>
+  );
+}
+export function RunBadge({ status }: { status: Run["status"] }) {
+  const { t } = useLanguage();
+  const tone =
+    status === "PAID"
+      ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+      : status === "APPROVED"
+        ? "bg-sky-500/10 text-sky-800 dark:text-sky-300"
+        : status === "DRAFT"
+          ? "bg-amber-500/15 text-amber-900 dark:text-amber-300"
+          : status === "NEEDS_REAPPROVAL"
+            ? "bg-rose-500/10 text-rose-800 dark:text-rose-300"
+            : "bg-muted text-muted-foreground";
+  return (
+    <span
+      className={
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold " +
+        tone
+      }
+    >
+      <span className="size-1.5 rounded-full bg-current" />
+      {t("PayrollStatus_" + status)}
+    </span>
+  );
+}
+
+// Each compact row has its own visible labels. Keep column headings for assistive technology.
+export function Ledger({
+  title,
+  columns,
+  children,
+}: {
+  title: string;
+  columns: string[];
+  children: ReactNode;
+}) {
+  return (
+    <Table
+      aria-label={title}
+      className="max-md:block [&_td]:py-3.5 [&_td:not(:first-child)]:text-end max-md:[&_tbody]:block max-md:[&_tr]:grid max-md:[&_tr]:grid-cols-2 max-md:[&_tr]:items-center max-md:[&_tr]:gap-2 max-md:[&_tr]:py-3 max-md:[&_td]:p-0 max-md:[&_td]:min-w-0 max-md:[&_td:first-child]:font-semibold"
+    >
+      <TableHeader className="max-md:sr-only bg-muted/55 text-xs">
+        <TableRow>
+          {columns.map((c) => (
+            <TableHead
+              scope="col"
+              key={c}
+              className="first:rounded-s-lg last:rounded-e-lg not-first:text-end"
+            >
+              {c}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </Table>
+  );
+}
+export function MobileLabel({ text }: { text: string }) {
+  return (
+    <span
+      aria-hidden
+      className="block text-xs font-normal text-muted-foreground md:hidden"
+    >
+      {text}
+    </span>
+  );
+}
+
+export function Modal({
+  title,
+  description,
+  close,
+  wide,
+  children,
+}: {
+  title: ReactNode;
+  description: ReactNode;
+  close: () => void;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const origin = useRef<HTMLElement | null>(null);
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) close();
+      }}
+    >
+      <DialogContent
+        onOpenAutoFocus={() => {
+          origin.current = document.activeElement as HTMLElement;
+        }}
+        onCloseAutoFocus={(e) => {
+          if (origin.current?.isConnected) {
+            e.preventDefault();
+            origin.current.focus();
+          }
+        }}
+        className={
+          "grid-cols-1 max-h-[92dvh] w-[calc(100%-1.5rem)] gap-5 overflow-y-auto rounded-2xl bg-card p-5 [overflow-wrap:anywhere] sm:rounded-2xl sm:p-6 " +
+          (wide ? "max-w-4xl" : "max-w-md")
+        }
+      >
+        <div className="space-y-1 pe-6">
+          <DialogTitle className="text-xl tracking-normal">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function Confirm({
+  action,
+  children,
+  onConfirm,
+  danger = false,
+  disabled = false,
+}: {
+  action: string;
+  children: ReactNode;
+  onConfirm: () => Promise<unknown>;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  const { t } = useLanguage();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          disabled={disabled || busy}
+          variant={danger ? "ghost" : "default"}
+          className={danger ? "text-destructive" : "rounded-lg"}
+        >
+          {action}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-card sm:rounded-2xl">
+        <DialogTitle className="pe-6 tracking-normal">
+          {t("PayCheck")}
+        </DialogTitle>
+        <DialogDescription asChild>
+          <div className="space-y-2 rounded-xl bg-muted p-4 text-foreground">
+            {children}
+          </div>
+        </DialogDescription>
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="outline">{t("PayBack")}</Button>
+          </DialogClose>
+          <DialogClose asChild>
+            <Button
+              disabled={disabled || busy}
+              variant={danger ? "destructive" : "default"}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onConfirm();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {action}
+            </Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export type Payment = {
+  p: Payroll;
+  id: string;
+  method: PayrollMethod;
+  bankId: string;
+  chooseMethod: (v: PayrollMethod) => void;
+  chooseBank: (v: string) => void;
+  locked: boolean;
+  frozen?: string | null;
+  showBank: boolean;
+  retry: boolean;
+};
+export function PaymentFields({
+  p,
+  id,
+  method,
+  bankId,
+  chooseMethod,
+  chooseBank,
+  locked,
+  frozen,
+  showBank,
+  retry,
+}: Payment) {
+  const { t } = p;
+  return (
+    <>
+      <div className="min-w-40 space-y-1">
+        <label className="text-sm font-medium" htmlFor={id + "-method"}>
+          {t("PaymentMethodLabel")}
+        </label>
+        <Select
+          value={method}
+          disabled={locked}
+          onValueChange={(v) => chooseMethod(v as PayrollMethod)}
+        >
+          <SelectTrigger id={id + "-method"} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {METHODS.map((m) => (
+              <SelectItem key={m} value={m}>
+                {t("PaymentMethod_" + m)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {showBank && (
+        <PayrollBankPicker
+          id={id}
+          value={bankId}
+          onChange={chooseBank}
+          options={p.payrollBanks}
+          disabled={locked}
+          frozenName={frozen}
+          t={t}
+        />
+      )}
+      {retry && (
+        <p
+          role="status"
+          className="col-span-full text-sm text-amber-800 dark:text-amber-300"
+        >
+          {t("PayrollRetrySameDetails")}
+        </p>
+      )}
+    </>
+  );
+}
+export function PaymentSummary({
+  p,
+  method,
+  showBank,
+  bankId,
+  frozen,
+}: Payment) {
+  return (
+    <p>
+      {p.t("PaymentMethod_" + method)}{" "}
+      {showBank && (
+        <bdi>
+          {frozen ??
+            p.payrollBanks?.banks.find((b) => b._id === bankId)?.name ??
+            p.t("DirectPaymentBankChoose")}
+        </bdi>
+      )}
+    </p>
+  );
+}
