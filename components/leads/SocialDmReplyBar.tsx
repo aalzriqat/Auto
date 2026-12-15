@@ -139,7 +139,12 @@ export function SocialDmReplyBar({
   const hasOrigin = originDraftId !== null;
   const [focused, setFocused] = useState(false);
   const expanded =
-    inbox || !compact || focused || Boolean(text) || pending || sending;
+    !compact ||
+    focused ||
+    Boolean(text) ||
+    pending ||
+    sending ||
+    Boolean(aiDraft.preview);
   const placeholder =
     compact && recipient
       ? t("LeadReplyTo") + " " + recipient + "…"
@@ -192,7 +197,10 @@ export function SocialDmReplyBar({
       }
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+        if (
+          (inbox || e.relatedTarget) &&
+          !e.currentTarget.contains(e.relatedTarget)
+        )
           setFocused(false);
       }}
     >
@@ -226,7 +234,9 @@ export function SocialDmReplyBar({
           aria-describedby={hasOrigin && !inbox ? labelId : undefined}
           className={
             inbox
-              ? "min-h-12 max-h-28 w-full resize-none bg-card"
+              ? expanded
+                ? "min-h-12 max-h-28 w-full resize-none bg-card"
+                : "h-10 min-h-10 min-w-0 flex-1 resize-none bg-card"
               : expanded
                 ? "min-h-12 min-w-[min(100%,13rem)] max-h-40 flex-1 resize-none bg-background field-sizing-content"
                 : "h-10 min-h-10 resize-none rounded-xl border-indigo-500/30 bg-indigo-500/5"
@@ -251,7 +261,7 @@ export function SocialDmReplyBar({
           </div>
         )}
         {compact && draftRow}
-        {expanded && (
+        {(inbox || expanded) && (
           <Button
             size="sm"
             className="min-h-10 h-auto max-w-full whitespace-normal rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"

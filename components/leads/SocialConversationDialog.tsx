@@ -272,8 +272,8 @@ export function SocialConversationDialog({
             </span>
           </DialogTitle>
           {ck && <div className="flex items-center flex-wrap gap-x-4 text-xs">
-          {external && <a className="inline-flex min-h-7 items-center gap-1 text-muted-foreground hover:underline" href={external} target="_blank" rel="noopener noreferrer">
-            {t(ck.conversationKind === "dm" ? "OpenInbox" : "ViewPost")} <ExternalLink className="size-3"/>
+          {external && ck.conversationKind === "dm" && <a className="inline-flex min-h-7 items-center gap-1 text-muted-foreground hover:underline" href={external} target="_blank" rel="noopener noreferrer">
+            {t("OpenInbox")} <ExternalLink className="size-3"/>
           </a>}
           {leadHref && (
             <Link href={leadHref} className="inline-flex min-h-7 items-center gap-1 self-start text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
@@ -431,21 +431,22 @@ export function SocialConversationDialog({
                     {/* Customer bubble (start-aligned) */}
                     <div className="flex justify-start">
                       <div className="max-w-[90%] bg-muted rounded-2xl rounded-es-sm px-3 py-2 space-y-1">
-                        {!ck && <div className="flex items-center gap-1.5 flex-wrap">
+                        {(!ck || (event.kind === "comment" && postUrl)) && <div className="flex items-center gap-1.5 flex-wrap">
+                          {!ck && <>
                           <span className="text-xs font-semibold">{event.senderDisplayName} · {leadSource(event.platform==="instagram"?"Instagram":"Facebook",locale)}</span>
                           <Badge variant="secondary" className="text-xs py-0 px-1.5">
                             {event.kind === "dm" ? t("DM") : t("Comment")}
-                          </Badge>
+                          </Badge></> }
                           {postUrl && (
                             <a
                               href={postUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                              className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <ExternalLink className="h-2.5 w-2.5" />
-                              {event.kind === "dm" ? t("OpenInbox") : t("ViewPost")}
+                              {t(event.kind === "dm" ? "OpenInbox" : event.platform === "instagram" ? "ChatProfile" : "ViewPost")}
                             </a>
                           )}
                         </div>}
@@ -488,7 +489,7 @@ export function SocialConversationDialog({
                     {/* Inline reply composer — comments only, until a human has replied */}
                     {!manualReplied && event.kind === "comment" && (
                       <div className="flex justify-start">
-                        <div className="w-full flex flex-col items-stretch gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2">
+                        <div className="group/reply w-full flex flex-col items-stretch gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2">
                           {ck && <ReplyDestination platform={event.platform}/>}
                           <input
                             type="text"
@@ -500,7 +501,7 @@ export function SocialConversationDialog({
                           <Button
                             variant="outline"
                             size="sm"
-                            aria-label={event.senderDisplayName?undefined:t("WriteAReply")} className="min-h-10 h-auto whitespace-normal"
+                            aria-label={event.senderDisplayName?undefined:t("WriteAReply")} className={ck && !replyDrafts[event._id] ? "hidden group-focus-within/reply:flex min-h-10 h-auto whitespace-normal" : "min-h-10 h-auto whitespace-normal"}
                             disabled={busyEventId === event._id || !(replyDrafts[event._id] ?? "").trim()}
                             onClick={() => handleReply(event)}
                           >

@@ -215,6 +215,9 @@ it("previews and regenerates without sending, then attributes only the accepted 
     />,
   );
   const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+  expect(input.rows).toBe(1);
+  fireEvent.focus(input);
+  expect(input.rows).toBe(2);
   fireEvent.click(screen.getByText("SocialAiSuggestReply"));
   fireEvent.click(await screen.findByText("ChatRegenerate"));
   await waitFor(() =>

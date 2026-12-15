@@ -1,4 +1,5 @@
 export const messagesEn = {
+  ChatProfile: "View profile",
   ChatCollapse: "Collapse",
   ChatResume: "Resume",
   ChatResync: "Resync channels",
@@ -84,6 +85,7 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatProfile: "عرض الملف الشخصي",
   ChatCollapse: "طي المحادثة",
   ChatResume: "متابعة",
   ChatResync: "مزامنة القنوات",
