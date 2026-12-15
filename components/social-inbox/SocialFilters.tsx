@@ -8,7 +8,12 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, RefreshCw, SlidersHorizontal } from "lucide-react";
+import {
+  Search,
+  LockKeyhole,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useState } from "react";
 import {
   DropdownMenu,
@@ -36,17 +41,22 @@ export function Maintenance({ q }: { q: SocialQueue }) {
           <Button
             variant="outline"
             size="sm"
-            className="h-10 rounded-xl text-sm"
+            className="h-9 rounded-xl px-2 text-xs sm:text-sm"
+            title={t("ChatManagersOnly")}
             disabled={resyncing !== null}
           >
-            <RefreshCw
-              className={`h-3 w-3 me-1 ${resyncing ? "animate-spin" : ""}`}
-            />
+            {resyncing ? (
+              <RefreshCw
+                className={`h-3 w-3 me-1 ${resyncing ? "animate-spin" : ""}`}
+              />
+            ) : (
+              <LockKeyhole aria-hidden className="size-3.5" />
+            )}
             {resyncing === "names"
               ? t("ResyncingNames")
               : resyncing === "vehicles"
                 ? t("ResyncingVehicleLinks")
-                : t("ChatManager")}
+                : t("ChatResync")}
           </Button>
         </DropdownMenuTrigger>
         {/* align="end" follows the trigger's own edge, so this opens

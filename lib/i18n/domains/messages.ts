@@ -1,4 +1,6 @@
 export const messagesEn = {
+  ChatResync: "Resync channels",
+  ChatManagersOnly: "Managers only",
   ChatManager: "Manager",
   ChatResyncLinks: "Match posts and messages to vehicles. This can update vehicle links and suggestions. Contact names stay unchanged.",
   ChatCreateLead: "Create lead",
@@ -80,6 +82,8 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatResync: "مزامنة القنوات",
+  ChatManagersOnly: "للمديرين فقط",
   ChatManager: "المدير",
   ChatResyncLinks: "مطابقة المنشورات والرسائل بالمركبات. قد تتغيّر روابط المركبات والاقتراحات، وتبقى أسماء جهات الاتصال كما هي.",
   ChatCreateLead: "إنشاء عميل محتمل",
