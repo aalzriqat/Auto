@@ -323,6 +323,11 @@ export const generalLedgerTables = {
     // `approveManualJournal` REFUSES a draft without one rather than inferring
     // a date. Every new draft is required to carry it.
     accountingDate: v.optional(v.number()),
+    // SCRUM-1142: the currency these minor-unit line amounts were SAVED in, resolved by the server at creation
+    // (resolveManualJournalCurrency, canonical upper-case). Scale is a pure function of it, so it is the only thing
+    // stored. OPTIONAL only so drafts written before this field remain readable: approval REFUSES a draft without one
+    // (the right value of such a draft is unknowable; same precedent as openingBalanceDrafts.currency).
+    currency: v.optional(v.string()),
     idempotencyKey: v.string(),
     createdBy: v.id("users"),
     createdAt: v.number(),

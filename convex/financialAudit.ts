@@ -15,6 +15,7 @@ import { PERMISSIONS } from "./utils/permissions";
 import { postAccountingEvent } from "./accounting/postingEngine";
 import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayloadOf } from "./utils/manualJournalPayload";
 import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "./utils/manualJournalValidation";
+import { canonicalCurrency, refuseCurrencyNotAsEntered, requireDraftCurrencyUnchanged } from "./utils/manualJournalSnapshot";
 import type { ManualJournalLine } from "./utils/manualJournalValidation";
 import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
 import { requireManualJournalNotPosted, settleDraftFromPostedEvent } from "./accounting/manualJournalProof";
@@ -195,6 +196,8 @@ export const createManualJournal = mutation({
     // backend whatever the caller sends — and softening that to restore
     // availability would reinstate the exact defect this ticket removes.
     accountingDate: v.optional(v.number()),
+    // SCRUM-1142: the currency the caller converted its decimals with. Optional so an older client still works.
+    expectedCurrency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
@@ -233,8 +236,10 @@ export const createManualJournal = mutation({
     const accountingDate = args.accountingDate;
 
     validateManualJournalLines(args.lines);
-    await resolveManualJournalCurrency(ctx, args.orgId, args.lines);
 
+    // SCRUM-1142: the idempotency lookup comes FIRST. A replay returns what was stored and compares `expectedCurrency`
+    // only with the STORED currency; it never re-resolves today's currency, so a drift between create and a retry
+    // cannot refuse (or re-denominate) a draft that already exists.
     const fingerprint = manualJournalFingerprint(args.memo, args.lines, accountingDate);
     const existing = await ctx.db
       .query("manualJournalDrafts")
@@ -251,7 +256,20 @@ export const createManualJournal = mutation({
       if (priorFingerprint !== fingerprint) {
         throw new ConvexError("Idempotency key reused with different journal content.");
       }
+      if (args.expectedCurrency !== undefined && existing.currency !== undefined) {
+        const expected = canonicalCurrency(args.expectedCurrency);
+        if (expected !== existing.currency) refuseCurrencyNotAsEntered(args.expectedCurrency.trim(), existing.currency);
+      }
       return { alreadyCreated: true, draftId: existing._id };
+    }
+
+    // A fresh create: the currency the journal resolves to NOW is the one saved, and the amounts the caller converted
+    // must have been converted in it.
+    const resolved = await resolveManualJournalCurrency(ctx, args.orgId, args.lines);
+    const draftCurrency = canonicalCurrency(resolved.currency);
+    if (draftCurrency === null) throw new ConvexError("This journal's currency is not supported, so it cannot be saved.");
+    if (args.expectedCurrency !== undefined && canonicalCurrency(args.expectedCurrency) !== draftCurrency) {
+      refuseCurrencyNotAsEntered(args.expectedCurrency.trim(), draftCurrency);
     }
 
     const now = Date.now();
@@ -261,6 +279,7 @@ export const createManualJournal = mutation({
       memo: args.memo,
       lines: args.lines,
       accountingDate,
+      currency: draftCurrency,
       idempotencyKey: args.idempotencyKey,
       createdBy: user._id,
       createdAt: now,
@@ -273,7 +292,7 @@ export const createManualJournal = mutation({
       resourceType: "manualJournalDrafts",
       resourceId: draftId.toString(),
       description: `Manual journal draft submitted for approval: ${args.memo}`,
-      after: { lines: args.lines.length },
+      after: { lines: args.lines.length, currency: draftCurrency },
       idempotencyKey: args.idempotencyKey,
     });
 
@@ -309,7 +328,9 @@ export const approveManualJournal = mutation({
 
     const totalDebits = validateManualJournalLines(draft.lines);
     requireManualJournalMemo(draft.memo);
-    const { currency: effectiveCurrency } = await resolveManualJournalCurrency(ctx, args.orgId, draft.lines);
+    // SCRUM-1142: post in the SAVED currency, and only when the live resolution still equals it (otherwise a coded
+    // refusal; the draft stays pending and nothing is written).
+    const effectiveCurrency = await requireDraftCurrencyUnchanged(ctx, args.orgId, draft);
 
     // `now` is approval-time AUDIT metadata only — postedAt, decidedAt,
     // createdAt. It is deliberately NOT the accounting date (SCRUM-50). Both
@@ -397,7 +418,7 @@ export const approveManualJournal = mutation({
       resourceType: "journalEntries",
       resourceId: journalId.toString(),
       description: `Manual journal posted: ${draft.memo}`,
-      after: { lines: draft.lines.length, totalDebits, createdBy: draft.createdBy, draftId: draft._id },
+      after: { lines: draft.lines.length, totalDebits, createdBy: draft.createdBy, draftId: draft._id, currency: effectiveCurrency },
     });
 
     return { resourceId: journalId.toString(), journalId };

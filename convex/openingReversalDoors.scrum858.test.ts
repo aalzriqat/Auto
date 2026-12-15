@@ -164,7 +164,7 @@ test("the manual-journal approval door, used by a second person on a draft that 
       { accountId: advances._id, debitMinor: 0, creditMinor: 100_000 },
       { accountId: retained._id, debitMinor: 100_000, creditMinor: 0 },
     ],
-    accountingDate: Date.now(), idempotencyKey: "attack-manual-approve", createdBy: seed.employeeId, createdAt: Date.now(),
+    accountingDate: Date.now(), currency: "JOD", idempotencyKey: "attack-manual-approve", createdBy: seed.employeeId, createdAt: Date.now(),
   }));
   const before = await ledger(seed);
   const approved = await seed.owner.mutation(api.financialAudit.approveManualJournal, { orgId: seed.orgId, draftId });

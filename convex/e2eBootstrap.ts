@@ -155,6 +155,8 @@ import { DEFAULT_SETTINGS } from "./orgSettings";
 import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS, SYSTEM_OWNER_ROLE_NAME } from "./utils/permissions";
 import { DEFAULT_CHART } from "./utils/defaultChart";
 import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
+import { canonicalCurrency } from "./utils/manualJournalSnapshot";
+import { resolveManualJournalDefaultCurrency } from "./utils/manualJournalValidation";
 import { requireOwnedRow } from "./utils/tenancy";
 import { beginResetGenerationPatch, orgResetState } from "./utils/orgResetGeneration";
 import { OPENING_CLEANUP_PAGE_BYTES, OPENING_CLEANUP_PAGE_ROWS } from "./utils/openingResetCleanup";
@@ -1099,6 +1101,9 @@ async function seedLegacyManualJournalDraft(
       { accountId: manual[1]._id, debitMinor: 0, creditMinor: 10_000 },
     ],
     accountingDate: Date.UTC(2026, 7, 15),
+    // SCRUM-1142: approval refuses a draft with no saved currency. This seed proves the two-person rule, so it is saved
+    // in the organization's currency like a draft the create door would have written.
+    currency: canonicalCurrency(await resolveManualJournalDefaultCurrency(ctx, orgId)) ?? "JOD",
     idempotencyKey: E2E_LEGACY_MANUAL_JOURNAL_KEY,
     createdBy: ownerUserId,
     createdAt: Date.now(),
