@@ -27,7 +27,11 @@ try {
   }
   async function confirm(action, fn, args, abort = false) {
     const before = await calls();
-    await button(dialog, action).click();
+    await (
+      fn === "payRun"
+        ? dialog.getByRole("button", { name: /^Record payment/ })
+        : button(dialog, action)
+    ).click();
     await dialog.getByText("Confirm details").waitFor();
     assert.deepEqual(await calls(), before);
     if (abort) {
@@ -58,12 +62,18 @@ try {
   await confirm("Re-approve", "approveRun", { runId: "r0" });
   await go("approved");
   await main.locator("[data-open-run]").click();
+  const record = dialog.getByRole("button", { name: /^Record payment/ });
+  assert(await record.isDisabled());
   await dialog.locator("#payroll-paying-bank-r0").click();
   await p.getByRole("option").first().click();
   const pay = { runId: "r0", method: "BANK_TRANSFER", bankAccountId: "bank1" };
-  await confirm("Pay", "payRun", pay);
+  assert.match(
+    await record.innerText(),
+    /6,300[\s\S]*6 employees[\s\S]*Arab Bank/,
+  );
+  await confirm("Record payment", "payRun", pay);
   await dialog.getByRole("status").first().waitFor();
-  await confirm("Pay", "payRun", pay);
+  await confirm("Record payment", "payRun", pay);
   await go();
   await main.locator("[data-new-advance]").click();
   await dialog.locator("[aria-haspopup=listbox]").first().click();

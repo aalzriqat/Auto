@@ -169,12 +169,14 @@ export function Modal({
   );
 }
 export function Confirm({
+  trigger,
   action,
   children,
   onConfirm,
   danger = false,
   disabled = false,
 }: {
+  trigger?: ReactNode;
   action: string;
   children: ReactNode;
   onConfirm: () => Promise<unknown>;
@@ -189,9 +191,15 @@ export function Confirm({
         <Button
           disabled={disabled || busy}
           variant={danger ? "ghost" : "default"}
-          className={danger ? "text-destructive" : "rounded-lg"}
+          className={
+            trigger
+              ? "h-auto min-h-11 w-full flex-wrap gap-x-2 gap-y-1 whitespace-normal rounded-lg py-2 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-slate-300 disabled:opacity-100 max-sm:px-2 max-sm:text-xs"
+              : danger
+                ? "text-destructive"
+                : "rounded-lg"
+          }
         >
-          {action}
+          {trigger ?? action}
         </Button>
       </DialogTrigger>
       <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-card sm:rounded-2xl">
@@ -284,7 +292,9 @@ export function PaymentFields({
           options={p.payrollBanks}
           disabled={locked}
           frozenName={frozen}
-          t={t}
+          t={(key) =>
+            key === "DirectPaymentBankChoose" ? t("PayChooseSource") : t(key)
+          }
         />
       )}
       {retry && (

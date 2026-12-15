@@ -73,6 +73,19 @@ function Actions({ p, r }: { p: Payroll; r: Run }) {
       p.setPayBankIds((m) => ({ ...m, [id]: "" }));
     },
   };
+  // A retry must use the frozen bank even if it has since left the options.
+  const validSource =
+    method === "CASH" ||
+    (retry ? !!payment.bankId : p.bankIsOffered(payment.bankId));
+  const source =
+    method === "CASH"
+      ? t("PayCashSource")
+      : (payment.frozen ??
+        p.payrollBanks?.banks.find((bank) => bank._id === payment.bankId)
+          ?.name);
+  const people = p.runItems && (
+    <span>{t("PayPeople").replace("{count}", String(p.runItems.length))}</span>
+  );
   const summary = (
     <>
       <p className="font-semibold">{period(p, r)}</p>
@@ -106,12 +119,30 @@ function Actions({ p, r }: { p: Payroll; r: Run }) {
         <>
           <PaymentFields {...payment} />
           <Confirm
-            action={t("Pay")}
-            disabled={p.uncertainRun !== null && !retry}
+            action={t("PayRecord")}
+            trigger={
+              <>
+                <span>{t("PayRecord")}</span> ·{" "}
+                <Money p={p} value={r.totalNet} /> · {people ?? t("Loading")}
+                {validSource && source && (
+                  <span>
+                    {t("PayFrom")} <bdi>{source}</bdi>
+                  </span>
+                )}
+              </>
+            }
+            disabled={
+              (p.uncertainRun !== null && !retry) ||
+              !validSource ||
+              !p.runItems ||
+              !Number.isFinite(r.totalNet)
+            }
             onConfirm={() => p.payRunHandler(id)}
           >
             {summary}
+            {people}
             <PaymentSummary {...payment} />
+            <p>{t("PayRecordEffect")}</p>
           </Confirm>
         </>
       )}

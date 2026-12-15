@@ -360,6 +360,7 @@ export function usePayroll() {
     advances,
     runs,
     payrollBanks,
+    bankIsOffered,
     runItems,
     salaryDrafts,
     setSalaryDrafts,
