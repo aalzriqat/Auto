@@ -101,7 +101,8 @@ try {
     ["tasks:update", { ...ids, status: "PENDING" }],
     ["tasks:update", { orgId, taskId: "t7", status: "PENDING" }],
   ]);
-  await button(row, "Kareem Haddad").click();
+  assert.match(await button(row, /Kareem Haddad/).innerText(), /Phone/);
+  await button(row, /Kareem Haddad/).click();
   await shot("customer");
   assert.equal(
     await dialog.locator('a[href^="tel:"]').getAttribute("href"),

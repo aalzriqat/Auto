@@ -10,6 +10,7 @@ import {
   Pencil,
   RotateCcw,
   UserRound,
+  UserRoundCheck,
   Ban,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -112,18 +113,14 @@ function Customer({ q, task }: { q: Queue; task: Task }) {
   const content = (
     <>
       <Icon aria-hidden className="size-4 shrink-0" />
-      <bdi>
-        {name ||
-          (method
-            ? q.t(
-                method === "PHONE"
-                  ? "Phone"
-                  : method === "EMAIL"
-                    ? "Email"
-                    : "Fax",
-              )
-            : q.t("QueueGeneral"))}
-      </bdi>
+      <span className="flex flex-wrap gap-x-2 xl:flex-col">
+        <bdi>{name || q.t("QueueGeneral")}</bdi>
+        {method && (
+          <span className="text-xs text-muted-foreground">
+            {q.t(method === "PHONE" ? "Phone" : method === "EMAIL" ? "Email" : "Fax")}
+          </span>
+        )}
+      </span>
     </>
   );
   return q.canContact && name && task.customerId ? (
@@ -300,17 +297,12 @@ export function TaskList({ q }: { q: Queue }) {
                   </p>
                 )}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 max-xl:col-span-2">
                 <Customer task={task} q={q} />
               </div>
               <div className="flex items-center gap-2 text-sm max-xl:col-start-2 max-xl:row-start-1 max-xl:justify-end max-xl:text-xs xl:col-auto">
+                <UserRoundCheck className="size-4 shrink-0 text-muted-foreground" />
                 <span className="sr-only">{t("AssignedTo")}</span>
-                <span
-                  aria-hidden
-                  className="hidden size-8 shrink-0 place-items-center rounded-full bg-slate-100 font-semibold text-slate-600 xl:grid dark:bg-slate-800 dark:text-slate-300"
-                >
-                  {task.assigneeName?.trim().slice(0, 1)}
-                </span>
                 <bdi>{task.assigneeName || t("NoAssigned")}</bdi>
               </div>
               <TaskActions q={q} task={task} />
