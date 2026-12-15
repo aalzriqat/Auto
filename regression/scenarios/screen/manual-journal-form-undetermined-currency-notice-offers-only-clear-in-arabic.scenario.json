@@ -1,0 +1,50 @@
+{
+  "id": "manual-journal-form-undetermined-currency-notice-offers-only-clear-in-arabic",
+  "fingerprint": "cf7b92d31ffb14cdd0cff0f14dd155807bc2f647a84330b5181729b242ca59e0",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsTurnMixedUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "locale": "ar"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.noticeIsArabic",
+      "value": true
+    },
+    {
+      "observable": "step1.clearOffered",
+      "value": true
+    },
+    {
+      "observable": "step1.confirmOffered",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the notice for a currency that cannot be determined is in Arabic and offers only Clear"
+  }
+}
