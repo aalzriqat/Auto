@@ -60,7 +60,7 @@ try {
           const add = p
             .locator("main")
             .getByRole("button", {
-              name: lang === "en" ? "Schedule Task" : "جدولة مهمة",
+              name: lang === "en" ? /^Schedule (a task|Task)$/ : "جدولة مهمة",
               exact: true,
             })
             .first();

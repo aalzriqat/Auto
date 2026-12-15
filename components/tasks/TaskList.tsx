@@ -174,7 +174,7 @@ export function TaskList({ q }: { q: Queue }) {
         <section key={bucket}>
           <h3
             className={
-              "flex items-center gap-2 border-b py-2.5 text-sm font-bold " +
+              "flex items-center gap-2 border-b py-2 text-sm font-bold " +
               (bucket === "Late" ? "text-rose-700 dark:text-rose-300" : "")
             }
           >
@@ -209,7 +209,7 @@ export function TaskList({ q }: { q: Queue }) {
               data-task={task._id}
               data-overdue={bucket === "Late"}
               key={task._id}
-              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:py-4 xl:grid-cols-[7rem_minmax(0,1.7fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_auto] xl:gap-4"
+              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:gap-y-2 md:py-4 xl:grid-cols-[7rem_minmax(0,1.7fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_auto] xl:gap-4"
             >
               <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-1">
                 <span
@@ -238,7 +238,7 @@ export function TaskList({ q }: { q: Queue }) {
                 </time>
               </div>
               <div className="col-span-2 min-w-0 xl:col-span-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-2 gap-y-1">
                   <h3
                     className={
                       "text-[15px] font-semibold " +
@@ -262,14 +262,14 @@ export function TaskList({ q }: { q: Queue }) {
                     title={t("TaskHistory")}
                     aria-label={t("TaskHistory") + " · " + task.title}
                     onClick={() => q.select({ kind: "history", task })}
-                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <History className="size-4" />
                   </button>
                   {priority && (
                     <span
                       className={
-                        "rounded-md px-2 py-0.5 text-xs font-semibold " +
+                        "rounded-md px-1.5 py-0.5 text-xs font-semibold " +
                         {
                           HIGH: "bg-rose-500/10 text-rose-800 dark:text-rose-300",
                           MEDIUM:

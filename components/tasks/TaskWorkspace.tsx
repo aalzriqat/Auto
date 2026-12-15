@@ -10,6 +10,7 @@ import {
   Plus,
   CheckCheck,
   ChevronDown,
+  SlidersHorizontal,
 } from "lucide-react";
 import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
 import { Input } from "@/components/ui/input";
@@ -28,12 +29,12 @@ function Summary({ q }: { q: Queue }) {
   return (
     <OverviewPanel
       featured
-      className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-4 sm:p-3"
+      className="grid grid-cols-2 gap-1 p-1 sm:p-3 sm:grid-cols-4"
     >
       {shortcuts.map(([key, icon, color]) => (
         <div
           key={key}
-          className="flex min-w-0 items-center gap-2 p-2 text-start sm:gap-3 lg:p-4"
+          className="flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:p-4"
         >
           <IconTile icon={icon} color={"bg-white/10 " + color} />
           <span className="flex flex-col gap-0.5">
@@ -79,6 +80,12 @@ function Choice({
   );
 }
 function Controls({ q }: { q: Queue }) {
+  const [expanded, setExpanded] = useState(false);
+  const count = [
+    q.assignee !== "all",
+    q.priority !== "all",
+    q.controls.sortKey !== "dueDate" || q.controls.sortDir !== "asc",
+  ].filter(Boolean).length;
   const { t, controls } = q;
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[minmax(14rem,2fr)_repeat(4,minmax(0,1fr))]">
@@ -107,43 +114,64 @@ function Controls({ q }: { q: Queue }) {
           "All",
         ].map((v) => [v, t("Queue" + v)])}
       />
-      <Choice
-        label={t("AssignedTo")}
-        value={q.assignee}
-        change={q.setAssignee}
-        options={[
-          ["all", t("QueueEveryone")],
-          ...q.people.map(([id, name]): [string, string] => [
-            id,
-            name || t("NoAssigned"),
-          ]),
-        ]}
-      />
-      <Choice
-        label={t("Priority")}
-        value={q.priority}
-        change={q.setPriority}
-        options={[
-          ["all", t("AllPriorities")],
-          ["HIGH", t("High")],
-          ["MEDIUM", t("Medium")],
-          ["LOW", t("Low")],
-        ]}
-      />
-      <Choice
-        label={t("QueueSort")}
-        value={controls.sortKey + "-" + controls.sortDir}
-        change={(v) => {
-          const [key, dir] = v.split("-");
-          controls.setSort(key, dir === "desc" ? "desc" : "asc");
-        }}
-        options={[
-          ["dueDate-asc", t("QueueSoon")],
-          ["dueDate-desc", t("QueueLast")],
-          ["priority-desc", t("QueueHigh")],
-          ["priority-asc", t("QueueLow")],
-        ]}
-      />
+      <Button
+        type="button"
+        variant={count ? "secondary" : "outline"}
+        className="h-10 rounded-lg md:hidden"
+        aria-controls="queue-filters"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <SlidersHorizontal />
+        {t("QueueFilters")}
+        {count > 0 && (
+          <span className="rounded-full bg-primary px-2 text-primary-foreground">
+            {count}
+          </span>
+        )}
+      </Button>
+      <div
+        id="queue-filters"
+        className={expanded ? "contents" : "hidden md:contents"}
+      >
+        <Choice
+          label={t("AssignedTo")}
+          value={q.assignee}
+          change={q.setAssignee}
+          options={[
+            ["all", t("QueueEveryone")],
+            ...q.people.map(([id, name]): [string, string] => [
+              id,
+              name || t("NoAssigned"),
+            ]),
+          ]}
+        />
+        <Choice
+          label={t("Priority")}
+          value={q.priority}
+          change={q.setPriority}
+          options={[
+            ["all", t("AllPriorities")],
+            ["HIGH", t("High")],
+            ["MEDIUM", t("Medium")],
+            ["LOW", t("Low")],
+          ]}
+        />
+        <Choice
+          label={t("QueueSort")}
+          value={controls.sortKey + "-" + controls.sortDir}
+          change={(v) => {
+            const [key, dir] = v.split("-");
+            controls.setSort(key, dir === "desc" ? "desc" : "asc");
+          }}
+          options={[
+            ["dueDate-asc", t("QueueSoon")],
+            ["dueDate-desc", t("QueueLast")],
+            ["priority-desc", t("QueueHigh")],
+            ["priority-asc", t("QueueLow")],
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -230,7 +258,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
         </h1>
         <div className="flex items-center gap-2">
           {!loading && !q.empty && <PrintTasks q={q} />}
-          {q.canCreate && (
+          {q.canCreate && !q.empty && (
             <Button
               className="h-10 rounded-xl bg-indigo-700 font-semibold text-white hover:bg-indigo-800 dark:bg-indigo-300 dark:text-slate-950 dark:hover:bg-indigo-200"
               onClick={() => q.select({ kind: "create" })}
@@ -250,14 +278,23 @@ export function TaskWorkspace({ q }: { q: Queue }) {
           <IconTile icon={CalendarDays} color="bg-teal-300/10 text-teal-200" />
           <h2 className="text-xl font-bold">{t("QueueEmpty")}</h2>
           {q.canCreate && (
-            <p className="text-sm text-indigo-100">{t("QueueEmptyHint")}</p>
+            <>
+              <p className="text-sm text-indigo-100">{t("QueueEmptyHint")}</p>
+              <Button
+                className="mt-2 h-10 rounded-xl bg-teal-200 font-semibold text-slate-950 hover:bg-teal-100"
+                onClick={() => q.select({ kind: "create" })}
+              >
+                <Plus />
+                {t("QueueSchedule")}
+              </Button>
+            </>
           )}
         </OverviewPanel>
       ) : (
         <>
           <Summary q={q} />
           <OverviewPanel className="p-3 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-2 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 {t("QueueHeading")}
                 <span
@@ -283,7 +320,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
               )}
             </div>
             <Controls q={q} />
-            <div className="mt-4 border-t">
+            <div className="mt-2 sm:mt-4 border-t">
               {q.rows.length ? (
                 <TaskList q={q} />
               ) : (

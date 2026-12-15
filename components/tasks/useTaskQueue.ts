@@ -112,9 +112,15 @@ export function useTaskQueue() {
   const people = Array.from(
     new Map((tasks ?? []).map((task) => [task.assignedTo, task.assigneeName])),
   );
-  const filters = !!controls.search || priority !== "all" || assignee !== "all";
+  const filters =
+    controls.sortKey !== "dueDate" ||
+    controls.sortDir !== "asc" ||
+    !!controls.search ||
+    priority !== "all" ||
+    assignee !== "all";
   function clear() {
     controls.setSearch("");
+    controls.setSort("dueDate", "asc");
     setPriority("all");
     setAssignee("all");
     setView("All");
@@ -155,7 +161,8 @@ export function useTaskQueue() {
               duration: 9000,
               action: {
                 label: t("QueueUndo"),
-                onClick: () => void change({ ...task, status: "COMPLETED" }, "toggle"),
+                onClick: () =>
+                  void change({ ...task, status: "COMPLETED" }, "toggle"),
               },
             });
           }

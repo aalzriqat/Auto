@@ -64,7 +64,10 @@ try {
   assert.equal(await rows.count(), 2);
   await main.getByLabel("Task view").selectOption("All");
   assert.equal(await rows.count(), 11);
+  assert.equal(await main.getByLabel("Sort tasks").isVisible(), false);
+  await button(main, "Filters").click();
   await main.getByLabel("Sort tasks").selectOption("priority-desc");
+  assert.match(await button(main, /Filters/).innerText(), /1/);
   assert.match(await rows.first().innerText(), /High/);
   assert.equal(await main.getByRole("heading", { name: /Overdue/ }).count(), 0);
   await main
@@ -134,7 +137,10 @@ try {
     await button(p, "Done").click();
     await button(dialog, /14:15/).waitFor();
   }
-  assert.equal((await button(row, /Reschedule/).innerText()).trim(), "Reschedule");
+  assert.equal(
+    (await button(row, /Reschedule/).innerText()).trim(),
+    "Reschedule",
+  );
   await button(row, /Reschedule/).click();
   await shot("move");
   await setDue();
@@ -241,6 +247,10 @@ try {
   await go("pages");
   await main.getByRole("searchbox").fill("inspection");
   await main.getByText("Book workshop inspection").waitFor();
+  await go("empty");
+  await button(main, "Schedule a task").click();
+  await dialog.waitFor();
+  await close();
   await go("loading");
   await main.getByRole("status").waitFor();
   await go("error");
