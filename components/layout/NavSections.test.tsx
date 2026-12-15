@@ -3,6 +3,7 @@ import { beforeEach, afterEach, describe, expect, test, vi } from "vitest";
 import { NavSections, PlanCard, SETTINGS_DISCLOSURE_KEY } from "./NavSections";
 import { OrgProvider } from "@/components/providers/OrgProvider";
 import { LanguageProvider } from "@/components/providers/LanguageProvider";
+import { visibleNavGroups, visibleFooterNavItems } from "@/lib/navigation";
 import { DEFAULT_ROLE_TEMPLATES } from "../../convex/utils/permissions";
 
 const state = vi.hoisted(() => ({ pathname: "/org-a/accounting" }));
@@ -90,7 +91,7 @@ describe("grouped sections", () => {
     mount(ownerNav());
     const caption = screen.getByText("Customers & sales");
     expect(caption.className).not.toMatch(/uppercase|tracking-/);
-    expect(caption.className).toContain("text-slate-500");
+    expect(caption.className).toContain("text-slate-400");
   });
 
   test("Notifications and Billing are not rows in the list", () => {
@@ -267,4 +268,54 @@ describe("plan card", () => {
     mount(<PlanCard permissions={[]} isOwner density="drawer" />);
     expect(screen.getByRole("link").getAttribute("aria-current")).toBe("page");
   });
+});
+
+describe.each(["desktop", "drawer"] as const)("%s route parity", (density) => {
+  const members = [
+    ...DEFAULT_ROLE_TEMPLATES.map((role) => ({
+      name: role.name,
+      permissions: role.permissions,
+      isOwner: role.name === "OWNER",
+    })),
+    {
+      name: "disbursement only",
+      permissions: ["confirm:finance_disbursement"],
+      isOwner: false,
+    },
+    {
+      name: "custom with all owner grants",
+      permissions: permissionsOf("OWNER"),
+      isOwner: false,
+    },
+    { name: "owner without grants", permissions: [], isOwner: true },
+  ];
+  test.each(members)(
+    "renders the full allowed catalog for $name",
+    ({ permissions, isOwner }) => {
+      const props = { permissions, isOwner, density };
+      const { container } = mount(
+        <>
+          <NavSections {...props} />
+          <PlanCard {...props} />
+        </>,
+      );
+      const disclosure = screen.queryByRole("button", { name: "Settings" });
+      if (disclosure && disclosure.getAttribute("aria-expanded") === "false")
+        fireEvent.click(disclosure);
+      const expected = [
+        ...visibleNavGroups(permissions, isOwner).flatMap(
+          (section) => section.items,
+        ),
+        ...visibleFooterNavItems(permissions, isOwner),
+      ].map((item) => "/org-a" + item.href);
+      expect(
+        Array.from(container.querySelectorAll("a"), (a) =>
+          a.getAttribute("href"),
+        ),
+      ).toEqual(expected);
+      expect(
+        screen.queryAllByRole("link").map((a) => a.getAttribute("href")),
+      ).toEqual(expected);
+    },
+  );
 });

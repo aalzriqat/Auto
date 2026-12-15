@@ -4,9 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight, CreditCard, Settings } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
+import Image from "next/image";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { useOrg } from "@/components/providers/OrgProvider";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,39 @@ import {
  * - Captions use no uppercase and no letter-spacing: both break Arabic joining
  *   (W3C Arabic Layout Requirements).
  */
+
+export function NavigationBrand({ logoUrl }: { logoUrl?: string | null }) {
+  const { t } = useLanguage();
+  if (logoUrl)
+    return (
+      <Image
+        unoptimized
+        src={logoUrl}
+        alt={t("Dealership")}
+        width={160}
+        height={40}
+        className="h-10 w-auto max-w-[160px] rounded-lg bg-white object-contain px-2"
+      />
+    );
+  return (
+    <span
+      dir="ltr"
+      className="inline-flex items-center gap-2 text-[22px] font-bold tracking-tight text-white"
+    >
+      <Image
+        src="/icon.png"
+        alt=""
+        width={48}
+        height={48}
+        className="size-12 rounded-xl"
+        priority
+      />
+      <span>
+        Auto<span className="text-teal-200">Flow</span>
+      </span>
+    </span>
+  );
+}
 
 export type NavDensity = "desktop" | "drawer";
 
@@ -55,10 +88,13 @@ function storeDisclosure(open: boolean): void {
   }
 }
 
-const ROW_HEIGHT: Record<NavDensity, string> = { desktop: "h-9", drawer: "h-11" };
+const ROW_HEIGHT: Record<NavDensity, string> = {
+  desktop: "min-h-9",
+  drawer: "min-h-11",
+};
 
 const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 focus-visible:ring-inset";
 
 interface NavRowProps {
   item: NavItem;
@@ -69,7 +105,14 @@ interface NavRowProps {
   onNavigate?: () => void;
 }
 
-function NavRow({ item, orgId, pathname, density, badge, onNavigate }: NavRowProps) {
+function NavRow({
+  item,
+  orgId,
+  pathname,
+  density,
+  badge,
+  onNavigate,
+}: NavRowProps) {
   const { t } = useLanguage();
   const active = isNavPathActive(pathname, `/${orgId}${item.href}`);
   return (
@@ -79,16 +122,26 @@ function NavRow({ item, orgId, pathname, density, badge, onNavigate }: NavRowPro
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+          "relative flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors motion-reduce:transition-none",
           ROW_HEIGHT[density],
           FOCUS_RING,
-          active ? "bg-primary/10 text-primary" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          active
+            ? "bg-indigo-500/30 font-semibold text-white ring-1 ring-inset ring-indigo-300/20 before:absolute before:start-0 before:h-5 before:w-1 before:rounded-full before:bg-teal-300"
+            : "text-slate-200 hover:bg-white/10 hover:text-white",
         )}
       >
-        <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-slate-500")} aria-hidden="true" />
-        <span className="flex-1 truncate">{t(item.name)}</span>
+        <item.icon
+          className={cn(
+            "size-[17px] shrink-0",
+            active ? "text-teal-200" : "text-slate-400",
+          )}
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {t(item.name)}
+        </span>
         {badge != null && badge > 0 && (
-          <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+          <span className="rounded-md bg-rose-200 px-1.5 text-xs font-bold leading-5 text-rose-950">
             {badge}
           </span>
         )}
@@ -102,12 +155,21 @@ interface NavSectionProps extends Omit<NavRowProps, "item" | "badge"> {
   badges?: Readonly<Record<string, number | null | undefined>>;
 }
 
-function NavSection({ section, orgId, pathname, density, badges, onNavigate }: NavSectionProps) {
+function NavSection({
+  section,
+  orgId,
+  pathname,
+  density,
+  badges,
+  onNavigate,
+}: NavSectionProps) {
   const { t } = useLanguage();
   const captionId = useId();
   const listId = useId();
   const { group, items } = section;
-  const hasActive = items.some((item) => isNavPathActive(pathname, `/${orgId}${item.href}`));
+  const hasActive = items.some((item) =>
+    isNavPathActive(pathname, `/${orgId}${item.href}`),
+  );
   // A section with a single visible item (a manager sees only Team) has nothing
   // worth hiding, so it renders as a plain captioned list.
   const collapsible = group.collapsible === true && items.length > 1;
@@ -139,9 +201,17 @@ function NavSection({ section, orgId, pathname, density, badges, onNavigate }: N
   };
 
   return (
-    <div className={cn(caption && "mt-3")}>
+    <div
+      className={cn(
+        caption &&
+          (density === "drawer" ? "mt-3" : collapsible ? "mt-1" : "mt-2"),
+      )}
+    >
       {caption && !collapsible && (
-        <p id={captionId} className="px-3 pb-1 text-xs font-semibold text-slate-500">
+        <p
+          id={captionId}
+          className="flex items-center gap-3 px-3 pb-1 text-xs font-semibold text-slate-400 after:h-px after:flex-1 after:bg-white/10"
+        >
           {caption}
         </p>
       )}
@@ -152,16 +222,27 @@ function NavSection({ section, orgId, pathname, density, badges, onNavigate }: N
           aria-controls={listId}
           onClick={toggle}
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900",
+            "flex w-full items-center justify-between gap-2 rounded-lg px-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white",
             ROW_HEIGHT[density],
-            FOCUS_RING
+            FOCUS_RING,
           )}
         >
-          <span id={captionId}>{caption}</span>
+          <span id={captionId} className="flex items-center gap-3">
+            <Settings size={17} className="text-slate-400" aria-hidden />
+            {caption}
+          </span>
           <span className="flex items-center gap-2">
-            {!open && hasActive && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />}
+            {!open && hasActive && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-primary"
+                aria-hidden="true"
+              />
+            )}
             <ChevronDown
-              className={cn("h-4 w-4 transition-transform motion-reduce:transition-none", open && "rotate-180")}
+              className={cn(
+                "h-4 w-4 transition-transform motion-reduce:transition-none",
+                open && "rotate-180",
+              )}
               aria-hidden="true"
             />
           </span>
@@ -173,7 +254,10 @@ function NavSection({ section, orgId, pathname, density, badges, onNavigate }: N
         id={listId}
         aria-labelledby={caption ? captionId : undefined}
         hidden={collapsible && !open}
-        className="flex flex-col gap-0.5"
+        className={cn(
+          "flex flex-col",
+          collapsible && "ms-4 border-s border-white/15 ps-1",
+        )}
       >
         {items.map((item) => (
           <NavRow
@@ -201,7 +285,13 @@ interface NavSectionsProps {
   onNavigate?: () => void;
 }
 
-export function NavSections({ permissions, isOwner, density, badges, onNavigate }: NavSectionsProps) {
+export function NavSections({
+  permissions,
+  isOwner,
+  density,
+  badges,
+  onNavigate,
+}: NavSectionsProps) {
   const { t } = useLanguage();
   const { activeOrgId } = useOrg();
   const pathname = usePathname();
@@ -210,7 +300,9 @@ export function NavSections({ permissions, isOwner, density, badges, onNavigate 
   useEffect(() => {
     // On a long list (a phone drawer, a short laptop screen) bring the current
     // page into view instead of leaving it below the fold.
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+    navRef.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView?.({ block: "nearest" });
   }, [pathname]);
 
   if (!activeOrgId) return null;
@@ -243,14 +335,19 @@ interface PlanCardProps {
  * The owner's plan card: the one entry to Billing (it is no longer a list row).
  * Renders for whoever may see the footer Billing item, the same OWNER gate as before.
  */
-export function PlanCard({ permissions, isOwner, density, onNavigate }: PlanCardProps) {
+export function PlanCard({
+  permissions,
+  isOwner,
+  density,
+  onNavigate,
+}: PlanCardProps) {
   const { t, isRtl } = useLanguage();
   const { activeOrgId } = useOrg();
   const pathname = usePathname();
   const billing = visibleFooterNavItems(permissions, isOwner)[0];
   const subscription = useQuery(
     api.subscriptions.getMySubscription,
-    activeOrgId && billing ? { orgId: activeOrgId } : "skip"
+    activeOrgId && billing ? { orgId: activeOrgId } : "skip",
   );
   if (!activeOrgId || !billing) return null;
   const href = `/${activeOrgId}${billing.href}`;
@@ -262,19 +359,30 @@ export function PlanCard({ permissions, isOwner, density, onNavigate }: PlanCard
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "block rounded-xl border border-slate-100 bg-slate-50 p-4 transition-colors hover:bg-slate-100",
+          "flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10",
           density === "drawer" && "min-h-11",
           FOCUS_RING,
-          active && "border-primary/30 bg-primary/10"
+          active && "border-teal-300 bg-indigo-500/30",
         )}
       >
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium text-slate-600">{t("AutoFlowPro")}</p>
-          <Badge variant="secondary" className="h-4 px-2 py-0 text-[10px] font-semibold">
-            {(isRtl ? subscription?.planDetails?.nameAr : subscription?.planDetails?.name) ?? (isRtl ? "مجاني" : "Free")}
-          </Badge>
+        <CreditCard size={19} className="shrink-0 text-teal-200" aria-hidden />
+        <div className="min-w-0 flex-1 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+            {t("AutoFlowPro")}
+            <span className="rounded bg-teal-300/15 px-1.5 py-0.5 text-teal-200 [overflow-wrap:anywhere]">
+              {(isRtl
+                ? subscription?.planDetails?.nameAr
+                : subscription?.planDetails?.name) ??
+                (isRtl ? "مجاني" : "Free")}
+            </span>
+          </div>
+          <p className="mt-0.5 text-slate-300">{t("BillingManagePlan")}</p>
         </div>
-        <p className="mt-1 text-xs text-slate-500">{t("BillingManagePlan")}</p>
+        <ChevronRight
+          size={16}
+          aria-hidden
+          className="shrink-0 text-slate-400 rtl:rotate-180"
+        />
       </Link>
     </div>
   );
