@@ -148,12 +148,22 @@ function Jump({ href, label }: { href: string; label: string }) {
 export function Inventory({ orgId, stats, aging }: Summary & Stock) {
   const { t } = useLanguage();
   const buckets = aging?.filter(Boolean) ?? [];
+  const keys = Object.keys(ageColor);
+  const complete =
+    buckets.length === keys.length &&
+    keys.every((key) =>
+      buckets.some(
+        (b) =>
+          b.bucket === key && Number.isSafeInteger(b.count) && b.count >= 0,
+      ),
+    );
+  const total = complete ? buckets.reduce((sum, b) => sum + b.count, 0) : null;
   return (
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <CarFront size={21} />
-          {t("ActiveInventory")}
+          {t("DashOwnedStock")}
         </h2>
         <Jump href={"/" + orgId + "/vehicles"} label={t("Vehicles")} />
       </div>
@@ -170,13 +180,18 @@ export function Inventory({ orgId, stats, aging }: Summary & Stock) {
           </span>
         </div>
       )}
-      <h3 className="mt-5 border-t pt-4 text-sm font-semibold">
+      <h3 className="mt-5 flex flex-wrap items-baseline justify-between gap-1 border-t pt-4 text-sm font-semibold">
         {t("DashAge")}
+        {total !== null && (
+          <span className="whitespace-nowrap text-indigo-700 dark:text-indigo-300">
+            {total} {t(total === 1 ? "DashOneVehicle" : "DashVehicleCount")}
+          </span>
+        )}
       </h3>
       <p className={muted}>{t("DashIncludes")}</p>
       {aging === undefined ? (
         <Skeleton className="mt-4 h-16" />
-      ) : buckets.length === 0 ? (
+      ) : !complete ? (
         <p>{t("FigureUnavailable")}</p>
       ) : (
         <>

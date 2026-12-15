@@ -191,7 +191,7 @@ export function useQuery(ref, args) {
     case "vehicles:getAgingBuckets":
       return ["0-30", "31-60", "61-90", "90+"].map((bucket, i) => ({
         bucket,
-        count: empty ? 0 : [23, 12, 8, 5][i],
+        count: empty ? 0 : [16, 11, 7, 5][i],
         avgDays: [14, 43, 72, 109][i],
       }));
     case "dashboardLiquidity:liquidity":
