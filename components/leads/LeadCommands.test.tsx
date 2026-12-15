@@ -344,7 +344,7 @@ test("workspace stage has the board payload", async () => {
 test("workspace reader has neither stage control nor draft subscription", () => {
   fixture.permissions.clear();
   render(<LeadWorkspace leadId={leadId} />);
-  expect(screen.getByPlaceholderText("WriteAMessage")).toBeTruthy();
+  expect(screen.getByPlaceholderText("LeadReplyTo Dana Omar…")).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(fixture.read.mock.calls.map((c) => c[0])).not.toContain(
     "aiDrafts:getAvailability",
@@ -353,10 +353,10 @@ test("workspace reader has neither stage control nor draft subscription", () => 
 test("workspace requires an actual direct thread", () => {
   fixture.dm = false;
   const view = render(<LeadWorkspace leadId={leadId} />);
-  expect(screen.queryByPlaceholderText("WriteAMessage")).toBeNull();
+  expect(screen.queryByPlaceholderText("LeadReplyTo Dana Omar…")).toBeNull();
   fixture.dm = true;
   view.rerender(<LeadWorkspace leadId={leadId} />);
-  expect(screen.getByPlaceholderText("WriteAMessage")).toBeTruthy();
+  expect(screen.getByPlaceholderText("LeadReplyTo Dana Omar…")).toBeTruthy();
 });
 test.each(["instagram", "facebook"])(
   "workspace sends attributed %s reply to this customer",
@@ -367,6 +367,12 @@ test.each(["instagram", "facebook"])(
       "socialInbox:listEventsForCustomer",
       { orgId, customerId },
     ]);
+    const reply = screen.getByPlaceholderText("LeadReplyTo Dana Omar…");
+    expect(
+      screen.queryByRole("button", { name: "SocialAiSuggestReply" }),
+    ).toBeNull();
+    fireEvent.focus(reply);
+    expect(fixture.write).not.toHaveBeenCalled();
     click("SocialAiSuggestReply");
     await sent("aiDrafts:requestDraft", { orgId, customerId, platform });
     await screen.findByDisplayValue("Hello");

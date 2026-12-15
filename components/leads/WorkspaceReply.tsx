@@ -22,6 +22,7 @@ export function WorkspaceReply({
   if (!dm) return null;
   return (
     <SocialDmReplyBar
+      compact
       key={[orgId, customerId, dm.platform].join(":")}
       orgId={orgId}
       customerId={customerId}

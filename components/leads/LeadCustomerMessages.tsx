@@ -1,7 +1,7 @@
 "use client";
 
-import {leadSource} from "./leadDisplay";
-import {leadDate} from "./leadDates";
+import { leadSource } from "./leadDisplay";
+import { leadDate } from "./leadDates";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -65,31 +65,60 @@ export function CustomerMessageList({
       </p>
     ) : null;
 
+  const preview =
+    data.messages.find((message) => message.id === target) ?? data.messages[0];
   const shown = expanded
     ? data.messages
-    : data.messages.filter(
-        (message, index) => index < COLLAPSED_COUNT || message.id === target,
-      );
-  const hiddenCount = data.total - shown.length;
+    : showEmpty
+      ? [preview]
+      : data.messages.filter(
+          (message, index) => index < COLLAPSED_COUNT || message.id === target,
+        );
+  const hiddenCount = data.messages.length - shown.length;
 
-  const formatTimestamp = (ts:number)=>leadDate(ts,locale,true);
+  const formatTimestamp = (ts: number) => leadDate(ts, locale, true);
 
   return (
     <div className="rounded-xl border bg-muted/20">
-      <div className="flex items-center flex-wrap gap-2 px-3 py-2 border-b">
-        <Lock className="h-3 w-3 text-muted-foreground shrink-0" />
-        <span className="text-sm font-medium">
-          {t("CustomerMessages") || "What the customer asked"}
-        </span>
-        {data.unansweredCount > 0 && (
-          <Badge variant="secondary" className="text-xs py-0 px-1.5">
-            {data.unansweredCount} {t("Unanswered") || "unanswered"}
-          </Badge>
-        )}
-        <span className="ms-auto text-xs text-muted-foreground">
-          {t("ReadOnly") || "Read-only"}
-        </span>
-      </div>
+      {showEmpty ? (
+        <div className="flex items-center justify-between px-3 pt-1 text-xs">
+          <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+            {data.unansweredCount > 0
+              ? data.unansweredCount + " " + t("Unanswered")
+              : t("CustomerMessages")}
+          </span>
+          {data.messages.length > 1 && (
+            <button
+              type="button"
+              className="min-h-7 underline underline-offset-2"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded
+                ? t("LeadLess")
+                : t("ShowAllMessages").replace(
+                    "{count}",
+                    String(data.messages.length),
+                  )}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center flex-wrap gap-2 px-3 py-2 border-b">
+          <Lock className="h-3 w-3 text-muted-foreground shrink-0" />
+          <span className="text-sm font-medium">
+            {t("CustomerMessages") || "What the customer asked"}
+          </span>
+          {data.unansweredCount > 0 && (
+            <Badge variant="secondary" className="text-xs py-0 px-1.5">
+              {data.unansweredCount} {t("Unanswered") || "unanswered"}
+            </Badge>
+          )}
+          <span className="ms-auto text-xs text-muted-foreground">
+            {t("ReadOnly") || "Read-only"}
+          </span>
+        </div>
+      )}
 
       <ul className="divide-y">
         {shown.map((message) => {
@@ -101,10 +130,12 @@ export function CustomerMessageList({
               key={message.id}
               tabIndex={message.id === target ? -1 : undefined}
               id={message.id === target ? "lead-reply-target" : undefined}
-              className="scroll-mt-24 px-3 py-2 target:bg-indigo-500/10 target:ring-2 target:ring-inset target:ring-indigo-500"
+              className="scroll-mt-24 px-3 pt-1 pb-2 target:bg-indigo-500/10 target:ring-2 target:ring-inset target:ring-indigo-500"
             >
               <div className="flex items-center gap-1.5 flex-wrap text-xs text-muted-foreground">
-                <span className="font-medium">{leadSource(platformLabel,locale)}</span>
+                <span className="font-medium">
+                  {leadSource(platformLabel, locale)}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span className="uppercase">
                   {message.kind === "dm"
@@ -131,7 +162,7 @@ export function CustomerMessageList({
         })}
       </ul>
 
-      {hiddenCount > 0 && (
+      {!showEmpty && hiddenCount > 0 && (
         <div className="px-3 py-1.5 border-t">
           <Button
             type="button"
@@ -142,7 +173,7 @@ export function CustomerMessageList({
           >
             {(t("ShowAllMessages") || "Show all {count}").replace(
               "{count}",
-              String(data.total),
+              String(data.messages.length),
             )}
           </Button>
         </div>

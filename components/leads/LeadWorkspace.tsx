@@ -138,7 +138,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const partialHistory =
     (messages?.total ?? 0) > (messages?.messages?.length ?? 0);
   return (
-    <div className="mx-auto max-w-[1400px] space-y-3 pb-8 [overflow-wrap:anywhere] sm:space-y-4">
+    <div className="mx-auto max-w-[1400px] space-y-2 pb-8 [overflow-wrap:anywhere] sm:space-y-4">
       <header className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -199,8 +199,8 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           </Button>
         )}
       </header>
-      <OverviewPanel featured className="gap-3 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <OverviewPanel featured className="gap-2 p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <IconTile icon={Car} color="bg-white/10 text-teal-200" />
             <div>
@@ -214,7 +214,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                   t("NoVehicleSelected")
                 )}
               </p>
-              <h2 className="mt-1 text-lg font-semibold">
+              <h2 className="mt-1 text-sm sm:text-lg font-semibold">
                 {messages === undefined ? (
                   t("Loading")
                 ) : messages?.unansweredCount ? (
@@ -262,7 +262,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             )}
           </div>
         </div>
-        <dl className="flex flex-wrap gap-x-6 gap-y-1 border-t border-white/15 pt-3 text-xs text-indigo-100">
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 border-t border-white/15 pt-2 text-xs text-indigo-100">
           {[
             [
               t("LeadOwner"),
@@ -318,8 +318,8 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
         </div>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-4">
-          <OverviewPanel className="gap-3 p-4 sm:p-5">
+        <div className="min-w-0 space-y-2 sm:space-y-3">
+          <OverviewPanel className="flex flex-col gap-1.5 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="lead-messages"
@@ -364,7 +364,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
               </LeadBoundary>
             )}
           </OverviewPanel>
-          <OverviewPanel className="p-4 sm:p-5">
+          <OverviewPanel className="flex flex-col gap-1.5 p-3 sm:p-4">
             <h2
               id="lead-timeline"
               tabIndex={-1}
@@ -381,7 +381,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             </LeadBoundary>
           </OverviewPanel>
         </div>
-        <aside className="min-w-0 space-y-4">
+        <aside className="min-w-0 space-y-2 sm:space-y-3">
           {canViewCustomers && (
             <OverviewPanel className="gap-3 p-4 sm:p-5">
               <h2 className="text-lg font-semibold">{t("TasksQuotes")}</h2>

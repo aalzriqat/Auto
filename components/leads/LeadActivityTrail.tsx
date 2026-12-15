@@ -106,7 +106,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
   };
 
   const composer = canAddUpdates ? (
-    <div className="space-y-2 mb-4 rounded-xl bg-muted/40 p-3">
+    <div className="space-y-1.5 mb-1 rounded-xl bg-muted/40 p-2">
       <p className="text-xs font-semibold text-muted-foreground">{t("LeadPrivate")}</p>
       <Textarea
         value={draft} dir={draft?"auto":isRtl?"rtl":"ltr"} aria-label={t("AddUpdatePlaceholder")}
@@ -116,7 +116,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
           "Log an update — what you did and what happens next"
         }
         rows={2}
-        className="resize-none bg-card"
+        className="min-h-11 field-sizing-content max-h-40 resize-none bg-card"
       />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
@@ -162,7 +162,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
   return (
     <div>
       {composer}
-      <ol className="divide-y [&>li]:py-3">
+      <ol className="divide-y [&>li]:py-2">
       {(activities ?? []).map((activity) => {
         const action = activity.action as TrailAction;
         const Icon = ACTION_ICONS[action] ?? Pencil;
