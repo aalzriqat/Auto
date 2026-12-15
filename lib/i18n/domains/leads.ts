@@ -1,6 +1,11 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadTotalTile: ["Total Leads", "الإجمالي"],
+  LeadActiveTile: ["Active Leads", "نشط"],
+  LeadQuietTile: ["Inactive 7d+", "بلا نشاط +7 أيام"],
+  LeadWonTile: ["Won Leads", "تم البيع"],
+  LeadClosingTile: ["Closing", "قرب الإتمام"],
   LeadSourceShort: ["Source", "المصدر"],
   LeadSearchMini: ["Search", "بحث"],
   LeadStageShort: ["Stage", "المرحلة"],

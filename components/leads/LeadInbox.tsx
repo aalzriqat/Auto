@@ -23,12 +23,12 @@ import { LeadFilters } from "./LeadFilters";
 import { StageBadge } from "./LeadStage";
 import Loading from "@/app/(dashboard)/[orgId]/leads/loading";
 const tiles = [
-  ["all", "TotalLeads", Users, "text-indigo-100"],
-  ["active", "ActiveLeads", Activity, "text-sky-200"],
+  ["all", "LeadTotalTile", Users, "text-indigo-100"],
+  ["active", "LeadActiveTile", Activity, "text-sky-200"],
   ["new", "LeadFresh", UserRoundPlus, "text-teal-200"],
-  ["quiet", "LeadQuiet", Clock3, "text-amber-200"],
-  ["closing", "LeadClosing", Handshake, "text-violet-200"],
-  ["won", "WonLeads", Trophy, "text-emerald-200"],
+  ["quiet", "LeadQuietTile", Clock3, "text-amber-200"],
+  ["closing", "LeadClosingTile", Handshake, "text-violet-200"],
+  ["won", "LeadWonTile", Trophy, "text-emerald-200"],
 ] as const;
 function Pipeline({ q }: { q: LeadQueue }) {
   return (
@@ -87,7 +87,7 @@ export function LeadInbox() {
       </header>
       <OverviewPanel
         featured
-        className="grid grid-cols-3 gap-1 p-1.5 sm:p-2 lg:grid-cols-6 max-xl:[&_button>span:first-child]:hidden max-xl:[&_button]:justify-center max-xl:[&_button]:text-center [&_button]:px-1.5 max-sm:[&_button]:py-1"
+        className="grid grid-cols-3 auto-rows-fr gap-1 rtl:[&_button>span:last-child>span]:whitespace-nowrap rtl:max-sm:[&_button>span:last-child>span]:text-[11px] rtl:[&_button>span:last-child]:justify-center rtl:[&_button>span:last-child>span]:leading-5 p-1.5 sm:p-2 lg:grid-cols-6 max-xl:[&_button>span:first-child]:hidden max-xl:[&_button]:justify-center max-xl:[&_button]:text-center [&_button]:px-1.5 max-sm:[&_button]:py-1"
       >
         {tiles.map(([k, label, icon, color]) => (
           <QueueTile
