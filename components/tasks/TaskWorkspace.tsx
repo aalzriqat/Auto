@@ -32,9 +32,13 @@ function Summary({ q }: { q: Queue }) {
       className="grid grid-cols-2 gap-1 p-1 sm:p-2 sm:grid-cols-4"
     >
       {shortcuts.map(([key, icon, color]) => (
-        <div
+        <button
           key={key}
-          className="flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:px-4 lg:py-2"
+          type="button"
+          aria-pressed={q.view === key}
+          aria-controls="task-queue"
+          onClick={() => q.setView(key)}
+          className="rounded-xl hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-white/20 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/70 flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:px-4 lg:py-2"
         >
           <IconTile icon={icon} color={"bg-white/10 " + color} />
           <span className="flex flex-col gap-0.5">
@@ -45,7 +49,7 @@ function Summary({ q }: { q: Queue }) {
               {q.counts[key]}
             </strong>
           </span>
-        </div>
+        </button>
       ))}
     </OverviewPanel>
   );
@@ -320,7 +324,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
               )}
             </div>
             <Controls q={q} />
-            <div className="mt-2 sm:mt-2 border-t">
+            <div id="task-queue" className="mt-2 border-t">
               {q.rows.length ? (
                 <TaskList q={q} />
               ) : (

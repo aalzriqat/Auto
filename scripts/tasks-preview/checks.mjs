@@ -58,9 +58,12 @@ try {
   assert.equal(await rows.count(), 9);
   assert.equal(await rows.first().getAttribute("data-task"), "t1");
   await main.getByRole("heading", { name: /Overdue.*2/ }).waitFor();
-  await main.getByLabel("Task view").selectOption("Today");
+  await button(main, /Due today/).click();
+  assert.equal(await main.getByLabel("Task view").inputValue(), "Today");
   assert.equal(await rows.count(), 4);
   await main.getByLabel("Task view").selectOption("Late");
+  assert.equal(await button(main, /Overdue/).getAttribute("aria-pressed"), "true");
+  assert.equal(await button(main, /Due today/).getAttribute("aria-pressed"), "false");
   assert.equal(await rows.count(), 2);
   await main.getByLabel("Task view").selectOption("All");
   assert.equal(await rows.count(), 11);
