@@ -57,6 +57,7 @@ const messages = defineBilingualMessages({
     "The currency of this journal changed from {from} to {to} while you were entering it, so the amounts you typed would be read in {to}. Check the amounts and confirm them in {to}, or clear them and enter them again.",
     "تغيّرت عملة هذا القيد من {from} إلى {to} أثناء إدخالك له، لذلك ستُقرأ المبالغ التي كتبتها بعملة {to}. راجع المبالغ وأكّدها بعملة {to}، أو امسحها وأدخلها من جديد.",
   ],
+  ManualJournalCurrencyDriftClear: ["Clear the amounts", "مسح المبالغ"],
   ManualJournalCurrencyDriftConfirm: ["Confirm the amounts in {currency}", "تأكيد المبالغ بعملة {currency}"],
   ManualJournalDraftCurrencyNotRecorded: [
     "Currency not recorded: this draft was prepared before its currency was saved, so its amounts are not shown and it cannot be approved. Reject it and re-enter the journal.",

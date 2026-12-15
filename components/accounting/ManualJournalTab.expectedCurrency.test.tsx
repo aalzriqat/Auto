@@ -399,6 +399,82 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     expect(sent().expectedCurrency).toBe("USD");
   });
+  // While the notice is open nothing typed can be re-read in another currency: amounts can only be edited while the
+  // displayed currency equals the recorded one.
+  const amountInput = (i: number) => screen.getByTestId(`journal-line-amount-${i}`) as HTMLInputElement;
+  const unrestrictCash = () => setRestriction("acc_cash", undefined);
+
+  test("while the drift notice is open every amount input and the add-line button are locked, pickers stay usable", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(amountInput(0).disabled).toBe(false);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()).not.toBeNull();
+    expect(amountInput(0).disabled).toBe(true);
+    expect(amountInput(1).disabled).toBe(true);
+    expect((screen.getByTestId("add-line-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("journal-line-account-0") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("switching back to the recorded currency without confirming keeps the original amounts and sends them as JOD", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(amountInput(0).disabled).toBe(true);
+    unrestrictCash();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()).toBeNull();
+    expect(amountInput(0).disabled).toBe(false);
+    expect(amountInput(0).value).toBe("12.50");
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("JOD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 12500 });
+    expect(sent().lines[1]).toMatchObject({ creditMinor: 12500 });
+  });
+
+  test("clearing the amounts from the notice resets, unlocks and allows re-entry in the new currency", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-clear"));
+    await waitFor(() => expect(driftNote()).toBeNull());
+    expect(amountInput(0).value).toBe("");
+    expect(amountInput(1).value).toBe("");
+    expect(amountInput(0).disabled).toBe(false);
+    setAmount(0, "5");
+    setAmount(1, "5");
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 500 });
+  });
+
+  test("after confirming the new currency the inputs unlock", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(amountInput(0).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
+    await waitFor(() => expect(amountInput(0).disabled).toBe(false));
+    expect(driftNote()).toBeNull();
+  });
+
+  test("the Arabic notice labels both actions in Arabic", async () => {
+    state.locale = "ar";
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/الصندوق/, /مبيعات المركبات/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(screen.getByTestId("manual-journal-currency-drift-confirm").textContent).toMatch(/[\u0600-\u06FF]/);
+    expect(screen.getByTestId("manual-journal-currency-drift-clear").textContent).toMatch(/[\u0600-\u06FF]/);
+  });
   test("with no drift Submit is enabled, no note is shown and the journal is sent in the entered currency", async () => {
     render(<ManualJournalTab />);
     await fillTwoLines(/Cash on hand/, /Vehicle sales/);

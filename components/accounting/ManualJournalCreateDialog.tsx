@@ -23,6 +23,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { createManualJournalSchema, type ManualJournalFormValues } from "./manualJournal.schema";
 import { displayedJournalCurrency, journalCurrencyErrorKey, resolveJournalCurrency } from "./manualJournalCurrency";
 import { formatMinorExact, parseAmountToMinor, sumMinor, type AmountParse } from "./manualJournalAmount";
+import { ManualJournalAmountField } from "./ManualJournalAmountField";
 import { ManualJournalTotals } from "./ManualJournalTotals";
 import { localizedAccountName } from "./journalEntryDisplay";
 import { useManualJournalLookups } from "./useManualJournalLookups";
@@ -245,6 +246,7 @@ export function ManualJournalCreateDialog() {
                   variant="outline"
                   size="sm"
                   className="gap-1"
+                  disabled={drift.drifted}
                   onClick={() => append(emptyLine())}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -312,31 +314,12 @@ export function ManualJournalCreateDialog() {
                         />
                       </div>
                       <div className="col-span-5 sm:col-span-2">
-                        <FormField
+                        <ManualJournalAmountField
                           control={form.control}
-                          name={`lines.${index}.amount`}
-                          render={({ field: f }) => (
-                            <FormItem>
-                              <FormControl>
-                                <Input
-                                  data-testid={`journal-line-amount-${index}`}
-                                  aria-label={t("ManualJournalAmount")}
-                                  type="text"
-                                  inputMode="decimal"
-                                  autoComplete="off"
-                                  dir="ltr"
-                                  aria-invalid={!!amountMessage(parsedLines[index]?.parse ?? null)}
-                                  {...f}
-                                />
-                              </FormControl>
-                              {amountMessage(parsedLines[index]?.parse ?? null) && (
-                                <p role="alert" data-testid={`journal-line-amount-error-${index}`} className="text-xs font-medium text-destructive">
-                                  {amountMessage(parsedLines[index]?.parse ?? null)}
-                                </p>
-                              )}
-                              <FormMessage />
-                            </FormItem>
-                          )}
+                          index={index}
+                          label={t("ManualJournalAmount")}
+                          message={amountMessage(parsedLines[index]?.parse ?? null)}
+                          locked={drift.drifted}
                         />
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex justify-end pt-0.5">
@@ -346,7 +329,7 @@ export function ManualJournalCreateDialog() {
                           size="icon"
                           aria-label={t("ManualJournalRemoveLine")}
                           title={t("ManualJournalRemoveLine")}
-                          disabled={fields.length <= 2}
+                          disabled={fields.length <= 2 || drift.drifted}
                           onClick={() => remove(index)}
                         >
                           <Trash2 className="w-4 h-4 text-rose-500" />
@@ -412,7 +395,7 @@ export function ManualJournalCreateDialog() {
               currencyError={currencyError}
             />
 
-            <CurrencyDriftNotice drift={drift} displayed={journalCurrency} t={t} />
+            <CurrencyDriftNotice drift={drift} displayed={journalCurrency} onClear={() => form.setValue("lines", watchLines.map((l) => ({ ...l, amount: "" })))} t={t} />
 
             <DialogFooter>
               <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok || drift.drifted} className="gap-2">

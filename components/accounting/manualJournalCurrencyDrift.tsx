@@ -22,6 +22,12 @@ interface DriftLine {
  * user clears the amounts. While nothing is displayed Submit is blocked anyway (resolution not ok); a currency that comes
  * back different from the recorded one is a drift, the same one comes back without a notice.
  *
+ * CLOSED STATE: amounts can only be edited while the displayed currency equals the recorded one (or none is recorded). While
+ * `drifted` the dialog locks every amount input and the add/remove line buttons; the account and bank pickers stay usable.
+ * The ways out are (a) `confirm`, which records the displayed currency, (b) clearing every amount (the notice's "clear"
+ * action), or (c) the displayed currency returning to the recorded one, which is safe because no amount could change in
+ * between.
+ *
  * Accepted case: amounts typed while NO currency was displayed record the first currency shown afterwards. The user never
  * saw a different currency beside those amounts, and the form shows (and sends) exactly that one. Decision record:
  * docs/adr/2026-12-15-manual-journal-entered-currency.md. React's documented "adjust state while rendering" pattern,
@@ -49,9 +55,10 @@ export function useEnteredCurrency(input: {
 export function CurrencyDriftNotice(props: {
   drift: ReturnType<typeof useEnteredCurrency>;
   displayed: string | null;
+  onClear: () => void;
   t: (key: string) => string;
 }) {
-  const { drift, displayed, t } = props;
+  const { drift, displayed, onClear, t } = props;
   if (!drift.drifted || drift.entered === null || displayed === null) return null;
   return (
     <div
@@ -62,6 +69,9 @@ export function CurrencyDriftNotice(props: {
       <p>{interpolate(t("ManualJournalCurrencyDrifted"), { from: drift.entered, to: displayed })}</p>
       <Button type="button" size="sm" variant="outline" data-testid="manual-journal-currency-drift-confirm" onClick={drift.confirm}>
         {interpolate(t("ManualJournalCurrencyDriftConfirm"), { currency: displayed })}
+      </Button>
+      <Button type="button" size="sm" variant="ghost" data-testid="manual-journal-currency-drift-clear" onClick={onClear}>
+        {t("ManualJournalCurrencyDriftClear")}
       </Button>
     </div>
   );

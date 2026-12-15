@@ -29,6 +29,12 @@ review rounds found paths where the recorded currency and the displayed one came
 4. Accepted case: amounts typed while nothing was displayed record the first currency shown afterwards. The user never saw a
    different currency beside those amounts, and the currency that is then shown and sent is the same one.
 
+5. Drift is a closed state. Amounts can only be edited while the displayed currency equals the recorded one (or none is
+   recorded). While the notice is open every amount input and the add/remove line buttons are locked; the account and bank
+   pickers stay usable. The ways out are: confirm (records the displayed currency), the notice's "Clear the amounts" action,
+   or the displayed currency returning to the recorded one (safe: no amount could change in between). Without this, amounts
+   typed during the drift could be sent in the old currency after switching back (review round 4).
+
 ## Not covered
 
 The server stays the authority (`expectedCurrency`, SCRUM-1142). This is a client guard against silent re-denomination, not a
