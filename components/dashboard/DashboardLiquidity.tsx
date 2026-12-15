@@ -105,8 +105,8 @@ export function DashboardLiquidity({ orgId }: { orgId: Id<"organizations"> }) {
         {unavailable} · {moneyDisplayLabel(currency, locale)}
       </bdi>
     ) : (
-      <bdi dir="ltr">
-        {formatExactMinorAmount(minor, currency)}
+      <bdi dir="ltr" className="inline-block max-w-full overflow-x-auto whitespace-nowrap align-bottom">
+        {formatExactMinorAmount(minor, currency, "fixed")}
         {"\u00a0"}
         {moneyDisplayLabel(currency, locale)}
       </bdi>
@@ -114,10 +114,10 @@ export function DashboardLiquidity({ orgId }: { orgId: Id<"organizations"> }) {
 
   const heading =
     "flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300";
-  const figures = "mt-1 text-xl font-semibold tabular-nums sm:text-2xl";
+  const figures = "mt-1 text-xl font-semibold tabular-nums @min-[960px]:text-2xl";
   return (
-    <div className="rounded-2xl border bg-card shadow-xs">
-      <div className="grid divide-y lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+    <div className="@container rounded-2xl border bg-card shadow-xs">
+      <div className="grid divide-y @min-[840px]:grid-cols-3 @min-[840px]:divide-x @min-[840px]:divide-y-0">
         <section className="min-w-0 p-4 sm:px-6">
           <h2 className={heading}>
             <Wallet

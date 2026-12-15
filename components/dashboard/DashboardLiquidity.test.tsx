@@ -48,7 +48,7 @@ test("the Dashboard resolves missing bank figures in bounded groups and preserve
     banks.slice(1, 12).map(bank => bank.id),
     banks.slice(12).map(bank => bank.id),
   ]);
-  expect(screen.getByText("Bank 1").closest("li")?.textContent).toMatch(/0\s+JOD$/);
+  expect(screen.getByText("Bank 1").closest("li")?.textContent).toMatch(/0\.000\u00a0JOD$/);
   expect(screen.getByText("Bank 14").closest("li")?.textContent).toContain("14.321");
   expect(screen.getByText("Bank 15").closest("li")?.textContent).toContain("FigureUnavailable");
 });
@@ -64,10 +64,10 @@ test("displays server totals for separate currencies when the rendered bank page
   });
   render(<DashboardLiquidity orgId={"dealer" as Id<"organizations">} />);
   expect(screen.getByRole("link", { name: "BankTransfers" }).getAttribute("href")).toBe("/dealer/accounting?section=cash#bank-transfers");
-  expect(screen.getByText("DashboardBankTotal").closest("dl")?.textContent).toMatch(/5,112\s+JOD/);
+  expect(screen.getByText("DashboardBankTotal").closest("dl")?.textContent).toMatch(/5,112\.000\u00a0JOD/);
   const combined = screen.getByRole("heading", { name: "DashboardCashAndBankTotal" }).closest("section");
   expect(combined?.textContent).toMatch(/715\.450\s+JOD/);
-  expect(combined?.textContent).toMatch(/0\s+USD/);
+  expect(combined?.textContent).toMatch(/0\.00\u00a0USD/);
 });
 
 test("uses the Arabic currency label when the bank amount is unavailable", () => {
