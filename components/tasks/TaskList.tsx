@@ -41,9 +41,7 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
             onClick={() => q.change(task, "toggle")}
           >
             <Toggle />
-            <span>
-              {t(done ? "QueueReopen" : "QueueComplete")}
-            </span>
+            <span>{t(done ? "QueueReopen" : "QueueComplete")}</span>
           </Button>
           <Button
             variant="ghost"
@@ -163,127 +161,163 @@ export function TaskList({ q }: { q: Queue }) {
     numberingSystem: "latn",
   });
   const currentYear = new Date(today).getFullYear();
+  if (q.controls.sortKey !== "dueDate") return renderRows(q.rows);
+  const groups = new Map<string, Task[]>();
+  for (const task of q.rows) {
+    const bucket = taskBucket(task, today);
+    const group = groups.get(bucket) ?? [];
+    group.push(task);
+    groups.set(bucket, group);
+  }
   return (
-    <ul
-      aria-label={t("QueueHeading")}
-      className="divide-y [overflow-wrap:anywhere]"
-    >
-      {q.rows.map((task) => {
-        const bucket = taskBucket(task, today),
-          valid = Number.isFinite(new Date(task.dueDate).getTime());
-        const formatter =
-          new Date(task.dueDate).getFullYear() === currentYear ? date : fullDate;
-        const day = valid ? formatter.format(task.dueDate) : "—";
-        const priority = task.priority;
-        return (
-          <li
-            data-task={task._id}
-            key={task._id}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:py-4 xl:grid-cols-[7rem_minmax(0,1.7fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_auto] xl:gap-4"
+    <>
+      {Array.from(groups, ([bucket, rows]) => (
+        <section key={bucket}>
+          <h3
+            className={
+              "flex items-center gap-2 border-b py-2.5 text-sm font-bold " +
+              (bucket === "Late" ? "text-rose-700 dark:text-rose-300" : "")
+            }
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-1">
-              <span
-                className={
-                  "inline-flex items-center gap-1.5 font-semibold " +
-                  {
-                    Late: "text-rose-700 dark:text-rose-300",
-                    Today: "text-indigo-700 dark:text-indigo-300",
-                    Later: "text-slate-600 dark:text-slate-300",
-                    Closed: "text-emerald-700 dark:text-emerald-300",
-                    Cancelled: "text-muted-foreground",
-                  }[bucket]
-                }
-              >
-                <span className="size-1.5 rounded-full bg-current" />
-                {bucket === "Today" ? t("Today") : t("Queue" + bucket)}
-              </span>
-              <time
-                className="font-medium tabular-nums"
-                dateTime={
-                  valid ? new Date(task.dueDate).toISOString() : undefined
-                }
-              >
-                {bucket !== "Today" && day + " · "}
-                <bdi dir="ltr">{valid ? time.format(task.dueDate) : "—"}</bdi>
-              </time>
-            </div>
-            <div className="col-span-2 min-w-0 xl:col-span-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h3
+            {t("Queue" + bucket)}
+            <span className="rounded-full bg-muted px-2 text-xs leading-5 tabular-nums">
+              {rows.length}
+            </span>
+          </h3>
+          {renderRows(rows)}
+        </section>
+      ))}
+    </>
+  );
+
+  function renderRows(rows: Task[]) {
+    return (
+      <ul
+        aria-label={t("QueueHeading")}
+        className="divide-y [overflow-wrap:anywhere]"
+      >
+        {rows.map((task) => {
+          const bucket = taskBucket(task, today),
+            valid = Number.isFinite(new Date(task.dueDate).getTime());
+          const formatter =
+            new Date(task.dueDate).getFullYear() === currentYear
+              ? date
+              : fullDate;
+          const day = valid ? formatter.format(task.dueDate) : "—";
+          const priority = task.priority;
+          return (
+            <li
+              data-task={task._id}
+              data-overdue={bucket === "Late"}
+              key={task._id}
+              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:py-4 xl:grid-cols-[7rem_minmax(0,1.7fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_auto] xl:gap-4"
+            >
+              <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-1">
+                <span
                   className={
-                    "text-[15px] font-semibold " +
-                    (bucket === "Cancelled" ? "line-through" : "")
+                    "inline-flex items-center gap-1.5 font-semibold " +
+                    {
+                      Late: "text-rose-700 dark:text-rose-300",
+                      Today: "text-indigo-700 dark:text-indigo-300",
+                      Later: "text-slate-600 dark:text-slate-300",
+                      Closed: "text-emerald-700 dark:text-emerald-300",
+                      Cancelled: "text-muted-foreground",
+                    }[bucket]
                   }
                 >
-                  {q.canEdit ? (
-                    <button
-                      className="inline-flex min-h-7 items-center gap-1.5 rounded text-start hover:underline"
-                      aria-label={t("EditTask") + " · " + task.title}
-                      onClick={() => q.select({ kind: "edit", task })}
-                    >
-                      <bdi>{task.title}</bdi>
-                      <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
-                    </button>
-                  ) : <bdi>{task.title}</bdi>}
-                </h3>
-                <button
-                  title={t("TaskHistory")}
-                  aria-label={t("TaskHistory") + " · " + task.title}
-                  onClick={() => q.select({ kind: "history", task })}
-                  className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {bucket === "Today" ? t("Today") : t("Queue" + bucket)}
+                </span>
+                <time
+                  className="font-medium tabular-nums"
+                  dateTime={
+                    valid ? new Date(task.dueDate).toISOString() : undefined
+                  }
                 >
-                  <History className="size-4" />
-                </button>
-                {priority && (
-                  <span
+                  {bucket !== "Today" && day + " · "}
+                  <bdi dir="ltr">{valid ? time.format(task.dueDate) : "—"}</bdi>
+                </time>
+              </div>
+              <div className="col-span-2 min-w-0 xl:col-span-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h3
                     className={
-                      "rounded-md px-2 py-0.5 text-xs font-semibold " +
-                      {
-                        HIGH: "bg-rose-500/10 text-rose-800 dark:text-rose-300",
-                        MEDIUM:
-                          "bg-amber-500/10 text-amber-900 dark:text-amber-300",
-                        LOW: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
-                      }[priority]
+                      "text-[15px] font-semibold " +
+                      (bucket === "Cancelled" ? "line-through" : "")
                     }
                   >
-                    {t(
-                      priority === "HIGH"
-                        ? "High"
-                        : priority === "MEDIUM"
-                          ? "Medium"
-                          : "Low",
+                    {q.canEdit ? (
+                      <button
+                        className="inline-flex min-h-7 items-center gap-1.5 rounded text-start hover:underline"
+                        aria-label={t("EditTask") + " · " + task.title}
+                        onClick={() => q.select({ kind: "edit", task })}
+                      >
+                        <bdi>{task.title}</bdi>
+                        <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
+                      </button>
+                    ) : (
+                      <bdi>{task.title}</bdi>
                     )}
-                  </span>
+                  </h3>
+                  <button
+                    title={t("TaskHistory")}
+                    aria-label={t("TaskHistory") + " · " + task.title}
+                    onClick={() => q.select({ kind: "history", task })}
+                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <History className="size-4" />
+                  </button>
+                  {priority && (
+                    <span
+                      className={
+                        "rounded-md px-2 py-0.5 text-xs font-semibold " +
+                        {
+                          HIGH: "bg-rose-500/10 text-rose-800 dark:text-rose-300",
+                          MEDIUM:
+                            "bg-amber-500/10 text-amber-900 dark:text-amber-300",
+                          LOW: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
+                        }[priority]
+                      }
+                    >
+                      {t(
+                        priority === "HIGH"
+                          ? "High"
+                          : priority === "MEDIUM"
+                            ? "Medium"
+                            : "Low",
+                      )}
+                    </span>
+                  )}
+                </div>
+                {task.description && (
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    <bdi>{task.description}</bdi>
+                  </p>
+                )}
+                {task.statusNote && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("QueueNote")} · <bdi>{task.statusNote}</bdi>
+                  </p>
                 )}
               </div>
-              {task.description && (
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  <bdi>{task.description}</bdi>
-                </p>
-              )}
-              {task.statusNote && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("QueueNote")} · <bdi>{task.statusNote}</bdi>
-                </p>
-              )}
-            </div>
-            <div className="min-w-0">
-              <Customer task={task} q={q} />
-            </div>
-            <div className="flex items-center gap-2 text-sm max-xl:col-start-2 max-xl:row-start-1 max-xl:justify-end max-xl:text-xs xl:col-auto">
-              <span className="sr-only">{t("AssignedTo")}</span>
-              <span
-                aria-hidden
-                className="hidden size-8 shrink-0 place-items-center rounded-full bg-slate-100 font-semibold text-slate-600 xl:grid dark:bg-slate-800 dark:text-slate-300"
-              >
-                {task.assigneeName?.trim().slice(0, 1)}
-              </span>
-              <bdi>{task.assigneeName || t("NoAssigned")}</bdi>
-            </div>
-            <TaskActions q={q} task={task} />
-          </li>
-        );
-      })}
-    </ul>
-  );
+              <div className="min-w-0">
+                <Customer task={task} q={q} />
+              </div>
+              <div className="flex items-center gap-2 text-sm max-xl:col-start-2 max-xl:row-start-1 max-xl:justify-end max-xl:text-xs xl:col-auto">
+                <span className="sr-only">{t("AssignedTo")}</span>
+                <span
+                  aria-hidden
+                  className="hidden size-8 shrink-0 place-items-center rounded-full bg-slate-100 font-semibold text-slate-600 xl:grid dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {task.assigneeName?.trim().slice(0, 1)}
+                </span>
+                <bdi>{task.assigneeName || t("NoAssigned")}</bdi>
+              </div>
+              <TaskActions q={q} task={task} />
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
 }

@@ -57,14 +57,16 @@ try {
   await row.waitFor();
   assert.equal(await rows.count(), 9);
   assert.equal(await rows.first().getAttribute("data-task"), "t1");
-  await button(main, /Due today/).click();
+  await main.getByRole("heading", { name: /Overdue.*2/ }).waitFor();
+  await main.getByLabel("Task view").selectOption("Today");
   assert.equal(await rows.count(), 4);
-  await button(main, /Overdue/).click();
+  await main.getByLabel("Task view").selectOption("Late");
   assert.equal(await rows.count(), 2);
   await main.getByLabel("Task view").selectOption("All");
   assert.equal(await rows.count(), 11);
   await main.getByLabel("Sort tasks").selectOption("priority-desc");
   assert.match(await rows.first().innerText(), /High/);
+  assert.equal(await main.getByRole("heading", { name: /Overdue/ }).count(), 0);
   await main
     .getByRole("combobox", { name: "Priority", exact: true })
     .selectOption("LOW");

@@ -31,12 +31,9 @@ function Summary({ q }: { q: Queue }) {
       className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-4 sm:p-3"
     >
       {shortcuts.map(([key, icon, color]) => (
-        <button
+        <div
           key={key}
-          type="button"
-          aria-pressed={q.view === key}
-          onClick={() => q.setView(key)}
-          className="flex min-w-0 items-center gap-2 rounded-xl border border-transparent p-2 text-start transition-colors hover:bg-white/10 aria-pressed:border-white/25 aria-pressed:bg-white/15 sm:gap-3 lg:p-4"
+          className="flex min-w-0 items-center gap-2 p-2 text-start sm:gap-3 lg:p-4"
         >
           <IconTile icon={icon} color={"bg-white/10 " + color} />
           <span className="flex flex-col gap-0.5">
@@ -47,7 +44,7 @@ function Summary({ q }: { q: Queue }) {
               {q.counts[key]}
             </strong>
           </span>
-        </button>
+        </div>
       ))}
     </OverviewPanel>
   );
