@@ -317,9 +317,15 @@ test.each([
 ])("workspace quote gate %s %s", (...perms) => {
   fixture.permissions = new Set(perms);
   render(<LeadWorkspace leadId={leadId} />);
-  if (perms.length === 1)
+  if (perms.length === 1) {
+    expect(screen.queryByRole("button", { name: "NewQuote" })).toBeNull();
     expect(screen.queryByRole("button", { name: "LeadConvert" })).toBeNull();
-  else {
+  } else {
+    click("NewQuote");
+    expect(fixture.push.mock.calls).toStrictEqual([
+      ["/org1/sales?leadId=l1&customerId=c1&vehicleId=v1"],
+    ]);
+    fixture.push.mockClear();
     click("LeadConvert");
     expect(fixture.push.mock.calls).toStrictEqual([
       ["/org1/sales?leadId=l1&customerId=c1&vehicleId=v1"],

@@ -127,6 +127,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
     );
   }
 
+  const openSales = canCreateQuote && vehicle ? () => router.push(
+    `/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`,
+  ) : null;
   const social = isSocial(lead.source);
   const lastReply = messages?.messages?.reduce(
     (latest, message) => Math.max(latest, message.manualRepliedAt ?? 0),
@@ -184,16 +187,12 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             <span className="sm:hidden">{t("LeadShortEdit")}</span>
           </Button>
         )}
-        {canCreateQuote && vehicle && (
+        {openSales && (
           <Button
             title={t("LeadWizardHint")}
             className="rounded-xl h-10 bg-indigo-600 text-white hover:bg-indigo-700"
             size="sm"
-            onClick={() =>
-              router.push(
-                `/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`,
-              )
-            }
+            onClick={openSales}
           >
             <FileText className="h-4 w-4 " />
             {t("LeadConvert")}
@@ -231,7 +230,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
               </h2>
             </div>
           </div>
-          <div className="flex w-full flex-wrap gap-2 max-sm:[&_a]:flex-1 max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs sm:w-auto [&_a]:h-10 [&_a]:rounded-xl [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-white [&_a:hover]:bg-white/20 [&_button]:h-10 [&_button]:rounded-xl">
+          <div className="flex w-full flex-wrap gap-2 max-sm:[&_a]:flex-1 max-sm:[&_a]:px-1.5 max-sm:[&_a]:gap-1 max-sm:[&_a_svg]:hidden max-sm:[&_a]:text-xs sm:w-auto [&_a]:h-10 [&_a]:rounded-xl [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-white [&_a:hover]:bg-white/20 [&_button]:h-10 [&_button]:rounded-xl">
             {customer?.phone && (
               <Button asChild variant="outline" size="sm">
                 <a href={`tel:${customer.phone}`}>
@@ -254,6 +253,11 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                   <Mail className="h-4 w-4 " />
                   {t("Email")}
                 </a>
+              </Button>
+            )}
+            {openSales && (
+              <Button className="bg-teal-200 text-slate-950 hover:bg-teal-100 max-sm:text-xs max-sm:px-2" size="sm" onClick={openSales}>
+                <FileText className="max-sm:hidden" />{t("NewQuote")}
               </Button>
             )}
           </div>
