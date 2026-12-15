@@ -262,9 +262,9 @@ export function TaskWorkspace({ q }: { q: Queue }) {
         </h1>
         <div className="flex items-center gap-2">
           {!loading && !q.empty && <PrintTasks q={q} />}
-          {q.canCreate && !q.empty && (
+          {q.canCreate && (
             <Button
-              className="h-10 rounded-xl bg-indigo-700 font-semibold text-white hover:bg-indigo-800 dark:bg-indigo-300 dark:text-slate-950 dark:hover:bg-indigo-200"
+              className="h-10 rounded-xl bg-indigo-700 font-semibold text-white hover:bg-indigo-800"
               onClick={() => q.select({ kind: "create" })}
             >
               <Plus />
@@ -282,16 +282,7 @@ export function TaskWorkspace({ q }: { q: Queue }) {
           <IconTile icon={CalendarDays} color="bg-teal-300/10 text-teal-200" />
           <h2 className="text-xl font-bold">{t("QueueEmpty")}</h2>
           {q.canCreate && (
-            <>
-              <p className="text-sm text-indigo-100">{t("QueueEmptyHint")}</p>
-              <Button
-                className="mt-2 h-10 rounded-xl bg-teal-200 font-semibold text-slate-950 hover:bg-teal-100"
-                onClick={() => q.select({ kind: "create" })}
-              >
-                <Plus />
-                {t("QueueSchedule")}
-              </Button>
-            </>
+            <p className="text-sm text-indigo-100">{t("QueueEmptyHint")}</p>
           )}
         </OverviewPanel>
       ) : (

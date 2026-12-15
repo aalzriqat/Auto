@@ -251,7 +251,7 @@ try {
   await main.getByRole("searchbox").fill("inspection");
   await main.getByText("Book workshop inspection").waitFor();
   await go("empty");
-  await button(main, "Schedule a task").click();
+  await button(main.locator("header"), "Schedule Task").click();
   await dialog.waitFor();
   await close();
   await go("loading");

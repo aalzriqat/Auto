@@ -54,6 +54,8 @@ try {
           (lang === "en") === (theme === "light") ? "schedule" : "empty",
         ]) {
           const file = [device, lang, theme, state].join("-") + ".png";
+          // A previous scheduling click must not leave the header action hovered.
+          await p.mouse.move(0, 0);
           await p.goto(
             url + "?lang=" + lang + "&theme=" + theme + "&state=" + state,
           );
