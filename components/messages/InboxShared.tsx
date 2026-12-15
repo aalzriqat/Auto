@@ -5,7 +5,13 @@ import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceE
 import { Button } from "@/components/ui/button";
 import { leadDate } from "@/components/leads/leadDates";
 
-export function InboxBoundary({ children }: { children: ReactNode }) {
+export function InboxBoundary({
+  children,
+  floating = false,
+}: {
+  children: ReactNode;
+  floating?: boolean;
+}) {
   const [attempt, retry] = useState(0);
   const { t } = useLanguage();
   return (
@@ -14,9 +20,12 @@ export function InboxBoundary({ children }: { children: ReactNode }) {
       fallback={
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-card p-5 text-sm"
+          className={
+            "flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-card p-5 text-sm " +
+            (floating ? "fixed z-50 top-20 end-3 shadow-xl" : "")
+          }
         >
-          {t("InboxLoadFailed")}
+          {t("ChatInboxLoadFailed")}
           <Button variant="outline" onClick={() => retry(attempt + 1)}>
             {t("QueueRetry")}
           </Button>
@@ -52,7 +61,7 @@ export function useInboxTime() {
     const id = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(id);
   }, []);
-  return (stamp: number) => {
+  return function inboxTime(stamp: number) {
     if (!Number.isFinite(stamp)) return null;
     const mins = Math.floor((now - stamp) / 60000);
     const relative = clocks[locale === "ar" ? "ar" : "en"];
