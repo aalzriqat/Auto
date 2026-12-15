@@ -1,3 +1,7 @@
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceErrorBoundary";
+import { LockKeyhole, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import {
   CalendarDays,
@@ -124,14 +128,69 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
   );
 }
 
+function Task({
+  label,
+  icon,
+  count,
+  click,
+  color,
+  truncated,
+}: {
+  label: string;
+  icon: LucideIcon;
+  count?: number;
+  click: () => void;
+  color: string;
+  truncated?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="group flex min-h-[68px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary disabled:font-normal disabled:text-slate-500 dark:disabled:text-slate-400 disabled:[&>strong]:font-normal disabled:[&>span:first-child]:grayscale"
+      disabled={!count}
+      onClick={click}
+    >
+      <IconTile icon={icon} color={color} />
+      <span className="me-auto">{label}</span>
+      <strong className="text-lg tabular-nums">
+        <bdi dir="ltr">
+          {count ?? "—"}
+          {truncated && "+"}
+        </bdi>
+      </strong>
+      <ChevronRight
+        size={16}
+        className="text-muted-foreground group-disabled:invisible rtl:rotate-180"
+      />
+    </button>
+  );
+}
+function HeldTask({ p, click }: { p: Payroll; click: () => void }) {
+  const data = useQuery(
+    api.commissionHolds.listHeldCommissions,
+    p.activeOrgId ? { orgId: p.activeOrgId } : "skip",
+  );
+  return (
+    <Task
+      label={p.t("PayHeld")}
+      icon={LockKeyhole}
+      color="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+      count={data?.held?.length}
+      truncated={data?.truncated}
+      click={click}
+    />
+  );
+}
 export function RunOverview({
   p,
   onAdvances,
+  onHeld,
   onCreate,
   onTeam,
 }: {
   p: Payroll;
   onAdvances: () => void;
+  onHeld: () => void;
   onCreate: () => void;
   onTeam: () => void;
 }) {
@@ -145,10 +204,11 @@ export function RunOverview({
     );
   const runs = p.runs,
     r = featured(p, runs);
-  const pending = runs.filter(
+  const others = runs.filter((x) => x._id !== r?._id);
+  const pending = others.filter(
       (x) => x.status === "DRAFT" || x.status === "NEEDS_REAPPROVAL",
     ),
-    approved = runs.filter((x) => x.status === "APPROVED");
+    approved = others.filter((x) => x.status === "APPROVED");
   const tasks = [
     {
       label: "PayPending",
@@ -203,26 +263,36 @@ export function RunOverview({
         <OverviewPanel>
           <h2 className="mb-2 text-lg font-semibold">{t("PayTasks")}</h2>
           <ul className="divide-y">
-            {tasks.map(({ label, icon, color, count, click }) => (
-              <li key={label}>
-                <button
-                  type="button"
-                  className="group flex min-h-[68px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary disabled:font-normal disabled:text-slate-500 dark:disabled:text-slate-400 disabled:[&>strong]:font-normal disabled:[&>span:first-child]:grayscale"
-                  disabled={!count}
-                  onClick={click}
-                >
-                  <IconTile icon={icon} color={color} />
-                  <span className="me-auto">{t(label)}</span>
-                  <strong className="text-lg tabular-nums">
-                    {count ?? "—"}
-                  </strong>
-                  <ChevronRight
-                    size={16}
-                    className="text-muted-foreground group-disabled:opacity-40 rtl:rotate-180"
+            {tasks
+              .filter(
+                (task) =>
+                  task.count ||
+                  task.label === "PayOutstanding" ||
+                  (task.label === "PayAwaiting" &&
+                    !pending.length &&
+                    r?.status !== "APPROVED") ||
+                  (task.label === "PayPending" &&
+                    !approved.length &&
+                    r?.status === "APPROVED"),
+              )
+              .map(({ label, icon, color, count, click }) => (
+                <li key={label}>
+                  <Task
+                    label={t(label)}
+                    icon={icon}
+                    count={count}
+                    click={click}
+                    color={color}
                   />
-                </button>
-              </li>
-            ))}
+                </li>
+              ))}
+            <li>
+              <MoneySurfaceErrorBoundary
+                fallback={<p role="alert">{t("PayError")}</p>}
+              >
+                <HeldTask p={p} click={onHeld} />
+              </MoneySurfaceErrorBoundary>
+            </li>
           </ul>
         </OverviewPanel>
       </div>

@@ -142,6 +142,7 @@ function PayrollContent() {
             onCreate={() => setModal("create")}
             p={p}
             onAdvances={() => setTab("PayAdvances")}
+            onHeld={() => setTab("PayHeld")}
             onTeam={() => setTab("PayTeam")}
           />
         </TabsContent>

@@ -172,7 +172,11 @@ try {
   await tab("Held commissions");
   assert.equal(await main.getByRole("link").count(), 0);
   await go();
-  await tab("Held commissions");
+  assert.equal(
+    await main.getByText("Awaiting approval", { exact: true }).count(),
+    0,
+  );
+  await main.getByRole("button", { name: /Held commissions.*1/ }).click();
   await main.getByRole("link").waitFor();
   for (const lang of ["en", "ar"]) {
     await p.goto(url + "?lang=" + lang + "&theme=dark");
