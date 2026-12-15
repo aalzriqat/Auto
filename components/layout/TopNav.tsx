@@ -48,6 +48,7 @@ export function TopNav() {
   const { t } = useLanguage();
   const { activeOrgId } = useOrg();
   const pathname = usePathname();
+  const drawerTitle = useRef<HTMLHeadingElement>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   // Panels opened from the drawer return focus here: the drawer row is gone by then.
@@ -109,12 +110,31 @@ export function TopNav() {
             {/* Sheet uses logical start positioning. Mirror only its physical slide animation. */}
             <SheetContent
               side="left"
+              onOpenAutoFocus={(event) => {
+                if (drawerTitle.current) {
+                  event.preventDefault();
+                  drawerTitle.current.focus();
+                }
+              }}
+              onEscapeKeyDown={(event) => {
+                const field = event.target;
+                if (
+                  field instanceof HTMLInputElement &&
+                  field.hasAttribute("data-page-finder") &&
+                  field.value
+                )
+                  event.preventDefault();
+              }}
               closeLabel={t("Close")}
               aria-describedby={undefined}
               className="flex w-[min(88vw,340px)] flex-col gap-0 border-0 bg-linear-to-b from-[#182343] to-[#0c1429] p-0 text-white rtl:data-[state=open]:slide-in-from-right rtl:data-[state=closed]:slide-out-to-right motion-reduce:animate-none [&>button]:end-3 [&>button]:top-2.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center [&>button]:rounded-lg [&>button]:bg-white/10 [&>button]:opacity-100 [&>button]:focus:ring-teal-200"
             >
               <SheetHeader className="h-16 shrink-0 justify-center space-y-0 border-b border-white/10 px-5 py-0 text-start">
-                <SheetTitle className="flex items-center text-white">
+                <SheetTitle
+                  ref={drawerTitle}
+                  tabIndex={-1}
+                  className="flex items-center text-white outline-none"
+                >
                   <NavigationBrand logoUrl={logoUrl} />
                 </SheetTitle>
               </SheetHeader>

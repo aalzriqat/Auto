@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { PageFinder } from "./PageFinder";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
@@ -73,6 +74,7 @@ interface NavRowProps {
   orgId: string;
   pathname: string;
   density: NavDensity;
+  result?: boolean;
   badge?: number | null;
   onNavigate?: () => void;
 }
@@ -83,11 +85,12 @@ function NavRow({
   pathname,
   density,
   badge,
+  result,
   onNavigate,
 }: NavRowProps) {
   const { t } = useLanguage();
   const active = isNavPathActive(pathname, `/${orgId}${item.href}`);
-  const tile = density === "drawer" && item.group === "overview";
+  const tile = !result && density === "drawer" && item.group === "overview";
   return (
     <li>
       <Link
@@ -323,52 +326,118 @@ function Navigation({
   const [choice, choose] = useState<VisibleNavGroup["group"]["id"] | null>();
   const open = choice === undefined ? active?.group.id : choice;
 
+  const searchable = [
+    ...sections.flatMap((s) => s.items),
+    ...visibleFooterNavItems(permissions, isOwner),
+  ];
+  // Direct singletons are already visible. Never shortcut a page outside the filtered catalog.
+  const hiddenPages = groups
+    .filter((s) => s.items.length > 1)
+    .flatMap((s) => s.items);
+  const shortcuts = ["DealsTitle", "Vehicles", "Reports"].flatMap((name) =>
+    hiddenPages.filter(
+      (item) =>
+        item.name === name &&
+        !isNavPathActive(pathname, "/" + orgId + item.href),
+    ),
+  );
   const row = { orgId, pathname, density, badges, onNavigate };
   return (
     <nav aria-label={t("NavMainLabel")}>
-      {overview && (
-        <ul
-          className={
-            density === "drawer"
-              ? "grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-2"
-              : "space-y-1"
-          }
-        >
-          {overview.items.map((item) => (
-            <NavRow
-              key={item.name}
-              {...row}
-              item={item}
-              badge={badges?.[item.name]}
-            />
-          ))}
-        </ul>
-      )}
-      {groups.length > 0 && (
-        <div
-          className={cn(
-            "space-y-1",
-            overview && "mt-5 border-t border-white/10 pt-4",
+      <PageFinder
+        items={searchable}
+        renderItem={(item, reset) => (
+          <NavRow
+            key={item.name}
+            {...row}
+            item={item}
+            result
+            badge={badges?.[item.name]}
+            onNavigate={() => {
+              reset();
+              onNavigate?.();
+            }}
+          />
+        )}
+      >
+        {overview && (
+          <ul
+            className={
+              density === "drawer"
+                ? "grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-2"
+                : "space-y-1"
+            }
+          >
+            {overview.items.map((item) => (
+              <NavRow
+                key={item.name}
+                {...row}
+                item={item}
+                badge={badges?.[item.name]}
+              />
+            ))}
+          </ul>
+        )}
+        {groups.length > 0 && (
+          <div
+            className={cn(
+              "space-y-1",
+              overview && "mt-5 border-t border-white/10 pt-4",
+            )}
+          >
+            {groups.length > 1 && (
+              <p className="mb-2 px-3 text-xs font-semibold text-slate-400">
+                {t("NavWorkspaces")}
+              </p>
+            )}
+            {groups.map((section) => (
+              <NavSection
+                key={section.group.id}
+                section={section}
+                {...row}
+                expanded={open === section.group.id}
+                onToggle={() =>
+                  choose(open === section.group.id ? null : section.group.id)
+                }
+              />
+            ))}
+          </div>
+        )}
+        {!groups.some((s) => s.group.id === open && s.items.length > 1) &&
+          shortcuts.length > 0 && (
+            <div className="mt-4 border-t border-white/10 pt-4">
+              <p className="mb-2 px-3 text-xs font-semibold text-slate-400">
+                {t("NavShortcuts")}
+              </p>
+              <ul
+                aria-label={t("NavShortcuts")}
+                className="grid grid-cols-[repeat(auto-fit,minmax(4rem,1fr))] gap-1.5"
+              >
+                {shortcuts.map((item) => (
+                  <li key={item.name}>
+                    <Link
+                      href={"/" + orgId + item.href}
+                      onClick={onNavigate}
+                      className={cn(
+                        "flex h-full min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-1 py-2 text-center text-xs font-medium text-slate-100 hover:bg-white/10",
+                        FOCUS_RING,
+                      )}
+                    >
+                      <item.icon
+                        size={18}
+                        aria-hidden
+                        className="text-teal-200"
+                      />
+                      <span className="[overflow-wrap:anywhere]">
+                        {t(item.name)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        >
-          {groups.length > 1 && (
-            <p className="mb-2 px-3 text-xs font-semibold text-slate-400">
-              {t("NavWorkspaces")}
-            </p>
-          )}
-          {groups.map((section) => (
-            <NavSection
-              key={section.group.id}
-              section={section}
-              {...row}
-              expanded={open === section.group.id}
-              onToggle={() =>
-                choose(open === section.group.id ? null : section.group.id)
-              }
-            />
-          ))}
-        </div>
-      )}
+      </PageFinder>
     </nav>
   );
 }

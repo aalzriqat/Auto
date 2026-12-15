@@ -323,12 +323,19 @@ describe("plan card", () => {
 });
 
 describe.each(["desktop", "drawer"] as const)("%s route parity", (density) => {
-  test("dashboard keeps only daily links visible and the approvals badge survives switching areas", () => {
+  test("dashboard adds bounded shortcuts and the approvals badge survives switching areas", () => {
     state.pathname = "/org-a/dashboard";
     mount(ownerNav({ density, badges: { Approvals: 7 } }));
     expect(
       screen.getAllByRole("link").map((a) => a.getAttribute("href")),
-    ).toEqual(["/org-a/dashboard", "/org-a/tasks", "/org-a/approvals"]);
+    ).toEqual([
+      "/org-a/dashboard",
+      "/org-a/tasks",
+      "/org-a/approvals",
+      "/org-a/deals",
+      "/org-a/vehicles",
+      "/org-a/reports",
+    ]);
     expect(document.querySelectorAll("nav [aria-controls]")).toHaveLength(4);
     for (const area of [
       "Customers & sales",
@@ -344,6 +351,48 @@ describe.each(["desktop", "drawer"] as const)("%s route parity", (density) => {
         ),
       ).toHaveLength(1);
     }
+  });
+
+  test("finds a hidden page by exact name across languages and restores the open workspace", () => {
+    const onNavigate = vi.fn();
+    mount(ownerNav({ density, onNavigate }));
+    const input = screen.getByRole("searchbox", { name: "Find a page" });
+    fireEvent.change(input, { target: { value: " الفروع " } });
+    expect(
+      screen.getByRole("link", { name: "Branches" }).getAttribute("href"),
+    ).toBe("/org-a/settings/branches");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(
+      screen
+        .getByRole("link", { name: "Accounting" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.change(input, { target: { value: "PAYROLL" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onNavigate).toHaveBeenCalledOnce();
+    expect((input as HTMLInputElement).value).toBe("");
+  });
+  test("search cannot surface owner-only destinations to members with matching grants", () => {
+    mount(ownerNav({ density, isOwner: false }));
+    const input = screen.getByRole("searchbox");
+    for (const value of ["Billing", "Branches", "Commission rules"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.queryAllByRole("link")).toHaveLength(0);
+      expect(screen.getByRole("status").textContent).toBe("No results");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(document.activeElement).toBe(input);
+  });
+  test("a route opens its own pages instead of quick access", () => {
+    state.pathname = "/org-a/vehicles/123";
+    mount(ownerNav({ density }));
+    expect(screen.queryByText("Quick access")).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Vehicles" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(screen.getByRole("link", { name: "Suppliers" })).toBeTruthy();
   });
   const members = [
     { name: "reports only", permissions: ["view:reports"], isOwner: false },
@@ -386,11 +435,19 @@ describe.each(["desktop", "drawer"] as const)("%s route parity", (density) => {
         .flatMap((s) => s.items);
       const hrefs = () =>
         screen.queryAllByRole("link").map((a) => a.getAttribute("href"));
+      const hidden = groups
+        .filter((g) => g.items.length > 1 && g.group.id !== "overview")
+        .flatMap((g) => g.items);
+      const shortcuts = ["/deals", "/vehicles", "/reports"].flatMap((href) =>
+        hidden.filter((item) => item.href === href),
+      );
       const initial = hrefs();
       expect(initial).toEqual(
-        [...direct, ...visibleFooterNavItems(permissions, isOwner)].map(
-          (item) => "/org-a" + item.href,
-        ),
+        [
+          ...direct,
+          ...shortcuts,
+          ...visibleFooterNavItems(permissions, isOwner),
+        ].map((item) => "/org-a" + item.href),
       );
       const reached = new Set(initial);
       const triggers = container.querySelectorAll(
