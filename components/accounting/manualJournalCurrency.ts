@@ -37,6 +37,24 @@ export function savedDraftCurrency(saved: unknown): { currency: string; scale: n
   return scale === null ? null : { currency: saved, scale };
 }
 
+/**
+ * THE one place that decides which currency the journal form shows ("Journal currency", the totals) and which currency the
+ * drift guard records for the typed amounts (manualJournalCurrencyDrift.tsx): the resolved journal currency, or null when
+ * there is none to show (a mix, an unsupported currency, an unknown organization currency). The form never shows a currency
+ * the journal will not be saved in, and what is recorded is exactly what the user saw beside the amounts.
+ */
+export function displayedJournalCurrency(resolution: JournalCurrencyResolution): string | null {
+  return resolution.ok ? resolution.currency : null;
+}
+
+/** The dictionary key of the message beside the form when no currency can be shown, or null when one is. */
+export function journalCurrencyErrorKey(resolution: JournalCurrencyResolution, orgCurrencyLoading: boolean): string | null {
+  if (resolution.ok) return null;
+  if (resolution.reason === "MIXED_CURRENCY") return "ManualJournalMixedCurrency";
+  if (resolution.reason === "ORG_CURRENCY_UNKNOWN") return orgCurrencyLoading ? "ManualJournalOrgCurrencyLoading" : "ManualJournalOrgCurrencyUnknown";
+  return "ManualJournalUnsupportedCurrency";
+}
+
 export function resolveJournalCurrency(input: {
   lines: ReadonlyArray<JournalCurrencyLine>;
   accountsById: ReadonlyMap<string, JournalCurrencyAccount>;

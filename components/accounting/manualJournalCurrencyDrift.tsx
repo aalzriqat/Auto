@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { interpolate } from "@/lib/i18n/interpolate";
-import type { JournalCurrencyResolution } from "./manualJournalCurrency";
 
 interface DriftLine {
   amount?: unknown;
@@ -12,47 +11,57 @@ interface DriftLine {
 /**
  * SCRUM-1146: the amounts keep the currency they were entered in.
  *
- * The currency the form DISPLAYS is recorded the moment amounts exist (even a provisional one, e.g. before a bank is picked) and
- * forgotten when every amount is cleared. Any later change of the displayed currency, whatever its cause (the user picks a
- * bank or account, an account restriction or the organization currency changed under the open form), would silently
- * re-read the typed text in the new currency's scale; `drifted` is then true and the form must not submit until `confirm`
- * records the new currency or the user clears the amounts. If no currency can be displayed yet, nothing is recorded. This is
- * React's documented "adjust state while rendering" pattern, guarded so it settles in one extra render.
+ * INVARIANT: the currency recorded for the entered amounts is exactly the currency the user saw beside them. Both come from one
+ * function, displayedJournalCurrency(resolution) (manualJournalCurrency.ts): the label, the totals and this hook read nothing
+ * else. It is null when the form shows no currency (a mix, an unsupported currency, an unknown organization currency).
+ *
+ * The displayed currency is recorded the moment amounts exist and it is not null, and forgotten when every amount is
+ * cleared. Any later change of the displayed currency, whatever its cause (the user picks a bank or account, an account
+ * restriction or the organization currency changed under the open form), would silently re-read the typed text in the new
+ * currency's scale: `drifted` is then true and the form must not submit until `confirm` records the new currency or the
+ * user clears the amounts. While nothing is displayed Submit is blocked anyway (resolution not ok); a currency that comes
+ * back different from the recorded one is a drift, the same one comes back without a notice.
+ *
+ * Accepted case: amounts typed while NO currency was displayed record the first currency shown afterwards. The user never
+ * saw a different currency beside those amounts, and the form shows (and sends) exactly that one. Decision record:
+ * docs/adr/2026-12-15-manual-journal-entered-currency.md. React's documented "adjust state while rendering" pattern,
+ * guarded so it settles in one extra render.
  */
 export function useEnteredCurrency(input: {
   lines: ReadonlyArray<DriftLine | undefined>;
-  resolution: JournalCurrencyResolution;
+  /** displayedJournalCurrency(resolution): the one currency the form shows beside the amounts, or null. */
+  displayed: string | null;
 }) {
-  const { lines, resolution } = input;
+  const { lines, displayed } = input;
   const [entered, setEntered] = useState<string | null>(null);
   const anyAmountTyped = lines.some((l) => String(l?.amount ?? "").trim() !== "");
   if (!anyAmountTyped && entered !== null) setEntered(null);
-  else if (anyAmountTyped && entered === null && resolution.ok) setEntered(resolution.currency);
-  const drifted = anyAmountTyped && entered !== null && resolution.ok && resolution.currency !== entered;
+  else if (anyAmountTyped && entered === null && displayed !== null) setEntered(displayed);
+  const drifted = anyAmountTyped && entered !== null && displayed !== null && displayed !== entered;
   return {
     drifted,
     entered,
     forget: () => setEntered(null),
-    confirm: () => resolution.ok && setEntered(resolution.currency),
+    confirm: () => displayed !== null && setEntered(displayed),
   };
 }
 
 export function CurrencyDriftNotice(props: {
   drift: ReturnType<typeof useEnteredCurrency>;
-  resolution: JournalCurrencyResolution;
+  displayed: string | null;
   t: (key: string) => string;
 }) {
-  const { drift, resolution, t } = props;
-  if (!drift.drifted || drift.entered === null || !resolution.ok) return null;
+  const { drift, displayed, t } = props;
+  if (!drift.drifted || drift.entered === null || displayed === null) return null;
   return (
     <div
       role="alert"
       data-testid="manual-journal-currency-drift"
       className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
     >
-      <p>{interpolate(t("ManualJournalCurrencyDrifted"), { from: drift.entered, to: resolution.currency })}</p>
+      <p>{interpolate(t("ManualJournalCurrencyDrifted"), { from: drift.entered, to: displayed })}</p>
       <Button type="button" size="sm" variant="outline" data-testid="manual-journal-currency-drift-confirm" onClick={drift.confirm}>
-        {interpolate(t("ManualJournalCurrencyDriftConfirm"), { currency: resolution.currency })}
+        {interpolate(t("ManualJournalCurrencyDriftConfirm"), { currency: displayed })}
       </Button>
     </div>
   );

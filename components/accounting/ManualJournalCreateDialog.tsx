@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { createManualJournalSchema, type ManualJournalFormValues } from "./manualJournal.schema";
-import { resolveJournalCurrency } from "./manualJournalCurrency";
+import { displayedJournalCurrency, journalCurrencyErrorKey, resolveJournalCurrency } from "./manualJournalCurrency";
 import { formatMinorExact, parseAmountToMinor, sumMinor, type AmountParse } from "./manualJournalAmount";
 import { ManualJournalTotals } from "./ManualJournalTotals";
 import { localizedAccountName } from "./journalEntryDisplay";
@@ -100,16 +100,11 @@ export function ManualJournalCreateDialog() {
     orgCurrency: lookups.orgCurrency,
   });
   // The amounts keep the currency they were entered in (manualJournalCurrencyDrift.tsx).
-  const drift = useEnteredCurrency({ lines: watchLines, resolution });
-  const journalCurrency = resolution.ok ? resolution.currency : (lookups.orgCurrency ?? "");
+  const journalCurrency = displayedJournalCurrency(resolution);
+  const drift = useEnteredCurrency({ lines: watchLines, displayed: journalCurrency });
   const scale = resolution.ok ? resolution.scale : 0;
-  const currencyError = resolution.ok
-    ? null
-    : resolution.reason === "MIXED_CURRENCY"
-      ? t("ManualJournalMixedCurrency")
-      : resolution.reason === "ORG_CURRENCY_UNKNOWN"
-        ? t(lookups.orgCurrencyLoading || lookups.permissionsLoading ? "ManualJournalOrgCurrencyLoading" : "ManualJournalOrgCurrencyUnknown")
-        : t("ManualJournalUnsupportedCurrency");
+  const errorKey = journalCurrencyErrorKey(resolution, lookups.orgCurrencyLoading || lookups.permissionsLoading);
+  const currencyError = errorKey ? t(errorKey) : null;
 
   // Every amount is parsed from its typed text by exact string arithmetic (manualJournalAmount.ts): no floating point
   // touches the money path, and the totals and the balance check use the same integer minor units that are sent.
@@ -133,7 +128,7 @@ export function ManualJournalCreateDialog() {
   const balanced =
     resolution.ok && allAmountsValid && debitTotal.ok && creditTotal.ok && debitTotal.minor > 0 && debitTotal.minor === creditTotal.minor;
   const shownTotal = (total: { ok: true; minor: number } | { ok: false }) =>
-    total.ok && resolution.ok ? formatMinorExact(total.minor, scale, journalCurrency, isRtl ? "ar" : "en-US") : "-";
+    total.ok && resolution.ok ? formatMinorExact(total.minor, scale, resolution.currency, isRtl ? "ar" : "en-US") : "-";
 
   function resetForm() {
     drift.forget();
@@ -417,7 +412,7 @@ export function ManualJournalCreateDialog() {
               currencyError={currencyError}
             />
 
-            <CurrencyDriftNotice drift={drift} resolution={resolution} t={t} />
+            <CurrencyDriftNotice drift={drift} displayed={journalCurrency} t={t} />
 
             <DialogFooter>
               <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok || drift.drifted} className="gap-2">

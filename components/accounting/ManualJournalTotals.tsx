@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 
 interface ManualJournalTotalsProps {
-  currency: string;
+  /** The currency the journal will be saved in, or null when none can be shown (displayedJournalCurrency). */
+  currency: string | null;
   debits: string;
   credits: string;
   balanced: boolean;
@@ -20,7 +21,7 @@ export function ManualJournalTotals({ currency, debits, credits, balanced, total
     <>
       <div className="flex items-center justify-between rounded-lg bg-muted/50 border border-border p-3 text-sm flex-wrap gap-2">
         <span data-testid="manual-journal-currency">
-          {t("ManualJournalCurrency")}: <bdi dir="ltr" className="font-medium">{currency}</bdi>
+          {t("ManualJournalCurrency")}: <bdi dir="ltr" className="font-medium">{currency ?? "—"}</bdi>
         </span>
         <span>
           {t("TotalDebits")}:{" "}

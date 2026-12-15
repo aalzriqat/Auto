@@ -301,7 +301,7 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     const { rerender } = render(<ManualJournalTab />);
     await fillTwoLines(/Bank control/, /Vehicle sales/, "7");
     expect(driftNote()).toBeNull();
-    state.accounts = ACCOUNTS.map((a) => (a._id === "acc_sales" ? { ...a, currencyRestriction: "USD" } : a)) as Array<Record<string, unknown>>;
+    state.accounts = ACCOUNTS.map((a) => (a._id === "acc_bank" ? { ...a, currencyRestriction: "USD" } : a)) as Array<Record<string, unknown>>;
     rerender(<ManualJournalTab />);
     expect(driftNote()?.textContent).toMatch(/JOD/);
     expect(driftNote()?.textContent).toMatch(/USD/);
@@ -333,6 +333,67 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await fillTwoLines(/Cash on hand/, /Vehicle sales/);
     expect(driftNote()).toBeNull();
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+  });
+  // The currency recorded for the amounts is exactly the one the user saw beside them: one source (displayedJournalCurrency).
+  const label = () => screen.getByTestId("manual-journal-currency").textContent ?? "";
+  const setRestriction = (id: string, restriction: string | undefined) =>
+    (state.accounts = ACCOUNTS.map((a) => (a._id === id ? { ...a, currencyRestriction: restriction } : a)) as Array<Record<string, unknown>>);
+
+  test("a mix of currencies shows no journal currency, not the organization's", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Dollar clearing/, /Dinar clearing/);
+    expect(screen.getByTestId("manual-journal-currency-error")).toBeTruthy();
+    expect(label()).not.toMatch(/JOD|USD/);
+    expect(label()).toContain("—");
+  });
+
+  test("mixed, amounts typed, then the JOD account swapped for an unrestricted one: the label shows USD and USD is what is sent", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Dollar clearing/, /Dinar clearing/);
+    await pickOption("journal-line-account-1", /Vehicle sales/);
+    expect(label()).toContain("USD");
+    expect(driftNote()).toBeNull();
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 1250 });
+  });
+
+  test("an unsupported currency shows none, and fixing it to another currency sends the one then shown", async () => {
+    setRestriction("acc_cash", "XXX");
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(label()).not.toMatch(/JOD|USD|XXX/);
+    expect(screen.getByTestId("manual-journal-currency-error").textContent).toContain(en.ManualJournalUnsupportedCurrency);
+    setRestriction("acc_cash", "USD");
+    rerender(<ManualJournalTab />);
+    expect(label()).toContain("USD");
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+  });
+
+  test("JOD shown, then no currency while unsupported, then USD: the notice names JOD and USD and blocks Submit", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(label()).toContain("JOD");
+    setRestriction("acc_cash", "XXX");
+    rerender(<ManualJournalTab />);
+    expect(label()).not.toMatch(/JOD|USD/);
+    expect(submitBtn().disabled).toBe(true);
+    setRestriction("acc_cash", "USD");
+    rerender(<ManualJournalTab />);
+    expect(driftNote()?.textContent).toMatch(/JOD/);
+    expect(driftNote()?.textContent).toMatch(/USD/);
+    expect(submitBtn().disabled).toBe(true);
+    expect(calls(CREATE)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
     await waitFor(() => expect(submitBtn().disabled).toBe(false));
     await submitCreate();
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
