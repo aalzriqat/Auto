@@ -247,33 +247,82 @@ export function ApprovalInbox(access: Access) {
           {t(isPending ? "InboxHistory" : "InboxPending")}
         </Button>
       </header>
-      <OverviewPanel
-        featured
-        className="grid grid-cols-3 gap-1 p-1.5 sm:p-2 max-sm:[&_button]:flex-col max-sm:[&_button]:justify-center max-sm:[&_button]:text-center max-sm:[&_button>span:first-child]:hidden"
-      >
-        {(
-          [
-            ["pending", "InboxPending", Tray, "text-amber-200"],
-            ["APPROVED", "InboxApproved", CheckCheck, "text-teal-200"],
-            ["REJECTED", "InboxRejected", CircleX, "text-rose-200"],
-          ] as const
-        ).map(([key, label, icon, color]) => (
-          <QueueTile
-            key={key}
-            icon={icon}
-            color={color}
-            active={q.view === key}
-            controls="approvals-list"
-            label={t(label)}
-            count={
-              key === "pending"
-                ? pendingCount
-                : q.history.filter((h) => h.status === key).length
+      {isPending ? (
+        <OverviewPanel featured className="gap-2 p-2 sm:p-3">
+          <div
+            className={
+              "grid gap-1 max-lg:[&_button]:justify-center max-lg:[&_button]:text-center max-lg:[&_button>span:first-child]:hidden [&_button]:px-1.5 " +
+              (access.approve
+                ? "grid-cols-3 lg:[grid-auto-flow:column] lg:grid-cols-none lg:auto-cols-fr"
+                : "grid-cols-1")
             }
-            onClick={() => q.setView(key)}
-          />
-        ))}
-      </OverviewPanel>
+          >
+            <QueueTile
+              icon={Tray}
+              color="text-amber-200"
+              active={q.kind === "all"}
+              controls="approvals-list"
+              label={t(access.approve ? "InboxAllPending" : "InboxPending")}
+              count={pendingCount}
+              onClick={() => q.setKind("all")}
+            />
+            {access.approve &&
+              q.enabled.map((k) => {
+                const batch = q.batches[k];
+                const count =
+                  !batch || batch.loading
+                    ? "…"
+                    : batch.failed
+                      ? "—"
+                      : String(q.pending.filter((i) => i.kind === k).length) +
+                        (batch.more || batch.capped ? "+" : "");
+                return (
+                  <QueueTile
+                    key={k}
+                    icon={icons[k]}
+                    color="text-indigo-100"
+                    active={q.kind === k}
+                    controls="approvals-list"
+                    label={t("Inbox" + k)}
+                    count={count}
+                    onClick={() => q.setKind(k)}
+                  />
+                );
+              })}
+          </div>
+          {access.approve && (
+            <p className="px-2 text-xs text-indigo-100">{t("InboxBadge")}</p>
+          )}
+        </OverviewPanel>
+      ) : (
+        <OverviewPanel
+          featured
+          className="grid grid-cols-3 gap-1 p-1.5 sm:p-2 max-sm:[&_button]:flex-col max-sm:[&_button]:justify-center max-sm:[&_button]:text-center max-sm:[&_button>span:first-child]:hidden"
+        >
+          {(
+            [
+              ["pending", "InboxPending", Tray, "text-amber-200"],
+              ["APPROVED", "InboxApproved", CheckCheck, "text-teal-200"],
+              ["REJECTED", "InboxRejected", CircleX, "text-rose-200"],
+            ] as const
+          ).map(([key, label, icon, color]) => (
+            <QueueTile
+              key={key}
+              icon={icon}
+              color={color}
+              active={q.view === key}
+              controls="approvals-list"
+              label={t(label)}
+              count={
+                key === "pending"
+                  ? pendingCount
+                  : q.history.filter((h) => h.status === key).length
+              }
+              onClick={() => q.setView(key)}
+            />
+          ))}
+        </OverviewPanel>
+      )}
       <div className="space-y-2 empty:hidden">
         {(
           [

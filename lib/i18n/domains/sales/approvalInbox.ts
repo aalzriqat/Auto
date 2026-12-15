@@ -33,6 +33,11 @@ export const inboxMessages = defineBilingualMessages({
   InboxNew: ["Newest first", "الأحدث أولاً"],
   InboxType: ["Request type", "نوع الطلب"],
   InboxSort: ["Request order", "ترتيب الطلبات"],
+  InboxAllPending: ["All pending", "كل المعلّقة"],
+  InboxBadge: [
+    "The navigation badge counts price exceptions only.",
+    "يقتصر عدّاد التنقّل على استثناءات الأسعار.",
+  ],
   InboxPending: ["Pending", "قيد الانتظار"],
   InboxApproved: ["Approved", "تمت الموافقة"],
   InboxRejected: ["Rejected", "مرفوضة"],
