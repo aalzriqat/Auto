@@ -14,6 +14,7 @@ import { useCurrencyFormatterInCurrency } from "@/hooks/useCurrencyFormatter";
 import { supportedCurrencyScale } from "./AccountingTabShared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { ManualJournalReversalAction } from "./ManualJournalReversalAction";
 import {
   Dialog,
   DialogContent,
@@ -149,7 +150,9 @@ export function JournalEntryLinesDialog({ open, onClose, entryDetails, accountsB
             </TableBody>
           </Table>
         </div>
-        <DialogFooter>
+        <DialogFooter className="sm:items-center">
+          {/* SCRUM-1057 D4/D8: a posted manual journal can be sent for reversal from here. */}
+          <ManualJournalReversalAction entry={entryDetails?.entry} />
           <Button variant="outline" onClick={onClose}>
             {t("Cancel")}
           </Button>

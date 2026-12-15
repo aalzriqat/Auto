@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-screen-reads-the-org-currency-from-the-narrow-query",
+  "fingerprint": "1f0a03197a52ea6385150ade37c7b25a7923ba1cccf322f1d4654b9d66f85abf",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderWithOrgCurrencyQuery",
+      "input": {
+        "renderer": "jsdom",
+        "query": "narrow",
+        "todayForRole": "not-called"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.narrowQueryRead",
+      "value": true
+    },
+    {
+      "observable": "step1.dashboardQueryCalled",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "the journal screen reads getManualJournalOrgCurrency and never calls dashboard.todayForRole"
+  }
+}

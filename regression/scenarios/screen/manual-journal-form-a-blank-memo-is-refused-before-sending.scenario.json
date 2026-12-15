@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-a-blank-memo-is-refused-before-sending",
+  "fingerprint": "3445bd303e0c175583423ddded94bfc2c04f84320609d0e0b0ced07f486d746c",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.submitWithWhitespaceMemo",
+      "input": {
+        "renderer": "jsdom",
+        "memo": "whitespace",
+        "balanced": true
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "requestsSent",
+      "value": 0
+    },
+    {
+      "observable": "memo.errorShown",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "a whitespace-only memo is refused and nothing is sent"
+  }
+}

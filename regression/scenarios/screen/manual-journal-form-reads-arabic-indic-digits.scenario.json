@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-form-reads-arabic-indic-digits",
+  "fingerprint": "3bd8c81502af96f982cb4fb2ea673617a730e41fc53ad97d97871bef8b6681d2",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterArabicIndicAmount",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "amount": "arabic-indic-12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 1250
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "Arabic-Indic digits are read as the same number"
+  }
+}

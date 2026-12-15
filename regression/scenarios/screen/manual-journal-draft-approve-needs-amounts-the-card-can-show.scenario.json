@@ -1,0 +1,56 @@
+{
+  "id": "manual-journal-draft-approve-needs-amounts-the-card-can-show",
+  "fingerprint": "41090e7dc453b9af87e96b07c6f77a9e2df733d7e9dfe1fb74cc1b6b4700adcd",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderUsdBankDraftWhileBanksLoad",
+      "input": {
+        "renderer": "jsdom",
+        "banks": "loading"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderUsdBankDraftWhileBanksLoad",
+      "input": {
+        "renderer": "jsdom",
+        "banks": "loaded"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.approveDisabledWithReason",
+      "value": true
+    },
+    {
+      "observable": "step2.approveEnabled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "with the bank lookup still loading Approve is disabled with a reason; once loaded it is enabled"
+  }
+}

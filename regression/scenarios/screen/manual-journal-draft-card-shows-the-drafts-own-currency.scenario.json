@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-draft-card-shows-the-drafts-own-currency",
+  "fingerprint": "f8497cc387d01785a5aaed551c3b7b79f012dee8473c65df22c02d8d2802726c",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderPendingDraftsInUsdAndJod",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.usdDraftShowsUsd",
+      "value": true
+    },
+    {
+      "observable": "step1.unresolvedDraftShowsNoAmount",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a USD draft reads USD 12.50, a JOD draft JOD 5.000, and a draft that cannot be resolved shows no amount"
+  }
+}

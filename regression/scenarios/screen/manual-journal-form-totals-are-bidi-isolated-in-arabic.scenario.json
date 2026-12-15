@@ -1,0 +1,41 @@
+{
+  "id": "manual-journal-form-totals-are-bidi-isolated-in-arabic",
+  "fingerprint": "fc9b397d86d85c1dcb6c3978393ffbd7183628fe5881aebe8524c50eaf5a032b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderTotalsInArabic",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.totalsAmountInBdi",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "the Arabic mix message is Arabic, and the totals amount is bidi-isolated"
+  }
+}

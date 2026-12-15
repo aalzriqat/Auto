@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-refuses-an-amount-above-the-safe-integer-limit",
+  "fingerprint": "e12026fa9ec5b63c644b48222843019ede2e8248a4c83dd1c7c62b1f9125e614",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountAboveSafeLimit",
+      "input": {
+        "renderer": "jsdom",
+        "amount": "90071992547409.92",
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.tooLargeMessageShown",
+      "value": true
+    },
+    {
+      "observable": "step1.requestsSent",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "an amount above the safe-integer limit is refused with a translated message"
+  }
+}

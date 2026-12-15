@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-form-uses-the-real-org-currency-scale",
+  "fingerprint": "a0b5f2c5b07c553c882719bb0e6e90bd1579a8e5c2d0640f9e3424856200a9ab",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountInUsdOrganization",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "USD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 1250
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a USD organization with a known currency: 12.50 on unrestricted accounts is sent as 1250 in USD"
+  }
+}

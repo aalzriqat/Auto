@@ -123,6 +123,17 @@ test.describe("accounting workspace", () => {
     // (i) UI as the preparer: no "turned off" notice, New enabled, and the preparer's own Approve disabled (two people).
     await expect(page.getByTestId("manual-journals-pilot-off-notice")).toHaveCount(0);
     await expect(page.getByTestId("new-manual-journal-btn")).toBeEnabled();
+
+    // SCRUM-1057 part 4 (D8), read-only replay on the real backend: the new journal form has no pre-filled accounting date
+    // and no cap at today, and the reversal requests awaiting approval are listed (no write: nothing is submitted).
+    await expect(page.getByTestId("manual-journal-reversals-section")).toBeVisible();
+    await page.getByTestId("new-manual-journal-btn").click();
+    const dateInput = page.getByTestId("manual-journal-accounting-date");
+    await expect(dateInput).toBeVisible();
+    await expect(dateInput).toHaveValue("");
+    await expect(dateInput).not.toHaveAttribute("max", /.*/);
+    await page.keyboard.press("Escape");
+    await expect(dateInput).toHaveCount(0);
     if (LEGACY_SEEDED) {
       const card = page.locator(`[data-testid='manual-journal-draft-card'][data-memo='${LEGACY_MEMO}']`);
       await expect(card).toBeVisible();

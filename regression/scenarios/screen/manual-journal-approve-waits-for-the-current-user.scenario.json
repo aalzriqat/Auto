@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-approve-waits-for-the-current-user",
+  "fingerprint": "7299159a17e10eac8eca676739a29512be5b0fd7cecc00b2970ca050c4742c4d",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderWhileCurrentUserLoading",
+      "input": {
+        "renderer": "jsdom",
+        "currentUser": "loading"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.draftApproveDisabled",
+      "value": true
+    },
+    {
+      "observable": "step1.reversalApproveDisabled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "while users.getMe is loading, Approve is disabled on drafts and on reversal requests"
+  }
+}

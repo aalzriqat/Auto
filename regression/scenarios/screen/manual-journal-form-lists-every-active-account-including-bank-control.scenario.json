@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-form-lists-every-active-account-including-bank-control",
+  "fingerprint": "f19b1835667202305ae4b05c1bd765d50b931babbc796318967819486d6b17d2",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.openAccountPicker",
+      "input": {
+        "renderer": "jsdom",
+        "accounts": [
+          "manualPosting",
+          "bankControl",
+          "notManualPosting"
+        ]
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "picker.optionsListed",
+      "value": 3
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "every active account is listed, including accounts not for manual posting and the bank control"
+  }
+}

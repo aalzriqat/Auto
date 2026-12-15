@@ -1,0 +1,58 @@
+{
+  "id": "manual-journal-draft-shows-jod-thousandths-exactly",
+  "fingerprint": "fbcc8f14c8036846d1f3b6b24dec2f2952800db068f62c90c1e045bd76f90824",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderLargeJodDraft",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "en",
+        "minor": 20000000003
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderLargeJodDraft",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "minor": 20000000003
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.shownEqualsExact",
+      "value": true
+    },
+    {
+      "observable": "step2.shownEqualsExact",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a JOD amount of 20,000,000.003 is shown with .003 in en"
+  }
+}

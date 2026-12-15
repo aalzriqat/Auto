@@ -1,0 +1,49 @@
+{
+  "id": "manual-journal-screen-reads-in-arabic-with-arabic-account-names",
+  "fingerprint": "5a90bb4e2a2999f2a14bbfef55e92368ab9e2fef64fbc3dc852b69474b7ae215",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderArabic",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "accountNames.language",
+      "value": "ar"
+    },
+    {
+      "observable": "warning.language",
+      "value": "ar"
+    },
+    {
+      "observable": "newKeysWithoutArabic",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "labels, account names and warnings render in Arabic, and every new key has an Arabic text"
+  }
+}

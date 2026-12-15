@@ -1,0 +1,60 @@
+{
+  "id": "manual-journal-form-refuses-a-mix-of-currencies-the-server-refuses",
+  "fingerprint": "f6399dbfcf144a9ae387033b9e3533759a6c80f07504008a10d6b62a6a08c31d",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickUsdAndJodRestrictedAccounts",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "en"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickUsdAndJodRestrictedAccounts",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.mixedCurrencyMessageShown",
+      "value": true
+    },
+    {
+      "observable": "step1.requestsSent",
+      "value": 0
+    },
+    {
+      "observable": "step2.mixedCurrencyMessageIsArabic",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a mix of currencies the server refuses is refused in the form, with a translated message"
+  }
+}
