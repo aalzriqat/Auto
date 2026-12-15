@@ -1,0 +1,57 @@
+{
+  "id": "manual-journal-form-unsupported-currency-shows-none-then-fixed-sends-it",
+  "fingerprint": "a25cf34ec7f155d406608d0afc98e8559c98c5b5accd56f4a636e1f941282052",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsOnUnsupportedCurrencyAccount",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "restriction": "XXX"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.restrictionFixedToUsd",
+      "input": {
+        "renderer": "jsdom",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.currencyLabelShowsNone",
+      "value": true
+    },
+    {
+      "observable": "step2.expectedCurrencySent",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "an unsupported currency shows none, and fixing it to another currency sends the one then shown"
+  }
+}

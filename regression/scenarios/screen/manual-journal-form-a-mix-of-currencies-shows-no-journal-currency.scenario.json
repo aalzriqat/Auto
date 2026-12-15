@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-a-mix-of-currencies-shows-no-journal-currency",
+  "fingerprint": "5946d848fb462456b96be2cc62b8719c687a125ce1a024443a762d7ea1de21bc",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsOnMixedCurrencyAccounts",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "restrictions": "usd-and-jod"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.currencyLabelShowsNone",
+      "value": true
+    },
+    {
+      "observable": "step1.currencyErrorShown",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a mix of currencies shows no journal currency, not the organization's"
+  }
+}
