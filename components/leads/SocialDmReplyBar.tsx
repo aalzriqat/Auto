@@ -20,6 +20,7 @@ type DraftId = Id<"aiDrafts">;
 export interface SocialDmReplyBarProps {
   orgId: Id<"organizations">;
   customerId: Id<"customers">;
+  recipient?:string;
   /** Platform of the customer's private-message thread; null sends nothing (as before). */
   platform: Platform | null;
   /** Lead-edit permission. Without it the AI availability query is never subscribed to. */
@@ -55,7 +56,7 @@ type NoteKey =
  * - The draft belongs to this mount: the dialog unmounts the bar when it
  *   closes and remounts it per conversation, so no older draft is ever loaded.
  */
-export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: Readonly<SocialDmReplyBarProps>) {
+export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads, recipient }: Readonly<SocialDmReplyBarProps>) {
   const { t } = useLanguage();
   const labelId = useId();
 
@@ -137,7 +138,7 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
           )}
         </div>
       )}
-      <div className="flex items-end gap-1.5">
+      <div className="flex flex-wrap items-end justify-end gap-2">
         <Textarea
           value={text}
           dir="auto"
@@ -146,10 +147,10 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
           onKeyDown={handleKeyDown}
           aria-label={t("WriteAMessage")} placeholder={t("WriteAMessage")}
           aria-describedby={hasOrigin ? labelId : undefined}
-          className="min-h-9 max-h-40 flex-1 resize-none bg-background field-sizing-content"
+          className="min-h-12 min-w-[min(100%,13rem)] max-h-40 flex-1 resize-none bg-background field-sizing-content"
         />
-        <Button size="sm" className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700" aria-label={t("SendMessage")} disabled={sending || !text.trim()} onClick={() => void handleSend()}>
-          {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
+        <Button size="sm" className="min-h-10 h-auto max-w-full whitespace-normal rounded-xl bg-indigo-600 text-white hover:bg-indigo-700" aria-label={recipient?undefined:t("SendMessage")} disabled={sending || !text.trim()} onClick={() => void handleSend()}>
+          {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}{recipient?<span className="break-words">{t("LeadSendTo")} <bdi>{recipient}</bdi></span>:t("SendMessage")}
         </Button>
       </div>
       {aiEnabled && (

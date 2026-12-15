@@ -38,6 +38,7 @@ const fixture = vi.hoisted(() => ({
       sellingPrice: 10000,
     },
   },
+  dm: true,
   platform: "instagram",
 }));
 vi.mock("convex/react", async () => {
@@ -62,7 +63,10 @@ vi.mock("convex/react", async () => {
       fixture.read(name, args);
       switch (name) {
         case "leads:get":
-          return fixture.lead;
+          return {
+            ...fixture.lead,
+            customer: { firstName: "Dana", lastName: "Omar" },
+          };
         case "vehicles:listAll":
           return [fixture.lead.vehicle];
         case "aiDrafts:getAvailability":
@@ -70,7 +74,7 @@ vi.mock("convex/react", async () => {
         case "aiDrafts:getDraft":
           return { status: "ready", text: "Hello" };
         case "socialInbox:listEventsForCustomer":
-          return ["dm", "comment"].map((kind) => ({
+          return (fixture.dm ? ["dm", "comment"] : ["comment"]).map((kind) => ({
             _id: kind,
             platform: fixture.platform,
             kind,
@@ -122,6 +126,7 @@ beforeEach(() => {
     "view:vehicles",
     "approve:requests",
   ]);
+  fixture.dm = true;
   fixture.platform = "instagram";
   vi.stubGlobal(
     "ResizeObserver",
@@ -313,11 +318,59 @@ test.each([
   fixture.permissions = new Set(perms);
   render(<LeadWorkspace leadId={leadId} />);
   if (perms.length === 1)
-    expect(screen.queryByRole("button", { name: "NewQuote" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "LeadConvert" })).toBeNull();
   else {
-    click("NewQuote");
+    click("LeadConvert");
     expect(fixture.push.mock.calls).toStrictEqual([
       ["/org1/sales?leadId=l1&customerId=c1&vehicleId=v1"],
     ]);
   }
 });
+
+test("workspace stage has the board payload", async () => {
+  render(<LeadWorkspace leadId={leadId} />);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "MoveToStage" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(screen.getAllByRole("option")[1]);
+  await sent("leads:update", { orgId, leadId, stage: "CONTACTED" });
+});
+test("workspace reader has neither stage control nor draft subscription", () => {
+  fixture.permissions.clear();
+  render(<LeadWorkspace leadId={leadId} />);
+  expect(screen.getByPlaceholderText("WriteAMessage")).toBeTruthy();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(fixture.read.mock.calls.map((c) => c[0])).not.toContain(
+    "aiDrafts:getAvailability",
+  );
+});
+test("workspace requires an actual direct thread", () => {
+  fixture.dm = false;
+  const view = render(<LeadWorkspace leadId={leadId} />);
+  expect(screen.queryByPlaceholderText("WriteAMessage")).toBeNull();
+  fixture.dm = true;
+  view.rerender(<LeadWorkspace leadId={leadId} />);
+  expect(screen.getByPlaceholderText("WriteAMessage")).toBeTruthy();
+});
+test.each(["instagram", "facebook"])(
+  "workspace sends attributed %s reply to this customer",
+  async (platform) => {
+    fixture.platform = platform;
+    render(<LeadWorkspace leadId={leadId} />);
+    expect(fixture.read.mock.calls).toContainEqual([
+      "socialInbox:listEventsForCustomer",
+      { orgId, customerId },
+    ]);
+    click("SocialAiSuggestReply");
+    await sent("aiDrafts:requestDraft", { orgId, customerId, platform });
+    await screen.findByDisplayValue("Hello");
+    fixture.write.mockClear();
+    click("LeadSendTo Dana Omar");
+    await sent(
+      platform === "instagram"
+        ? "instagramEngagement:sendInstagramDirectMessage"
+        : "facebookEngagement:sendFacebookDirectMessage",
+      { orgId, customerId, message: "Hello", aiDraftId: "draft1" },
+    );
+  },
+);

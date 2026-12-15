@@ -28,7 +28,7 @@ export function Choice({
   value?: string;
   options: [string, string][];
   onChange: (v: string) => void;
-  q: LeadQueue;
+  q: Pick<LeadQueue,"locale">;
   disabled?: boolean;
 }) {
   return (

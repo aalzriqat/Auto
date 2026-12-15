@@ -457,7 +457,7 @@ export function SocialConversationDialog({
                     {/* Inline reply composer — comments only, until a human has replied */}
                     {!manualReplied && event.kind === "comment" && (
                       <div className="flex justify-start">
-                        <div className="max-w-[80%] w-full flex items-center gap-1.5">
+                        <div className="w-full flex flex-wrap items-center gap-1.5">
                           <input
                             type="text"
                             value={replyDrafts[event._id] ?? ""}
@@ -468,11 +468,11 @@ export function SocialConversationDialog({
                           <Button
                             variant="outline"
                             size="sm"
-                            aria-label={t("WriteAReply")} className="h-10 w-10 p-0 shrink-0"
+                            aria-label={event.senderDisplayName?undefined:t("WriteAReply")} className="min-h-10 h-auto whitespace-normal"
                             disabled={busyEventId === event._id || !(replyDrafts[event._id] ?? "").trim()}
                             onClick={() => handleReply(event)}
                           >
-                            <Send className="h-3.5 w-3.5" />
+                            <Send className="h-3.5 w-3.5" />{t("LeadPublic")} · {t("LeadSendTo")} <bdi>{event.senderDisplayName || event.senderHandle || t("Customer")}</bdi>
                           </Button>
                         </div>
                       </div>
@@ -490,6 +490,7 @@ export function SocialConversationDialog({
             key={`${effectiveCustomerId}:${dmEvent?.platform ?? "none"}`}
             orgId={activeOrgId}
             customerId={effectiveCustomerId}
+            recipient={!ck ? dmEvent?.senderDisplayName || dmEvent?.senderHandle || undefined : undefined}
             platform={dmEvent?.platform ?? null}
             canEditLeads={hasPermission(PERMISSIONS.EDIT_LEADS)}
           />

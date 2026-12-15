@@ -36,6 +36,11 @@ import {
   isSocial,
   NEXT_ACTION_TRANSLATION_KEYS,
 } from "./LeadStage";
+import { useStageChange } from "./useStageChange";
+import { Choice } from "./LeadFilters";
+import { LEAD_STAGES } from "@/convex/constants";
+import { translateLeadStage } from "@/lib/i18n/statusLabels";
+import { SocialDmReplyBar } from "./SocialDmReplyBar";
 import { LeadBoundary } from "./LeadBoundary";
 import { SocialConversationDialog } from "./SocialConversationDialog";
 import { formatMoneyDisplay } from "@/lib/moneyDisplay";
@@ -47,6 +52,36 @@ interface LeadWorkspaceProps {
   leadId: Id<"leads">;
 }
 
+function WorkspaceReply({
+  orgId,
+  customerId,
+  recipient,
+  canEdit,
+}: {
+  orgId: Id<"organizations">;
+  customerId: Id<"customers">;
+  recipient: string;
+  canEdit: boolean;
+}) {
+  const events = useQuery(api.socialInbox.listEventsForCustomer, {
+    orgId,
+    customerId,
+  });
+  const dm = events?.find((event) => event.kind === "dm");
+  if (!dm) return null;
+  return (
+    <SocialDmReplyBar
+      key={[orgId, customerId, dm.platform].join(":")}
+      orgId={orgId}
+      customerId={customerId}
+      platform={dm.platform}
+      canEditLeads={canEdit}
+      recipient={
+        recipient || dm.senderDisplayName || dm.senderHandle || undefined
+      }
+    />
+  );
+}
 export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const router = useRouter();
   const { activeOrgId } = useOrg();
@@ -55,6 +90,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const { hasPermission } = usePermissions();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [chat, setChat] = useState(false);
+  const move = useStageChange();
   const canEdit = hasPermission(PERMISSIONS.EDIT_LEADS);
   const canViewCustomers = hasPermission(PERMISSIONS.VIEW_CUSTOMERS);
   const canCreateQuote =
@@ -139,7 +175,24 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             t("UnknownCustomer")
           )}
         </h1>
-        <StageBadge stage={lead.stage} />
+        {canEdit ? (
+          <div className="max-w-full">
+            <Choice
+              q={{ locale }}
+              label={t("MoveToStage")}
+              value={lead.stage}
+              options={LEAD_STAGES.map((stage) => [
+                stage,
+                translateLeadStage(stage, t),
+              ])}
+              onChange={(stage) =>
+                void move(lead._id, stage as typeof lead.stage)
+              }
+            />
+          </div>
+        ) : (
+          <StageBadge stage={lead.stage} />
+        )}
         {canEdit && (
           <Button
             variant="outline"
@@ -149,6 +202,20 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           >
             <Pencil />
             <span className="max-sm:hidden">{t("EditLead")}</span>
+          </Button>
+        )}
+        {canCreateQuote && vehicle && (
+          <Button
+            title={t("LeadWizardHint")} className="rounded-xl h-10 bg-indigo-600 text-white hover:bg-indigo-700"
+            size="sm"
+            onClick={() =>
+              router.push(
+                `/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`,
+              )
+            }
+          >
+            <FileText className="h-4 w-4 " />
+            {t("LeadConvert")}
           </Button>
         )}
       </header>
@@ -197,20 +264,6 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                 </a>
               </Button>
             )}
-            {canCreateQuote && vehicle && (
-              <Button
-                className="bg-teal-200 text-slate-950 hover:bg-teal-100"
-                size="sm"
-                onClick={() =>
-                  router.push(
-                    `/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`,
-                  )
-                }
-              >
-                <FileText className="h-4 w-4 " />
-                {t("NewQuote")}
-              </Button>
-            )}
           </div>
         </div>
         <dl className="flex flex-wrap gap-x-6 gap-y-1 border-t border-white/15 pt-3 text-xs text-indigo-100">
@@ -254,6 +307,18 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                 showEmpty
               />
             </LeadBoundary>
+            {social && lead.customerId && (
+              <LeadBoundary>
+                <WorkspaceReply
+                  orgId={activeOrgId}
+                  customerId={lead.customerId}
+                  recipient={[customer?.firstName, customer?.lastName]
+                    .filter(Boolean)
+                    .join(" ")}
+                  canEdit={canEdit}
+                />
+              </LeadBoundary>
+            )}
           </OverviewPanel>
           <OverviewPanel className="p-4 sm:p-5">
             <h2 className="text-lg font-semibold">

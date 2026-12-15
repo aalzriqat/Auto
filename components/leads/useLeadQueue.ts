@@ -1,3 +1,4 @@
+import {useStageChange} from "./useStageChange";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
@@ -230,15 +231,7 @@ export function useLeadQueue() {
     }
   };
 
-  const updateLeadStage = async (leadId: Id<"leads">, stage: LeadStage) => {
-    if (!activeOrgId || !canEditLeads) return;
-    try {
-      await updateLead({ orgId: activeOrgId, leadId, stage });
-      toast.success(t("LeadMoved"));
-    } catch (error) {
-      toast.error(getCodedErrorMessage(error, t) ?? t("LeadSaveError"));
-    }
-  };
+  const updateLeadStage = useStageChange();
 
   const toggleLeadSelection = (leadId: Id<"leads">) => {
     setSelectedLeadIds((currentIds) => {

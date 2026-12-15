@@ -1,6 +1,11 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadWizardHint: ["Continue in Sales to review before submitting", "راجع الطلب في المبيعات قبل إرساله"],
+  LeadConvert: ["Convert to sale request", "تحويل إلى طلب بيع"],
+  LeadSendTo: ["Send to", "إرسال إلى"],
+  LeadPrivate: ["Internal note · team only", "ملاحظة داخلية · للفريق فقط"],
+  LeadPublic: ["Public comment", "تعليق عام"],
   LeadSyncCount:["Messages synced · {count}","الرسائل التي تمت مزامنتها · {count}"],
   LeadMessageCount:["Messages · {count}","الرسائل · {count}"],
   LeadSaveError:["Couldn't save this change. Please try again.","تعذر حفظ التغيير. يُرجى المحاولة مرة أخرى."],

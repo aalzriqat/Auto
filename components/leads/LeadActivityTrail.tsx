@@ -111,6 +111,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
 
   const composer = canAddUpdates ? (
     <div className="space-y-2 mb-4 rounded-xl bg-muted/40 p-3">
+      <p className="text-xs font-semibold text-muted-foreground">{t("LeadPrivate")}</p>
       <Textarea
         value={draft} dir="auto" aria-label={t("AddUpdatePlaceholder")}
         onChange={(e) => setDraft(e.target.value.slice(0, MAX_NOTE_LENGTH))}
