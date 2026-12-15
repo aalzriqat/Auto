@@ -245,6 +245,8 @@ export function SocialConversationDialog({
     ? Boolean(fbMessages && fbMessages.length > 0)
     : Boolean(dmEvent);
   const conversationVehicleId = events?.find((e) => e.vehicleId)?.vehicleId;
+  const external = ck && buildPostUrl(ck.platform, ck.conversationKind,
+    ck.conversationPostId, events?.find(e => e.senderHandle)?.senderHandle);
   const anyUnlinked = events?.some((e) => !e.vehicleId);
   const vehicleSuggestions = (events ?? [])
     .map((event) => event.vehicleSuggestion as VehicleSuggestion | null | undefined)
@@ -256,7 +258,7 @@ export function SocialConversationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl rounded-2xl bg-card flex flex-col h-[88dvh] p-0 gap-0 overflow-hidden">
         {/* ── Fixed header ── */}
-        <DialogHeader className="px-5 pe-12 pt-5 pb-4 border-b shrink-0">
+        <DialogHeader className="px-4 pe-12 pt-4 pb-2 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <MessageCircle className="h-4 w-4" />
             <span className="min-w-0 text-start">
@@ -269,11 +271,16 @@ export function SocialConversationDialog({
               )}
             </span>
           </DialogTitle>
-          {ck && leadHref && (
+          {ck && <div className="flex items-center flex-wrap gap-x-4 text-xs">
+          {external && <a className="inline-flex min-h-7 items-center gap-1 text-muted-foreground hover:underline" href={external} target="_blank" rel="noopener noreferrer">
+            {t(ck.conversationKind === "dm" ? "OpenInbox" : "ViewPost")} <ExternalLink className="size-3"/>
+          </a>}
+          {leadHref && (
             <Link href={leadHref} className="inline-flex min-h-7 items-center gap-1 self-start text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
               {t(creatingLead ? "ChatCreateLead" : "InboxLead")} <ExternalLink className="size-3"/>
             </Link>
           )}
+          </div>}
         </DialogHeader>
 
         {/* Manager-only: vehicle linker */}
@@ -345,7 +352,7 @@ export function SocialConversationDialog({
         )}
 
         {/* ── Scrollable message area ── */}
-        <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3 space-y-3">
+        <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3">
           {/* ── Facebook DM: full Messenger-style thread ── */}
           {isFbDm ? (
             <>
@@ -373,10 +380,10 @@ export function SocialConversationDialog({
                 <p className="text-sm text-muted-foreground">{t("NoConversation")}</p>
               )}
 
-              {fbMessages?.map((msg: Doc<"facebookMessages">) => (
+              {fbMessages?.map((msg: Doc<"facebookMessages">, index) => (
                 <div
                   key={msg._id}
-                  className={`flex ${msg.direction === "out" ? "justify-end" : "justify-start"}`}
+                  className={`flex ${fbMessages[index - 1]?.direction === msg.direction ? "mt-1" : "mt-3"} ${msg.direction === "out" ? "justify-end" : "justify-start"}`}
                 >
                   <div
                     className={`max-w-[80%] rounded-2xl px-3 py-2 space-y-0.5 ${
@@ -409,9 +416,11 @@ export function SocialConversationDialog({
                 const manualReplied = Boolean(event.manualRepliedAt);
                 const showVehicleLabel =
                   event.vehicleSummary && event.vehicleSummary !== events[index - 1]?.vehicleSummary;
+                const previous = events[index - 1];
+                const grouped = ck && previous && !previous.manualRepliedAt && !previous.autoRepliedAt && !showVehicleLabel;
                 const postUrl = buildPostUrl(event.platform, event.kind, event.postId, event.senderHandle);
                 return (
-                  <div key={event._id} className="space-y-2 border-b pb-4 last:border-0">
+                  <div key={event._id} className={grouped ? "space-y-2 mt-1" : "space-y-2 mt-3 first:mt-0"}>
                     {showVehicleLabel && (
                       <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground py-1">
                         <Car className="h-3 w-3" />
@@ -422,7 +431,7 @@ export function SocialConversationDialog({
                     {/* Customer bubble (start-aligned) */}
                     <div className="flex justify-start">
                       <div className="max-w-[90%] bg-muted rounded-2xl rounded-es-sm px-3 py-2 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                        {!ck && <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-semibold">{event.senderDisplayName} · {leadSource(event.platform==="instagram"?"Instagram":"Facebook",locale)}</span>
                           <Badge variant="secondary" className="text-xs py-0 px-1.5">
                             {event.kind === "dm" ? t("DM") : t("Comment")}
@@ -439,7 +448,7 @@ export function SocialConversationDialog({
                               {event.kind === "dm" ? t("OpenInbox") : t("ViewPost")}
                             </a>
                           )}
-                        </div>
+                        </div>}
                         <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.text}</p>
                         <p className="text-xs text-muted-foreground">
                           {leadDate(event._creationTime,locale,true)}
