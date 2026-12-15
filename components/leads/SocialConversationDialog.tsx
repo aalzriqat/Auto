@@ -1,5 +1,6 @@
 "use client";
 
+import {ReplyDestination} from "./ReplyDestination";
 import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
 import { useState, useEffect, useRef } from "react";
@@ -391,6 +392,7 @@ export function SocialConversationDialog({
                     {!manualReplied && event.kind === "comment" && (
                       <div className="flex justify-start">
                         <div className="w-full flex flex-col items-stretch gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2">
+                          {ck && <ReplyDestination platform={event.platform}/>}
                           <input
                             type="text"
                             value={replyDrafts[event._id] ?? ""}
@@ -405,7 +407,7 @@ export function SocialConversationDialog({
                             disabled={busyEventId === event._id || !(replyDrafts[event._id] ?? "").trim()}
                             onClick={() => handleReply(event)}
                           >
-                            <Send className="h-3.5 w-3.5" />{t("LeadPublic")} · {t("LeadSendTo")} <bdi>{event.senderDisplayName || event.senderHandle || t("Customer")}</bdi>
+                            <Send className="h-3.5 w-3.5" />{t(ck?"ChatPublic":"LeadPublic")} · {t("LeadSendTo")} <bdi>{event.senderDisplayName || event.senderHandle || t("Customer")}</bdi>
                           </Button>
                         </div>
                       </div>
@@ -424,7 +426,7 @@ export function SocialConversationDialog({
               key={`${effectiveCustomerId}:${dmEvent?.platform ?? "none"}`}
               orgId={activeOrgId}
               customerId={effectiveCustomerId}
-              compact={Boolean(ck)}
+              compact={Boolean(ck)} inbox={Boolean(ck)}
               recipient={recipient || dmEvent?.senderDisplayName || dmEvent?.senderHandle || undefined}
               platform={dmEvent?.platform ?? null}
               canEditLeads={hasPermission(PERMISSIONS.EDIT_LEADS)}

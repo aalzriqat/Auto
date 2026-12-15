@@ -15,6 +15,7 @@ import { NewConversationDialog } from "./NewConversationDialog";
 
 const mock = vi.hoisted(() => ({
   manager: true,
+  edit: false,
   write: vi.fn(),
   read: vi.fn(),
 }));
@@ -47,6 +48,9 @@ vi.mock("convex/react", async () => {
           email: name + "@example.test",
         }));
       if (name === "socialInbox:listEventsForConversation") return events;
+      if (name === "aiDrafts:getAvailability") return { enabled: true };
+      if (name === "aiDrafts:getDraft")
+        return { status: "ready", text: "Test drive" };
       if (name === "vehicles:listAll")
         return [{ _id: "v1", make: "Toyota", model: "Camry", year: 2025 }];
       return null;
@@ -62,7 +66,9 @@ vi.mock("@/components/providers/OrgProvider", () => ({
 vi.mock("@/hooks/use-permissions", () => ({
   usePermissions: () => ({
     hasPermission: (key: string) =>
-      key === "view:leads" || (key === "approve:requests" && mock.manager),
+      key === "view:leads" ||
+      (key === "edit:leads" && mock.edit) ||
+      (key === "approve:requests" && mock.manager),
   }),
 }));
 vi.mock("@/components/ui/sonner", () => ({
@@ -72,6 +78,7 @@ const orgId = "org" as Id<"organizations">;
 beforeEach(() => {
   vi.clearAllMocks();
   mock.manager = true;
+  mock.edit = false;
   mock.write.mockResolvedValue({});
   vi.stubGlobal(
     "ResizeObserver",
@@ -184,3 +191,52 @@ it.each(["dm", "group"] as const)(
     );
   },
 );
+
+it("previews and regenerates without sending, then attributes only the accepted DM", async () => {
+  mock.edit = true;
+  mock.write
+    .mockResolvedValueOnce({ draftId: "draft1" })
+    .mockResolvedValueOnce({ draftId: "draft2" });
+  const args = {
+    orgId,
+    customerId: "customer" as Id<"customers">,
+    platform: "instagram" as const,
+  };
+  render(
+    <SocialConversationDialog
+      open
+      onOpenChange={vi.fn()}
+      recipient="Layan"
+      conversationKey={{
+        ...args,
+        conversationKind: "dm",
+        conversationPostId: null,
+      }}
+    />,
+  );
+  const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.click(screen.getByText("SocialAiSuggestReply"));
+  fireEvent.click(await screen.findByText("ChatRegenerate"));
+  await waitFor(() =>
+    expect(mock.write.mock.calls).toEqual([
+      ["aiDrafts:requestDraft", args],
+      ["aiDrafts:requestDraft", args],
+    ]),
+  );
+  expect(input.value).toBe("");
+  fireEvent.click(await screen.findByText("ChatUseDraft"));
+  expect(input.value).toBe("Test drive");
+  expect(mock.write).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: /ChatSendDM.*Layan/ }));
+  await waitFor(() =>
+    expect(mock.write.mock.calls[2]).toEqual([
+      "instagramEngagement:sendInstagramDirectMessage",
+      {
+        orgId,
+        customerId: "customer",
+        message: "Test drive",
+        aiDraftId: "draft2",
+      },
+    ]),
+  );
+});

@@ -1,4 +1,11 @@
 export const messagesEn = {
+  ChatSendDM: "Send DM",
+  ChatPublic: "Reply publicly",
+  ChatEveryone: "Everyone can see your reply.",
+  ChatTo: "Sending {channel} DM to",
+  ChatComment: "Replying publicly on a {channel} comment",
+  ChatUseDraft: "Use draft",
+  ChatRegenerate: "Regenerate",
   ChatInboxSync: "Sync history",
   ChatInboxLoadFailed: "Couldn’t load conversations.",
   InboxOperationFailed: "Couldn’t complete this action. Please try again.",
@@ -69,6 +76,13 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatSendDM: "إرسال رسالة خاصة",
+  ChatPublic: "ردّ علني",
+  ChatEveryone: "يمكن للجميع رؤية ردّك.",
+  ChatTo: "إرسال رسالة خاصة عبر {channel} إلى",
+  ChatComment: "ردّ علني على تعليق عبر {channel}",
+  ChatUseDraft: "استخدام المسودة",
+  ChatRegenerate: "إعادة التوليد",
   ChatInboxSync: "مزامنة سجل الرسائل",
   ChatInboxLoadFailed: "تعذّر تحميل المحادثات.",
   InboxOperationFailed: "تعذّر إكمال الإجراء. حاول مجددًا.",
