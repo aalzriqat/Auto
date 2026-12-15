@@ -223,7 +223,8 @@ function Payslip({
         <div className="max-sm:col-span-2">
           <Field label={t("SlipRef")}>
             <bdi dir="ltr" className="text-xs">
-              {run._id}
+              {run.periodYear}-{String(run.periodMonth).padStart(2, "0")} ·{" "}
+              {run._id.slice(-8)}
             </bdi>
           </Field>
         </div>
@@ -252,13 +253,15 @@ function Payslip({
                 {label}
               </th>
               <td className="pe-2 text-end">
-                <Money
-                  p={p}
-                  value={value}
-                  currency={item.currency}
-                  minor={minor}
-                  deduction={deduction}
-                />
+                <bdi dir="ltr" className="inline-block [unicode-bidi:isolate]">
+                  <Money
+                    p={p}
+                    value={value}
+                    currency={item.currency}
+                    minor={minor}
+                    deduction={deduction}
+                  />
+                </bdi>
               </td>
             </tr>
           ))}

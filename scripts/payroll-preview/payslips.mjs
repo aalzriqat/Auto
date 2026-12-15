@@ -86,8 +86,17 @@ for n in range(len(doc)):
  p=doc[n]
  w,h=p.get_size()
  assert abs(w-595)<2 and abs(h-842)<2,(w,h)
- text=p.get_textpage().get_text_bounded()
- assert text.count("j97k2gp4tn7cqx1h89ev3mf5ys")==1,text
+ glyphs=p.get_textpage()
+ text=glyphs.get_text_bounded()
+ assert "j97k2gp4" not in text and text.count("ev3mf5ys")==1 and "2026-12" in text,text
+ if n==0:
+  # Inspect actual glyph boxes, independent of PDF text extraction direction.
+  chars=[glyphs.get_text_range(i,1) for i in range(glyphs.count_chars())]
+  sign=chars.index("−")
+  assert "".join(chars[sign+1:sign+4])=="100"
+  boxes=[glyphs.get_charbox(i) for i in range(sign,sign+4)]
+  assert all(a[0]<b[0] for a,b in zip(boxes,boxes[1:])),boxes
+  assert max(b[1] for b in boxes)<min(b[3] for b in boxes),boxes
  assert "Print all" not in text and "6,300" not in text
  if len(doc)>1:
   names=["Layan Khalil","Omar Hasan","Samar Ali","Yazan Omar","Noor Khatib","Khaled Murad"]
