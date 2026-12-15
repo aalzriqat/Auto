@@ -166,6 +166,8 @@ export function ManualJournalCreateDialog() {
             creditMinor: l.side === "CREDIT" ? minorOf(parseAmountToMinor(String(l.amount), scale)) : 0,
           };
         }),
+        // The currency the amounts above were scaled with: the server refuses the create if it resolves another one.
+        expectedCurrency: resolution.currency,
         idempotencyKey: crypto.randomUUID(),
       });
       toast.success(t("ManualJournalCreated"));

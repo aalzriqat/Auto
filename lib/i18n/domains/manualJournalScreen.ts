@@ -57,9 +57,9 @@ const messages = defineBilingualMessages({
     "The currency of this draft cannot be determined, so its amounts are not shown. Reject it and submit it again.",
     "تعذّر تحديد عملة هذه المسودة، لذلك لا تُعرض مبالغها. ارفضها وأعد إرسالها.",
   ],
-  ManualJournalDraftLookupLoading: [
-    "Account and bank details are still loading, so the amounts cannot be shown yet. Approval is available once they appear.",
-    "ما زالت تفاصيل الحسابات والبنوك قيد التحميل، لذلك لا يمكن عرض المبالغ بعد. يتاح الاعتماد عند ظهورها.",
+  ManualJournalDraftCurrencyNotRecorded: [
+    "Currency not recorded: this draft was prepared before its currency was saved, so its amounts are not shown and it cannot be approved. Reject it and re-enter the journal.",
+    "العملة غير مسجّلة: أُعدّت هذه المسودة قبل حفظ عملتها، لذلك لا تُعرض مبالغها ولا يمكن اعتمادها. ارفضها وأعد إدخال القيد.",
   ],
   ManualJournalOrgCurrencyLoading: [
     "Loading the organization currency. The journal currency is not known yet.",

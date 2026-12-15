@@ -1,0 +1,223 @@
+/**
+ * SCRUM-1146 item 7 (backend: SCRUM-1142). The screen must:
+ *  - send `expectedCurrency` on create = the journal currency the form scaled the amounts with (never the org currency
+ *    when an account or bank restricts it), and show the server's coded refusals in the user's language;
+ *  - show every pending draft in the draft's OWN saved currency; a draft with no saved currency says so, cannot be
+ *    approved, and can still be rejected;
+ *  - show the approval refusals CHANGED / UNRECORDED translated.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConvexError } from "convex/values";
+import { toast } from "@/components/ui/sonner";
+import { ManualJournalTab } from "./ManualJournalTab";
+import {
+  ACCOUNTS, BANKS, ar, en, installPointerStubs, openCreateDialog, pendingDraft, pickOption, setAmount, setDate, setMemo,
+  setSideCredit, submitCreate,
+} from "./__fixtures__/manualJournalScreenKit";
+
+const state: {
+  drafts: Array<Record<string, unknown>>;
+  mutations: Map<string, ReturnType<typeof vi.fn>>;
+  locale: "en" | "ar";
+  orgCurrency: string | undefined;
+} = { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD" };
+
+vi.mock("@/components/providers/OrgProvider", () => ({ useOrg: () => ({ activeOrgId: "org_123" }) }));
+vi.mock("@/components/providers/LanguageProvider", () => ({
+  useLanguage: () => ({
+    t: (key: string) => ((state.locale === "ar" ? ar : en) as Record<string, string>)[key] ?? key,
+    isRtl: state.locale === "ar",
+    locale: state.locale,
+  }),
+}));
+vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ code: "JOD" }) }));
+vi.mock("@/hooks/useCurrencyFormatter", () => ({
+  useCurrencyFormatter: () => (n: number) => String(n),
+  useCurrencyFormatterInCurrency: () => (n: number, currency: string, digits = 0) => `${currency} ${n.toFixed(digits)}`,
+}));
+vi.mock("@/hooks/use-permissions", () => ({
+  usePermissions: () => ({ isOwner: false, isLoading: false, canManageFinance: true, hasPermission: () => true, hasAllPermissions: () => true }),
+}));
+vi.mock("@/components/ui/sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("convex/react", async () => {
+  const { getFunctionName } = await import("convex/server");
+  return {
+    useQuery: (reference: never, args: unknown) => {
+      if (args === "skip") return undefined;
+      const name = getFunctionName(reference);
+      if (name === "users:getMe") return { _id: "user_me" };
+      if (name === "manualJournalCurrency:getManualJournalOrgCurrency") return state.orgCurrency;
+      if (name === "chartOfAccounts:list") return ACCOUNTS;
+      if (name === "bankAccounts:list") return BANKS;
+      if (name === "financialAudit:listPendingManualJournals") return state.drafts;
+      if (name === "manualJournalReversal:listPendingManualJournalReversals") return [];
+      return undefined;
+    },
+    useMutation: (reference: never) => {
+      const name = getFunctionName(reference);
+      if (!state.mutations.has(name)) state.mutations.set(name, vi.fn(async () => ({})));
+      return state.mutations.get(name)!;
+    },
+  };
+});
+
+const CREATE = "financialAudit:createManualJournal";
+const APPROVE = "financialAudit:approveManualJournal";
+const calls = (name: string) => state.mutations.get(name)?.mock.calls ?? [];
+const toastError = toast.error as unknown as ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  installPointerStubs();
+  Object.assign(state, { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD" });
+  toastError.mockClear();
+});
+afterEach(() => cleanup());
+
+async function fillTwoLines(first: RegExp, second: RegExp, amount = "12.50") {
+  openCreateDialog();
+  setMemo("Expected currency");
+  setDate("2026-12-01");
+  await pickOption("journal-line-account-0", first);
+  await pickOption("journal-line-account-1", second);
+  await setSideCredit(1, state.locale === "ar" ? ar.Credit : "Credit");
+  setAmount(0, amount);
+  setAmount(1, amount);
+}
+const sent = () => calls(CREATE)[0][0] as { expectedCurrency?: string; lines: Array<Record<string, unknown>> };
+
+describe("create sends the currency the form scaled the amounts with", () => {
+  test("a USD-restricted account in a JOD organization sends expectedCurrency USD, never JOD", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Dollar clearing/, /Vehicle sales/);
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 1250 });
+  });
+
+  test("no restriction: the organization currency is sent", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("JOD");
+  });
+
+  test("a USD bank on a bank-control line sends USD in a JOD organization", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Bank control/, /Vehicle sales/, "7");
+    await pickOption("journal-line-bank-0", /Dollar bank/);
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+  });
+
+  async function notAsEnteredIsShown(locale: "en" | "ar", expected: string) {
+    state.locale = locale;
+    state.mutations.set(
+      CREATE,
+      vi.fn(async () => {
+        throw new ConvexError({ code: "MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED", message: "raw english", enteredCurrency: "USD", currentCurrency: "JOD" });
+      }),
+    );
+    render(<ManualJournalTab />);
+    await fillTwoLines(locale === "ar" ? /تسوية الدولار/ : /Dollar clearing/, locale === "ar" ? /مبيعات المركبات/ : /Vehicle sales/);
+    await submitCreate();
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(String(toastError.mock.calls[0][0])).toContain(expected);
+    expect(String(toastError.mock.calls[0][0])).not.toContain("raw english");
+  }
+  test("a NOT_AS_ENTERED refusal is shown in English with both currencies filled in", () =>
+    notAsEnteredIsShown("en", "These amounts were entered in USD, but this journal would be saved in JOD."));
+  test("a NOT_AS_ENTERED refusal is shown in Arabic with both currencies filled in", () =>
+    notAsEnteredIsShown("ar", "أُدخلت هذه المبالغ بعملة USD، لكن القيد سيُحفظ بعملة JOD."));
+});
+describe("pending draft cards use the draft's own saved currency", () => {
+  const cash = (minor: number) => [
+    { accountId: "acc_cash", debitMinor: minor, creditMinor: 0 },
+    { accountId: "acc_sales", debitMinor: 0, creditMinor: minor },
+  ];
+  const card = () => screen.getByTestId("manual-journal-draft-card");
+
+  test("a draft saved in USD on unrestricted accounts reads USD 12.50 although the organization is JOD", () => {
+    state.drafts = [pendingDraft({ currency: "USD", lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    expect(within(card()).getAllByText(/\$12\.50/)).toHaveLength(2);
+    expect(card().textContent).not.toContain("JOD");
+    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("the saved currency wins over what the accounts say now: JOD 5.000 on a USD-restricted account", () => {
+    state.drafts = [
+      pendingDraft({
+        currency: "JOD",
+        lines: [{ accountId: "acc_usd", debitMinor: 5000, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 5000 }],
+      }),
+    ];
+    render(<ManualJournalTab />);
+    expect(within(card()).getAllByText(/JOD\s5\.000/).length).toBeGreaterThan(0);
+  });
+
+  test("the saved currency is shown even while the organization currency is unknown", () => {
+    state.orgCurrency = undefined;
+    state.drafts = [pendingDraft({ currency: "USD", lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    expect(within(card()).getAllByText(/\$12\.50/)).toHaveLength(2);
+  });
+
+  function unrecordedDraftIsBlocked(locale: "en" | "ar") {
+    state.locale = locale;
+    state.drafts = [pendingDraft({ currency: undefined, lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    const dict = (locale === "ar" ? ar : en) as Record<string, string>;
+    const note = within(card()).getByTestId("manual-journal-draft-currency-unrecorded");
+    expect(dict.ManualJournalDraftCurrencyNotRecorded).toBeTruthy();
+    expect(note.textContent).toContain(dict.ManualJournalDraftCurrencyNotRecorded);
+    expect(card().textContent).not.toMatch(/12\.50|1\.250|12\.500/);
+    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("reject-draft-btn") as HTMLButtonElement).disabled).toBe(false);
+  }
+  test("an English draft with no saved currency shows the note, no amounts, Approve disabled and Reject enabled", () => unrecordedDraftIsBlocked("en"));
+  test("an Arabic draft with no saved currency shows the note, no amounts, Approve disabled and Reject enabled", () => unrecordedDraftIsBlocked("ar"));
+  test("English note says the currency was not recorded and to reject and re-enter", () => {
+    state.drafts = [pendingDraft({ currency: undefined, lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    expect(screen.getByTestId("manual-journal-draft-currency-unrecorded").textContent).toMatch(/currency.*not recorded.*reject.*(re-enter|enter)/i);
+  });
+
+  test("a saved currency the product cannot price is not shown as an amount and cannot be approved", () => {
+    state.drafts = [pendingDraft({ currency: "XXX", lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    expect(card().textContent).not.toMatch(/12\.50|1\.250/);
+    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("reject-draft-btn") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("approval refusals show the translated message", () => {
+  async function approvalRefusalIsShown(locale: "en" | "ar", code: string, extra: Record<string, string>, expected: string) {
+    state.locale = locale;
+    state.drafts = [pendingDraft({ currency: "USD" })];
+    state.mutations.set(
+      APPROVE,
+      vi.fn(async () => {
+        throw new ConvexError({ code, message: "raw english", ...extra });
+      }),
+    );
+    render(<ManualJournalTab />);
+    fireEvent.click(screen.getByTestId("approve-draft-btn"));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(String(toastError.mock.calls[0][0])).toContain(expected);
+    expect(String(toastError.mock.calls[0][0])).not.toContain("raw english");
+  }
+  const changed = { savedCurrency: "USD", currentCurrency: "JOD" };
+  test("an approval refused because the currency changed is shown in English with both currencies", () =>
+    approvalRefusalIsShown("en", "MANUAL_JOURNAL_CURRENCY_CHANGED", changed, "This journal was saved in USD, but it would now post in JOD"));
+  test("an approval refused because the currency changed is shown in Arabic with both currencies", () =>
+    approvalRefusalIsShown("ar", "MANUAL_JOURNAL_CURRENCY_CHANGED", changed, "حُفظ هذا القيد بعملة USD، لكنه سيُرحَّل الآن بعملة JOD"));
+  test("an approval refused because no currency was recorded is shown in English", () =>
+    approvalRefusalIsShown("en", "MANUAL_JOURNAL_CURRENCY_UNRECORDED", {}, "prepared before its currency was recorded"));
+  test("an approval refused because no currency was recorded is shown in Arabic", () =>
+    approvalRefusalIsShown("ar", "MANUAL_JOURNAL_CURRENCY_UNRECORDED", {}, "أُعدّ هذا القيد اليدوي قبل تسجيل عملته"));
+});
