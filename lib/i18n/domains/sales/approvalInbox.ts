@@ -8,8 +8,8 @@ export const inboxMessages = defineBilingualMessages({
   Inboxbalance: ["Unpaid balance", "رصيد متبقٍ"],
   Inboxcost: ["No-cost confirmation", "تأكيد عدم وجود مصاريف"],
   InboxReview: ["Review", "مراجعة"],
-  InboxRecent: ["This session", "هذه الجلسة"],
-  InboxHistory: ["My decisions", "قراراتي"],
+  InboxDecisions: ["All decisions", "كل القرارات"],
+  InboxHistory: ["Decided in this session", "قرارات هذه الجلسة"],
   InboxScope: [
     "Only decisions you made here since opening this page. Leaving or refreshing clears this list.",
     "تظهر هنا قراراتك منذ فتح هذه الصفحة فقط. تُمسح القائمة عند المغادرة أو التحديث.",

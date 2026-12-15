@@ -240,8 +240,12 @@ export function ApprovalInbox(access: Access) {
         <Button
           data-testid="recent-decisions"
           variant="outline"
-          className="h-10 rounded-xl"
-          onClick={() => q.setView(isPending ? "history" : "pending")}
+          className="h-10 rounded-xl max-sm:px-2 max-sm:text-xs"
+          onClick={() => {
+            q.setKind("all");
+            q.setSearch("");
+            q.setView(isPending ? "history" : "pending");
+          }}
         >
           {isPending ? <History /> : <Tray />}
           {t(isPending ? "InboxHistory" : "InboxPending")}
@@ -301,7 +305,7 @@ export function ApprovalInbox(access: Access) {
         >
           {(
             [
-              ["pending", "InboxPending", Tray, "text-amber-200"],
+              ["history", "InboxDecisions", History, "text-amber-200"],
               ["APPROVED", "InboxApproved", CheckCheck, "text-teal-200"],
               ["REJECTED", "InboxRejected", CircleX, "text-rose-200"],
             ] as const
@@ -314,8 +318,8 @@ export function ApprovalInbox(access: Access) {
               controls="approvals-list"
               label={t(label)}
               count={
-                key === "pending"
-                  ? pendingCount
+                key === "history"
+                  ? q.history.length
                   : q.history.filter((h) => h.status === key).length
               }
               onClick={() => q.setView(key)}
@@ -338,14 +342,16 @@ export function ApprovalInbox(access: Access) {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             {t(isPending ? "InboxQueue" : "InboxHistory")}
-            <span
-              role="status"
-              className="rounded-full bg-muted px-2 text-sm tabular-nums"
-            >
-              {isPending && q.loading && !items.length ? "…" : items.length}
-            </span>
+            {applied && (
+              <span
+                role="status"
+                className="rounded-full bg-muted px-2 text-sm tabular-nums"
+              >
+                {isPending && q.loading && !items.length ? "…" : items.length}
+              </span>
+            )}
           </h2>
-          {applied ? (
+          {applied && (
             <Button
               size="sm"
               variant="ghost"
@@ -356,10 +362,6 @@ export function ApprovalInbox(access: Access) {
             >
               {t("InboxClear")}
             </Button>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {t("InboxApproved")} / {t("InboxRejected")} · {t("InboxRecent")}
-            </span>
           )}
         </div>
         {!isPending && (
