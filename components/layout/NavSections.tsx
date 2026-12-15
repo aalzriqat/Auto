@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
 import {
-  ChevronRight,
+  ChevronDown,
   CreditCard,
   Settings,
   UsersRound,
@@ -207,13 +207,10 @@ function NavSection({
           </span>
         )}
       </span>
-      <ChevronRight
+      <ChevronDown
         size={16}
         aria-hidden
-        className={cn(
-          "shrink-0 text-slate-400",
-          expanded ? "rotate-90" : "rtl:rotate-180",
-        )}
+        className={cn("shrink-0 text-slate-400", expanded && "rotate-180")}
       />
     </>
   );
