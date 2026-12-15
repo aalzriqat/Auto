@@ -224,12 +224,18 @@ export function ApprovalReview({ item, q, receipt }: Props) {
         )}
         <dl className="flex flex-wrap justify-between gap-3">
           {[
-            [t("InboxRequester"), item.by || t("InboxMissing")],
-            [t("InboxSent"), dateText(item.at, locale)],
+            [t("InboxRequester"), item.by?.trim() || t("InboxMissing")],
+            ...(item.at ? [[t("InboxSent"), dateText(item.at, locale)]] : []),
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="font-semibold">
+              <dd
+                className={
+                  value === t("InboxMissing")
+                    ? "text-muted-foreground"
+                    : "font-semibold"
+                }
+              >
                 <bdi>{value}</bdi>
               </dd>
             </div>

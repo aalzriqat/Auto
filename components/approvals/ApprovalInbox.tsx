@@ -105,11 +105,19 @@ function RequestRow({
         <span className="text-xs text-muted-foreground xl:hidden">
           {t("InboxRequester")} ·{" "}
         </span>
-        <bdi className="font-medium">{item.by || t("InboxMissing")}</bdi>
-        <p className="text-xs text-muted-foreground">
-          {receipt && <span className="xl:hidden">{t("InboxTime")} · </span>}
-          {dateText(when, locale)}
-        </p>
+        {item.by?.trim() ? (
+          <bdi className="font-medium">{item.by}</bdi>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {t("InboxMissing")}
+          </span>
+        )}
+        {when != null && (
+          <p className="text-xs text-muted-foreground">
+            {receipt && <span className="xl:hidden">{t("InboxTime")} · </span>}
+            {dateText(when, locale)}
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-end max-xl:col-start-2 max-xl:row-start-1 max-xl:flex-col xl:text-start">
         {item.kind === "profit" && item.row.listPrice != null && (

@@ -20,7 +20,7 @@ export const inboxMessages = defineBilingualMessages({
   InboxUndated: ["No request date", "تاريخ الطلب غير متاح"],
   InboxRequester: ["Requested by", "مقدم الطلب"],
   InboxSent: ["Requested", "تاريخ الطلب"],
-  InboxMissing: ["Not provided", "غير متاح"],
+  InboxMissing: ["Not recorded", "غير مسجّل"],
   InboxAll: ["All types", "كل الأنواع"],
   InboxShortSearch: [
     "Search name, vehicle or VIN",
