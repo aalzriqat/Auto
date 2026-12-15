@@ -131,8 +131,7 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
     ["Codex changes verdict during verification", { editCodexAfterRead: true }],
     ["duplicate evidence field", { declaredBody: body + `- Seat 2 SHA: ${"b".repeat(40)}\n` }],
     ["stale Codex SHA", { codexSha: "b".repeat(40) }],
-    ["Local Codex gpt-6-luna at medium effort", { codexModel: "gpt-6-luna", codexEffort: "medium", declaredBody: lunaBody("gpt-6-luna", "medium") }],
-    ["Local Codex look-alike model gpt-6-lunar", { codexModel: "gpt-6-lunar", declaredBody: lunaBody("gpt-6-lunar", "medium") }],
+    ["Local Codex report on the same model as the Gemini seat", { codexModel: "gemini 3.8 flash", declaredBody: lunaBody("gemini 3.8 flash", "medium") }],
     ["noncertifying Codex", { codexVerdict: "CHANGES_REQUESTED" }],
     ["mismatched Codex identity", { codexSession: implementer }],
     ["untrusted Gemini report", { geminiAssociation: "NONE" }],
@@ -142,17 +141,19 @@ describe("SCRUM-954 non-financial reviewer evidence", () => {
     expect((await check(env, fixture(options), registry)).exitCode).toBe(1);
   });
 
+  // SCRUM-1139 (owner ruling 2026-12-15): any Codex-seat model at low, medium or high; never above high.
   test.each([
-    ["gpt-6-luna at medium effort", "gpt-6-luna", "medium"],
-    ["gpt-6-luna at low effort", "gpt-6-luna", "low"],
-    ["gpt-6-luna at xhigh effort", "gpt-6-luna", "xhigh"],
-    ["gpt-6.1-sol at high effort", "gpt-6.1-sol", "high"],
-    ["gpt-6-sol at high effort", "gpt-6-sol", "high"],
-    ["gpt-6-lunar at high effort", "gpt-6-lunar", "high"],
-  ])("refuses a Local Codex report on %s for the model-and-effort rule", async (_name, model, effort) => {
-    const result = await check(env, fixture({ codexModel: model, codexEffort: effort, declaredBody: lunaBody(model, effort) }), registry);
+    ["gpt-6-luna at medium effort", "gpt-6-luna", "medium"], ["gpt-6-luna at low effort", "gpt-6-luna", "low"],
+    ["gpt-6.1-sol at high effort", "gpt-6.1-sol", "high"], ["gpt-6-sol at high effort", "gpt-6-sol", "high"],
+    ["gpt-6-lunar at high effort", "gpt-6-lunar", "high"], ["an unknown model at medium effort", "some-new-model-9", "medium"],
+  ])("accepts a Local Codex report on %s", async (_name, model, effort) => {
+    expect((await check(env, fixture({ codexModel: model, codexEffort: effort, declaredBody: lunaBody(model, effort) }), registry)).exitCode).toBe(0);
+  });
+
+  test.each(["xhigh", "max", "ultra"])("refuses a Local Codex report at %s effort", async (effort) => {
+    const result = await check(env, fixture({ codexModel: "gpt-6-luna", codexEffort: effort, declaredBody: lunaBody("gpt-6-luna", effort) }), registry);
     expect(result.exitCode).toBe(1);
-    expect(result.lines.join("\n")).toContain("gpt-6-sol or gpt-6.1-sol at low or medium effort, or gpt-6-luna at high effort");
+    expect(result.lines.join("\n")).toContain("never above high");
   });
 
   test("does not retry a check creation when the API response may hide a successful write", async () => {

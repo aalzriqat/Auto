@@ -617,9 +617,9 @@ describe("evaluate (PR check)", () => {
   });
   test.each([
     ["Seat 1 is the implementer session", { "Seat 1 session": "https://claude.ai/code/session_IMPL999" }, "separate session"],
-    ["Seat 1 not Opus 5.5", { "Seat 1 model": "claude-sonnet-5-5" }, "Opus 5.5"],
-    ["Seat 2 high effort", { "Seat 2 effort": "high" }, "gpt-6-luna at high effort"],
-    ["Seat 2 wrong model", { "Seat 2 model": "gpt-5" }, "Seat 2 model\" must be gpt-6-sol, gpt-6.1-sol or gpt-6-luna"],
+    ["Seat 1 and Seat 2 on the same model", { "Seat 1 model": "claude-opus-5-5-20261201", "Seat 2 model": "claude-opus-5-5" }, "two different models"],
+    ["Seat 2 effort above high", { "Seat 2 effort": "xhigh" }, "never above high"],
+    ["Seat 2 model unusable", { "Seat 2 model": "<model>" }, "must name the reviewing model"],
     ["skill missing", { "Skills run": "tdd" }, "blast-radius"],
   ])("rejects: %s", async (_n, over, frag) => {
     const r = await evaluate({ body: fill(over), files: money });
@@ -662,23 +662,13 @@ describe("evaluate (PR check)", () => {
     expect(r.problems.join("\n")).toContain("Red run");
   });
   test.each([
-    ["Seat 1 model", "not-opus-5.5"],
-    ["Seat 1 model", "opus-5.5-mini"],
+    ["Seat 1 model", "<model>"],
+    ["Seat 1 model", "bad;model"],
     ["Seat 2 effort", "medium-high"],
-    ["Seat 2 model", "gpt-6-sol-pro"],
-    ["Seat 2 model", "gpt-6.1-sol-pro"],
-    ["Seat 2 model", "gpt-6.2-sol"],
-    ["Seat 2 model", "gpt-6.10-sol"],
-    ["Seat 2 model", "gpt-6.1sol"],
-    ["Seat 2 model", "gpt-61-sol"],
-    ["Seat 2 model", "gpt-6x1-sol"],
-    ["Seat 2 model", "gpt-6-luna-pro"],
-    ["Seat 2 model", "gpt-6.1-luna"],
-    ["Seat 2 model", "gpt-6x-luna"],
-    ["Seat 2 model", "gpt-6-lunar"],
-    ["Seat 2 model", "xgpt-6-luna"],
-    ["Seat 2 model", "gpt-6-lun"],
-    ["Seat 2 model", "gpt-6-lxna"],
+    ["Seat 2 effort", "max"],
+    ["Seat 2 model", "bad;model"],
+    ["Seat 2 model", "n/a"],
+    ["Seat 2 model", "x".repeat(81)],
   ])("%s %j is rejected", async (label, value) => {
     expect((await evaluate({ body: fill({ [label]: value }), files: money })).ok).toBe(false);
   });

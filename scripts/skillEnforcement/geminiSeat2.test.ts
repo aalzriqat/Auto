@@ -1,5 +1,5 @@
 /**
- * SCRUM-1002: Gemini is accepted as Seat 2, in place of Codex, until 2026-12-25T00:00:00Z.
+ * SCRUM-1002: Gemini is accepted as Seat 2, in place of Codex. SCRUM-1139 (owner ruling 2026-12-15) removed the 2026-12-25 expiry and the model allowlist: any model that differs from Seat 1 is accepted.
  * Owner ruling 2026-11-26 ("Accept Gemini instead"): Codex free plan is out of quota until 2026-12-24.
  * Seat 1 stays an independent Claude session with its own signed report.
  */
@@ -54,25 +54,38 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
   }
   const run = (options: Options = {}, now: () => Date = before) => check(env, fetchFor(options), new Map(), now);
 
-  test("accepts Gemini 4 Hydrogen as Seat 2 with an independent Claude Seat 1 on a money PR before the expiry", async () => {
+  test("accepts Gemini 4 Hydrogen as Seat 2 with an independent Claude Seat 1 on a money PR", async () => {
     const result = await run();
     expect(result.lines.join("\n")).toContain("section present and consistent");
     expect(result.exitCode).toBe(0);
   });
 
-  test.each(["2026-12-25T00:00:00Z", "2026-12-25T00:00:01Z", "2027-03-01T00:00:00Z"])("refuses after the expiry (%s)", async (when) => {
+  test.each(["2026-12-25T00:00:00Z", "2026-12-25T00:00:01Z", "2027-03-01T00:00:00Z", "not a date"])("still accepts after the old expiry (%s)", async (when) => {
     const result = await run({}, () => new Date(when));
-    expect(result.exitCode).toBe(1);
-    expect(result.lines.join("\n")).toContain("SCRUM-1002");
+    expect(result.exitCode).toBe(0);
   });
 
-  test("an unreadable clock counts as expired", async () => {
-    expect((await run({}, () => new Date("not a date"))).exitCode).toBe(1);
-  });
+  // A body with no "Seat 2 review" line is the form-only seat (Codex style); the Gemini session and review lines are removed.
+  const formBody = (over: Record<string, string>) =>
+    bodyOf(over).replace(`- Seat 2 session: ${slack}\n`, "").replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "");
 
-  test("the Codex route still passes after the expiry", async () => {
-    const codex = bodyOf({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" }, "");
+  test("the form-only route still passes after the old expiry", async () => {
+    const codex = formBody({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" });
     expect((await run({ body: codex }, () => new Date("2027-01-01T00:00:00Z"))).exitCode).toBe(0);
+  });
+
+  test.each([
+    ["Gemini 3.8 Flash", "Gemini 3.8 Flash"], ["Gemini 4 Hydrogen Pro", "Gemini 4 Hydrogen Pro"], ["gemini 4 hydrogen", "gemini 4 hydrogen"],
+    ["an unknown model", "some-new-model-9"],
+  ])("accepts %s as the signed Slack Seat 2 (no allowlist)", async (_name, model) => {
+    const result = await run({ body: bodyOf({ "Seat 2 model": model }), gemini: { model: `Gemini model: ${model}` } });
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("refuses a Seat 2 model that equals the Seat 1 model", async () => {
+    const result = await run({ body: bodyOf({ "Seat 2 model": "Claude-Opus-5-5-20261201" }), gemini: { model: "Gemini model: Claude-Opus-5-5-20261201" } });
+    expect(result.exitCode).toBe(1);
+    expect(result.lines.join("\n")).toContain("two different models");
   });
 
   test.each([
@@ -96,9 +109,6 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
     ["short Signed line", { gemini: { signed: "Signed: g" } }],
     ["report model differs from the body model", { gemini: { model: "Gemini model: Gemini 3.8 Flash" } }],
     ["hidden field in an HTML comment", { geminiBody: `<!-- hidden -->\n${Object.values(geminiLines).join("\n")}` }],
-    ["unlisted Gemini model", { body: bodyOf({ "Seat 2 model": "Gemini 3.8 Flash" }), gemini: { model: "Gemini model: Gemini 3.8 Flash" } }],
-    ["look-alike Gemini model", { body: bodyOf({ "Seat 2 model": "Gemini 4 Hydrogen Pro" }), gemini: { model: "Gemini model: Gemini 4 Hydrogen Pro" } }],
-    ["lower-case Gemini model", { body: bodyOf({ "Seat 2 model": "gemini 4 hydrogen" }), gemini: { model: "Gemini model: gemini 4 hydrogen" } }],
     ["same report for both seats", { body: bodyOf({}, "").replace(reviewUrl(124), reviewUrl(123)) }],
     ["missing Seat 2 review link", { body: bodyOf().replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "") }],
     ["missing Seat 2 session permalink", { body: bodyOf().replace(`- Seat 2 session: ${slack}\n`, "") }],
@@ -111,8 +121,8 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
   });
 
   test.each([
-    ["Gemini 4 Hydrogen as Seat 1 as well", { "Seat 1 model": "Gemini 4 Hydrogen" }],
-    ["Gemini 3.8 Flash Seat 1 with Gemini Seat 2", { "Seat 1 model": "Gemini 3.8 Flash", "Seat 1 session": slack }],
+    ["Gemini 4 Hydrogen as Seat 1 as well (same model, and the report names Claude)", { "Seat 1 model": "Gemini 4 Hydrogen" }],
+    ["a Slack-permalink Seat 1 outside a registered scope", { "Seat 1 model": "Gemini 3.8 Flash", "Seat 1 session": slack }],
     ["Seat 1 without a signed local report", { "Seat 1 session": "https://claude.ai/code/session_SEAT1abc" }],
   ])("refuses Gemini on both seats: %s", async (_name, over) => {
     expect((await run({ body: bodyOf(over) })).exitCode).toBe(1);
@@ -120,13 +130,13 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
 
   test("a refusal prints the lines the Gemini Seat 2 route needs", async () => {
     const text = (await run({ association: "NONE" })).lines.join("\n");
-    for (const needle of ["Seat 2 model: Gemini 4 Hydrogen", "Seat 2 session:", "Seat 2 review:", "Gemini review source:",
-      "Gemini model:", "Gemini SHA:", "Gemini verdict: CERTIFY", "2026-12-25"]) expect(text).toContain(needle);
+    for (const needle of ["Seat 2 model:", "Seat 2 session:", "Seat 2 review:", "Gemini review source:",
+      "Gemini model:", "Gemini SHA:", "Gemini verdict: CERTIFY", "SCRUM-1139"]) expect(text).toContain(needle);
   });
 
   test("refresh follows the Seat 2 Gemini comment as well as the Seat 1 report", () => {
     expect(localReviewUrls(bodyOf())).toEqual([reviewUrl(123), reviewUrl(124)]);
-    expect(localReviewUrls(bodyOf({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" }))).toEqual([reviewUrl(123)]);
+    expect(localReviewUrls(formBody({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" }))).toEqual([reviewUrl(123)]);
   });
 
   test("an edited Gemini Seat 2 comment fails the refreshed check", async () => {
