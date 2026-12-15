@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { evaluate, FABLE_SEAT2_HELP, GEMINI_SEAT2_HELP, TEMPLATE } from "./prSkillEvidence.mjs";
+import { evaluate, SEAT2_SIGNED_HELP, TEMPLATE } from "./prSkillEvidence.mjs";
 
 const API = "https://api.github.com";
 const FORM_ONLY =
@@ -106,42 +106,67 @@ async function verifyAlternateReview(evidence, context, verifiedReports, registe
   return verifySignedReport(evidence, context, verifiedReports);
 }
 
-const REPORT_LABEL = { Gemini: "Gemini", Fable: "Local Claude", Codex: "Local Codex" };
+const LOCAL_LABELS = ["Local Claude", "Local Codex", "Claude", "Codex"];
+// SCRUM-1139: a report may use any of these prefixes whatever the model (PR 1005 used "Codex ..."); exactly one prefix family must be present.
+const reportLabel = (body) => {
+  const found = LOCAL_LABELS.filter((label) => reportLine(body, `${label} session`) !== undefined);
+  return found.length === 1 ? found[0] : undefined;
+};
+// Effort in a report is exactly low, medium or high; "never above high" is an owner rule.
+const REPORT_EFFORT = /^(?:low|medium|high)$/;
+// A signed Seat 2 report must repeat the declared effort exactly; an optional trailing (note) is allowed, as on the seat line.
+const EFFORT_LIKE = /^(?:low|medium|high)(?:\s*\(.*\))?$/i;
 
-// Shared by the registered Gemini-Seat-1 route, the SCRUM-1002 Gemini-Seat-2 route and the SCRUM-1042 Fable-Seat-2 route.
-async function verifySignedReport({ url, session, sha, model, effort, reviewer }, context, verifiedReports) {
+// Shared by the registered Gemini-Seat-1 route and every signed Seat 2. kind "slack" is the permalink-identified review
+// (Gemini style fields, no effort); kind "local" is a local session report ("Local Claude ..." or "Local Codex ...").
+async function verifySignedReport({ url, session, sha, model, effort, reviewer, kind = reviewer === "Gemini" ? "slack" : "local" },
+  context, verifiedReports) {
   const report = await readSignedReport(url, context);
   if (report.error) return [report.error];
   const { body, createdAt, updatedAt } = report;
   if (!Number.isFinite(Date.parse(createdAt)) || updatedAt !== createdAt) {
     return ["An edited report requires a fresh signed comment and link."];
   }
-  const label = REPORT_LABEL[reviewer];
-  const identity = reviewer === "Gemini" ? reportLine(body, "Gemini review source") :
-    reportLine(body, `${label} session`)?.toLowerCase();
-  const valid = identity === session &&
+  const slack = kind === "slack";
+  const label = slack ? "Gemini" : reportLabel(body);
+  const identity = slack ? reportLine(body, "Gemini review source") : label && reportLine(body, `${label} session`)?.toLowerCase();
+  const valid = Boolean(label) && identity === session &&
     reportLine(body, `${label} model`) === model &&
     reportLine(body, `${label} SHA`)?.toLowerCase() === sha &&
     reportLine(body, `${label} verdict`) === "CERTIFY" &&
     reportLine(body, "Signed")?.length >= 5 &&
-    (reviewer === "Gemini" || reportLine(body, `${label} effort`) === effort);
-  if (!valid) return [`The ${reviewer} report must match its review identifier, model, exact head and CERTIFY verdict.`];
+    (slack || (EFFORT_LIKE.test(reportLine(body, `${label} effort`) ?? "") && reportLine(body, `${label} effort`) === effort));
+  if (!valid) return [`The ${slack ? "Slack-identified" : "local"} review report must match its review identifier, model, low/medium/high effort (never above high), exact head and CERTIFY verdict.`];
   verifiedReports.set(url, report);
   return [];
 }
 
-async function verifyLocalReview({ url, session, sha }, context) {
+// A signed Seat 2 certifies the exact head, or an earlier PR commit whose certificate carries to the head (same proof as Seat 1).
+async function verifySignedSeat2(evidence, context, verifiedReports, carry) {
+  const problems = await verifySignedReport(evidence, context, verifiedReports);
+  if (problems.length > 0 || evidence.sha === context.head.toLowerCase()) return problems;
+  try {
+    await carry(evidence.sha);
+    return [];
+  } catch (error) {
+    if (isRateLimit(error)) throw error;
+    return [`Seat 2 must certify the full current PR head SHA. Carry refused: ${error.message}`];
+  }
+}
+
+async function verifyLocalReview({ url, session, sha, model }, context) {
   const { head, carry } = context;
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) return ["Local review must certify the full current PR head SHA."];
   const { body, error } = await readSignedReport(url, context);
   if (error) return [error];
-  const valid = reportLine(body, "Local Claude session")?.toLowerCase() === session &&
-    reportLine(body, "Local Claude model") === "claude-opus-5-5" &&
-    /^(?:medium|high)$/.test(reportLine(body, "Local Claude effort") ?? "") && // SCRUM-1129: owner 2026-12-09, seats run at medium (high stays valid)
-    reportLine(body, "Local Claude SHA")?.toLowerCase() === sha &&
-    reportLine(body, "Local Claude verdict") === "CERTIFY" &&
+  const label = reportLabel(body);
+  const valid = Boolean(label) && reportLine(body, `${label} session`)?.toLowerCase() === session &&
+    typeof model === "string" && reportLine(body, `${label} model`) === model &&
+    REPORT_EFFORT.test(reportLine(body, `${label} effort`) ?? "") && // SCRUM-1139: low, medium or high, never above high
+    reportLine(body, `${label} SHA`)?.toLowerCase() === sha &&
+    reportLine(body, `${label} verdict`) === "CERTIFY" &&
     reportLine(body, "Signed")?.length >= 5;
-  if (!valid) return ["Local Claude signed report must match the session, Opus 5.5 at medium or high effort, reviewed SHA and CERTIFY verdict."];
+  if (!valid) return ["Local signed report must match the session, the Seat 1 model line, low/medium/high effort (never above high), reviewed SHA and CERTIFY verdict."];
   if (sha === head.toLowerCase()) return [];
   try {
     await carry(sha);
@@ -151,7 +176,6 @@ async function verifyLocalReview({ url, session, sha }, context) {
     return [`Local review must certify the full current PR head SHA. Carry refused: ${error.message}`];
   }
 }
-
 const fullSha = (sha) => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha);
 const requireProof = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -459,16 +483,20 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
   const result = await evaluate({ body: pr.body ?? "", files, isPrCommit, commitText,
     head: pr.head.sha, geminiEligible, now: now(),
     geminiSeat2Review: (evidence) => completeCommits
-      ? verifySignedReport(evidence, context, verifiedReports)
+      ? verifySignedSeat2(evidence, context, verifiedReports, async (sha) => {
+        const proof = await carryCertificate(sha, { pr, commits, fileRows, repo: REPO, prNumber: PR_NUMBER, read });
+        carryLines.push(...proof.filter((text) => !carryLines.includes(text)));
+      })
       : Promise.resolve(["Complete PR commit history is required to check review independence."]),
     alternateReview: (evidence) => completeCommits
       ? verifyAlternateReview(evidence, context, verifiedReports, registered)
       : Promise.resolve(["Complete PR commit history is required to check review independence."]),
     localReview: (evidence) => verifyLocalReview(evidence, {
       ...context,
-      carry: async (sha) => carryLines.push(...await carryCertificate(sha, { pr, commits, fileRows,
-        repo: REPO, prNumber: PR_NUMBER,
-        read })),
+      carry: async (sha) => {
+        const proof = await carryCertificate(sha, { pr, commits, fileRows, repo: REPO, prNumber: PR_NUMBER, read });
+        carryLines.push(...proof.filter((text) => !carryLines.includes(text)));
+      },
     }),
   });
   if (!result.required) {
@@ -498,8 +526,7 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
       FORM_ONLY,
       "",
       `Add this to the PR body and fill it in:\n\n${TEMPLATE}`,
-      GEMINI_SEAT2_HELP,
-      FABLE_SEAT2_HELP,
+      SEAT2_SIGNED_HELP,
       "Registered scopes can provide the registered Gemini model (AutoFlow Slack review permalink) and independent Codex (local:<UUID>). Both need separate same-PR report links and the full current head SHA.",
     ],
   };

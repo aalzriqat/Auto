@@ -1,5 +1,5 @@
 /**
- * SCRUM-1042: a Claude Fable 5.2 review is accepted as Seat 2, in place of Codex, until 2026-12-25T00:00:00Z.
+ * SCRUM-1042: a Claude Fable 5.2 review is accepted as Seat 2, in place of Codex. SCRUM-1139 (owner ruling 2026-12-15) removed the 2026-12-25 expiry and the model allowlist.
  * Owner ruling 2026-11-28 ("Fable 5.2 as a second reviewer"): Codex is out of quota until 2026-12-24 and Gemini until
  * about 2026-12-03. Seat 1 stays a local Opus 5.5 review; Seat 2 is a separate local session with its own signed report.
  */
@@ -62,26 +62,25 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     expect(result.lines.join("\n")).not.toContain('"Seat 2 model" must be');
   }
 
-  test("accepts claude-fable-5-2 as Seat 2 with a local Opus Seat 1 on a money PR before the expiry", async () => {
+  test("accepts claude-fable-5-2 as Seat 2 with a local Opus Seat 1 on a money PR", async () => {
     const result = await run();
     expect(result.lines.join("\n")).toContain("section present and consistent");
     expect(result.exitCode).toBe(0);
   });
 
-  test.each(["2026-12-25T00:00:00Z", "2026-12-25T00:00:01Z", "2027-03-01T00:00:00Z"])("refuses after the expiry (%s)", async (when) => {
-    const text = (await run({}, () => new Date(when))).lines.join("\n");
-    expect(text).toContain("SCRUM-1042");
-    expect(text).toContain("expired");
-    expect(text).toContain("FAILED");
+  test.each(["2026-12-25T00:00:00Z", "2026-12-25T00:00:01Z", "2027-03-01T00:00:00Z", "not a date"])("still accepts after the old expiry (%s)", async (when) => {
+    const result = await run({}, () => new Date(when));
+    expect(result.exitCode).toBe(0);
   });
 
-  test("an unreadable clock counts as expired", async () => {
-    expect((await run({}, () => new Date("not a date"))).exitCode).toBe(1);
-  });
+  // A body with no "Seat 2 review" line is the form-only seat (Codex style); the Fable session and review lines are removed.
+  const formBody = (over: Record<string, string>) =>
+    bodyOf(over).replace(`- Seat 2 session: local:${fable}\n`, "").replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "");
 
-  test("the Codex route still passes after the expiry", async () => {
-    const codex = bodyOf({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" });
-    expect((await run({ body: codex }, () => new Date("2027-01-01T00:00:00Z"))).exitCode).toBe(0);
+  test.each(["gpt-6-luna", "gpt-6.1-sol", "claude-fable-5-2"])("a Seat 2 with no Seat 2 review line is refused whatever the model (%s)", async (model) => {
+    const result = await run({ body: formBody({ "Seat 2 model": model, "Seat 2 effort": "medium" }) });
+    expect(result.exitCode).toBe(1);
+    expect(result.lines.join("\n")).toContain("Seat 2 needs a signed review");
   });
 
   test("the Gemini Seat 2 route still passes", async () => {
@@ -103,9 +102,17 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
       return { result, reviewed };
     };
 
-    test("refuses Fable as the second reviewer with the Codex pairing rule", async () => {
+    test("accepts Fable as the second reviewer (no model allowlist) and reads both reports", async () => {
       const { result, reviewed } = await evaluateRegistered(true);
-      expect(result.problems.join("\n")).toContain("The Codex reviewer must use gpt-6-sol or gpt-6.1-sol at low or medium effort");
+      expect(result.problems).toEqual([]);
+      expect(reviewed).toHaveLength(2);
+    });
+
+    test("refuses the same model on both registered seats before any report is read", async () => {
+      const reviewed: unknown[] = [];
+      const result = await evaluate({ body: registeredBody.replace("Gemini 3.8 Flash", "claude-fable-5-2"), files: ["convex/sales.ts", "convex/sales.test.ts"],
+        head: sha, geminiEligible: true, isPrCommit: async () => true, alternateReview: async (e: unknown) => { reviewed.push(e); return []; } });
+      expect(result.problems.join("\n")).toContain("two different models");
       expect(reviewed).toEqual([]);
     });
 
@@ -115,11 +122,11 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   });
 
   test.each([
-    ["Opus Seat 1 with gpt-6-luna", { "Seat 2 model": "gpt-6-luna" }, { }],
     ["Opus Seat 1 with Gemini Seat 2", { "Seat 2 model": "Gemini 4 Hydrogen", "Seat 2 effort": "not applicable" }, { gemini: true }],
     ["Opus Seat 1 with Fable Seat 2", {}, { }],
-  ])("accepts a CRLF body on the route: %s", async (_name, over, flags: { gemini?: boolean }) => {
-    const body = bodyOf(over).replace(`local:${fable}`, flags.gemini ? slack : `local:${fable}`).replaceAll("\n", "\r\n");
+  ])("accepts a CRLF body on the route: %s", async (_name, over, flags: { gemini?: boolean; form?: boolean }) => {
+    const base = flags.form ? formBody(over) : bodyOf(over);
+    const body = base.replace(`local:${fable}`, flags.gemini ? slack : `local:${fable}`).replaceAll("\n", "\r\n");
     const geminiReport = `Gemini review source: ${slack}\nGemini model: Gemini 4 Hydrogen\nGemini SHA: ${sha}\nGemini verdict: CERTIFY\nSigned: Gemini reviewer`;
     const result = await run({ body, ...(flags.gemini ? { fableBody: geminiReport } : {}) });
     expect(result.lines.join("\n")).toContain("section present and consistent");
@@ -149,7 +156,6 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   });
 
   test.each([
-    ["a claude.ai session link as Seat 1", { "Seat 1 session": "https://claude.ai/code/session_SEAT1abc" }],
     ["a Seat 1 that is not Opus 5.5", { "Seat 1 model": "claude-fable-5-2" }],
   ])("refuses Fable as Seat 2 with %s", async (_name, over) => {
     await refusedOnFableRoute({ body: bodyOf(over) });
@@ -184,22 +190,22 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   });
 
   test.each([
-    ["low", "low"], ["xhigh", "xhigh"], ["max", "max"], ["high-ish", "high-ish"], ["medium-ish", "medium-ish"],
+    ["xhigh", "xhigh"], ["max", "max"], ["high-ish", "high-ish"], ["medium-ish", "medium-ish"],
   ])("refuses Seat 2 effort %s even when the signed report says the same", async (_name, effort) => {
     await refusedOnFableRoute({ body: bodyOf({ "Seat 2 effort": effort }), fableReport: { effort: `Local Claude effort: ${effort}` } });
   });
 
   // Owner ruling 2026-12-09 (SCRUM-1129): the Opus 5.5 Seat 1 report is accepted at medium or high effort too.
-  test.each([["medium", 0], ["high", 0], ["low", 1], ["xhigh", 1], ["max", 1], ["", 1]])("Seat 1 report signed at %s effort exits %i", async (effort, exitCode) => {
+  test.each([["medium", 0], ["high", 0], ["low", 0], ["xhigh", 1], ["max", 1], ["", 1]])("Seat 1 report signed at %s effort exits %i", async (effort, exitCode) => {
     const seat1Body = effort === "" ? opusReport.replace("Local Claude effort: high\n", "") : opusReport.replace("effort: high", `effort: ${effort}`);
     const result = await run({ seat1Body });
     expect(result.exitCode).toBe(exitCode);
-    if (exitCode === 1) expect(result.lines.join("\n")).toContain("Opus 5.5 at medium or high effort");
+    if (exitCode === 1) expect(result.lines.join("\n")).toContain("never above high");
   });
 
   test("the effort refusal prints its own problem line, not only the help", async () => {
     const text = (await run({ body: bodyOf({ "Seat 2 effort": "xhigh" }) })).lines.join("\n");
-    expect(text).toContain("Fable Seat 2 effort must be medium or high.");
+    expect(text).toContain("never above high");
   });
 
   test.each(["low", "xhigh", "max", ""])("refuses Seat 2 effort '%s' when the signed report has no effort line", async (effort) => {
@@ -237,7 +243,6 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
 
   test.each([
     ["same report for both seats", { body: bodyOf().replace(reviewUrl(124), reviewUrl(123)) }],
-    ["missing Seat 2 review link", { body: bodyOf().replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "") }],
     ["comment of another PR", { issueUrl: "https://api.github.com/repos/o/r/issues/8" }],
     ["edited report comment", { edited: true }],
     ["non-collaborator author", { association: "NONE" }],
@@ -261,12 +266,13 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
     await refusedOnFableRoute(options);
   });
 
+  // The signed report must name the same model string as the Seat 2 line (exact, no allowlist).
   test.each([
     ["Fable 5.2"], ["fable 5.2"], ["claude-fable-5-2 (high)"], ["claude-fable-5-3"], ["Claude-Fable-5-2"], ["claude-fable-5-2x"], ["claude-fable-5"],
-  ])("refuses the model string %s", async (model) => {
+  ])("refuses the declared model string %s beside a report that names claude-fable-5-2", async (model) => {
     const result = await run({ body: bodyOf({ "Seat 2 model": model }) });
     expect(result.exitCode).toBe(1);
-    expect(result.lines.join("\n")).toContain('"Seat 2 model" must be');
+    expect(result.lines.join("\n")).toContain("must match its review identifier, model");
   });
 
   test.each([
@@ -280,19 +286,24 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
 
   test("a refusal prints the lines the Fable Seat 2 route needs", async () => {
     const text = (await run({ association: "NONE" })).lines.join("\n");
-    for (const needle of ["Seat 2 model: claude-fable-5-2", "Seat 2 session: local:", "Seat 2 effort: medium or high", "Seat 2 review:", "Seat 2 SHA:",
-      "Local Claude session:", "Local Claude model: claude-fable-5-2", "Local Claude effort: <the same effort as Seat 2 effort>", "Local Claude SHA:",
-      "Local Claude verdict: CERTIFY", "Signed:", "2026-12-25", "SCRUM-1042"]) expect(text).toContain(needle);
+    for (const needle of ["Seat 2 model:", "Seat 2 session: local:", "Seat 2 effort: low, medium or high", "Seat 2 review:", "Seat 2 SHA:",
+      "Local Claude session:", "Local Claude model:", "Local Claude effort: <the same effort as Seat 2 effort>", "Local Claude SHA:",
+      "Local Claude verdict: CERTIFY", "Signed:", "SCRUM-1139"]) expect(text).toContain(needle);
   });
 
-  test("the generic Seat 2 model refusal lists Fable", async () => {
-    const text = (await run({ body: bodyOf({ "Seat 2 model": "gpt-5" }) })).lines.join("\n");
-    expect(text).toContain("claude-fable-5-2");
+  test("an arbitrary model with a matching signed report is accepted as Seat 2", async () => {
+    const result = await run({ body: bodyOf({ "Seat 2 model": "some-new-model-9" }), fableReport: { model: "Local Claude model: some-new-model-9" } });
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("a Local Codex report prefix serves a Claude model as Seat 2", async () => {
+    const codexPrefixed = Object.values(fableLines).join("\n").replaceAll("Local Claude ", "Local Codex ");
+    expect((await run({ fableBody: codexPrefixed })).exitCode).toBe(0);
   });
 
   test("refresh follows the Fable Seat 2 comment as well as the Seat 1 report", () => {
     expect(localReviewUrls(bodyOf())).toEqual([reviewUrl(123), reviewUrl(124)]);
-    expect(localReviewUrls(bodyOf({ "Seat 2 model": "gpt-6-luna" }))).toEqual([reviewUrl(123)]);
+    expect(localReviewUrls(formBody({ "Seat 2 model": "gpt-6-luna" }))).toEqual([reviewUrl(123)]);
   });
 
   test("an edited Fable Seat 2 comment fails the refreshed check", async () => {
