@@ -64,7 +64,7 @@ function RequestRow({
   return (
     <li
       data-testid={rowIds[item.kind]}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 text-sm xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1.48fr)_7rem] xl:gap-4"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 text-sm xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1.48fr)_7rem] xl:gap-x-4"
     >
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <IconTile icon={icons[item.kind]} color={colors[item.kind]} />
@@ -95,6 +95,7 @@ function RequestRow({
           </h3>
           {item.detail && (
             <p className="text-xs text-muted-foreground">
+              {item.kind === "refund" && t("RetainedCreditFromCheque") + " "}
               <bdi>{item.detail}</bdi>
             </p>
           )}
@@ -147,6 +148,36 @@ function RequestRow({
           {t("InboxReview")}
           <ArrowRight className="rtl:rotate-180" />
         </Button>
+      )}
+      {!receipt && (item.kind === "refund" || item.kind === "balance") && (
+        <div className="col-span-full space-y-1 text-xs leading-relaxed xl:ps-[3.2rem]">
+          <p>
+            {item.kind === "refund" && (
+              <span className="font-medium">
+                {t(
+                  item.row.method === "CASH"
+                    ? "MethodCash"
+                    : "MethodBankTransfer",
+                )}
+                {item.row.originatingSaleStatus === "CANCELLED" &&
+                  " · " + t("RetainedCreditSaleCancelled")}
+              </span>
+            )}
+            {!restricted && item.note && (
+              <>
+                {item.kind === "refund" && " · "}
+                <bdi>{item.note}</bdi>
+              </>
+            )}
+          </p>
+          <p className="text-muted-foreground">
+            {t(
+              item.kind === "refund"
+                ? "InboxRefundEffect"
+                : "InboxBalanceEffect",
+            )}
+          </p>
+        </div>
       )}
       {restricted && (
         <div className="col-span-full space-y-2">

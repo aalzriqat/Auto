@@ -68,6 +68,14 @@ export const inboxMessages = defineBilingualMessages({
   ],
   InboxUplift: ["Requested uplift", "الزيادة المطلوبة"],
   InboxMin: ["Minimum uplift", "الحد الأدنى للزيادة"],
+  InboxRefundEffect: [
+    "After approval, Accounting records the payout separately.",
+    "بعد الموافقة، يُسجّل قسم المحاسبة الصرف بشكل منفصل.",
+  ],
+  InboxBalanceEffect: [
+    "Approval allows handover before the balance is paid.",
+    "تسمح الموافقة بالتسليم قبل سداد الرصيد.",
+  ],
   InboxNote: ["Request note", "ملاحظة الطلب"],
   InboxDecisionNote: ["Decision note", "ملاحظة القرار"],
   InboxReason: ["Reason for rejection (required)", "سبب الرفض (مطلوب)"],
