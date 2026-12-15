@@ -174,7 +174,7 @@ describe("draft cards show the draft's own currency", () => {
     expect(within(card("usd")).getAllByText(/\$12\.50/)).toHaveLength(2);
     expect(card("usd").querySelector('bdi[dir="ltr"]')).toBeTruthy();
     expect(within(card("jod")).getAllByText(/JOD\s5\.000/).length).toBeGreaterThan(0);
-    expect(within(card("bad")).getByText(en.ManualJournalDraftCurrencyUnresolved)).toBeTruthy();
+    expect(within(card("bad")).getByText(en.ManualJournalDraftCurrencyNotRecorded)).toBeTruthy();
     expect(card("bad").textContent).not.toContain("USD 1.00");
   });
 

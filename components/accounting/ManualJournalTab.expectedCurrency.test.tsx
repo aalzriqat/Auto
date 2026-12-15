@@ -21,7 +21,8 @@ const state: {
   mutations: Map<string, ReturnType<typeof vi.fn>>;
   locale: "en" | "ar";
   orgCurrency: string | undefined;
-} = { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD" };
+  accounts: Array<Record<string, unknown>>;
+} = { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD", accounts: ACCOUNTS as Array<Record<string, unknown>> };
 
 vi.mock("@/components/providers/OrgProvider", () => ({ useOrg: () => ({ activeOrgId: "org_123" }) }));
 vi.mock("@/components/providers/LanguageProvider", () => ({
@@ -48,7 +49,7 @@ vi.mock("convex/react", async () => {
       const name = getFunctionName(reference);
       if (name === "users:getMe") return { _id: "user_me" };
       if (name === "manualJournalCurrency:getManualJournalOrgCurrency") return state.orgCurrency;
-      if (name === "chartOfAccounts:list") return ACCOUNTS;
+      if (name === "chartOfAccounts:list") return state.accounts;
       if (name === "bankAccounts:list") return BANKS;
       if (name === "financialAudit:listPendingManualJournals") return state.drafts;
       if (name === "manualJournalReversal:listPendingManualJournalReversals") return [];
@@ -69,7 +70,7 @@ const toastError = toast.error as unknown as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   installPointerStubs();
-  Object.assign(state, { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD" });
+  Object.assign(state, { drafts: [], mutations: new Map(), locale: "en", orgCurrency: "JOD", accounts: ACCOUNTS });
   toastError.mockClear();
 });
 afterEach(() => cleanup());
@@ -175,6 +176,8 @@ describe("pending draft cards use the draft's own saved currency", () => {
     expect(dict.ManualJournalDraftCurrencyNotRecorded).toBeTruthy();
     expect(note.textContent).toContain(dict.ManualJournalDraftCurrencyNotRecorded);
     expect(card().textContent).not.toMatch(/12\.50|1\.250|12\.500/);
+    // No amount in any digit system: Arabic-Indic digits (U+0660-0669) are what an Arabic rendering would use.
+    expect(card().textContent).not.toMatch(/[\u0660-\u0669]/);
     expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("reject-draft-btn") as HTMLButtonElement).disabled).toBe(false);
   }
@@ -186,15 +189,108 @@ describe("pending draft cards use the draft's own saved currency", () => {
     expect(screen.getByTestId("manual-journal-draft-currency-unrecorded").textContent).toMatch(/currency.*not recorded.*reject.*(re-enter|enter)/i);
   });
 
-  test("a saved currency the product cannot price is not shown as an amount and cannot be approved", () => {
-    state.drafts = [pendingDraft({ currency: "XXX", lines: cash(1250) })];
+  // The server (savedCurrencyOf) accepts a saved currency only when it is already exactly canonical and supported.
+  function savedCurrencyIsRefused(saved: string) {
+    state.drafts = [pendingDraft({ currency: saved, lines: cash(1250) })];
     render(<ManualJournalTab />);
-    expect(card().textContent).not.toMatch(/12\.50|1\.250/);
+    expect(screen.getByTestId("manual-journal-draft-currency-unrecorded").textContent).toContain(en.ManualJournalDraftCurrencyNotRecorded);
+    expect(card().textContent).not.toMatch(/12\.50|1\.250|12\.500/);
     expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("reject-draft-btn") as HTMLButtonElement).disabled).toBe(false);
+  }
+  test("a saved currency in lower case (jod) is not approvable", () => savedCurrencyIsRefused("jod"));
+  test("a saved currency with a leading space ( USD) is not approvable", () => savedCurrencyIsRefused(" USD"));
+  test("a saved currency the product cannot price (XXX) is not approvable", () => savedCurrencyIsRefused("XXX"));
+  test("a canonical saved currency (JOD) is approvable", () => {
+    state.drafts = [pendingDraft({ currency: "JOD", lines: cash(1250) })];
+    render(<ManualJournalTab />);
+    expect(screen.queryByTestId("manual-journal-draft-currency-unrecorded")).toBeNull();
+    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
+describe("amounts keep the currency they were entered in (SCRUM-1146 seat finding)", () => {
+  const driftNote = () => screen.queryByTestId("manual-journal-currency-drift");
+  const submitBtn = () => screen.getByTestId("submit-manual-journal-btn") as HTMLButtonElement;
+  const cashBecomesUsd = () =>
+    (state.accounts = ACCOUNTS.map((a) => (a._id === "acc_cash" ? { ...a, currencyRestriction: "USD" } : a)) as Array<Record<string, unknown>>);
+
+  test("an account that turns USD under an open JOD form blocks Submit, names both currencies and sends nothing", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(driftNote()).toBeNull();
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()?.textContent).toMatch(/JOD/);
+    expect(driftNote()?.textContent).toMatch(/USD/);
+    expect(submitBtn().disabled).toBe(true);
+    fireEvent.submit(submitBtn().closest("form")!);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls(CREATE)).toHaveLength(0);
+  });
+
+  test("after the user confirms the new currency the journal is sent in it", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
+    expect(driftNote()).toBeNull();
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 1250 });
+  });
+
+  test("clearing every amount starts over: no drift note and the new currency is used", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()).not.toBeNull();
+    setAmount(0, "");
+    setAmount(1, "");
+    await waitFor(() => expect(driftNote()).toBeNull());
+    setAmount(0, "12.50");
+    setAmount(1, "12.50");
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+  });
+
+  test("the Arabic drift note names both currencies and has a confirm button", async () => {
+    state.locale = "ar";
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/الصندوق/, /مبيعات المركبات/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()?.textContent).toContain("JOD");
+    expect(driftNote()?.textContent).toContain("USD");
+    expect(driftNote()?.textContent).toMatch(/[\u0600-\u06FF]/);
+    expect(screen.getByTestId("manual-journal-currency-drift-confirm").textContent).toMatch(/[\u0600-\u06FF]/);
+  });
+
+  test("the organization currency changing under an open form is the same drift", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    state.orgCurrency = "USD";
+    rerender(<ManualJournalTab />);
+    expect(driftNote()).not.toBeNull();
+    expect(submitBtn().disabled).toBe(true);
+  });
+
+  test("with no drift Submit is enabled, no note is shown and the journal is sent in the entered currency", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(driftNote()).toBeNull();
+    expect(submitBtn().disabled).toBe(false);
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("JOD");
+  });
+});
 describe("approval refusals show the translated message", () => {
   async function approvalRefusalIsShown(locale: "en" | "ar", code: string, extra: Record<string, string>, expected: string) {
     state.locale = locale;

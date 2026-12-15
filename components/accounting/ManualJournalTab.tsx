@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { supportedCurrencyScale } from "./AccountingTabShared";
+import { savedDraftCurrency } from "./manualJournalCurrency";
 import { formatMinorExact } from "./manualJournalAmount";
 import { localizedAccountName } from "./journalEntryDisplay";
 import { ManualJournalCreateDialog } from "./ManualJournalCreateDialog";
@@ -99,15 +99,12 @@ export function ManualJournalTab() {
           const meUnknown = me === undefined;
           // The amounts are stored in the currency saved on the draft (SCRUM-1142), so that is the currency they are shown
           // in, with that currency's own scale: never the organization's, never one re-derived from today's accounts (the
-          // server refuses approval if that drifted). No saved currency (a draft from before it was recorded) or one the
-          // product cannot price shows no amount, and approval is refused by the server too.
-          const savedCurrency = typeof draft.currency === "string" && draft.currency.trim() !== "" ? draft.currency : null;
-          const savedScale = supportedCurrencyScale(savedCurrency);
-          const amountsKnown = savedCurrency !== null && savedScale !== null;
+          // server refuses approval if that drifted). A currency that is missing, not exactly canonical or not supported is
+          // "not recorded" exactly as the server treats it (savedDraftCurrency): no amount, no Approve, Reject stays.
+          const saved = savedDraftCurrency(draft.currency);
+          const amountsKnown = saved !== null;
           const draftMoney = (minor: number) =>
-            amountsKnown ? (
-              <bdi dir="ltr">{formatMinorExact(minor, savedScale, savedCurrency.trim().toUpperCase(), isRtl ? "ar" : "en-US")}</bdi>
-            ) : null;
+            saved ? <bdi dir="ltr">{formatMinorExact(minor, saved.scale, saved.currency, isRtl ? "ar" : "en-US")}</bdi> : null;
           const busy = actingOnId === draft._id;
           const hasDate = draft.accountingDate !== undefined;
           return (
@@ -179,11 +176,11 @@ export function ManualJournalTab() {
 
                 {!amountsKnown && (
                   <p
-                    data-testid={savedCurrency === null ? "manual-journal-draft-currency-unrecorded" : "manual-journal-draft-approve-blocked"}
+                    data-testid="manual-journal-draft-currency-unrecorded"
                     role="status"
                     className="mt-3 text-xs text-amber-600 dark:text-amber-400 font-medium"
                   >
-                    {savedCurrency === null ? t("ManualJournalDraftCurrencyNotRecorded") : t("ManualJournalDraftCurrencyUnresolved")}
+                    {t("ManualJournalDraftCurrencyNotRecorded")}
                   </p>
                 )}
                 {isOwnDraft && (

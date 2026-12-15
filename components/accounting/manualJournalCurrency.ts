@@ -25,6 +25,18 @@ export type JournalCurrencyResolution =
   | { ok: true; currency: string; scale: number }
   | { ok: false; reason: "MIXED_CURRENCY" | "UNSUPPORTED_CURRENCY" | "ORG_CURRENCY_UNKNOWN" };
 
+/**
+ * The currency a saved draft's amounts are stored in, accepted the way the server accepts it at approval
+ * (convex/utils/manualJournalSnapshot.ts, savedCurrencyOf): only a currency that is ALREADY exactly canonical (trimmed,
+ * upper-case) and supported counts. "jod", " USD" and "XXX" are all refused there as UNRECORDED, so the screen must not
+ * show amounts for them or offer Approve. Pinned to the server by manualJournalCurrencyParity.scrum1057.test.ts.
+ */
+export function savedDraftCurrency(saved: unknown): { currency: string; scale: number } | null {
+  if (typeof saved !== "string" || saved !== saved.trim().toUpperCase()) return null;
+  const scale = supportedCurrencyScale(saved);
+  return scale === null ? null : { currency: saved, scale };
+}
+
 export function resolveJournalCurrency(input: {
   lines: ReadonlyArray<JournalCurrencyLine>;
   accountsById: ReadonlyMap<string, JournalCurrencyAccount>;

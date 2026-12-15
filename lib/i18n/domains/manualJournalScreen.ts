@@ -53,10 +53,11 @@ const messages = defineBilingualMessages({
     "This amount has more decimal places than the journal currency allows.",
     "لهذا المبلغ منازل عشرية أكثر مما تسمح به عملة القيد.",
   ],
-  ManualJournalDraftCurrencyUnresolved: [
-    "The currency of this draft cannot be determined, so its amounts are not shown. Reject it and submit it again.",
-    "تعذّر تحديد عملة هذه المسودة، لذلك لا تُعرض مبالغها. ارفضها وأعد إرسالها.",
+  ManualJournalCurrencyDrifted: [
+    "The currency of this journal changed from {from} to {to} while you were entering it, so the amounts you typed would be read in {to}. Check the amounts and confirm them in {to}, or clear them and enter them again.",
+    "تغيّرت عملة هذا القيد من {from} إلى {to} أثناء إدخالك له، لذلك ستُقرأ المبالغ التي كتبتها بعملة {to}. راجع المبالغ وأكّدها بعملة {to}، أو امسحها وأدخلها من جديد.",
   ],
+  ManualJournalCurrencyDriftConfirm: ["Confirm the amounts in {currency}", "تأكيد المبالغ بعملة {currency}"],
   ManualJournalDraftCurrencyNotRecorded: [
     "Currency not recorded: this draft was prepared before its currency was saved, so its amounts are not shown and it cannot be approved. Reject it and re-enter the journal.",
     "العملة غير مسجّلة: أُعدّت هذه المسودة قبل حفظ عملتها، لذلك لا تُعرض مبالغها ولا يمكن اعتمادها. ارفضها وأعد إدخال القيد.",
