@@ -317,7 +317,7 @@ export function RunReview({ p }: { p: Payroll }) {
               (expanded
                 ? ""
                 : paymentReview
-                  ? "max-md:max-h-[36dvh] max-md:overflow-auto max-md:[&_tbody>tr]:grid-cols-[1fr_auto] max-md:[&_tbody>tr]:!py-0 max-md:[&_td:first-child]:col-span-1 max-md:[&_td:not(:first-child):not(:last-child)]:hidden max-md:[&_tbody_td:last-child>span]:hidden"
+                  ? "max-md:max-h-[36dvh] max-md:overflow-auto max-md:[&_tbody>tr]:grid-cols-[minmax(0,1fr)_auto_auto] max-md:[&_tbody>tr]:!py-0 max-md:[&_td:first-child]:col-span-1 max-md:[&_tbody_td:nth-child(2)]:hidden max-md:[&_tbody_td:nth-child(3)]:hidden max-md:[&_tbody_td>span]:hidden max-md:[&_tbody_td:nth-child(4)]:text-xs max-md:[&_tbody_td:first-child>div]:flex-row-reverse max-md:[&_tbody_td:first-child>div]:justify-end"
                   : "max-md:[&_tbody>tr:nth-child(n+3)]:hidden")
             }
             tabIndex={0}
@@ -384,7 +384,13 @@ export function RunReview({ p }: { p: Payroll }) {
                       value={item.commission}
                     />
                   </TableCell>
-                  <TableCell className="max-md:!text-start">
+                  <TableCell
+                    className={
+                      paymentReview && !expanded && item.advanceDeduction === 0
+                        ? "max-md:invisible"
+                        : "max-md:!text-start"
+                    }
+                  >
                     <MobileLabel text={t("AdvanceDeduction")} />
                     <Money
                       ledger

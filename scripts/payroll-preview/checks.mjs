@@ -89,6 +89,12 @@ try {
   await go("approved");
   await main.locator("[data-open-run]").click();
   assert.equal(await slips.count(), 6);
+  assert.match(await slips.first().innerText(), /−100/);
+  const icons = await slips
+    .locator("[data-payslip]")
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x));
+  assert.equal(icons.length, 6);
+  assert.equal(new Set(icons).size, 1);
   await button(dialog, "Show breakdown").click();
   await button(dialog, "Show net pay only").click();
   const record = dialog.getByRole("button", { name: /^Record payment/ });
