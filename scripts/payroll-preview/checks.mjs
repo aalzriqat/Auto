@@ -84,6 +84,8 @@ try {
   await main.locator("[data-new-advance]").click();
   await dialog.locator("[aria-haspopup=listbox]").first().click();
   await p.getByRole("option").first().click();
+  await dialog.getByText("Paid from cash on hand").waitFor();
+  await dialog.getByText("100 JOD", { exact: true }).waitFor();
   await dialog.locator("input[type=number]").fill("175");
   const issue = {
     userId: "u0",

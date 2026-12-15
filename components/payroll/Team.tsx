@@ -21,6 +21,9 @@ import { recoveryUsesBank, type Payroll, type Advance } from "./usePayroll";
 
 export function IssueAdvance({ p, close }: { p: Payroll; close: () => void }) {
   const { t } = p;
+  const balances = p.advances?.filter(
+    (a) => a.userId === p.advUser && a.status === "OUTSTANDING",
+  );
   const payment: Payment = {
     p,
     id: "advance-paying-bank",
@@ -55,6 +58,30 @@ export function IssueAdvance({ p, close }: { p: Payroll; close: () => void }) {
             label: m.userName,
           }))}
         />
+        {p.advUser && (
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"
+          >
+            <span>{t("PayExisting")}</span>
+            {!balances ? (
+              t("Loading")
+            ) : balances.length === 0 ? (
+              t("PayNoBalance")
+            ) : (
+              <ul className="max-h-24 overflow-y-auto text-end font-semibold">
+                {balances.map((a) => (
+                  <li key={a._id}>
+                    <Money
+                      p={{ ...p, code: a.currency || p.code }}
+                      value={a.outstanding}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
       <label className="space-y-1 text-sm font-medium">
         <span>
@@ -70,6 +97,12 @@ export function IssueAdvance({ p, close }: { p: Payroll; close: () => void }) {
         />
       </label>
       <PaymentFields {...payment} />
+      <div className="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+        {p.advMethod === "CASH" && (
+          <p className="font-semibold">{t("PayAdvanceCash")}</p>
+        )}
+        <p>{t("PayHowRecovered")}</p>
+      </div>
       <Confirm
         action={t("RecordAdvance")}
         disabled={p.submittingAdvance}

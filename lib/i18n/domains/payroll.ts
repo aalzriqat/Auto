@@ -33,6 +33,11 @@ export const payrollEn = {
   PayFull: "Full outstanding balance",
   PayPeriod: "Select the month and year for this run.",
   PayAdvanceHint: "Record the amount issued to one team member.",
+  PayExisting: "Outstanding advances",
+  PayNoBalance: "None outstanding",
+  PayAdvanceCash: "Paid from cash on hand",
+  PayHowRecovered:
+    "Payroll deducts the oldest advances first, up to gross pay. You can also record direct repayments.",
   PayReviewHint: "Review each payslip before approval.",
   PayMethodHint:
     "Select how you paid the team. AutoFlow records the payment without sending funds.",
@@ -142,6 +147,11 @@ export const payrollAr = {
   PayFull: "كامل الرصيد القائم",
   PayPeriod: "اختر شهر وسنة الدورة.",
   PayAdvanceHint: "سجّل المبلغ المصروف لأحد أعضاء الفريق.",
+  PayExisting: "السلف القائمة",
+  PayNoBalance: "لا توجد سلف قائمة",
+  PayAdvanceCash: "مصدر الدفع هو النقد في الصندوق",
+  PayHowRecovered:
+    "تُخصم السلف الأقدم أولًا عند دفع الرواتب بحدّ أقصى إجمالي الراتب، ويمكن تسجيل سداد مباشر.",
   PayReviewHint: "راجع كل قسيمة قبل الاعتماد.",
   PayMethodHint: "حدّد كيف دفعت الرواتب. يسجّل النظام الدفعة دون تحويل أموال.",
   PayRecord: "تسجيل الدفع",
