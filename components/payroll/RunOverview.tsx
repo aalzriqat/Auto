@@ -146,7 +146,7 @@ function Task({
   return (
     <button
       type="button"
-      className="group flex min-h-[68px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary disabled:font-normal disabled:text-slate-500 dark:disabled:text-slate-400 disabled:[&>strong]:font-normal disabled:[&>span:first-child]:grayscale"
+      className="group flex min-h-[54px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary disabled:font-normal disabled:text-slate-500 dark:disabled:text-slate-400 disabled:[&>strong]:font-normal disabled:[&>span:first-child]:grayscale"
       disabled={!count}
       onClick={click}
     >
@@ -204,11 +204,10 @@ export function RunOverview({
     );
   const runs = p.runs,
     r = featured(p, runs);
-  const others = runs.filter((x) => x._id !== r?._id);
-  const pending = others.filter(
+  const pending = runs.filter(
       (x) => x.status === "DRAFT" || x.status === "NEEDS_REAPPROVAL",
     ),
-    approved = others.filter((x) => x.status === "APPROVED");
+    approved = runs.filter((x) => x.status === "APPROVED");
   const tasks = [
     {
       label: "PayPending",
@@ -232,6 +231,23 @@ export function RunOverview({
       click: onAdvances,
     },
   ];
+  const taskRow = ({
+    label,
+    icon,
+    color,
+    count,
+    click,
+  }: (typeof tasks)[number]) => (
+    <li key={label}>
+      <Task
+        label={t(label)}
+        icon={icon}
+        color={color}
+        count={count}
+        click={click}
+      />
+    </li>
+  );
   const visible = runs.filter((x) => !filter || x.status === filter);
   return (
     <div className="space-y-4">
@@ -262,30 +278,8 @@ export function RunOverview({
         )}
         <OverviewPanel>
           <h2 className="mb-2 text-lg font-semibold">{t("PayTasks")}</h2>
-          <ul className="divide-y">
-            {tasks
-              .filter(
-                (task) =>
-                  task.count ||
-                  task.label === "PayOutstanding" ||
-                  (task.label === "PayAwaiting" &&
-                    !pending.length &&
-                    r?.status !== "APPROVED") ||
-                  (task.label === "PayPending" &&
-                    !approved.length &&
-                    r?.status === "APPROVED"),
-              )
-              .map(({ label, icon, color, count, click }) => (
-                <li key={label}>
-                  <Task
-                    label={t(label)}
-                    icon={icon}
-                    count={count}
-                    click={click}
-                    color={color}
-                  />
-                </li>
-              ))}
+          <ul className="divide-y" data-follow-ups>
+            {tasks.filter((task) => task.count).map(taskRow)}
             <li>
               <MoneySurfaceErrorBoundary
                 fallback={<p role="alert">{t("PayError")}</p>}
@@ -293,6 +287,7 @@ export function RunOverview({
                 <HeldTask p={p} click={onHeld} />
               </MoneySurfaceErrorBoundary>
             </li>
+            {tasks.filter((task) => !task.count).map(taskRow)}
           </ul>
         </OverviewPanel>
       </div>

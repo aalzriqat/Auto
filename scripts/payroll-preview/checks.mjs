@@ -177,10 +177,14 @@ try {
   await tab("Held commissions");
   assert.equal(await main.getByRole("link").count(), 0);
   await go();
-  assert.equal(
-    await main.getByText("Awaiting approval", { exact: true }).count(),
-    0,
+  const followUps = main.locator("[data-follow-ups] button");
+  assert.deepEqual(
+    await followUps.evaluateAll((rows) => rows.map((r) => r.disabled)),
+    [false, false, false, true],
   );
+  await main.getByRole("button", { name: /Awaiting approval.*1/ }).click();
+  await dialog.locator("tbody").waitFor();
+  await p.keyboard.press("Escape");
   await main.getByRole("button", { name: /Held commissions.*1/ }).click();
   await main.getByRole("link").waitFor();
   for (const lang of ["en", "ar"]) {
