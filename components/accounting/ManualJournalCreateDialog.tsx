@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "convex/react";
@@ -21,13 +21,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { createManualJournalSchema, type ManualJournalFormValues } from "./manualJournal.schema";
-import { resolveJournalCurrency } from "./manualJournalCurrency";
+import { displayedJournalCurrency, journalCurrencyErrorKey, resolveJournalCurrency } from "./manualJournalCurrency";
 import { formatMinorExact, parseAmountToMinor, sumMinor, type AmountParse } from "./manualJournalAmount";
+import { ManualJournalAmountField } from "./ManualJournalAmountField";
 import { ManualJournalTotals } from "./ManualJournalTotals";
 import { localizedAccountName } from "./journalEntryDisplay";
 import { useManualJournalLookups } from "./useManualJournalLookups";
 import { dateInputToUtcMs } from "@/lib/dateInput";
 import { getLocalizedErrorMessage } from "@/lib/errors";
+import { CurrencyDriftNotice, useEnteredCurrency } from "./manualJournalCurrencyDrift";
 
 const BANK_CONTROL_KEY = "BANK_ACCOUNT";
 
@@ -53,6 +55,7 @@ export function ManualJournalCreateDialog() {
 
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const inFlight = useRef(false); // a second submit before the first settles must not post twice
 
   const schema = useMemo(
     () =>
@@ -97,15 +100,12 @@ export function ManualJournalCreateDialog() {
     // The organization's real currency or null: never a guess (useCurrency would assume JOD for a role without view:settings).
     orgCurrency: lookups.orgCurrency,
   });
-  const journalCurrency = resolution.ok ? resolution.currency : (lookups.orgCurrency ?? "");
+  // The amounts keep the currency they were entered in (manualJournalCurrencyDrift.tsx).
+  const journalCurrency = displayedJournalCurrency(resolution);
+  const drift = useEnteredCurrency({ lines: watchLines, displayed: journalCurrency });
   const scale = resolution.ok ? resolution.scale : 0;
-  const currencyError = resolution.ok
-    ? null
-    : resolution.reason === "MIXED_CURRENCY"
-      ? t("ManualJournalMixedCurrency")
-      : resolution.reason === "ORG_CURRENCY_UNKNOWN"
-        ? t(lookups.orgCurrencyLoading || lookups.permissionsLoading ? "ManualJournalOrgCurrencyLoading" : "ManualJournalOrgCurrencyUnknown")
-        : t("ManualJournalUnsupportedCurrency");
+  const errorKey = journalCurrencyErrorKey(resolution, lookups.orgCurrencyLoading || lookups.permissionsLoading);
+  const currencyError = errorKey ? t(errorKey) : null;
 
   // Every amount is parsed from its typed text by exact string arithmetic (manualJournalAmount.ts): no floating point
   // touches the money path, and the totals and the balance check use the same integer minor units that are sent.
@@ -129,15 +129,18 @@ export function ManualJournalCreateDialog() {
   const balanced =
     resolution.ok && allAmountsValid && debitTotal.ok && creditTotal.ok && debitTotal.minor > 0 && debitTotal.minor === creditTotal.minor;
   const shownTotal = (total: { ok: true; minor: number } | { ok: false }) =>
-    total.ok && resolution.ok ? formatMinorExact(total.minor, scale, journalCurrency, isRtl ? "ar" : "en-US") : "-";
+    total.ok && resolution.ok ? formatMinorExact(total.minor, scale, resolution.currency, isRtl ? "ar" : "en-US") : "-";
 
   function resetForm() {
+    drift.forget();
     form.reset({ memo: "", accountingDate: "", lines: [emptyLine(), emptyLine()] });
   }
 
   async function onSubmit(values: ManualJournalFormValues) {
     if (!activeOrgId) return;
     if (!resolution.ok) return;
+    // Never send amounts scaled in a currency other than the one they were entered in.
+    if (drift.drifted) return;
     if (!balanced) {
       toast.error(t("JournalOutOfBalance"));
       return;
@@ -151,6 +154,8 @@ export function ManualJournalCreateDialog() {
       }
     });
     if (missingBank) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setIsSubmitting(true);
     try {
       await createDraft({
@@ -166,6 +171,8 @@ export function ManualJournalCreateDialog() {
             creditMinor: l.side === "CREDIT" ? minorOf(parseAmountToMinor(String(l.amount), scale)) : 0,
           };
         }),
+        // The currency the amounts above were scaled with: the server refuses the create if it resolves another one.
+        expectedCurrency: resolution.currency,
         idempotencyKey: crypto.randomUUID(),
       });
       toast.success(t("ManualJournalCreated"));
@@ -174,6 +181,7 @@ export function ManualJournalCreateDialog() {
     } catch (error) {
       toast.error(getLocalizedErrorMessage(error, t as (key: string) => string));
     } finally {
+      inFlight.current = false;
       setIsSubmitting(false);
     }
   }
@@ -238,6 +246,7 @@ export function ManualJournalCreateDialog() {
                   variant="outline"
                   size="sm"
                   className="gap-1"
+                  disabled={drift.drifted}
                   onClick={() => append(emptyLine())}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -305,31 +314,12 @@ export function ManualJournalCreateDialog() {
                         />
                       </div>
                       <div className="col-span-5 sm:col-span-2">
-                        <FormField
+                        <ManualJournalAmountField
                           control={form.control}
-                          name={`lines.${index}.amount`}
-                          render={({ field: f }) => (
-                            <FormItem>
-                              <FormControl>
-                                <Input
-                                  data-testid={`journal-line-amount-${index}`}
-                                  aria-label={t("ManualJournalAmount")}
-                                  type="text"
-                                  inputMode="decimal"
-                                  autoComplete="off"
-                                  dir="ltr"
-                                  aria-invalid={!!amountMessage(parsedLines[index]?.parse ?? null)}
-                                  {...f}
-                                />
-                              </FormControl>
-                              {amountMessage(parsedLines[index]?.parse ?? null) && (
-                                <p role="alert" data-testid={`journal-line-amount-error-${index}`} className="text-xs font-medium text-destructive">
-                                  {amountMessage(parsedLines[index]?.parse ?? null)}
-                                </p>
-                              )}
-                              <FormMessage />
-                            </FormItem>
-                          )}
+                          index={index}
+                          label={t("ManualJournalAmount")}
+                          message={amountMessage(parsedLines[index]?.parse ?? null)}
+                          locked={drift.drifted}
                         />
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex justify-end pt-0.5">
@@ -339,7 +329,7 @@ export function ManualJournalCreateDialog() {
                           size="icon"
                           aria-label={t("ManualJournalRemoveLine")}
                           title={t("ManualJournalRemoveLine")}
-                          disabled={fields.length <= 2}
+                          disabled={fields.length <= 2 || drift.drifted}
                           onClick={() => remove(index)}
                         >
                           <Trash2 className="w-4 h-4 text-rose-500" />
@@ -403,8 +393,12 @@ export function ManualJournalCreateDialog() {
               balanced={balanced}
               totalTooLarge={totalTooLarge}
               currencyError={currencyError}
-            />            <DialogFooter>
-              <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok} className="gap-2">
+            />
+
+            <CurrencyDriftNotice drift={drift} displayed={journalCurrency} onClear={() => form.setValue("lines", watchLines.map((l) => ({ ...l, amount: "" })))} t={t} />
+
+            <DialogFooter>
+              <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced || !resolution.ok || drift.drifted} className="gap-2">
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {t("SubmitForApproval")}
               </Button>

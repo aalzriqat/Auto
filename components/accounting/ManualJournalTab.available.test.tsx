@@ -17,6 +17,7 @@ function draft(over: Record<string, unknown>) {
     creatorName: "Someone Else",
     createdBy: "user_other",
     accountingDate: 1726531200000,
+    currency: "JOD",
     lines: [
       { accountId: "acc_a", debitMinor: 5000, creditMinor: 0 },
       { accountId: "acc_b", debitMinor: 0, creditMinor: 5000 },

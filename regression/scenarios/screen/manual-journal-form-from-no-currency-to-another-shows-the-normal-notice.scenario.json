@@ -1,0 +1,60 @@
+{
+  "id": "manual-journal-form-from-no-currency-to-another-shows-the-normal-notice",
+  "fingerprint": "3755f0c9520bf84a91fd77e140816745824d6a6c0259b3cc79be44d56b264096",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsTurnMixedUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsBothTurnUsd",
+      "input": {
+        "renderer": "jsdom",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.driftNoteNamesBothCurrencies",
+      "value": true
+    },
+    {
+      "observable": "step2.confirmAndClearOffered",
+      "value": true
+    },
+    {
+      "observable": "step2.amountInputsLocked",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "from no displayed currency to a different one the normal notice appears with Confirm and Clear"
+  }
+}

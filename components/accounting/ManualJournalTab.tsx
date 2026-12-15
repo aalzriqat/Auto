@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { resolveJournalCurrency } from "./manualJournalCurrency";
+import { savedDraftCurrency } from "./manualJournalCurrency";
 import { formatMinorExact } from "./manualJournalAmount";
 import { localizedAccountName } from "./journalEntryDisplay";
 import { ManualJournalCreateDialog } from "./ManualJournalCreateDialog";
@@ -97,29 +97,14 @@ export function ManualJournalTab() {
           // Approve waits for users.getMe: while the current user is unknown nobody can be told apart from the creator.
           const isOwnDraft = me?._id === draft.createdBy;
           const meUnknown = me === undefined;
-          // The amounts the card shows are what the approver approves: no approval while it cannot show them.
-          const lookupsPending = lookups.accountsLoading || lookups.banksLoading || lookups.permissionsLoading || lookups.orgCurrencyLoading;
-          // The draft's own currency, resolved as the server resolves it at approval; unresolvable (an account or bank
-          // this screen cannot see, or a mix) shows no amount rather than a guessed one.
-          const knownLines = draft.lines.every(
-            (l) => accountsById.has(l.accountId as string) && (!l.bankAccountId || banksById.has(l.bankAccountId as string)),
-          );
-          const resolved = knownLines
-            ? resolveJournalCurrency({
-                lines: draft.lines.map((l) => ({
-                  accountId: l.accountId as string,
-                  bankAccountId: accountsById.get(l.accountId as string)?.systemKey === "BANK_ACCOUNT" ? (l.bankAccountId as string | undefined) : undefined,
-                })),
-                accountsById,
-                banksById,
-                // The organization's real currency or null while unknown: the card then shows no amount and cannot be approved.
-                orgCurrency: lookups.orgCurrency,
-              })
-            : null;
+          // The amounts are stored in the currency saved on the draft (SCRUM-1142), so that is the currency they are shown
+          // in, with that currency's own scale: never the organization's, never one re-derived from today's accounts (the
+          // server refuses approval if that drifted). A currency that is missing, not exactly canonical or not supported is
+          // "not recorded" exactly as the server treats it (savedDraftCurrency): no amount, no Approve, Reject stays.
+          const saved = savedDraftCurrency(draft.currency);
+          const amountsKnown = saved !== null;
           const draftMoney = (minor: number) =>
-            resolved?.ok ? (
-              <bdi dir="ltr">{formatMinorExact(minor, resolved.scale, resolved.currency, isRtl ? "ar" : "en-US")}</bdi>
-            ) : null;
+            saved ? <bdi dir="ltr">{formatMinorExact(minor, saved.scale, saved.currency, isRtl ? "ar" : "en-US")}</bdi> : null;
           const busy = actingOnId === draft._id;
           const hasDate = draft.accountingDate !== undefined;
           return (
@@ -189,22 +174,14 @@ export function ManualJournalTab() {
                   </TableBody>
                 </Table>
 
-                {!resolved?.ok && (
-
+                {!amountsKnown && (
                   <p
-
-                    data-testid="manual-journal-draft-approve-blocked"
-
+                    data-testid="manual-journal-draft-currency-unrecorded"
                     role="status"
-
-                    className="mt-3 text-xs text-amber-600 dark:text-amber-400"
-
+                    className="mt-3 text-xs text-amber-600 dark:text-amber-400 font-medium"
                   >
-
-                    {lookupsPending ? t("ManualJournalDraftLookupLoading") : t("ManualJournalDraftCurrencyUnresolved")}
-
+                    {t("ManualJournalDraftCurrencyNotRecorded")}
                   </p>
-
                 )}
                 {isOwnDraft && (
                   <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">{t("SegregationOfDutiesNotice")}</p>
@@ -230,7 +207,7 @@ export function ManualJournalTab() {
                   <Button
                     data-testid="approve-draft-btn"
                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-                    disabled={isOwnDraft || meUnknown || busy || !hasDate || !resolved?.ok}
+                    disabled={isOwnDraft || meUnknown || busy || !hasDate || !amountsKnown}
                     onClick={() => handleApprove(draft._id)}
                   >
                     {busy ? (

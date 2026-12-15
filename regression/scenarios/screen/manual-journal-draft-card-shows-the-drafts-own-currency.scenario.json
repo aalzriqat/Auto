@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-draft-card-shows-the-drafts-own-currency",
-  "fingerprint": "f8497cc387d01785a5aaed551c3b7b79f012dee8473c65df22c02d8d2802726c",
+  "fingerprint": "85bb4a0a28b6130e12fe5eb6fa2f47d6eda1b1ad272b5c6bbe04f15d539b37f3",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -28,7 +28,7 @@
       "value": true
     },
     {
-      "observable": "step1.unresolvedDraftShowsNoAmount",
+      "observable": "step1.unusableSavedCurrencyShowsNoAmount",
       "value": true
     }
   ],
@@ -40,6 +40,6 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.currency.test.tsx",
-    "testName": "a USD draft reads USD 12.50, a JOD draft JOD 5.000, and a draft that cannot be resolved shows no amount"
+    "testName": "a USD draft reads USD 12.50, a JOD draft JOD 5.000, and a draft whose saved currency is unusable shows no amount"
   }
 }

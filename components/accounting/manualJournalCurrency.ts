@@ -25,6 +25,36 @@ export type JournalCurrencyResolution =
   | { ok: true; currency: string; scale: number }
   | { ok: false; reason: "MIXED_CURRENCY" | "UNSUPPORTED_CURRENCY" | "ORG_CURRENCY_UNKNOWN" };
 
+/**
+ * The currency a saved draft's amounts are stored in, accepted the way the server accepts it at approval
+ * (convex/utils/manualJournalSnapshot.ts, savedCurrencyOf): only a currency that is ALREADY exactly canonical (trimmed,
+ * upper-case) and supported counts. "jod", " USD" and "XXX" are all refused there as UNRECORDED, so the screen must not
+ * show amounts for them or offer Approve. Pinned to the server by manualJournalCurrencyParity.scrum1057.test.ts.
+ */
+export function savedDraftCurrency(saved: unknown): { currency: string; scale: number } | null {
+  if (typeof saved !== "string" || saved !== saved.trim().toUpperCase()) return null;
+  const scale = supportedCurrencyScale(saved);
+  return scale === null ? null : { currency: saved, scale };
+}
+
+/**
+ * THE one place that decides which currency the journal form shows ("Journal currency", the totals) and which currency the
+ * drift guard records for the typed amounts (manualJournalCurrencyDrift.tsx): the resolved journal currency, or null when
+ * there is none to show (a mix, an unsupported currency, an unknown organization currency). The form never shows a currency
+ * the journal will not be saved in, and what is recorded is exactly what the user saw beside the amounts.
+ */
+export function displayedJournalCurrency(resolution: JournalCurrencyResolution): string | null {
+  return resolution.ok ? resolution.currency : null;
+}
+
+/** The dictionary key of the message beside the form when no currency can be shown, or null when one is. */
+export function journalCurrencyErrorKey(resolution: JournalCurrencyResolution, orgCurrencyLoading: boolean): string | null {
+  if (resolution.ok) return null;
+  if (resolution.reason === "MIXED_CURRENCY") return "ManualJournalMixedCurrency";
+  if (resolution.reason === "ORG_CURRENCY_UNKNOWN") return orgCurrencyLoading ? "ManualJournalOrgCurrencyLoading" : "ManualJournalOrgCurrencyUnknown";
+  return "ManualJournalUnsupportedCurrency";
+}
+
 export function resolveJournalCurrency(input: {
   lines: ReadonlyArray<JournalCurrencyLine>;
   accountsById: ReadonlyMap<string, JournalCurrencyAccount>;

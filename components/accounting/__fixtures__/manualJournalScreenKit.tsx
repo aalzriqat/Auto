@@ -31,6 +31,8 @@ export function pendingDraft(over: Record<string, unknown> = {}) {
     creatorName: "Someone Else",
     createdBy: "user_other",
     accountingDate: 1726531200000,
+    // SCRUM-1142: a draft carries the currency its amounts were saved in; a test of an old draft passes `currency: undefined`.
+    currency: "JOD",
     lines: [
       { accountId: "acc_cash", debitMinor: 5000, creditMinor: 0 },
       { accountId: "acc_sales", debitMinor: 0, creditMinor: 5000 },

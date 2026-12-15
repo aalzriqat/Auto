@@ -1,0 +1,69 @@
+{
+  "id": "manual-journal-form-a-mix-under-recorded-amounts-keeps-the-inputs-locked",
+  "fingerprint": "33e529c0b8895cafabf0c99ac8ffa5f5f4e91e73b367d793f1af75acb1d819c3",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsTurnMixedUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "restrictions": "usd-and-jod"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsReturnToUnrestricted",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountInputsLocked",
+      "value": true
+    },
+    {
+      "observable": "step1.submitDisabled",
+      "value": true
+    },
+    {
+      "observable": "step2.amountsUnchangedAndUnlocked",
+      "value": true
+    },
+    {
+      "observable": "step2.expectedCurrencySent",
+      "value": "JOD"
+    },
+    {
+      "observable": "step2.debitMinorSent",
+      "value": 12500
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a mix of currencies under recorded JOD amounts keeps the inputs locked, and the original amounts are sent only after the display returns to JOD"
+  }
+}

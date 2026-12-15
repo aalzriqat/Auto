@@ -1,0 +1,50 @@
+{
+  "id": "manual-journal-form-undetermined-currency-notice-offers-only-clear-in-english",
+  "fingerprint": "3c974194a6e818125820a6182b9a06d09a8edbfe47428f95fd14f74ab25f762a",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountsTurnMixedUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "locale": "en"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.noticeNamesRecordedCurrency",
+      "value": true
+    },
+    {
+      "observable": "step1.clearOffered",
+      "value": true
+    },
+    {
+      "observable": "step1.confirmOffered",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the notice for a currency that cannot be determined offers only Clear, in English"
+  }
+}

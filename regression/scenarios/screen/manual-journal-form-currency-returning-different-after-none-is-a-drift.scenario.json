@@ -1,0 +1,51 @@
+{
+  "id": "manual-journal-form-currency-returning-different-after-none-is-a-drift",
+  "fingerprint": "729b2bf3f76ed7a8c60121aafc7d77e806ee18fd64c4fc1ece39a5ad22d42917",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsInJodThenUnsupportedThenUsd",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteNamesBothCurrencies",
+      "value": true
+    },
+    {
+      "observable": "step1.submitDisabled",
+      "value": true
+    },
+    {
+      "observable": "step1.expectedCurrencySentAfterConfirm",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "JOD shown, then no currency while unsupported, then USD: the notice names JOD and USD and blocks Submit"
+  }
+}

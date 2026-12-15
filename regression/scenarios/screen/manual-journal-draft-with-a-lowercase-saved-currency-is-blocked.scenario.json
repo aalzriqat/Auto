@@ -1,0 +1,49 @@
+{
+  "id": "manual-journal-draft-with-a-lowercase-saved-currency-is-blocked",
+  "fingerprint": "bf8cf115708c2efa1988f22387aa879f8652a8c6d6d7c8ad9811139ad5cceab5",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderDraftSavedInNonCanonicalCurrency",
+      "input": {
+        "renderer": "jsdom",
+        "savedCurrency": "lowercase-jod"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountsHidden",
+      "value": true
+    },
+    {
+      "observable": "step1.approveDisabled",
+      "value": true
+    },
+    {
+      "observable": "step1.rejectEnabled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a saved currency in lower case (jod) is not approvable"
+  }
+}

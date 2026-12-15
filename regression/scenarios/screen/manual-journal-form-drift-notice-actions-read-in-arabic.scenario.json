@@ -1,0 +1,43 @@
+{
+  "id": "manual-journal-form-drift-notice-actions-read-in-arabic",
+  "fingerprint": "b265bb41c6dd4e58438486bafc73a3919a62c259e428ea9e0f6bf4cd350cfdac",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountTurnsUsdUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.confirmAndClearButtonsAreArabic",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the Arabic notice labels both actions in Arabic"
+  }
+}

@@ -119,6 +119,8 @@ describe("journal currency follows the server's rule, not the organization's", (
     expect(screen.queryByRole("option", { name: /Closed bank/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Dollar bank/ }));
     expect(screen.getByTestId("manual-journal-currency").textContent).toContain("USD");
+    // The amounts were typed while the form showed JOD: the bank changing the currency needs the user's confirmation (SCRUM-1146).
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
     await submitCreate();
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     const sent = calls(CREATE)[0][0] as { lines: Array<Record<string, unknown>> };
@@ -163,23 +165,23 @@ describe("journal currency follows the server's rule, not the organization's", (
 });
 
 describe("draft cards show the draft's own currency", () => {
-  test("a USD draft reads USD 12.50, a JOD draft JOD 5.000, and a draft that cannot be resolved shows no amount", () => {
+  test("a USD draft reads USD 12.50, a JOD draft JOD 5.000, and a draft whose saved currency is unusable shows no amount", () => {
     state.drafts = [
-      pendingDraft({ _id: "d_usd", memo: "usd", lines: [{ accountId: "acc_usd", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] }),
+      pendingDraft({ _id: "d_usd", memo: "usd", currency: "USD", lines: [{ accountId: "acc_usd", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] }),
       pendingDraft({ _id: "d_jod", memo: "jod" }),
-      pendingDraft({ _id: "d_mix", memo: "mix", lines: [{ accountId: "acc_usd", debitMinor: 100, creditMinor: 0 }, { accountId: "acc_jod", debitMinor: 0, creditMinor: 100 }] }),
+      pendingDraft({ _id: "d_bad", memo: "bad", currency: "XXX", lines: [{ accountId: "acc_usd", debitMinor: 100, creditMinor: 0 }, { accountId: "acc_jod", debitMinor: 0, creditMinor: 100 }] }),
     ];
     render(<ManualJournalTab />);
     const card = (memo: string) => screen.getAllByTestId("manual-journal-draft-card").find((c) => c.getAttribute("data-memo") === memo)!;
     expect(within(card("usd")).getAllByText(/\$12\.50/)).toHaveLength(2);
     expect(card("usd").querySelector('bdi[dir="ltr"]')).toBeTruthy();
     expect(within(card("jod")).getAllByText(/JOD\s5\.000/).length).toBeGreaterThan(0);
-    expect(within(card("mix")).getByText(en.ManualJournalDraftCurrencyUnresolved)).toBeTruthy();
-    expect(card("mix").textContent).not.toContain("USD 1.00");
+    expect(within(card("bad")).getByText(en.ManualJournalDraftCurrencyNotRecorded)).toBeTruthy();
+    expect(card("bad").textContent).not.toContain("USD 1.00");
   });
 
   test("a draft on a since-retired USD account still reads in USD", () => {
-    state.drafts = [pendingDraft({ _id: "d_old", memo: "old", lines: [{ accountId: "acc_old", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] })];
+    state.drafts = [pendingDraft({ _id: "d_old", memo: "old", currency: "USD", lines: [{ accountId: "acc_old", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] })];
     render(<ManualJournalTab />);
     expect(within(screen.getByTestId("manual-journal-draft-card")).getAllByText(/\$12\.50/)).toHaveLength(2);
   });
@@ -287,40 +289,33 @@ describe("amounts are parsed exactly, never through floating point (seat round 3
   });
 });
 
-describe("Approve needs amounts the card can show (seat round 3)", () => {
+// SCRUM-1146: the amounts come from the draft's saved currency, so they no longer wait for the account/bank lookups, and a
+// draft whose accounts disagree today is refused by the SERVER (MANUAL_JOURNAL_CURRENCY_CHANGED, shown translated).
+describe("Approve needs the draft's saved currency, not the lookups (SCRUM-1146)", () => {
   const usdBankDraft = () =>
     pendingDraft({
       _id: "d_bank",
       memo: "bank",
+      currency: "USD",
       lines: [
         { accountId: "acc_bank", bankAccountId: "bank_usd", debitMinor: 1250, creditMinor: 0 },
         { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 },
       ],
     });
 
-  test("with the bank lookup still loading Approve is disabled with a reason; once loaded it is enabled", () => {
+  test("with the bank lookup still loading the saved USD amounts are shown and Approve is enabled", () => {
     state.banksLoaded = false;
     state.drafts = [usdBankDraft()];
-    const { rerender } = render(<ManualJournalTab />);
-    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("manual-journal-draft-approve-blocked").textContent).toContain(en.ManualJournalDraftLookupLoading);
-    state.banksLoaded = true;
-    rerender(<ManualJournalTab />);
+    render(<ManualJournalTab />);
     expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByTestId("manual-journal-draft-approve-blocked")).toBeNull();
     expect(within(screen.getByTestId("manual-journal-draft-card")).getAllByText(/\$12\.50/).length).toBeGreaterThan(0);
   });
 
-  test("a draft whose lines mix currencies cannot be approved from the screen", () => {
+  test("a draft whose lines now mix currencies still shows its saved amounts (the server refuses the approval)", () => {
     state.drafts = [pendingDraft({ _id: "d_mix", memo: "mix", lines: [{ accountId: "acc_usd", debitMinor: 100, creditMinor: 0 }, { accountId: "acc_jod", debitMinor: 0, creditMinor: 100 }] })];
     render(<ManualJournalTab />);
-    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  test("a draft naming an account the screen does not know cannot be approved from the screen", () => {
-    state.drafts = [pendingDraft({ _id: "d_unk", memo: "unk", lines: [{ accountId: "acc_ghost", debitMinor: 100, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 100 }] })];
-    render(<ManualJournalTab />);
-    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect(within(screen.getByTestId("manual-journal-draft-card")).getAllByText(/JOD\s0\.100/).length).toBeGreaterThan(0);
   });
 });
 
@@ -371,25 +366,22 @@ describe("the organization currency is known or the screen fails closed (seat ro
     await waitFor(() => expect(submit().disabled).toBe(false));
   });
 
-  test("a draft with no restricted line: Approve is disabled while the organization currency loads or is unreadable, enabled once known", () => {
+  test("a draft with a saved currency is approvable whatever the organization currency lookup says; without one it is not", () => {
     state.drafts = [pendingDraft({})];
     state.orgCurrency = undefined;
     const { rerender } = render(<ManualJournalTab />);
-    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("manual-journal-draft-approve-blocked").textContent).toContain(en.ManualJournalDraftLookupLoading);
-    state.orgCurrency = "USD";
-    rerender(<ManualJournalTab />);
     expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(false);
     state.canViewFinance = false;
-    state.orgCurrency = undefined;
+    rerender(<ManualJournalTab />);
+    expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(false);
+    state.drafts = [pendingDraft({ currency: undefined })];
     rerender(<ManualJournalTab />);
     expect((screen.getByTestId("approve-draft-btn") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("manual-journal-draft-approve-blocked").textContent).toContain(en.ManualJournalDraftCurrencyUnresolved);
   });
 
-  test("a USD organization's unrestricted draft of 1250 minor units reads USD 12.50, never JOD 1.250", () => {
+  test("a draft saved in USD of 1250 minor units reads USD 12.50, never JOD 1.250", () => {
     state.orgCurrency = "USD";
-    state.drafts = [pendingDraft({ lines: [{ accountId: "acc_cash", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] })];
+    state.drafts = [pendingDraft({ currency: "USD", lines: [{ accountId: "acc_cash", debitMinor: 1250, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: 1250 }] })];
     render(<ManualJournalTab />);
     const card = screen.getByTestId("manual-journal-draft-card");
     expect(within(card).getAllByText(/\$12\.50/)).toHaveLength(2);
@@ -399,7 +391,7 @@ describe("the organization currency is known or the screen fails closed (seat ro
 
 describe("shown amounts are exact: built from the integer minor units, never divided as floats (seat round 4)", () => {
   const draftOf = (minor: number, restricted: "acc_usd" | "acc_jod") =>
-    pendingDraft({ lines: [{ accountId: restricted, debitMinor: minor, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: minor }] });
+    pendingDraft({ currency: restricted === "acc_usd" ? "USD" : "JOD", lines: [{ accountId: restricted, debitMinor: minor, creditMinor: 0 }, { accountId: "acc_sales", debitMinor: 0, creditMinor: minor }] });
 
   const showsUsdCents = (locale: "en" | "ar") => {
     state.locale = locale;

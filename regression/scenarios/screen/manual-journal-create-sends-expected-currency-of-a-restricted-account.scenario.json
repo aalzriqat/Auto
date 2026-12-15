@@ -1,0 +1,47 @@
+{
+  "id": "manual-journal-create-sends-expected-currency-of-a-restricted-account",
+  "fingerprint": "abfe1aa2d22b32489424f0be6f41a585ad8efd4ff0c0e4d8f5d79e269fe6c6e0",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.createOnRestrictedAccount",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "accountRestriction": "USD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.expectedCurrencySent",
+      "value": "USD"
+    },
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 1250
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a USD-restricted account in a JOD organization sends expectedCurrency USD, never JOD"
+  }
+}
