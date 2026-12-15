@@ -30,7 +30,11 @@ try {
     await (
       fn === "payRun"
         ? dialog.getByRole("button", { name: /^Record payment/ })
-        : button(dialog, action)
+        : fn === "approveRun"
+          ? dialog.getByRole("button", {
+              name: new RegExp("^" + action + " 6,300 JOD for 6 employees"),
+            })
+          : button(dialog, action)
     ).click();
     await dialog.getByText("Confirm details").waitFor();
     if (fn === "payRun") {
@@ -151,7 +155,10 @@ try {
   await go("overview", "reader");
   assert.equal(await main.locator("[data-new-advance]").count(), 0);
   await main.locator("[data-open-run]").click();
-  assert.equal(await button(dialog, "Approve").count(), 0);
+  assert.equal(
+    await dialog.getByRole("button", { name: /^Approve/ }).count(),
+    0,
+  );
   await p.keyboard.press("Escape");
   await tab("Advances");
   assert.equal(await button(main, "Record repayment").count(), 0);

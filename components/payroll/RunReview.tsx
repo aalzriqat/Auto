@@ -90,6 +90,7 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
   const people = p.runItems && (
     <span>{t("PayPeople").replace("{count}", String(p.runItems.length))}</span>
   );
+  const approve = t(r.status === "DRAFT" ? "PayApproveRun" : "Reapprove");
   const summary = (
     <>
       <p className="font-semibold">{period(p, r)}</p>
@@ -116,18 +117,31 @@ function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
             </Confirm>
           </div>
         )}
-        <div className="flex flex-col gap-2 sm:items-end sm:text-end sm:only:col-span-2">
+        <div className="flex flex-col gap-2 [&_p]:text-balance sm:items-end sm:text-end sm:only:col-span-2">
           <p>
             {t(r.status === "DRAFT" ? "PayApproveEffect" : "PayAgainEffect")}
           </p>
           <Confirm
-            action={t(r.status === "DRAFT" ? "Approve" : "Reapprove")}
+            action={approve}
+            trigger={
+              <>
+                <span className="inline-flex gap-1.5">
+                  {approve} <Money p={p} value={r.totalNet} />
+                </span>
+                {people && (
+                  <span>
+                    {t("PayFor")} {people}
+                  </span>
+                )}
+              </>
+            }
             onConfirm={() => p.approve(id)}
           >
             <p>
               {t(r.status === "DRAFT" ? "PayApproveEffect" : "PayAgainEffect")}
             </p>
             {summary}
+            {people}
             <p>
               {t("PayGross")} · <Money p={p} value={r.totalGross} />
             </p>

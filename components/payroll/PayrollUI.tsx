@@ -246,13 +246,13 @@ export function Confirm({
       <DialogTrigger asChild>
         <Button
           disabled={disabled || busy}
-          variant={danger ? "ghost" : "default"}
+          variant={danger ? "outline" : "default"}
           className={
             trigger
               ? payrollPrimary +
                 " h-auto min-h-11 border border-transparent flex-wrap gap-x-2 gap-y-1 whitespace-normal py-2 disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:border-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:opacity-100 disabled:shadow-none max-sm:px-2"
               : danger
-                ? "text-destructive"
+                ? "rounded-lg border-rose-400 bg-transparent text-rose-700 hover:bg-rose-50 hover:text-rose-900 dark:border-rose-500 dark:text-rose-300 dark:hover:bg-rose-950"
                 : "rounded-lg"
           }
         >

@@ -84,6 +84,8 @@ export const payrollEn = {
   PayAmount: "Advance amount",
   PayConfirmCancel:
     "Confirm cancellation to close this draft and free the month for a new run. Nothing is posted.",
+  PayApproveRun: "Approve",
+  PayFor: "for",
   PayApproveEffect:
     "Confirm approval to recheck pay, accrue amounts owed and lock the run against cancellation. No payment is recorded.",
   PayAgainEffect:
@@ -223,8 +225,10 @@ export const payrollAr = {
   PayAmount: "قيمة السلفة",
   PayConfirmCancel:
     "تأكيد الإلغاء يُغلق المسودة ويتيح إنشاء دورة جديدة للشهر دون تسجيل قيود.",
+  PayApproveRun: "اعتماد الدورة",
+  PayFor: "·",
   PayApproveEffect:
-    "تأكيد الاعتماد يعيد التحقق من الرواتب ويسجّل المستحقات ويمنع إلغاء الدورة. لا تُسجّل دفعة.",
+    "تأكيد الاعتماد يراجع الرواتب ويسجّل المستحقات ويمنع الإلغاء دون تسجيل دفعة.",
   PayAgainEffect:
     "تأكيد إعادة الاعتماد يحدّث المبالغ المعتمدة وفق العمولات والسلف الحالية.",
   PayDisburse: "هل تريد تسجيل هذه السلفة؟",
