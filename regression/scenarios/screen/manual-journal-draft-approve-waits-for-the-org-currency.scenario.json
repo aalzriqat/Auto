@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-draft-approve-waits-for-the-org-currency",
-  "fingerprint": "df4b720a60d02ccb0a6f1135449d55f4e36a9f42bf447ad7d54325fb83842aca",
+  "fingerprint": "f4fd9befeb066229cf6eaf5befc2098c83d1bf115fefae4445eb1cd66ed151d3",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -24,11 +24,11 @@
   ],
   "expected": [
     {
-      "observable": "step1.approveDisabled",
+      "observable": "step1.approveEnabledWithSavedCurrency",
       "value": true
     },
     {
-      "observable": "step1.approveEnabledOnceKnown",
+      "observable": "step1.approveDisabledWithoutSavedCurrency",
       "value": true
     }
   ],
@@ -40,6 +40,6 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.currency.test.tsx",
-    "testName": "a draft with no restricted line: Approve is disabled while the organization currency loads or is unreadable, enabled once known"
+    "testName": "a draft with a saved currency is approvable whatever the organization currency lookup says; without one it is not"
   }
 }

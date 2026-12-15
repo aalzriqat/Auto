@@ -1,0 +1,51 @@
+{
+  "id": "manual-journal-draft-card-uses-the-saved-currency-not-the-org-currency",
+  "fingerprint": "35acbc03c82e3beed770eda321641f9c64e5f62aa609188d5224a7603dc47126",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderDraftSavedInUsd",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "savedCurrency": "USD",
+        "accounts": "unrestricted"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountsShownInUsd",
+      "value": true
+    },
+    {
+      "observable": "step1.orgCurrencyShown",
+      "value": false
+    },
+    {
+      "observable": "step1.approveEnabled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a draft saved in USD on unrestricted accounts reads USD 12.50 although the organization is JOD"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "manual-journal-create-sends-expected-currency-of-a-foreign-bank",
+  "fingerprint": "c56dac406657945b453d4a07c5f51abc92f55404d70c45f5037fc98cd6a044ec",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.createOnUsdBankLine",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "bankCurrency": "USD",
+        "amount": "7"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.expectedCurrencySent",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a USD bank on a bank-control line sends USD in a JOD organization"
+  }
+}

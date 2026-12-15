@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-approve-refused-currency-unrecorded-is-shown-in-english",
+  "fingerprint": "3c5256b1cef83a4594ba28938ff8c2c2c9539ae50e9301e59eb2cac831e49c85",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.approveRefusedByServer",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "en",
+        "code": "MANUAL_JOURNAL_CURRENCY_UNRECORDED"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.toastIsTranslated",
+      "value": true
+    },
+    {
+      "observable": "step1.rawServerTextHidden",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "an approval refused because no currency was recorded is shown in English"
+  }
+}

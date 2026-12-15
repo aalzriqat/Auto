@@ -1,0 +1,47 @@
+{
+  "id": "manual-journal-create-currency-not-as-entered-is-shown-in-arabic",
+  "fingerprint": "0d74408e95fc6a9e640a8c2aa6c20fc78b36150d1a74611c8b2754e0d105f7a2",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.createRefusedNotAsEntered",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "enteredCurrency": "USD",
+        "currentCurrency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.toastIsTranslatedWithBothCurrencies",
+      "value": true
+    },
+    {
+      "observable": "step1.rawServerTextHidden",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "a NOT_AS_ENTERED refusal is shown in Arabic with both currencies filled in"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-draft-approve-needs-amounts-the-card-can-show",
-  "fingerprint": "41090e7dc453b9af87e96b07c6f77a9e2df733d7e9dfe1fb74cc1b6b4700adcd",
+  "fingerprint": "5100005947cf9c3de1449d60109c4941e3b20b6c9aee3cd41728c265e724227c",
   "domain": "screen",
   "level": "backend",
   "status": "active",
@@ -20,26 +20,15 @@
         "renderer": "jsdom",
         "banks": "loading"
       }
-    },
-    {
-      "actor": {
-        "role": "finance",
-        "org": "A"
-      },
-      "action": "manualJournalTab.renderUsdBankDraftWhileBanksLoad",
-      "input": {
-        "renderer": "jsdom",
-        "banks": "loaded"
-      }
     }
   ],
   "expected": [
     {
-      "observable": "step1.approveDisabledWithReason",
+      "observable": "step1.savedUsdAmountsShown",
       "value": true
     },
     {
-      "observable": "step2.approveEnabled",
+      "observable": "step1.approveEnabled",
       "value": true
     }
   ],
@@ -51,6 +40,6 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.currency.test.tsx",
-    "testName": "with the bank lookup still loading Approve is disabled with a reason; once loaded it is enabled"
+    "testName": "with the bank lookup still loading the saved USD amounts are shown and Approve is enabled"
   }
 }

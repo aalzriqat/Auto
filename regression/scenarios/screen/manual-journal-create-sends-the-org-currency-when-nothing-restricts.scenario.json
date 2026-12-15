@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-create-sends-the-org-currency-when-nothing-restricts",
+  "fingerprint": "7c11c0766470952b9a99ab22b12466e2a1df9e7b377453ae8958788148297d5a",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.createOnUnrestrictedAccounts",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "JOD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.expectedCurrencySent",
+      "value": "JOD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "no restriction: the organization currency is sent"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-draft-card-saved-currency-wins-over-current-accounts",
+  "fingerprint": "3eb61cc674a90644861352d61853f1f2d4865792390c8e8e2abf79819bf6d76a",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderDraftSavedInJodOnUsdAccount",
+      "input": {
+        "renderer": "jsdom",
+        "savedCurrency": "JOD",
+        "accountRestriction": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountsShownInSavedJod",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the saved currency wins over what the accounts say now: JOD 5.000 on a USD-restricted account"
+  }
+}
