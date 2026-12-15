@@ -149,7 +149,7 @@ export function SocialDmReplyBar({
     compact && recipient
       ? t("LeadReplyTo") + " " + recipient + "…"
       : t("WriteAMessage");
-  const showDraftRow = expanded && (aiEnabled || hasOrigin);
+  const showDraftRow = inbox ? aiEnabled : expanded && (aiEnabled || hasOrigin);
 
   const draftRow = showDraftRow && (
     <div className="flex min-h-7 items-center justify-between gap-2">
@@ -158,7 +158,7 @@ export function SocialDmReplyBar({
           <Sparkles className="h-3 w-3" aria-hidden="true" />
           {t("SocialAiDraftLabel")}
         </Badge>
-      ) : (
+      ) : inbox ? null : (
         <span />
       )}
       {aiEnabled && (
@@ -170,7 +170,10 @@ export function SocialDmReplyBar({
           disabled={pending || sending || !boxIsFree}
           aria-busy={pending}
           title={!boxIsFree ? t("SocialAiDraftClearToSuggest") : undefined}
-          onClick={() => void aiDraft.suggest()}
+          onClick={() => {
+            if (inbox) setFocused(true);
+            void aiDraft.suggest();
+          }}
         >
           {pending ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -190,12 +193,16 @@ export function SocialDmReplyBar({
     <div
       className={
         inbox
-          ? "space-y-2 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-3"
+          ? "@container space-y-2 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-3"
           : compact
             ? "min-w-0"
             : "px-4 py-3 border-t shrink-0 bg-background"
       }
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => {
+        // Keep the suggest button stationary between pointer down and click.
+        if (!inbox || event.target instanceof HTMLTextAreaElement)
+          setFocused(true);
+      }}
       onBlur={(e) => {
         if (
           (inbox || e.relatedTarget) &&
@@ -236,7 +243,9 @@ export function SocialDmReplyBar({
             inbox
               ? expanded
                 ? "min-h-12 max-h-28 w-full resize-none bg-card"
-                : "h-10 min-h-10 min-w-0 flex-1 resize-none bg-card"
+                : aiEnabled
+                  ? "h-10 min-h-10 min-w-0 w-full resize-none bg-card @[30rem]:flex-1"
+                  : "h-10 min-h-10 min-w-0 flex-1 resize-none bg-card"
               : expanded
                 ? "min-h-12 min-w-[min(100%,13rem)] max-h-40 flex-1 resize-none bg-background field-sizing-content"
                 : "h-10 min-h-10 resize-none rounded-xl border-indigo-500/30 bg-indigo-500/5"

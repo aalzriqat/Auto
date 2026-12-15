@@ -211,6 +211,9 @@ it("previews and regenerates without sending, then attributes only the accepted 
   );
   const input = screen.getByRole("textbox") as HTMLTextAreaElement;
   expect(input.rows).toBe(1);
+  expect(
+    screen.getByRole("button", { name: "SocialAiSuggestReply" }),
+  ).toBeTruthy();
   fireEvent.focus(input);
   expect(input.rows).toBe(2);
   fireEvent.click(screen.getByText("SocialAiSuggestReply"));
