@@ -1,6 +1,8 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadSelectMode: ["Select", "تحديد"],
+  LeadDoneSelecting: ["Done", "تم"],
   LeadColumn: ["Lead", "العميل المحتمل"],
   LeadOwnerSource: ["Owner / Source", "المسؤول / المصدر"],
   LeadStageStep: ["Stage & next step", "المرحلة والخطوة التالية"],

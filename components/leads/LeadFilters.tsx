@@ -28,7 +28,7 @@ export function Choice({
   value?: string;
   options: [string, string][];
   onChange: (v: string) => void;
-  q: Pick<LeadQueue,"locale">;
+  q: Pick<LeadQueue, "locale">;
   disabled?: boolean;
 }) {
   return (
@@ -71,7 +71,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
   for (const [key, label] of [
     ["customer", "Customer"],
     ["stage", "Stage"],
-    ["owner","LeadOwner"],
+    ["owner", "LeadOwner"],
     ["createdAt", "CreatedAt"],
     ["updatedAt", "LeadLastActivity"],
   ]) {
@@ -177,9 +177,9 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
           {t("ClearFilters")}
         </Button>
       )}
-      {q.canEditLeads && q.selectedLeadIds.size > 0 && (
-        <div className="sticky top-1 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-sm shadow-md [&>button]:w-auto">
-          <strong>
+      {q.canEditLeads && q.selecting && q.selectedLeadIds.size > 0 && (
+        <div className="sticky top-20 z-20 grid grid-cols-2 items-center gap-2 rounded-xl border border-indigo-400 bg-card p-2 text-sm shadow-md sm:flex sm:flex-wrap sm:[&>button]:w-auto">
+          <strong role="status">
             {interpolate(t("SelectedCount"), { count: q.selectedLeadIds.size })}
           </strong>
           <Choice
@@ -206,6 +206,8 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
           <Button
             variant="ghost"
             size="sm"
+            className="col-start-2 row-start-1 sm:ms-auto"
+            disabled={q.isBulkUpdating}
             onClick={() => q.setSelectedLeadIds(new Set())}
           >
             {t("ClearSelection")}

@@ -117,25 +117,39 @@ export function LeadInbox() {
               {more && "+"}
             </span>
           </h2>
-          <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
-            {(
-              [
-                ["table", "LeadListView", LayoutList],
-                ["kanban", "LeadBoardView", Kanban],
-              ] as const
-            ).map(([v, key, Icon]) => (
+          <div className="flex items-center gap-2">
+            {q.canEditLeads && (
               <Button
-                key={v}
-                aria-pressed={q.view === v}
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="rounded-lg px-2 aria-pressed:bg-card aria-pressed:shadow-xs"
-                onClick={() => q.setView(v)}
+                className="rounded-xl px-2"
+                disabled={q.isBulkUpdating}
+                aria-pressed={q.selecting}
+                onClick={q.toggleSelecting}
               >
-                <Icon />
-                {t(key)}
+                {t(q.selecting ? "LeadDoneSelecting" : "LeadSelectMode")}
               </Button>
-            ))}
+            )}
+            <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
+              {(
+                [
+                  ["table", "LeadListView", LayoutList],
+                  ["kanban", "LeadBoardView", Kanban],
+                ] as const
+              ).map(([v, key, Icon]) => (
+                <Button
+                  key={v}
+                  aria-pressed={q.view === v}
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-lg px-2 aria-pressed:bg-card aria-pressed:shadow-xs"
+                  onClick={() => q.setView(v)}
+                >
+                  <Icon />
+                  {t(key)}
+                </Button>
+              ))}
+            </div>
           </div>
         </div>
         <LeadFilters q={q} />
@@ -159,10 +173,11 @@ export function LeadInbox() {
             </div>
           ) : (
             <>
-              {q.canEditLeads && (
+              {q.canEditLeads && q.selecting && (
                 <label className="mb-3 flex w-fit items-center gap-2 text-xs text-muted-foreground">
                   <Checkbox
                     className="size-6"
+                    disabled={q.isBulkUpdating}
                     checked={q.allFilteredSelected}
                     onCheckedChange={q.toggleAllFilteredLeads}
                     aria-label={t("SelectAllFilteredLeads")}

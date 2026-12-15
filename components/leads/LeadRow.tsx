@@ -186,8 +186,9 @@ export function LeadRow({ lead, q }: Props) {
       }
     >
       <div className="flex min-w-0 items-center gap-2">
-        {q.canEditLeads && (
+        {q.canEditLeads && q.selecting && (
           <Checkbox
+            disabled={q.isBulkUpdating}
             className="size-6"
             checked={q.selectedLeadIds.has(lead._id)}
             onCheckedChange={() => q.toggleLeadSelection(lead._id)}

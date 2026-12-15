@@ -1,4 +1,4 @@
-import {useStageChange} from "./useStageChange";
+import { useStageChange } from "./useStageChange";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
@@ -69,9 +69,8 @@ export function useLeadQueue() {
   );
   const [stageFilter, setStageFilter] = useState<"ALL" | LeadStage>("ALL");
   const [sourceFilter, setSourceFilter] = useState("ALL");
-  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<Id<"leads">>>(
-    new Set(),
-  );
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelectedLeadIds] = useState<Set<Id<"leads">>>(new Set());
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [defaultCustomerId, setDefaultCustomerId] =
     useState<Id<"customers"> | null>(
@@ -101,7 +100,7 @@ export function useLeadQueue() {
     sortAccessors: {
       customer: (l) => (l.customerName ?? "").toLowerCase(),
       stage: (l) => l.stage,
-      owner:(l)=>l.assignedUserName??"",
+      owner: (l) => l.assignedUserName ?? "",
       createdAt: (l) => l._creationTime,
       updatedAt: (l) => l.updatedAt ?? l._creationTime,
     },
@@ -160,10 +159,15 @@ export function useLeadQueue() {
         (scope === "closing" && closing(lead)) ||
         (scope === "won" && lead.stage === "WON")),
   );
-  const selectedLeads = useMemo(
-    () => (leads ?? []).filter((lead) => selectedLeadIds.has(lead._id)),
-    [leads, selectedLeadIds],
-  );
+  // A filter or role change must never leave hidden rows actionable.
+  const selectedLeads = filteredLeads.filter((lead) => selection.has(lead._id));
+  const selectedLeadIds = new Set(selectedLeads.map((lead) => lead._id));
+  if (selection.size !== selectedLeadIds.size)
+    setSelectedLeadIds(selectedLeadIds);
+  const toggleSelecting = () => {
+    setSelectedLeadIds(new Set());
+    setSelecting(!selecting);
+  };
   const allFilteredSelected =
     !!filteredLeads?.length &&
     filteredLeads.every((lead) => selectedLeadIds.has(lead._id));
@@ -369,6 +373,8 @@ export function useLeadQueue() {
     setStageFilter,
     sourceFilter,
     setSourceFilter,
+    selecting,
+    toggleSelecting,
     selectedLeadIds,
     setSelectedLeadIds,
     isBulkUpdating,
