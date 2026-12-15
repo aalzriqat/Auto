@@ -24,7 +24,9 @@ const MAX_OPEN_WINDOWS = 3;
 export function MessengerProvider({ children }: { children: React.ReactNode }) {
   const [isListOpen, setIsListOpen] = useState(false);
   const [openChats, setOpenChats] = useState<Id<"dmConversations">[]>([]);
-  const [minimizedChats, setMinimizedChats] = useState<Id<"dmConversations">[]>([]);
+  const [minimizedChats, setMinimizedChats] = useState<Id<"dmConversations">[]>(
+    [],
+  );
 
   const toggleList = useCallback(() => setIsListOpen((v) => !v), []);
   const closeList = useCallback(() => setIsListOpen(false), []);
@@ -32,8 +34,6 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
   const openChat = useCallback((id: Id<"dmConversations">) => {
     setOpenChats((prev) => {
       if (prev.includes(id)) {
-        // Already open — un-minimize if minimized
-        setMinimizedChats((m) => m.filter((mid) => mid !== id));
         return prev;
       }
       const next = [id, ...prev].slice(0, MAX_OPEN_WINDOWS);
@@ -50,13 +50,22 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
 
   const toggleMinimize = useCallback((id: Id<"dmConversations">) => {
     setMinimizedChats((prev) =>
-      prev.includes(id) ? prev.filter((cid) => cid !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((cid) => cid !== id) : [...prev, id],
     );
   }, []);
 
   return (
     <MessengerContext.Provider
-      value={{ isListOpen, toggleList, closeList, openChats, minimizedChats, openChat, closeChat, toggleMinimize }}
+      value={{
+        isListOpen,
+        toggleList,
+        closeList,
+        openChats,
+        minimizedChats,
+        openChat,
+        closeChat,
+        toggleMinimize,
+      }}
     >
       {children}
     </MessengerContext.Provider>
@@ -65,6 +74,7 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
 
 export function useMessenger() {
   const ctx = useContext(MessengerContext);
-  if (!ctx) throw new Error("useMessenger must be used inside MessengerProvider");
+  if (!ctx)
+    throw new Error("useMessenger must be used inside MessengerProvider");
   return ctx;
 }

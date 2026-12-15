@@ -1,151 +1,79 @@
 "use client";
-
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { useMessenger } from "./MessengerContext";
-import { cn } from "@/lib/utils";
-import { MessagesSquare, Users, BellOff, CheckCheck, X, ChevronRight } from "lucide-react";
+import { IconTile } from "@/components/ui/OverviewPanel";
+import { Users, BellOff, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
 const STORAGE_KEY = "messenger_onboarding_seen_v1";
-
-interface Step {
-  icon: React.ReactNode;
-  titleEn: string;
-  titleAr: string;
-  bodyEn: string;
-  bodyAr: string;
-}
-
-const STEPS: Step[] = [
-  {
-    icon: <MessagesSquare className="h-8 w-8 text-blue-500" />,
-    titleEn: "Team Messenger is here! 🎉",
-    titleAr: "الرسائل الداخلية وصلت! 🎉",
-    bodyEn: "Chat directly with any team member — DMs or group conversations, right inside AutoFlow. No WhatsApp, no noise.",
-    bodyAr: "تواصل مع أي عضو في فريقك مباشرةً — رسائل خاصة أو محادثات جماعية، داخل AutoFlow دون الحاجة لواتساب.",
-  },
-  {
-    icon: <CheckCheck className="h-8 w-8 text-blue-500" />,
-    titleEn: "Sent · Delivered · Seen",
-    titleAr: "مُرسَل · مُستلَم · مقروء",
-    bodyEn: "Every message shows a real-time status — one tick for sent, two grey for delivered, two blue for seen. Groups show mini avatars of who's read it.",
-    bodyAr: "كل رسالة تُظهر حالتها لحظياً — ✓ للإرسال، ✓✓ رمادي للاستلام، ✓✓ أزرق للقراءة. المجموعات تُظهر صور من قرأها.",
-  },
-  {
-    icon: <BellOff className="h-8 w-8 text-blue-500" />,
-    titleEn: "Sounds & Mute",
-    titleAr: "الأصوات وكتم الإشعارات",
-    bodyEn: "You'll hear a Messenger-like sound for new messages. Tap the bell icon inside any conversation to mute it — per conversation, not globally.",
-    bodyAr: "ستسمع صوت إشعار عند وصول رسائل جديدة. اضغط على أيقونة الجرس داخل أي محادثة لكتمها — يعمل لكل محادثة بشكل مستقل.",
-  },
-  {
-    icon: <Users className="h-8 w-8 text-blue-500" />,
-    titleEn: "Groups & DMs",
-    titleAr: "مجموعات ورسائل خاصة",
-    bodyEn: "Click the chat icon in the top bar to open your conversations. Use the group icon to start a team group chat.",
-    bodyAr: "اضغط على أيقونة المحادثات في الشريط العلوي لعرض محادثاتك. استخدم أيقونة المجموعة لإنشاء محادثة جماعية.",
-  },
-];
-
 export function MessengerOnboarding() {
-  const { isRtl } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const { toggleList } = useMessenger();
-  const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
-  const [step, setStep] = useState(0);
-
   useEffect(() => {
-    setMounted(true);
-    const seen = localStorage.getItem(STORAGE_KEY);
-    if (!seen) setVisible(true);
+    const timer = setTimeout(() => {
+      try {
+        setVisible(!localStorage.getItem(STORAGE_KEY));
+      } catch {
+        /* Browser storage unavailable */
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
-
   function dismiss() {
-    localStorage.setItem(STORAGE_KEY, "1");
     setVisible(false);
-  }
-
-  function next() {
-    if (step < STEPS.length - 1) {
-      setStep((s) => s + 1);
-    } else {
-      dismiss();
-      // Open the messenger panel so the user can explore
-      setTimeout(() => toggleList(), 200);
+    try {
+      localStorage.setItem(STORAGE_KEY, "1");
+    } catch {
+      /* Storage is optional */
     }
   }
-
-  if (!mounted || !visible) return null;
-
-  const current = STEPS[step];
-  const isLast = step === STEPS.length - 1;
-
-  return createPortal(
-    <>
-      {/* Backdrop */}
-      <button
-        type="button"
-        className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm"
-        onClick={dismiss}
-        aria-label={isRtl ? "إغلاق جولة الرسائل" : "Dismiss messenger onboarding"}
-      />
-
-      {/* Card — top-end, under the top-bar Messages button it introduces */}
-      <div className="fixed z-[61] top-20 end-2 sm:end-6 w-[min(320px,calc(100vw-1rem))] bg-white rounded-2xl shadow-2xl overflow-hidden">
-        {/* Progress bar */}
-        <div className="h-1 bg-slate-100">
+  if (!visible) return null;
+  return (
+    <Dialog open onOpenChange={(open) => !open && dismiss()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogTitle>{t("InboxTeam")}</DialogTitle>
+        <p className="text-sm text-muted-foreground">{t("InboxOnly")}</p>
+        {(
+          [
+            [
+              Users,
+              "Open Messages in the top bar to chat privately with a colleague or start a group.",
+              "افتح الرسائل من الشريط العلوي لمراسلة زميل أو إنشاء مجموعة.",
+            ],
+            [
+              CheckCheck,
+              "One tick means sent, two mean delivered. Blue ticks mean seen. In groups, avatars show who read your message.",
+              "علامة واحدة للإرسال وعلامتان للتسليم. الأزرق يعني القراءة، وفي المجموعات تظهر صور من قرأ الرسالة.",
+            ],
+            [
+              BellOff,
+              "Use the bell to mute one conversation without silencing the others.",
+              "استخدم الجرس لكتم محادثة واحدة دون كتم بقية المحادثات.",
+            ],
+          ] as const
+        ).map(([Icon, en, ar]) => (
           <div
-            className="h-full bg-blue-500 transition-all duration-300"
-            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
-          />
-        </div>
-
-        {/* Dismiss */}
-        <button
-          onClick={dismiss}
-          className="absolute top-3 end-3 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors z-10"
+            key={en}
+            className="flex items-start gap-3 text-sm leading-relaxed"
+          >
+            <IconTile
+              icon={Icon}
+              color="bg-indigo-500/10 text-indigo-600 dark:text-indigo-200"
+            />
+            {isRtl ? ar : en}
+          </div>
+        ))}
+        <Button
+          onClick={() => {
+            dismiss();
+            setTimeout(() => toggleList(), 200);
+          }}
         >
-          <X className="h-4 w-4" />
-        </button>
-
-        <div className="px-5 pt-5 pb-4">
-          {/* Icon */}
-          <div className="w-14 h-14 rounded-2xl bg-blue-50 flex items-center justify-center mb-4">
-            {current.icon}
-          </div>
-
-          {/* Text */}
-          <h3 className="text-base font-bold text-slate-900 mb-2">
-            {isRtl ? current.titleAr : current.titleEn}
-          </h3>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            {isRtl ? current.bodyAr : current.bodyEn}
-          </p>
-
-          {/* Step dots + button */}
-          <div className="flex items-center justify-between mt-5">
-            <div className="flex gap-1.5">
-              {STEPS.map((_, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    "h-1.5 rounded-full transition-all duration-200",
-                    i === step ? "w-5 bg-blue-500" : "w-1.5 bg-slate-200"
-                  )}
-                />
-              ))}
-            </div>
-
-            <Button size="sm" onClick={next} className="gap-1 bg-blue-600 hover:bg-blue-700">
-              {isLast ? (isRtl ? "استكشف الآن" : "Explore now") : (isRtl ? "التالي" : "Next")}
-              {!isLast && <ChevronRight className={cn("h-3.5 w-3.5", isRtl && "rotate-180")} />}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </>,
-    document.body
+          {t("Messages")}
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }

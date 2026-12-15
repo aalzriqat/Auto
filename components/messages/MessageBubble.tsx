@@ -4,7 +4,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Check, CheckCheck } from "lucide-react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
-import { formatMessageStampParts, formatMessageStampTitle } from "@/lib/messageStamp";
+import {
+  formatMessageStampParts,
+  formatMessageStampTitle,
+} from "@/lib/messageStamp";
 
 type MessageStatus = "sent" | "delivered" | "seen" | "received";
 
@@ -28,16 +31,34 @@ interface Props {
   isGroup: boolean;
 }
 
-
 function StatusIcon({ status }: { status: MessageStatus }) {
+  const { t } = useLanguage();
   if (status === "sent") {
-    return <Check className="h-3 w-3 text-slate-400" />;
+    return (
+      <Check
+        role="img"
+        aria-label={t("MessagesStatusSent")}
+        className="h-3 w-3 text-muted-foreground"
+      />
+    );
   }
   if (status === "delivered") {
-    return <CheckCheck className="h-3 w-3 text-slate-400" />;
+    return (
+      <CheckCheck
+        role="img"
+        aria-label={t("MessagesStatusDelivered")}
+        className="h-3 w-3 text-muted-foreground"
+      />
+    );
   }
   if (status === "seen") {
-    return <CheckCheck className="h-3 w-3 text-blue-500" />;
+    return (
+      <CheckCheck
+        role="img"
+        aria-label={t("MessagesStatusSeen")}
+        className="h-3 w-3 text-blue-500"
+      />
+    );
   }
   return null;
 }
@@ -46,7 +67,7 @@ export function MessageBubble({
   body,
   senderName,
   senderImageUrl,
-  senderId,
+
   _creationTime,
   status,
   seenBy = [],
@@ -79,7 +100,7 @@ export function MessageBubble({
     <div
       className={cn(
         "flex items-end gap-2",
-        isMine ? "flex-row-reverse" : "flex-row"
+        isMine ? "flex-row-reverse" : "flex-row",
       )}
     >
       {/* Avatar for others in the thread */}
@@ -88,40 +109,55 @@ export function MessageBubble({
           {showAvatar && (
             <Avatar className="h-7 w-7">
               {senderImageUrl && <AvatarImage src={senderImageUrl} />}
-              <AvatarFallback className="text-[10px] bg-slate-200">
-                {senderName.slice(0, 2).toUpperCase()}
+              <AvatarFallback className="text-[10px] bg-muted">
+                {senderName?.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
           )}
         </div>
       )}
 
-      <div className={cn("flex flex-col max-w-[70%]", isMine ? "items-end" : "items-start")}>
+      <div
+        className={cn(
+          "flex flex-col min-w-0 max-w-[80%] sm:max-w-[70%]",
+          isMine ? "items-end" : "items-start",
+        )}
+      >
         {/* Sender label in group chats */}
         {!isMine && isGroup && showAvatar && (
-          <span className="text-[10px] text-slate-400 px-1 mb-0.5">{senderName}</span>
+          <span className="text-[10px] text-muted-foreground px-1 mb-0.5">
+            {senderName}
+          </span>
         )}
 
         <div
           className={cn(
-            "px-3 py-2 rounded-2xl text-sm leading-relaxed break-words",
+            "max-w-full px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed break-words",
             isMine
-              ? "bg-primary text-primary-foreground rounded-br-sm"
-              : "bg-slate-100 text-slate-900 rounded-bl-sm"
+              ? "bg-indigo-600 text-white rounded-ee-sm"
+              : "bg-card border text-foreground rounded-es-sm",
           )}
         >
-          {body}
+          <p
+            dir="auto"
+            className="whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {body}
+          </p>
         </div>
 
         {/* Timestamp + status (DM) */}
-        {!isGroup && (
+        {(!isGroup || !isMine) && (
           <div
             className={cn(
               "flex items-center gap-1 mt-0.5",
-              isMine ? "flex-row-reverse" : "flex-row"
+              isMine ? "flex-row-reverse" : "flex-row",
             )}
           >
-            <span className="text-[10px] text-slate-400 whitespace-nowrap" title={stampTitle}>
+            <span
+              className="text-[10px] text-muted-foreground whitespace-nowrap"
+              title={stampTitle}
+            >
               {stampContent}
             </span>
             {isMine && <StatusIcon status={status} />}
@@ -130,8 +166,13 @@ export function MessageBubble({
 
         {/* Group read receipts — mini avatars of who's seen the message */}
         {isGroup && isMine && (
-          <div className={cn("flex items-center gap-1 mt-1", "flex-row-reverse")}>
-            <span className="text-[10px] text-slate-400 me-1 whitespace-nowrap" title={stampTitle}>
+          <div
+            className={cn("flex items-center gap-1 mt-1", "flex-row-reverse")}
+          >
+            <span
+              className="text-[10px] text-muted-foreground me-1 whitespace-nowrap"
+              title={stampTitle}
+            >
               {stampContent}
             </span>
 
@@ -141,7 +182,7 @@ export function MessageBubble({
                   <Avatar
                     key={u.userId}
                     className="h-4 w-4 border border-white"
-                    title={`Seen by ${u.name}`}
+                    title={`${t("InboxSee")} ${u.name}`}
                   >
                     {u.imageUrl && <AvatarImage src={u.imageUrl} />}
                     <AvatarFallback className="text-[8px] bg-blue-100 text-blue-600">
@@ -150,7 +191,7 @@ export function MessageBubble({
                   </Avatar>
                 ))}
                 {seenBy.length > 6 && (
-                  <span className="text-[9px] text-slate-400 ps-1">
+                  <span className="text-[9px] text-muted-foreground ps-1">
                     +{seenBy.length - 6}
                   </span>
                 )}

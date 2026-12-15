@@ -6,32 +6,40 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { StaffComposer } from "./StaffComposer";
+import { toast } from "@/components/ui/sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MessageBubble } from "./MessageBubble";
 import { useChatAutoScroll } from "./useChatAutoScroll";
 import { playSound } from "@/lib/messageSounds";
 import { cn } from "@/lib/utils";
-import { Send, BellOff, Bell, ChevronDown } from "lucide-react";
+import { ArrowLeft, BellOff, Bell, ChevronDown } from "lucide-react";
 
 interface Props {
   conversationId: Id<"dmConversations">;
   currentUserId: Id<"users">;
+  onBack?: () => void;
 }
 
-export function ChatThread({ conversationId, currentUserId }: Props) {
-  const { t, isRtl } = useLanguage();
+export function ChatThread({ conversationId, currentUserId, onBack }: Props) {
+  const { t } = useLanguage();
   const [body, setBody] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevLastMessageAtRef = useRef<number>(0);
 
-  const conversation = useQuery(api.directMessages.getConversation, { conversationId });
-  const { results: messages, loadMore, status } = usePaginatedQuery(
+  const conversation = useQuery(api.directMessages.getConversation, {
+    conversationId,
+  });
+  const {
+    results: messages,
+    loadMore,
+    status,
+  } = usePaginatedQuery(
     api.directMessages.listMessages,
     { conversationId },
-    { initialNumItems: 40 }
+    { initialNumItems: 40 },
   );
 
   const sendMessage = useMutation(api.directMessages.sendMessage);
@@ -42,7 +50,7 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
   // Mark as read when the thread opens / new messages arrive
   useEffect(() => {
     markRead({ conversationId }).catch(() => null);
-  }, [conversationId, messages?.length]);
+  }, [conversationId, markRead, messages?.length]);
 
   // Play sound when new messages arrive from others
   useEffect(() => {
@@ -60,7 +68,7 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
     if (messages[0]) {
       prevLastMessageAtRef.current = messages[0]._creationTime;
     }
-  }, [messages]);
+  }, [messages, currentUserId, conversation?.isMuted]);
 
   const { paneRef, scrollToBottom } = useChatAutoScroll({
     newestMessageId: messages?.[0]?._id,
@@ -85,29 +93,36 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     setIsTyping(false);
     setTypingMutation({ conversationId, isTyping: false }).catch(() => null);
-    await sendMessage({ conversationId, body: trimmed });
+    try {
+      await sendMessage({ conversationId, body: trimmed });
+    } catch {
+      setBody((current) => current || trimmed);
+      toast.error(t("InboxSendFailed"));
+      return;
+    }
     playSound("sent");
     scrollToBottom(true);
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  }
-
   if (!conversation) {
     return (
-      <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">
-        Loading…
+      <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+        {onBack && (
+          <Button variant="ghost" className="md:hidden" onClick={onBack}>
+            {t("ChatInboxBack")}
+          </Button>
+        )}
+        {t(conversation === undefined ? "Loading" : "ChatInboxLoadFailed")}
       </div>
     );
   }
 
   const isDm = conversation.type === "DM";
   const otherMember = isDm
-    ? conversation.members?.find((m: { _id: string; name?: string; imageUrl?: string } | null) => m?._id !== currentUserId)
+    ? conversation.members?.find(
+        (m: { _id: string; name?: string; imageUrl?: string } | null) =>
+          m && m._id !== currentUserId,
+      )
     : null;
 
   const displayName = isDm
@@ -127,34 +142,55 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
   const chronological = [...(messages ?? [])].reverse();
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col min-h-0 h-full bg-muted/30">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200/50 bg-white shrink-0">
+      <div
+        className={cn(
+          "flex items-center gap-3 px-4 py-3 border-b bg-card shrink-0",
+          !onBack && "pe-14",
+        )}
+      >
+        {onBack && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={onBack}
+            aria-label={t("ChatInboxBack")}
+          >
+            <ArrowLeft className="rtl:rotate-180" />
+          </Button>
+        )}
         <Avatar className="h-9 w-9 shrink-0">
           {displayImage && <AvatarImage src={displayImage} />}
-          <AvatarFallback className="text-xs bg-slate-200">
+          <AvatarFallback className="text-xs bg-indigo-500/15 text-indigo-700 dark:text-indigo-200">
             {displayName.slice(0, 2).toUpperCase()}
           </AvatarFallback>
         </Avatar>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold truncate">{displayName}</p>
-          {!isDm && (
-            <p className="text-xs text-slate-400">
-              {conversation.members?.length ?? 0} {t("MessagesSelectMembers").toLowerCase()}
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {t("InboxOnly")}
+            {!isDm &&
+              " · " +
+                t("InboxMember") +
+                " " +
+                (conversation.members?.length ?? 0)}
+          </p>
         </div>
 
         {/* Mute toggle */}
         <button
           onClick={() =>
-            setMuted({ conversationId, isMuted: !conversation.isMuted })
+            setMuted({ conversationId, isMuted: !conversation.isMuted }).catch(
+              () => toast.error(t("InboxOperationFailed")),
+            )
           }
           className={cn(
             "p-2 rounded-lg transition-colors",
             conversation.isMuted
-              ? "text-amber-500 hover:bg-amber-50"
-              : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+              ? "text-amber-500 hover:bg-amber-500/10"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
           title={conversation.isMuted ? t("MessagesUnmute") : t("MessagesMute")}
         >
@@ -181,24 +217,26 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
               variant="ghost"
               size="sm"
               onClick={() => loadMore(40)}
-              className="text-xs text-slate-400 gap-1"
+              className="text-xs text-muted-foreground gap-1"
             >
               <ChevronDown className="h-3 w-3" />
-              Load older messages
+              {t("InboxOlder")}
             </Button>
           </div>
         )}
 
         {chronological.length === 0 && (
-          <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">
-            {t("MessagesEmptyThread")}
+          <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+            {t(
+              status === "LoadingFirstPage" ? "Loading" : "MessagesEmptyThread",
+            )}
           </div>
         )}
 
         {/* mt-auto keeps a short thread resting on the composer instead of
             stranding it at the top of a tall pane; it collapses to 0 once the
             thread overflows, so nothing is clipped. */}
-        <div className="mt-auto space-y-1">
+        <div className="mt-auto space-y-2">
           {chronological.map((msg, i) => {
             const isMine = msg.senderId === currentUserId;
             const nextMsg = chronological[i + 1];
@@ -225,11 +263,11 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
 
           {/* Typing indicator */}
           {typingText && (
-            <div className="flex items-center gap-2 text-xs text-slate-400 italic px-2">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground italic px-2">
               <span className="inline-flex gap-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0ms]" />
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:150ms]" />
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:300ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:0ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:150ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:300ms]" />
               </span>
               {typingText}
             </div>
@@ -237,31 +275,16 @@ export function ChatThread({ conversationId, currentUserId }: Props) {
         </div>
       </div>
 
-      {/* Input */}
-      <div className="px-4 py-3 border-t border-slate-200/50 bg-white shrink-0">
-        <div className="flex items-center gap-2">
-          <Input
-            ref={inputRef}
-            value={body}
-            onChange={(e) => {
-              setBody(e.target.value);
-              handleTyping();
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder={t("MessagesTypeHere")}
-            className="flex-1 rounded-full bg-slate-50 border-slate-200 focus-visible:ring-primary/30"
-            dir={isRtl ? "rtl" : "ltr"}
-          />
-          <Button
-            size="icon"
-            onClick={handleSend}
-            disabled={!body.trim()}
-            className="rounded-full h-9 w-9 shrink-0"
-          >
-            <Send className={cn("h-4 w-4", isRtl && "rotate-180")} />
-          </Button>
-        </div>
-      </div>
+      <StaffComposer
+        recipient={displayName}
+        inputRef={inputRef}
+        body={body}
+        onChange={(value) => {
+          setBody(value);
+          handleTyping();
+        }}
+        onSend={handleSend}
+      />
     </div>
   );
 }
