@@ -77,9 +77,10 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   const formBody = (over: Record<string, string>) =>
     bodyOf(over).replace(`- Seat 2 session: local:${fable}\n`, "").replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "");
 
-  test("the form-only route still passes after the old expiry", async () => {
-    const codex = formBody({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" });
-    expect((await run({ body: codex }, () => new Date("2027-01-01T00:00:00Z"))).exitCode).toBe(0);
+  test.each(["gpt-6-luna", "gpt-6.1-sol", "claude-fable-5-2"])("a Seat 2 with no Seat 2 review line is refused whatever the model (%s)", async (model) => {
+    const result = await run({ body: formBody({ "Seat 2 model": model, "Seat 2 effort": "medium" }) });
+    expect(result.exitCode).toBe(1);
+    expect(result.lines.join("\n")).toContain("Seat 2 needs a signed review");
   });
 
   test("the Gemini Seat 2 route still passes", async () => {
@@ -121,7 +122,6 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   });
 
   test.each([
-    ["Opus Seat 1 with gpt-6-luna", { "Seat 2 model": "gpt-6-luna" }, { form: true }],
     ["Opus Seat 1 with Gemini Seat 2", { "Seat 2 model": "Gemini 4 Hydrogen", "Seat 2 effort": "not applicable" }, { gemini: true }],
     ["Opus Seat 1 with Fable Seat 2", {}, { }],
   ])("accepts a CRLF body on the route: %s", async (_name, over, flags: { gemini?: boolean; form?: boolean }) => {
@@ -156,7 +156,6 @@ describe("SCRUM-1042 Fable 5.2 as Seat 2", () => {
   });
 
   test.each([
-    ["a claude.ai session link as Seat 1", { "Seat 1 session": "https://claude.ai/code/session_SEAT1abc" }],
     ["a Seat 1 that is not Opus 5.5", { "Seat 1 model": "claude-fable-5-2" }],
   ])("refuses Fable as Seat 2 with %s", async (_name, over) => {
     await refusedOnFableRoute({ body: bodyOf(over) });

@@ -69,9 +69,10 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
   const formBody = (over: Record<string, string>) =>
     bodyOf(over).replace(`- Seat 2 session: ${slack}\n`, "").replace(`- Seat 2 review: ${reviewUrl(124)}\n`, "");
 
-  test("the form-only route still passes after the old expiry", async () => {
-    const codex = formBody({ "Seat 2 model": "gpt-6-luna", "Seat 2 effort": "high" });
-    expect((await run({ body: codex }, () => new Date("2027-01-01T00:00:00Z"))).exitCode).toBe(0);
+  test.each(["gpt-6-luna", "gpt-6.1-sol", "Gemini 4 Hydrogen"])("a Seat 2 with no Seat 2 review line is refused whatever the model (%s)", async (model) => {
+    const result = await run({ body: formBody({ "Seat 2 model": model, "Seat 2 effort": "high" }) }, () => new Date("2027-01-01T00:00:00Z"));
+    expect(result.exitCode).toBe(1);
+    expect(result.lines.join("\n")).toContain("Seat 2 needs a signed review");
   });
 
   test.each([
@@ -123,7 +124,6 @@ describe("SCRUM-1002 Gemini as Seat 2", () => {
   test.each([
     ["Gemini 4 Hydrogen as Seat 1 as well (same model, and the report names Claude)", { "Seat 1 model": "Gemini 4 Hydrogen" }],
     ["a Slack-permalink Seat 1 outside a registered scope", { "Seat 1 model": "Gemini 3.8 Flash", "Seat 1 session": slack }],
-    ["Seat 1 without a signed local report", { "Seat 1 session": "https://claude.ai/code/session_SEAT1abc" }],
   ])("refuses Gemini on both seats: %s", async (_name, over) => {
     expect((await run({ body: bodyOf(over) })).exitCode).toBe(1);
   });

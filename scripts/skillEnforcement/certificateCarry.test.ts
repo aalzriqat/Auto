@@ -17,7 +17,11 @@ const reviewUrl = "https://github.com/o/r/pull/7#issuecomment-123";
 const file = (filename: string) => ({ filename, status: "modified", additions: 1, deletions: 1, changes: 2,
   patch: "@@ -1 +1 @@\n-before\n+after" });
 const files = () => [file(source), file(testFile)];
-const body = (sha = certified) => `## Skill evidence
+const seat2 = "7d1c0a52-3f0e-4b8e-9a57-0c6a1e2b9f44";
+const withMessage = (c: { sha: string }) => ({ ...c, commit: { message: "Implement the change" } });
+const seat2Url = "https://github.com/o/r/pull/7#issuecomment-124";
+const seat2Report = (sha = certified) => `Local Codex session: ${seat2}\nLocal Codex model: gpt-6.1-sol\nLocal Codex effort: medium\nLocal Codex SHA: ${sha}\nLocal Codex verdict: CERTIFY\nSigned: Codex Seat 2\n`;
+const body = (sha = certified, seat2Sha = certified) => `## Skill evidence
 - Skills run: tdd, blast-radius, two-axis-review, engineering-principles, technical-writing, unslop
 - Red run:
 \`\`\`
@@ -34,7 +38,9 @@ Reviewed the gate for reuse and simplification; no changes needed.
 - Seat 1 SHA: ${sha}
 - Seat 2 model: gpt-6.1-sol
 - Seat 2 effort: medium
-- Seat 2 SHA: ${certified}
+- Seat 2 SHA: ${seat2Sha}
+- Seat 2 session: local:${seat2}
+- Seat 2 review: ${seat2Url}
 `;
 const report = (sha = certified) => `Local Claude session: ${session}
 Local Claude model: claude-opus-5-5
@@ -51,14 +57,15 @@ const comparison = (base: string, tip: string, changed = files()) => ({
 
 function fixture(exactHead = false) {
   const routes = new Map<string, unknown>();
-  const pr = { body: body(exactHead ? head : certified), head: { sha: head },
+  const pr = { body: body(exactHead ? head : certified, exactHead ? head : certified), head: { sha: head },
     base: { sha: main, ref: "main", repo: { full_name: "o/r" } }, commits: 2, changed_files: 2 };
   routes.set("/pulls/7", pr);
   routes.set("/pulls/7/files?per_page=100&page=1", files());
-  routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: head }]);
+  routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: head }].map(withMessage));
   const comment = { html_url: reviewUrl, issue_url: "https://api.github.com/repos/o/r/issues/7",
     author_association: "OWNER", body: report(exactHead ? head : certified) };
   routes.set("/issues/comments/123", comment);
+  routes.set("/issues/comments/124", { ...comment, html_url: seat2Url, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", body: seat2Report(exactHead ? head : certified) });
   const before = { ...comparison(main, certified), status: "diverged", merge_base_commit: { sha: oldBase } };
   const after = comparison(main, head);
   const delta = comparison(oldBase, main, [file("other.txt")]);
@@ -123,7 +130,7 @@ function relocatedEdit() {
 function addMiddleUpdate(f: ReturnType<typeof fixture>) {
   const middle = "6".repeat(40);
   f.pr.commits = 3;
-  f.routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: middle }, { sha: head }]);
+  f.routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: middle }, { sha: head }].map(withMessage));
   f.merge.parents[0].sha = middle;
   f.routes.set(`/git/commits/${middle}`, { sha: middle, tree: { sha: middle }, parents: [{ sha: certified }, { sha: main }] });
   const tree = { ...structuredClone(f.trees.get(head)!), sha: middle };
@@ -257,12 +264,25 @@ describe("certificate carry across update-from-main (SCRUM-874)", () => {
     expect(result.lines.join("\n")).not.toContain("carried from");
   });
 
-  test("an exact-head local report retains today's behavior and leaves Seat 2 on an older PR commit", async () => {
+  test("an exact-head local report and an exact-head Seat 2 retain today's behavior (nothing carried)", async () => {
     const result = await fixture(true).run();
     expect(result.exitCode).toBe(0);
     expect(result.lines.join("\n")).not.toContain("carried from");
   });
 
+  test("a signed Seat 2 certified at an older PR commit carries, and is refused when its certificate cannot carry", async () => {
+    const carried = await fixture().run();
+    expect(carried.exitCode).toBe(0);
+    const f = fixture();
+    f.routes.set("/issues/comments/124", { ...(f.routes.get("/issues/comments/124") as object), body: seat2Report().replace("CERTIFY", "BLOCK") });
+    expect((await f.run()).exitCode).toBe(1);
+    const g = fixture();
+    g.pr.body = body(certified, foreign);
+    g.routes.set("/issues/comments/124", { ...(g.routes.get("/issues/comments/124") as object), body: seat2Report(foreign) });
+    const refused = await g.run();
+    expect(refused.exitCode).toBe(1);
+    expect(refused.lines.join("\n")).toContain("Seat 2 must certify the full current PR head SHA");
+  });
   test("a second update merge carries across the entire first-parent path", async () => {
     const f = fixture();
     const middle = addMiddleUpdate(f);
@@ -293,7 +313,7 @@ describe("certificate carry across update-from-main (SCRUM-874)", () => {
   test("PR commit pagination proves membership beyond the first page", async () => {
     const f = fixture();
     const commits = [...Array.from({ length: 99 }, (_, i) => ({ sha: (i + 100).toString(16).padStart(40, "0") })),
-      { sha: certified }, { sha: head }];
+      { sha: certified }, { sha: head }].map(withMessage);
     f.pr.commits = commits.length;
     f.routes.set("/pulls/7/commits?per_page=100&page=1", commits.slice(0, 100));
     f.routes.set("/pulls/7/commits?per_page=100&page=2", commits.slice(100));

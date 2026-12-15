@@ -141,6 +141,19 @@ async function verifySignedReport({ url, session, sha, model, effort, reviewer, 
   return [];
 }
 
+// A signed Seat 2 certifies the exact head, or an earlier PR commit whose certificate carries to the head (same proof as Seat 1).
+async function verifySignedSeat2(evidence, context, verifiedReports, carry) {
+  const problems = await verifySignedReport(evidence, context, verifiedReports);
+  if (problems.length > 0 || evidence.sha === context.head.toLowerCase()) return problems;
+  try {
+    await carry(evidence.sha);
+    return [];
+  } catch (error) {
+    if (isRateLimit(error)) throw error;
+    return [`Seat 2 must certify the full current PR head SHA. Carry refused: ${error.message}`];
+  }
+}
+
 async function verifyLocalReview({ url, session, sha, model }, context) {
   const { head, carry } = context;
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) return ["Local review must certify the full current PR head SHA."];
@@ -470,16 +483,20 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
   const result = await evaluate({ body: pr.body ?? "", files, isPrCommit, commitText,
     head: pr.head.sha, geminiEligible, now: now(),
     geminiSeat2Review: (evidence) => completeCommits
-      ? verifySignedReport(evidence, context, verifiedReports)
+      ? verifySignedSeat2(evidence, context, verifiedReports, async (sha) => {
+        const proof = await carryCertificate(sha, { pr, commits, fileRows, repo: REPO, prNumber: PR_NUMBER, read });
+        carryLines.push(...proof.filter((text) => !carryLines.includes(text)));
+      })
       : Promise.resolve(["Complete PR commit history is required to check review independence."]),
     alternateReview: (evidence) => completeCommits
       ? verifyAlternateReview(evidence, context, verifiedReports, registered)
       : Promise.resolve(["Complete PR commit history is required to check review independence."]),
     localReview: (evidence) => verifyLocalReview(evidence, {
       ...context,
-      carry: async (sha) => carryLines.push(...await carryCertificate(sha, { pr, commits, fileRows,
-        repo: REPO, prNumber: PR_NUMBER,
-        read })),
+      carry: async (sha) => {
+        const proof = await carryCertificate(sha, { pr, commits, fileRows, repo: REPO, prNumber: PR_NUMBER, read });
+        carryLines.push(...proof.filter((text) => !carryLines.includes(text)));
+      },
     }),
   });
   if (!result.required) {

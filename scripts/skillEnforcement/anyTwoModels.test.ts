@@ -7,7 +7,7 @@
 import { describe, expect, test } from "vitest";
 import { check } from "./checkPrSkillEvidence.mjs";
 import { evaluate, normalizeModel } from "./prSkillEvidence.mjs";
-import { fill } from "./skillEvidenceFixtures";
+import { fill, fillSigned, signedEvaluate } from "./skillEvidenceFixtures";
 
 const money = ["convex/sales.ts", "convex/sales.test.ts"];
 const sha = "a".repeat(40);
@@ -19,6 +19,8 @@ const reviewUrl = (id: number) => `https://github.com/o/r/pull/7#issuecomment-${
 
 const formProblems = async (over: Record<string, string>) =>
   (await evaluate({ body: fill(over), files: money, isPrCommit: async () => true })).problems;
+const signedProblems = async (over: Record<string, string>) =>
+  (await signedEvaluate({ body: fillSigned(over), files: money, isPrCommit: async () => true })).problems;
 
 describe("normalizeModel", () => {
   test.each([
@@ -36,41 +38,49 @@ describe("normalizeModel", () => {
   });
 });
 
-describe("any two different models on the form route", () => {
+describe("every Seat 2 must be signed (coordinator ruling after SCRUM-1139 review)", () => {
+  test.each(["gpt-6.1-sol", "gpt-6-luna", "claude-fable-5-2", "some-new-model-9"])(
+    "Seat 2 without a Seat 2 review line is refused (any model, incl. gpt-6.1-sol): %s", async (model) => {
+      const text = (await formProblems({ "Seat 2 model": model, "Seat 2 effort": "medium" })).join("\n");
+      expect(text).toContain("Seat 2 review");
+      expect(text).toContain("signed");
+    });
+});
+describe("any two different models, each with a signed Seat 2", () => {
   test.each([
     ["gpt-6.2-sol", "medium"], ["some-new-model-9", "low"], ["claude-fable-5-2", "high"], ["Gemini 4 Hydrogen", "medium"],
     ["gpt-6-luna", "medium"], ["gpt-6-sol", "high"], ["GPT-6.2-SOL", "MEDIUM"], ["gpt-6.2-sol (Codex)", "high (Codex)"],
   ])("accepts Seat 2 %s at %s with a claude-opus-5-5 Seat 1", async (model, effort) => {
-    expect(await formProblems({ "Seat 2 model": model, "Seat 2 effort": effort })).toEqual([]);
+    expect(await signedProblems({ "Seat 2 model": model, "Seat 2 effort": effort })).toEqual([]);
   });
 
   test("accepts Seat 1 claude-opus-5-5 with Seat 2 claude-fable-5-2 (both Claude)", async () => {
-    expect(await formProblems({ "Seat 2 model": "claude-fable-5-2", "Seat 2 effort": "medium" })).toEqual([]);
+    expect(await signedProblems({ "Seat 2 model": "claude-fable-5-2", "Seat 2 effort": "medium" })).toEqual([]);
   });
 
   test("accepts a non-Opus Seat 1 when the models differ", async () => {
-    expect(await formProblems({ "Seat 1 model": "gemini-4-hydrogen", "Seat 2 model": "claude-opus-5-5" })).toEqual([]);
+    expect(await signedProblems({ "Seat 1 model": "gemini-4-hydrogen", "Seat 2 model": "claude-opus-5-5" })).toEqual([]);
   });
 
   test.each([
     "claude-opus-5-5", "CLAUDE-OPUS-5-5", "  claude-opus-5-5  ", "claude-opus-5-5-20261201", "claude-opus-5-5@20261201",
     "Opus 5.5", "opus-5-5 (Codex)",
   ])("refuses the same model in both seats (%s)", async (model) => {
-    const text = (await formProblems({ "Seat 2 model": model })).join("\n");
+    const text = (await signedProblems({ "Seat 2 model": model })).join("\n");
     expect(text).toContain("two different models");
   });
 
   test.each(["xhigh", "max", "ultra", "highest", "high-ish", "", "none"])("refuses Seat 2 effort %j", async (effort) => {
-    const text = (await formProblems({ "Seat 2 effort": effort })).join("\n");
+    const text = (await signedProblems({ "Seat 2 effort": effort })).join("\n");
     expect(text).toContain("never above high");
   });
 
   test.each(["", "<model>", "n/a", "x".repeat(200), "bad;model"])("refuses an unusable Seat 2 model %j", async (model) => {
-    expect((await formProblems({ "Seat 2 model": model })).length).toBeGreaterThan(0);
+    expect((await signedProblems({ "Seat 2 model": model })).length).toBeGreaterThan(0);
   });
 
   test("refuses an unusable Seat 1 model", async () => {
-    expect((await formProblems({ "Seat 1 model": "<model>" })).length).toBeGreaterThan(0);
+    expect((await signedProblems({ "Seat 1 model": "<model>" })).length).toBeGreaterThan(0);
   });
 });
 

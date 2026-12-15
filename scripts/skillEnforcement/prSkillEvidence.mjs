@@ -66,8 +66,7 @@ function effortProblems(label, effort, { allowNotApplicable = false } = {}) {
   return [`"${label} effort" must be low, medium or high (never above high).`];
 }
 
-export const SEAT2_SIGNED_HELP = `A signed Seat 2 (any model, SCRUM-1139): Seat 1 stays a local signed review ` +
-  `(Seat 1 session: local:<UUID>, Seat 1 review). Add "Seat 2 model: <a model different from Seat 1>", "Seat 2 session: local:<a UUID different from ` +
+export const SEAT2_SIGNED_HELP = `Every Seat 2 is signed (any model, SCRUM-1139; there is no form-only Seat 2). Add "Seat 2 model: <a model different from Seat 1>", "Seat 2 session: local:<a UUID different from ` +
   `Seat 1, the implementer and every other line of the PR> or an AutoFlow Slack permalink in channel C0CEKAY4GL8", "Seat 2 effort: low, medium or high", ` +
   `"Seat 2 review: <a different same-PR issue-comment URL>" and "Seat 2 SHA: <full head SHA>". That comment, never edited and by an owner, member or ` +
   `collaborator, needs the lines "Local Claude session: <the same UUID, without local:>" (or the "Local Codex ..." prefix for every line), "Local Claude model: <the Seat 2 model>", ` +
@@ -201,15 +200,14 @@ async function checkLocalSeat(t, otherSessionText, local, localReview, model) {
 
 /**
  * A signed Seat 2 (SCRUM-1002 Gemini, SCRUM-1042 Fable, generalised by SCRUM-1139 to any model): its own signed same-PR
- * report, exact head, a Seat 1 that is a local signed review, and a session that is a local UUID (a separate session) or an
+ * report, exact head, and a session that is a local UUID (a separate session) or an
  * AutoFlow Slack permalink. No model allowlist and no expiry; the models-differ rule runs before this.
  */
-async function checkSignedSeat2(t, rawSessionText, { local, head, review }) {
+async function checkSignedSeat2(t, rawSessionText, { local, head, review }) { // local: Seat 1's UUID, when Seat 1 is a local review
   const labels = ["Seat 2 model", "Seat 2 session", "Seat 2 effort", "Seat 2 review", "Seat 2 SHA"];
   if (t.includes("<!--") || labels.some((label) => [...t.matchAll(linePattern(label, "gim"))].length !== 1)) {
     return [`Seat 2 fields must each appear once and be visible. ${SEAT2_SIGNED_HELP}`];
   }
-  if (!local) return [`A signed Seat 2 needs Seat 1 as a local signed review. ${SEAT2_SIGNED_HELP}`];
   const rawSession = line(t, "Seat 2 session") ?? "";
   const slack = SEAT2_SLACK_PERMALINK.test(rawSession);
   const session = slack ? rawSession : rawSession.match(LOCAL_SESSION)?.[1].toLowerCase();
@@ -226,8 +224,10 @@ async function checkSignedSeat2(t, rawSessionText, { local, head, review }) {
   const effortIssues = effortProblems("Seat 2", effortText, { allowNotApplicable: slack });
   if (effortIssues.length > 0) return effortIssues;
   const effort = effortText.match(EFFORT_WORD)?.[1].toLowerCase();
-  const sha = line(t, "Seat 2 SHA")?.toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(head ?? "") || sha !== head.toLowerCase()) return ["Seat 2 must certify the full current PR head SHA."];
+  // The full SHA; a trailing note such as "no behaviour change" may follow. A SHA older than the head is accepted only if the
+  // review callback proves the certificate carries to the head (certificate carry, SCRUM-874), exactly as for a Seat 1 local review.
+  const sha = line(t, "Seat 2 SHA")?.match(/^[0-9a-f]{40}\b/i)?.[0].toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(head ?? "") || !sha) return ["Seat 2 must certify the full current PR head SHA (40 characters), or an earlier PR commit that carries to it."];
   const url = line(t, "Seat 2 review");
   if (!url || url === line(t, "Seat 1 review") || !review) return ["Seat 1 and Seat 2 need two separate signed same-PR reports."];
   return review({ url, session, sha, model: line(t, "Seat 2 model"), effort, kind: slack ? "slack" : "local" });
@@ -250,10 +250,9 @@ async function checkSeats(t, otherSessionText, localReview, seat2) {
   }
   const differ = modelProblems(seat1Model, seat2Model);
   problems.push(...differ);
-  // Seat 2 with a "Seat 2 review" line is a signed seat; without one it is the form-only seat the Codex route always was.
-  if (line(t, "Seat 2 review") !== undefined) {
-    if (differ.length === 0) problems.push(...await checkSignedSeat2(t, seat2.rawSessionText, { local, ...seat2 }));
-  } else problems.push(...effortProblems("Seat 2", line(t, "Seat 2 effort")));
+  // Every Seat 2 is a signed seat (no form-only path, whatever the model): it must point at a signed collaborator report.
+  if (line(t, "Seat 2 review") === undefined) problems.push(`Seat 2 needs a signed review: add a "Seat 2 review" line pointing at a same-PR signed report comment. ${SEAT2_SIGNED_HELP}`);
+  else if (differ.length === 0) problems.push(...await checkSignedSeat2(t, seat2.rawSessionText, { local, ...seat2 }));
   return problems;
 }
 
@@ -356,4 +355,6 @@ export const TEMPLATE = `${SECTION}
 - Seat 1 SHA: <head sha>
 - Seat 2 model: <a different model from Seat 1>
 - Seat 2 effort: <low, medium or high>
-- Seat 2 SHA: <head sha>`;
+- Seat 2 SHA: <head sha>
+- Seat 2 session: local:<a different UUID> OR an AutoFlow Slack permalink in C0CEKAY4GL8
+- Seat 2 review: <a different same-PR signed issue-comment URL; every Seat 2 is signed>`;

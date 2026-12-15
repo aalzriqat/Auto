@@ -4,12 +4,11 @@
  * (SOURCE-LINES-MAX). The model-differs rule is covered in anyTwoModels.test.ts.
  */
 import { describe, expect, test } from "vitest";
-import { evaluate } from "./prSkillEvidence.mjs";
-import { fill } from "./skillEvidenceFixtures";
+import { fillSigned, signedEvaluate } from "./skillEvidenceFixtures";
 
 const money = ["convex/sales.ts", "convex/sales.test.ts"];
 const problems = async (model: string, effort: string) =>
-  (await evaluate({ body: fill({ "Seat 2 model": model, "Seat 2 effort": effort }), files: money, isPrCommit: async () => true })).problems;
+  (await signedEvaluate({ body: fillSigned({ "Seat 2 model": model, "Seat 2 effort": effort }), files: money, isPrCommit: async () => true })).problems;
 
 describe("Seat 2 effort is low, medium or high for any model", () => {
   test.each([

@@ -14,8 +14,8 @@ import { parse } from "yaml";
 import { decide, gitExecutable, gitSteps, run, stepsFor } from "./skillGate.mjs";
 import { check } from "./checkPrSkillEvidence.mjs";
 import { refresh } from "./refreshPrSkillEvidence.mjs";
-import { evaluate, isPlaceholder, TEMPLATE } from "./prSkillEvidence.mjs";
-import { fill } from "./skillEvidenceFixtures";
+import { isPlaceholder, TEMPLATE } from "./prSkillEvidence.mjs";
+import { fillSigned as fill, SEAT2_REVIEW_URL, SEAT2_UUID, signedEvaluate as evaluate } from "./skillEvidenceFixtures";
 
 let n = 0;
 const skillCall = (skill: string, isError = false) => {
@@ -466,7 +466,7 @@ describe("verified local Claude evidence (SCRUM-760)", () => {
     `Local Claude session: ${session}\nLocal Claude model: claude-opus-5-5\n` +
     `Local Claude effort: high\nLocal Claude SHA: ${sha}\n` +
     `Local Claude verdict: CERTIFY\nSigned: Claude Seat 1\n`;
-  const api = (options: { body?: string; report?: string; association?: string; issue?: string; status?: number; head?: string } = {}) =>
+  const api = (options: { body?: string; report?: string; association?: string; issue?: string; status?: number; head?: string; prCommits?: number } = {}) =>
     (async (url: string) => {
       const u = String(url);
       if (u.endsWith("/issues/comments/123")) return {
@@ -474,9 +474,12 @@ describe("verified local Claude evidence (SCRUM-760)", () => {
         json: async () => ({ html_url: reviewUrl, issue_url: options.issue ?? "https://api.github.com/repos/o/r/issues/7",
           author_association: options.association ?? "OWNER", body: options.report ?? report() }),
       } as Response;
+      if (u.endsWith("/issues/comments/124")) return { ok: true, status: 200, json: async () => ({ html_url: SEAT2_REVIEW_URL,
+        issue_url: "https://api.github.com/repos/o/r/issues/7", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+        body: `Local Codex session: ${SEAT2_UUID}\nLocal Codex model: gpt-6-sol\nLocal Codex effort: medium\nLocal Codex SHA: ${options.head ?? sha}\nLocal Codex verdict: CERTIFY\nSigned: Codex Seat 2` }) } as Response;
       const json = u.includes("/files") ? money.map((filename) => ({ filename })) :
-        u.includes("/commits") ? [{ sha }, { sha: "b".repeat(40) }, { sha: "abc1234ffff" }] :
-          { state: "open", body: options.body ?? body(), head: { sha: options.head ?? sha }, changed_files: money.length };
+        u.includes("/commits") ? [sha, "b".repeat(40), "c".repeat(40)].map((s) => ({ sha: s, commit: { message: "Implement the change" } })) :
+          { state: "open", body: options.body ?? body(), head: { sha: options.head ?? sha }, changed_files: money.length, commits: options.prCommits ?? 3 };
       return { ok: true, status: 200, json: async () => json } as Response;
     }) as typeof fetch;
   const env = { REPO: "o/r", PR_NUMBER: "7", GH_TOKEN: "test" };
@@ -522,10 +525,11 @@ describe("verified local Claude evidence (SCRUM-760)", () => {
   test("a consistent older own-PR review requires the head when carry evidence is unavailable", async () => {
     const prior = "b".repeat(40);
     const result = await check(env, api({ body: body().replace(`Seat 1 SHA: ${sha}`, `Seat 1 SHA: ${prior}`),
-      report: report().replace(sha, prior) }));
+      report: report().replace(sha, prior), prCommits: 99 }));
     expect(result.exitCode).toBe(1);
     expect(result.lines.filter((text) => text.startsWith("- "))).toEqual([
       "- Local review must certify the full current PR head SHA. Carry refused: PR commit list is incomplete or at the 250-commit limit.",
+      "- Complete PR commit history is required to check review independence.",
     ]);
   });
   test.each(["BLOCK", "deleted"])("revoking a green report to %s publishes a failing check on that PR head", async (revocation) => {
@@ -579,7 +583,7 @@ describe("verified local Claude evidence (SCRUM-760)", () => {
     expect(writes).toEqual(["POST"]);
   });
   test("an unrelated comment does not replace the head's evidence result", async () => {
-    expect(await refresh({ ...env, COMMENT_ID: "124" }, api())).toEqual({ refreshed: false });
+    expect(await refresh({ ...env, COMMENT_ID: "999" }, api())).toEqual({ refreshed: false });
   });
   test("a successful check of a newer head cannot approve the earlier head", async () => {
     const newer = "b".repeat(40);
@@ -699,7 +703,7 @@ describe("evaluate (PR check)", () => {
   });
   describe("no behaviour change form", () => {
     const noChange = (over: Record<string, string> = {}) =>
-      fill({ "Seat 1 SHA": "abc1234 no behaviour change", "Seat 2 SHA": "abc1234 no behaviour change", ...over }).replace(
+      fill({ "Seat 1 SHA": `${"a".repeat(40)} no behaviour change`, "Seat 2 SHA": `${"a".repeat(40)} no behaviour change`, ...over }).replace(
         /- Red run:\n```\n[\s\S]*?\n```\n/,
         "- Red run: No behaviour change: comment and rename only, nothing observable differs\n",
       );
@@ -929,11 +933,14 @@ describe("check (CI entry)", () => {
   const env = { REPO: "o/r", PR_NUMBER: "7", GH_TOKEN: "t" };
   const api = (body: string, files: string[], commits: string[]) => async (url: string) => {
     const u = String(url);
+    if (u.endsWith("/issues/comments/124")) return { ok: true, status: 200, json: async () => ({ html_url: SEAT2_REVIEW_URL,
+      issue_url: "https://api.github.com/repos/o/r/issues/7", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+      body: `Local Codex session: ${SEAT2_UUID}\nLocal Codex model: gpt-6-sol\nLocal Codex effort: medium\nLocal Codex SHA: ${"a".repeat(40)}\nLocal Codex verdict: CERTIFY\nSigned: Codex Seat 2` }) } as Response;
     const json = u.includes("/files")
       ? files.map((filename) => ({ filename }))
       : u.includes("/commits")
-        ? commits.map((sha) => ({ sha }))
-        : { body, head: { sha: "abc1234567890" }, changed_files: files.length };
+        ? commits.map((sha) => ({ sha, commit: { message: "Implement the change" } }))
+        : { body, head: { sha: "a".repeat(40) }, changed_files: files.length, commits: commits.length };
     return { ok: true, status: 200, json: async () => json } as Response;
   };
   test("rejects bad environment", async () => {
@@ -950,11 +957,11 @@ describe("check (CI entry)", () => {
     expect(r.lines.join("\n")).toContain("## Skill evidence");
   });
   test("passes with a filled section whose SHAs belong to the PR", async () => {
-    const r = await check(env, api(fill(), money, ["abc1234ffff"]) as typeof fetch);
+    const r = await check(env, api(fill(), money, ["c".repeat(40)]) as typeof fetch);
     expect(r.lines[0]).toBe("skill-evidence: section present and consistent.");
   });
   test("success and failure output say plainly that only form is verified", async () => {
-    const ok = await check(env, api(fill(), ["convex/sales.ts", "convex/sales.test.ts"], ["abc1234ffff"]) as typeof fetch);
+    const ok = await check(env, api(fill(), ["convex/sales.ts", "convex/sales.test.ts"], ["c".repeat(40)]) as typeof fetch);
     expect(ok.lines.join("\n")).toMatch(/verifies form only/);
     expect(ok.lines.join("\n")).toMatch(/signed PR comments/);
     const bad = await check(env, api("nothing", ["convex/sales.ts"], []) as typeof fetch);
