@@ -134,6 +134,9 @@ export function FloatingChatWindow({
   // Unread count for minimized badge
   const hasUnread = Boolean(conversation.hasUnread) && isMinimized;
 
+  const latestOutgoingId = messages?.find(
+    (message) => message.senderId === currentUserId,
+  )?._id;
   const chronological = [...(messages ?? [])].reverse();
 
   const width =
@@ -310,6 +313,7 @@ export function FloatingChatWindow({
                     status={msg.status}
                     seenBy={msg.seenBy ?? []}
                     isMine={isMine}
+                    latestOutgoing={isMine && latestOutgoingId === msg._id}
                     showAvatar={showAvatar}
                     isGroup={!isDm}
                   />

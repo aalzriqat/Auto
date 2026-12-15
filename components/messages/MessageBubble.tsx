@@ -27,12 +27,19 @@ interface Props {
   _creationTime: number;
   status: MessageStatus;
   seenBy?: SeenByUser[];
+  latestOutgoing?: boolean;
   isMine: boolean;
   showAvatar: boolean;
   isGroup: boolean;
 }
 
-function StatusIcon({ status }: { status: MessageStatus }) {
+function StatusIcon({
+  status,
+  persistent,
+}: {
+  status: MessageStatus;
+  persistent?: boolean;
+}) {
   const { t } = useLanguage();
   const [visible, setVisible] = useState(false);
   if (status === "received") return null;
@@ -45,6 +52,13 @@ function StatusIcon({ status }: { status: MessageStatus }) {
         ? "MessagesStatusDelivered"
         : "MessagesStatusSent",
   );
+  if (persistent)
+    return (
+      <span className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-muted-foreground">
+        <Icon className="size-3.5" aria-hidden />
+        {label}
+      </span>
+    );
   return (
     <button
       type="button"
@@ -85,6 +99,7 @@ export function MessageBubble({
   status,
   seenBy = [],
   isMine,
+  latestOutgoing,
   showAvatar,
   isGroup,
 }: Props) {
@@ -175,7 +190,9 @@ export function MessageBubble({
             >
               {stampContent}
             </span>
-            {isMine && <StatusIcon status={status} />}
+            {isMine && (
+              <StatusIcon persistent={latestOutgoing} status={status} />
+            )}
           </div>
         )}
 
@@ -194,7 +211,7 @@ export function MessageBubble({
             {seenBy.length > 0 ? (
               <>
                 {" "}
-                <StatusIcon status="seen" />
+                <StatusIcon persistent={latestOutgoing} status="seen" />
                 <div className="flex -space-x-1 flex-row-reverse">
                   {seenBy.slice(0, 6).map((u) => (
                     <Avatar
@@ -217,7 +234,7 @@ export function MessageBubble({
               </>
             ) : (
               /* show tick status when nobody has seen yet */
-              <StatusIcon status={status} />
+              <StatusIcon persistent={latestOutgoing} status={status} />
             )}
           </div>
         )}

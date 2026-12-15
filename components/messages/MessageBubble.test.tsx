@@ -136,3 +136,8 @@ it("shows an Arabic staff time without English suffixes",()=>{
  const {container}=renderBubble(yesterdayAt(16,5))
  expect(container.querySelector("bdi[dir=ltr]")?.textContent).toBe("16:05")
 })
+
+it.each(["seen","delivered","sent"])("prints %s without interaction on the latest outgoing bubble",status=>{
+ const {getByText}=renderBubble(Date.now(),{status,latestOutgoing:true})
+ expect(getByText("MessagesStatus"+status[0].toUpperCase()+status.slice(1))).toBeTruthy()
+})

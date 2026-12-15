@@ -146,6 +146,9 @@ export function ChatThread({
   })();
 
   // Reverse to show oldest at top
+  const latestOutgoingId = messages?.find(
+    (message) => message.senderId === currentUserId,
+  )?._id;
   const chronological = [...(messages ?? [])].reverse();
 
   return (
@@ -262,6 +265,7 @@ export function ChatThread({
                 status={msg.status}
                 seenBy={msg.seenBy ?? []}
                 isMine={isMine}
+                latestOutgoing={isMine && latestOutgoingId === msg._id}
                 showAvatar={showAvatar}
                 isGroup={!isDm}
               />
