@@ -1,3 +1,4 @@
+import { capture } from "./capture.mjs";
 import { verifyDashboard } from "./checks.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -23,30 +24,53 @@ const postcss = createRequire(require.resolve("@tailwindcss/postcss"))(
   "postcss",
 );
 const mode = process.argv[2] || "after";
-assert(["before", "after", "serve"].includes(mode));
+assert(["before", "after", "serve", "capture"].includes(mode));
+const blind = mode === "capture";
+if (blind)
+  assert(
+    process.argv[3] &&
+      !process.argv[3].startsWith("--") &&
+      (process.argv.length === 4 ||
+        (process.argv.length === 5 && process.argv[4] === "--before")),
+    "capture <out-dir> [--before]",
+  );
+const pinned = mode === "before" || (blind && process.argv[4] === "--before");
 const root = resolve(
   process.env.DASHBOARD_OUTPUT || "C:/tmp/dashboard-redesign",
 );
-const out = join(root, mode);
-const assets = join(out, "site");
+const out = blind ? resolve(process.argv[3]) : join(root, mode);
+mkdirSync(out, { recursive: true });
+const assets = blind
+  ? join(root, "capture-cache", pinned ? "a" : "b")
+  : join(out, "site");
 mkdirSync(assets, { recursive: true });
 const sample = resolve("scripts/dashboard-preview/sample.jsx");
 const pagePath = "app/(dashboard)/[orgId]/dashboard/page.tsx";
 const baseline = "79daefe4ae4997280393d0321d05c0318b3f1b4b";
-const original =
-  mode === "before"
-    ? execFileSync("git", ["show", baseline + ":" + pagePath], {
+// All changed application inputs shared by the two designs. Redesign-only
+// modules are not reachable from the pinned page or sidebar.
+const originals = new Map();
+const loaded = new Set();
+if (pinned)
+  for (const file of [
+    pagePath,
+    "components/dashboard/DashboardLiquidity.tsx",
+    "lib/moneyDisplay.ts",
+    "lib/i18n/domains/dashboard.ts",
+    "components/layout/Sidebar.tsx",
+    "components/layout/NavSections.tsx",
+    "components/layout/TopNav.tsx",
+    "components/ui/sheet.tsx",
+  ]) {
+    originals.set(
+      resolve(file),
+      execFileSync("git", ["show", baseline + ":" + file], {
         encoding: "utf8",
-      })
-    : "";
-const originalLiquidity =
-  original &&
-  execFileSync(
-    "git",
-    ["show", baseline + ":components/dashboard/DashboardLiquidity.tsx"],
-    { encoding: "utf8" },
-  );
-await build({
+      }),
+    );
+  }
+const bundle = await build({
+  metafile: true,
   entryPoints: ["scripts/dashboard-preview/entry.jsx"],
   bundle: true,
   jsx: "automatic",
@@ -59,6 +83,10 @@ await build({
     "@/components/providers/OrgProvider": sample,
     "next/navigation": sample,
     "@sentry/nextjs": sample,
+    "@clerk/nextjs": sample,
+    "@/components/search/GlobalSearchModal": sample,
+    "@/components/messages/MessengerContext": sample,
+    "@/components/feedback/feedbackWidgetStore": sample,
   },
   plugins: [
     {
@@ -75,44 +103,42 @@ await build({
             ' as default } from "./sample"',
           resolveDir: resolve("scripts/dashboard-preview"),
         }));
-        if (originalLiquidity)
-          b.onLoad({ filter: /DashboardLiquidity\.tsx$/ }, () => ({
-            contents: originalLiquidity,
-            loader: "tsx",
-          }));
-        if (original)
-          b.onLoad({ filter: /dashboard[\\/]page\.tsx$/ }, () => ({
-            contents: original,
-            loader: "tsx",
-          }));
+        if (pinned)
+          b.onLoad({ filter: /\.tsx?$/ }, ({ path }) => {
+            const contents = originals.get(path);
+            if (contents !== undefined) {
+              loaded.add(path);
+              return { contents, loader: path.endsWith(".tsx") ? "tsx" : "ts" };
+            }
+          });
       },
     },
   ],
 });
+assert.deepEqual(
+  loaded,
+  new Set(originals.keys()),
+  "Expected all pinned modules in the preview",
+);
 const from = resolve("app/globals.css");
 const styles = readFileSync(from, "utf8")
   .replace('"tailwindcss"', '"tailwindcss" source(none)')
   .replace(/@font-face\s*\{[^}]+\}/g, "");
-mkdirSync("node_modules/.cache/dashboard-preview", { recursive: true });
-writeFileSync(
-  "node_modules/.cache/dashboard-preview/page.tsx",
-  original ? original + "\n" + originalLiquidity : readFileSync(pagePath),
-);
-const sources = [
-  "../components/dashboard",
-  "../components/providers/LanguageProvider.tsx",
-  "../components/ui",
-  "../components/layout",
-  "../scripts/dashboard-preview",
-  "../node_modules/.cache/dashboard-preview/page.tsx",
-];
-
+// Generate utilities from the same inputs esbuild actually bundled.
+const cache = "node_modules/.cache/dashboard-preview/" + (pinned ? "a" : "b");
+mkdirSync(cache, { recursive: true });
+const source = Object.keys(bundle.metafile.inputs)
+  .filter((file) => /^(app|components|lib|scripts)\/.*\.[jt]sx?$/.test(file))
+  .map((file) => originals.get(resolve(file)) ?? readFileSync(file, "utf8"))
+  .join("\n");
+writeFileSync(cache + "/sources.tsx", source);
+const sources = ["../" + cache + "/sources.tsx"];
 const result = await postcss([tailwind()]).process(
   styles + sources.map((s) => '@source "' + s + '";').join("\n"),
   { from },
 );
 let fonts = "";
-const files = ["index.html", "app.js", "app.css", "logo.png"];
+const files = ["icon.png", "index.html", "app.js", "app.css", "logo.png"];
 for (const [name, file, range] of [
   ["Inter", "83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2", "U+0000-00FF"],
   [
@@ -147,6 +173,7 @@ writeFileSync(
     fonts +
     ":root{--font-inter:Inter,Arial,sans-serif;--font-cairo:Cairo,Arial,sans-serif}",
 );
+copyFileSync("public/icon.png", join(assets, "icon.png"));
 copyFileSync("public/logo.png", join(assets, "logo.png"));
 writeFileSync(
   join(assets, "index.html"),
@@ -179,43 +206,7 @@ if (mode === "serve") {
       console.error(e);
     });
     const url = pathToFileURL(join(assets, "index.html")).href;
-    for (const [device, width, height] of [
-      ["desktop", 1440, 900],
-      ["phone", 390, 844],
-    ]) {
-      await page.setViewportSize({ width, height });
-      for (const lang of ["en", "ar"])
-        for (const theme of ["light", "dark"]) {
-          const key = [device, lang, theme].join("-");
-          await page.goto(url + "?lang=" + lang + "&theme=" + theme);
-          await page
-            .locator('html[lang="' + lang + '"] main section')
-            .first()
-            .waitFor({ timeout: 4000 });
-          await page.evaluate(() => document.fonts.ready);
-          await page.waitForTimeout(mode === "before" ? 2000 : 250);
-          console.log(
-            key,
-            await page.evaluate(() => [
-              document.body.scrollWidth,
-              document.body.scrollHeight,
-            ]),
-          );
-          if (mode === "after")
-            assert(
-              await page.evaluate(
-                () => document.body.scrollWidth <= innerWidth,
-              ),
-              key,
-            );
-          for (const fullPage of [false, true])
-            await page.screenshot({
-              path: join(out, key + (fullPage ? "-full" : "") + ".png"),
-              fullPage,
-              animations: "disabled",
-            });
-        }
-    }
+    await capture(page, url, out, { blind, baseline: pinned });
     if (mode === "after") await verifyDashboard(page, url);
     assert.deepEqual(errors, []);
   } finally {

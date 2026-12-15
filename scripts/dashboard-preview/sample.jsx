@@ -197,6 +197,12 @@ export function useQuery(ref, args) {
         bankTotals: empty ? [] : [{ currency: "JOD", balanceMinor: 88680500 }],
         banks: empty ? [] : banks,
       };
+    case "notifications:list":
+      return [];
+    case "organizations:listMine":
+      return [{ _id: "sample", name: ar ? "سيارات بلوم" : "Bloom Cars" }];
+    case "subscriptions:getMySubscription":
+      return { planDetails: { name: "Pro", nameAr: "احترافي" } };
     case "approvals:countPending":
       return 3;
     default:
@@ -207,7 +213,7 @@ export function usePaginatedQuery(ref, args) {
   if (args !== "skip") performance.mark(getFunctionName(ref));
   return {
     results:
-      empty || args === "skip"
+      empty || args === "skip" || getFunctionName(ref) === "changelog:list"
         ? []
         : getFunctionName(ref) === "leads:list"
           ? leads
@@ -223,13 +229,14 @@ export function openSample(path) {
   dialog.querySelector("bdi").textContent = path;
   dialog.showModal();
 }
-export function Link({ href, children, ...props }) {
+export function Link({ href, children, onClick, ...props }) {
   return (
     <a
       {...props}
       href={href}
       onClick={(e) => {
         e.preventDefault();
+        onClick?.(e);
         openSample(href);
       }}
     >
@@ -237,9 +244,44 @@ export function Link({ href, children, ...props }) {
     </a>
   );
 }
-export function Image({ alt }) {
+export function Image({ alt, src, className }) {
   // The static preview runs without a Next image optimizer.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="./logo.png" className="h-10" alt={alt} />;
+  return <img src={"." + src} className={className} alt={alt} />;
 }
 export function captureException() {}
+
+export const useMutation = () => () => {
+  throw new Error("Read-only preview");
+};
+export const MESSENGER_TRIGGER_ID = "messages";
+export const useMessenger = () => ({
+  toggleList: () => openSample("/sample/messages"),
+  isListOpen: false,
+});
+export function openFeedbackPanel() {
+  openSample("/sample/feedback");
+}
+export function UserButton() {
+  return (
+    <button
+      aria-label={ar ? "تبديل المظهر" : "Toggle theme"}
+      className="size-8 rounded-full bg-indigo-100 text-xs font-bold text-indigo-900"
+      onClick={() => {
+        params.set(
+          "theme",
+          document.documentElement.classList.contains("dark")
+            ? "light"
+            : "dark",
+        );
+        params.set("lang", document.documentElement.lang);
+        location.search = params.toString();
+      }}
+    >
+      LK
+    </button>
+  );
+}
+export default function SearchModal() {
+  return null;
+}
