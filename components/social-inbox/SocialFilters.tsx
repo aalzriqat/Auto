@@ -89,7 +89,7 @@ export function SocialFilters({ q }: { q: SocialQueue }) {
         </div>
         <Button
           variant="outline"
-          className="h-10 rounded-xl px-2 xl:hidden"
+          className="h-10 rounded-xl px-2 @[58rem]:hidden"
           aria-expanded={show}
           onClick={() => toggle(!show)}
         >
@@ -100,7 +100,7 @@ export function SocialFilters({ q }: { q: SocialQueue }) {
         <div
           className={
             (show ? "grid" : "hidden") +
-            " w-full grid-cols-2 gap-2 sm:grid-cols-3 xl:grid xl:w-[52%]"
+            " w-full grid-cols-2 gap-2 sm:grid-cols-3 @[58rem]:grid @[58rem]:w-[52%]"
           }
         >
           <Choice

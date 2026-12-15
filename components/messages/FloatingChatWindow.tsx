@@ -149,7 +149,7 @@ export function FloatingChatWindow({
   return (
     <div
       className={cn(
-        "fixed bottom-0 z-50 flex flex-col shadow-2xl rounded-t-2xl overflow-hidden transition-all duration-200",
+        "staff-window fixed bottom-0 z-50 flex flex-col shadow-2xl rounded-t-2xl overflow-hidden transition-all duration-200",
         "bg-card border-x",
         // Expanded windows must be bounded, otherwise the flex column grows to
         // fit the whole thread and — being anchored to bottom-0 — pushes its own

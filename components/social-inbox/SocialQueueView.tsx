@@ -66,7 +66,7 @@ function Thread({
     link = buildRowLink(row);
   const instagram = row.platform === "instagram";
   return (
-    <li className="relative grid items-center gap-1 px-1 py-3 sm:px-3 lg:grid-cols-[minmax(0,1fr)_minmax(10rem,0.47fr)_auto] lg:gap-4 hover:bg-muted/40 focus-within:bg-muted/50">
+    <li className="relative grid items-center gap-1 px-1 py-3 sm:px-3 @[54rem]:grid-cols-[minmax(0,1fr)_minmax(10rem,0.47fr)_auto] @[54rem]:gap-4 hover:bg-muted/40 focus-within:bg-muted/50">
       <button
         type="button"
         onClick={() => q.setActiveConversation(row)}
@@ -122,7 +122,7 @@ function Thread({
           </bdi>
         </span>
       </button>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs max-lg:ms-[52px] lg:flex-col lg:items-start">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs @max-[54rem]:ms-[52px] @[54rem]:flex-col @[54rem]:items-start">
         <span className="flex max-w-full items-center gap-1.5">
           <Car className="size-4 shrink-0 text-muted-foreground" />
           <bdi className="truncate">
@@ -140,7 +140,7 @@ function Thread({
           </Link>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 text-xs max-lg:ms-[52px]">
+      <div className="flex items-center justify-between gap-3 text-xs @max-[54rem]:ms-[52px]">
         {link && (
           <a
             href={link.url}
@@ -169,7 +169,7 @@ export function SocialQueueView() {
   const { t, locale, stats } = q;
   const more = q.status !== "Exhausted";
   return (
-    <div className="mx-auto max-w-[1400px] space-y-3 pb-6 sm:space-y-4">
+    <div className="social-queue @container mx-auto max-w-[1400px] space-y-3 pb-6 sm:space-y-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
         <Maintenance q={q} />

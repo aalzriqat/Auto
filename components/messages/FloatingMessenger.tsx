@@ -148,7 +148,7 @@ function FloatingMessengerInner({ orgId }: Props) {
     <>
       {/* ── Desktop floating chat windows ────────────────────────────────────── */}
       {/* Rendered before the list so the list paints over them (same z-50). */}
-      <div className="hidden md:block" data-testid="messenger-chat-windows">
+      <div className="staff-windows hidden md:block" data-testid="messenger-chat-windows">
         {openChats.map((id, i) => (
           <FloatingChatWindow
             key={id}
@@ -171,7 +171,7 @@ function FloatingMessengerInner({ orgId }: Props) {
             // z-50, like the chat windows that stack along the same end edge:
             // it renders after them, so it paints over them, while dialogs
             // (z-50, portaled later) still cover it.
-            "fixed top-16 md:top-[4.5rem] end-2 md:end-6 z-50",
+            "staff-directory fixed top-16 md:top-[4.5rem] end-2 md:end-6 z-50",
             "w-[min(380px,calc(100vw-1rem))] bg-card rounded-2xl shadow-2xl border overflow-hidden flex flex-col",
             "max-h-[min(580px,calc(100dvh-5rem))]",
           )}
