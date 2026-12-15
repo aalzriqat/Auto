@@ -250,7 +250,7 @@ export function LeadRow({ lead, q }: Props) {
         )}
         <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
           <span className="xl:hidden">{t("LeadNextAction")} </span>
-          {q.nextAction(lead.stage)}
+          {lead.stage==="NEW"&&isSocial(lead.source)?t("LeadCheckChat"):q.nextAction(lead.stage)}
         </p>
       </div>
       {board && q.canEditLeads && (

@@ -107,7 +107,7 @@ export function LeadInbox() {
       </OverviewPanel>
       <OverviewPanel className="min-w-0 gap-3 p-3 sm:gap-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <h2 className="flex items-center gap-1.5 text-base sm:text-lg font-semibold">
             {t("LeadQueue")}
             <span
               role="status"
@@ -142,7 +142,7 @@ export function LeadInbox() {
                   aria-pressed={q.view === v}
                   variant="ghost"
                   size="sm"
-                  className="rounded-lg px-2 aria-pressed:bg-card aria-pressed:shadow-xs"
+                  className="rounded-lg px-2 max-sm:[&_svg]:hidden aria-pressed:bg-card aria-pressed:shadow-xs"
                   onClick={() => q.setView(v)}
                 >
                   <Icon />

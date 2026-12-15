@@ -24,7 +24,7 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { usePermissions } from "@/hooks/use-permissions";
 import { buildWhatsAppDeepLink } from "@/lib/whatsappDeepLink";
 import { interpolate } from "@/lib/i18n/interpolate";
-import {leadSource} from "./leadDisplay";
+import { leadSource } from "./leadDisplay";
 import {
   translateVehicleStatus,
   translateWorkflowStatus,
@@ -41,7 +41,7 @@ import { useStageChange } from "./useStageChange";
 import { Choice } from "./LeadFilters";
 import { LEAD_STAGES } from "@/convex/constants";
 import { translateLeadStage } from "@/lib/i18n/statusLabels";
-import { SocialDmReplyBar } from "./SocialDmReplyBar";
+import { WorkspaceReply } from "./WorkspaceReply";
 import { LeadBoundary } from "./LeadBoundary";
 import { SocialConversationDialog } from "./SocialConversationDialog";
 import { formatMoneyDisplay } from "@/lib/moneyDisplay";
@@ -53,36 +53,6 @@ interface LeadWorkspaceProps {
   leadId: Id<"leads">;
 }
 
-function WorkspaceReply({
-  orgId,
-  customerId,
-  recipient,
-  canEdit,
-}: {
-  orgId: Id<"organizations">;
-  customerId: Id<"customers">;
-  recipient: string;
-  canEdit: boolean;
-}) {
-  const events = useQuery(api.socialInbox.listEventsForCustomer, {
-    orgId,
-    customerId,
-  });
-  const dm = events?.find((event) => event.kind === "dm");
-  if (!dm) return null;
-  return (
-    <SocialDmReplyBar
-      key={[orgId, customerId, dm.platform].join(":")}
-      orgId={orgId}
-      customerId={customerId}
-      platform={dm.platform}
-      canEditLeads={canEdit}
-      recipient={
-        recipient || dm.senderDisplayName || dm.senderHandle || undefined
-      }
-    />
-  );
-}
 export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const router = useRouter();
   const { activeOrgId } = useOrg();
@@ -211,6 +181,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           >
             <Pencil />
             <span className="max-sm:hidden">{t("EditLead")}</span>
+            <span className="sm:hidden">{t("LeadShortEdit")}</span>
           </Button>
         )}
         {canCreateQuote && vehicle && (
@@ -260,7 +231,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
               </h2>
             </div>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&_a]:h-10 [&_a]:rounded-xl [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-white [&_a:hover]:bg-white/20 [&_button]:h-10 [&_button]:rounded-xl">
+          <div className="flex w-full flex-wrap gap-2 max-sm:[&_a]:flex-1 max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs sm:w-auto [&_a]:h-10 [&_a]:rounded-xl [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-white [&_a:hover]:bg-white/20 [&_button]:h-10 [&_button]:rounded-xl">
             {customer?.phone && (
               <Button asChild variant="outline" size="sm">
                 <a href={`tel:${customer.phone}`}>
@@ -317,7 +288,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           ].map(([label, value]) => (
             <div key={label} className="flex gap-2">
               <dt>{label}</dt>
-              <dd className="font-semibold text-white"><bdi>{value}</bdi></dd>
+              <dd className="font-semibold text-white">
+                <bdi>{value}</bdi>
+              </dd>
             </div>
           ))}
         </dl>
@@ -343,21 +316,27 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           <OverviewPanel className="gap-3 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="lead-messages"
-                className="scroll-mt-24 text-lg font-semibold"
+                className="scroll-mt-24 text-base sm:text-lg font-semibold"
               >
                 {t("Messages")}
               </h2>
+              <a
+                href="#lead-timeline"
+                className="ms-auto inline-flex min-h-10 items-center whitespace-nowrap text-xs font-semibold text-indigo-700 dark:text-indigo-300 lg:hidden"
+              >
+                {t("LeadTimelineJump")} ↓
+              </a>
               {social && (
                 <Button
                   size="sm"
-                  className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
-                  onClick={() => setChat(true)}
+                  className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 max-sm:px-2 max-sm:text-xs"
+                  aria-label={t("ViewConversation")} onClick={() => setChat(true)}
                 >
                   <MessageCircle />
-                  {t("ViewConversation")}
+                  <span className="sm:hidden">{t("LeadOpenChat")}</span><span className="max-sm:hidden">{t("ViewConversation")}</span>
                 </Button>
               )}
             </div>
@@ -382,7 +361,11 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             )}
           </OverviewPanel>
           <OverviewPanel className="p-4 sm:p-5">
-            <h2 className="text-lg font-semibold">
+            <h2
+              id="lead-timeline"
+              tabIndex={-1}
+              className="scroll-mt-24 text-lg font-semibold"
+            >
               {t("TimelineStageHistory")}
             </h2>
             <LeadBoundary>
@@ -462,7 +445,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                             className="rounded-xl border bg-muted/30 p-3 text-sm"
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p className="font-medium"><bdi>{quote.vehicleDesc}</bdi></p>
+                              <p className="font-medium">
+                                <bdi>{quote.vehicleDesc}</bdi>
+                              </p>
                               <Badge variant="outline">
                                 {translateWorkflowStatus(quote.status, t)}
                               </Badge>
@@ -519,7 +504,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                   <dt className="text-xs text-muted-foreground">
                     {t("Email")}
                   </dt>
-                  <dd><bdi dir="ltr">{customer?.email || "—"}</bdi></dd>
+                  <dd>
+                    <bdi dir="ltr">{customer?.email || "—"}</bdi>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">
@@ -541,7 +528,9 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                       {t("Vehicle")}
                     </dt>
                     <dd>
-                      <bdi>{vehicle.year} {vehicle.make} {vehicle.model}</bdi>
+                      <bdi>
+                        {vehicle.year} {vehicle.make} {vehicle.model}
+                      </bdi>
                     </dd>
                   </div>
                   <div>

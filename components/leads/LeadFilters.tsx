@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SlidersHorizontal, Search } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { LEAD_STAGES } from "@/convex/constants";
-import {leadSource} from "./leadDisplay";
+import { leadSource } from "./leadDisplay";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function Choice({
     >
       <SelectTrigger
         aria-label={label}
-        className="h-10 min-w-0 rounded-xl [&>span]:truncate"
+        className="h-10 min-w-0 rounded-xl max-sm:text-xs max-sm:px-2 [&>span]:truncate"
       >
         <SelectValue placeholder={label} />
       </SelectTrigger>
@@ -57,12 +57,7 @@ export function Choice({
 export function LeadFilters({ q }: { q: LeadQueue }) {
   const { t } = q;
   const [show, setShow] = useState(false);
-  const count = [
-    q.stageFilter !== "ALL",
-    q.sourceFilter !== "ALL",
-    q.owner !== "ALL",
-    !!q.sortKey,
-  ].filter(Boolean).length;
+  const count = [q.owner !== "ALL", !!q.sortKey].filter(Boolean).length;
   const stages: [string, string][] = LEAD_STAGES.map((s) => [
     s,
     q.translateStage(s),
@@ -82,8 +77,8 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
   }
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1 xl:min-w-60">
+      <div className="mb-2 xl:mb-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 xl:grid-cols-[minmax(17rem,2.35fr)_repeat(4,minmax(0,1fr))]">
+        <div className="relative min-w-0 col-span-3 xl:col-span-1">
           <Search className="absolute start-3 top-3 size-4 text-muted-foreground" />
           <Input
             type="search"
@@ -94,12 +89,32 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
             className="h-10 rounded-xl ps-9 placeholder:text-xs"
           />
         </div>
+        <Choice
+          q={q}
+          label={t("Stage")}
+          value={q.stageFilter}
+          options={[["ALL", t("AllStages")], ...stages]}
+          onChange={(v) => q.setStageFilter(v as LeadStage | "ALL")}
+        />
+        <Choice
+          q={q}
+          label={t("LeadSource")}
+          value={q.sourceFilter}
+          options={[
+            ["ALL", t("AllSources")],
+            ...q.sourceOptions.map((s): [string, string] => [
+              s,
+              leadSource(s, q.locale),
+            ]),
+          ]}
+          onChange={q.setSourceFilter}
+        />
         <Button
           variant="outline"
           aria-expanded={show}
           aria-controls="lead-filters"
           onClick={() => setShow(!show)}
-          className="h-10 rounded-xl xl:hidden"
+          className="h-10 rounded-xl px-2 text-xs xl:hidden"
         >
           <SlidersHorizontal />
           {t("QueueFilters")}
@@ -108,30 +123,11 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
         <div
           id="lead-filters"
           className={
-            "grid-cols-2 gap-2 basis-full sm:grid-cols-4 xl:grid xl:basis-[62%] " +
-            (show ? "grid" : "hidden")
+            show
+              ? "col-span-3 grid grid-cols-2 gap-2 xl:contents"
+              : "hidden xl:contents"
           }
         >
-          <Choice
-            q={q}
-            label={t("Stage")}
-            value={q.stageFilter}
-            options={[["ALL", t("AllStages")], ...stages]}
-            onChange={(v) => q.setStageFilter(v as LeadStage | "ALL")}
-          />
-          <Choice
-            q={q}
-            label={t("LeadSource")}
-            value={q.sourceFilter}
-            options={[
-              ["ALL", t("AllSources")],
-              ...q.sourceOptions.map((s): [string, string] => [
-                s,
-                leadSource(s, q.locale),
-              ]),
-            ]}
-            onChange={q.setSourceFilter}
-          />
           {q.canViewUsers && (
             <Choice
               q={q}
@@ -160,7 +156,11 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
           />
         </div>
       </div>
-      {(count > 0 || q.searchQuery || q.scope !== "all") && (
+      {(count > 0 ||
+        q.stageFilter !== "ALL" ||
+        q.sourceFilter !== "ALL" ||
+        q.searchQuery ||
+        q.scope !== "all") && (
         <Button
           variant="ghost"
           size="sm"
