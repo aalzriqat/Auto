@@ -22,6 +22,7 @@ export function Choice({
   options,
   onChange,
   q,
+  short,
   disabled,
 }: {
   label: string;
@@ -29,6 +30,7 @@ export function Choice({
   options: [string, string][];
   onChange: (v: string) => void;
   q: Pick<LeadQueue, "locale">;
+  short?: string;
   disabled?: boolean;
 }) {
   return (
@@ -42,7 +44,14 @@ export function Choice({
         aria-label={label}
         className="h-10 min-w-0 rounded-xl max-sm:text-xs max-sm:px-2 [&>span]:truncate"
       >
-        <SelectValue placeholder={label} />
+        <SelectValue placeholder={label}>
+          {short && value === "ALL" ? (
+            <>
+              <span className="sm:hidden">{short}</span>
+              <span className="hidden sm:inline">{options[0]?.[1]}</span>
+            </>
+          ) : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map(([k, v]) => (
@@ -77,21 +86,31 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
   }
   return (
     <>
-      <div className="mb-2 xl:mb-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 xl:grid-cols-[minmax(17rem,2.35fr)_repeat(4,minmax(0,1fr))]">
-        <div className="relative min-w-0 col-span-3 xl:col-span-1">
+      <div className="mb-2 xl:mb-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1.5 min-[370px]:grid-cols-[minmax(0,1fr)_4.75rem_5rem_auto] sm:grid-cols-[minmax(0,1fr)_8rem_8rem_auto] xl:grid-cols-[minmax(17rem,2.35fr)_repeat(4,minmax(0,1fr))]">
+        <div className="relative min-w-0 col-span-3 min-[370px]:col-span-1">
           <Search className="absolute start-3 top-3 size-4 text-muted-foreground" />
           <Input
             type="search"
             aria-label={t("SearchLeads")}
             placeholder={t("LeadSearchShort")}
+            title={t("LeadSearchShort")}
             value={q.searchQuery}
             onChange={(e) => q.setSearchQuery(e.target.value)}
-            className="h-10 rounded-xl ps-9 placeholder:text-xs"
+            className="peer h-10 rounded-xl ps-9 placeholder:text-xs min-[370px]:max-sm:placeholder:text-transparent"
           />
+          {!q.searchQuery && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute start-9 top-3 hidden text-xs text-muted-foreground min-[370px]:max-sm:block peer-focus:invisible"
+            >
+              {t("LeadSearchMini")}
+            </span>
+          )}
         </div>
         <Choice
           q={q}
           label={t("Stage")}
+          short={t("LeadStageShort")}
           value={q.stageFilter}
           options={[["ALL", t("AllStages")], ...stages]}
           onChange={(v) => q.setStageFilter(v as LeadStage | "ALL")}
@@ -99,6 +118,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
         <Choice
           q={q}
           label={t("LeadSource")}
+          short={t("LeadSourceShort")}
           value={q.sourceFilter}
           options={[
             ["ALL", t("AllSources")],
@@ -117,14 +137,16 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
           className="h-10 rounded-xl px-2 text-xs xl:hidden"
         >
           <SlidersHorizontal />
-          {t("QueueFilters")}
+          <span className="min-[370px]:max-sm:sr-only">
+            {t("QueueFilters")}
+          </span>
           {count || ""}
         </Button>
         <div
           id="lead-filters"
           className={
             show
-              ? "col-span-3 grid grid-cols-2 gap-2 xl:contents"
+              ? "col-span-full grid grid-cols-2 gap-2 xl:contents"
               : "hidden xl:contents"
           }
         >

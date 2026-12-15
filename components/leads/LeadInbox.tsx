@@ -118,7 +118,7 @@ export function LeadInbox() {
             </span>
           </h2>
           <div className="flex items-center gap-2">
-            {q.canEditLeads && (
+            {q.canEditLeads && (q.filteredLeads.length > 0 || q.selecting) && (
               <Button
                 variant="outline"
                 size="sm"

@@ -1,6 +1,10 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadSourceShort: ["Source", "المصدر"],
+  LeadSearchMini: ["Search", "بحث"],
+  LeadStageShort: ["Stage", "المرحلة"],
+  LeadRecent: ["Last 24h", "آخر 24 ساعة"],
   LeadReplyTo: ["Reply to", "الرد على"],
   LeadLess: ["Show less", "عرض أقل"],
   LeadOpenChat: ["Conversation", "المحادثة"],

@@ -1,5 +1,6 @@
 import { leadDate } from "./leadDates";
 import {
+  Clock3,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -14,7 +15,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { interpolate } from "@/lib/i18n/interpolate";
-import {leadSource,activityAge} from "./leadDisplay";
+import { leadSource, activityAge } from "./leadDisplay";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
@@ -181,7 +182,7 @@ export function LeadRow({ lead, q }: Props) {
         "grid min-w-0 items-center gap-2 text-sm " +
         (board
           ? "rounded-xl border bg-card p-3 shadow-xs"
-          : "px-1 py-3 " + columns) +
+          : "px-1 py-2 max-xl:gap-1 xl:py-3 " + columns) +
         (q.highlightedLeadId === lead._id ? " ring-2 ring-amber-400" : "")
       }
     >
@@ -200,7 +201,11 @@ export function LeadRow({ lead, q }: Props) {
           aria-label={interpolate(t("OpenLeadAria"), { customer })}
           onClick={() => q.openLeadWorkspace(lead._id)}
         >
-          <strong className="block font-semibold">
+          <strong
+            className={
+              board ? "block font-semibold" : "font-semibold me-2 xl:block"
+            }
+          >
             <bdi>{customer}</bdi>
           </strong>
           <span className="text-xs text-muted-foreground">
@@ -213,34 +218,59 @@ export function LeadRow({ lead, q }: Props) {
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground xl:items-start xl:flex-col">
-        <span className="flex items-center gap-1 font-medium text-foreground">
-          <UserRound className="size-3.5" />
-          <bdi>{lead.assignedUserName || t("NoAssigned")}</bdi>
-        </span>
-        <span>
-          <span className="sr-only">{t("LeadSource")} </span>
-          {leadSource(lead.source, q.locale)}
-        </span>
-      </div>
-      <div className="text-xs text-muted-foreground">
-        <span
-          className={
-            stale ? "font-semibold text-amber-800 dark:text-amber-200" : ""
-          }
-          title={
-            t("LeadCreatedLabel") +
-            " · " +
-            leadDate(lead._creationTime, q.locale)
-          }
-        >
-          <span className={board ? "" : "xl:sr-only"}>
-            {t("LeadLastActivity")} ·{" "}
+      <div
+        className={
+          board ? "space-y-1" : "flex min-w-0 items-center gap-2 xl:contents"
+        }
+      >
+        <div className="flex min-w-0 items-center gap-x-2 gap-y-1 text-xs text-muted-foreground xl:items-start xl:flex-col">
+          <span className="flex min-w-0 items-center gap-1 font-medium text-foreground">
+            <UserRound className="size-3.5" />
+            <bdi className="max-xl:truncate">
+              {lead.assignedUserName || t("NoAssigned")}
+            </bdi>
           </span>
-          {age
-            ? activityAge(age,q.locale,stale)
-            : leadDate(lead.updatedAt ?? lead._creationTime, q.locale, true)}
-        </span>
+          <span className="max-xl:truncate">
+            <span className="sr-only">{t("LeadSource")} </span>
+            {leadSource(lead.source, q.locale)}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground max-xl:shrink-0">
+          <Clock3
+            aria-hidden
+            className={board ? "hidden" : "size-3 xl:hidden"}
+          />
+          <span
+            className={
+              stale ? "font-semibold text-amber-800 dark:text-amber-200" : ""
+            }
+            title={
+              t("LeadCreatedLabel") +
+              " · " +
+              leadDate(lead._creationTime, q.locale)
+            }
+          >
+            <span className={board ? "" : "sr-only"}>
+              {t("LeadLastActivity")} ·{" "}
+            </span>
+            {age ? (
+              activityAge(age, q.locale, stale)
+            ) : (
+              <>
+                <span className={board ? "hidden" : "xl:hidden"}>
+                  {t("LeadRecent")}
+                </span>
+                <span className={board ? "" : "max-xl:sr-only"}>
+                  {leadDate(
+                    lead.updatedAt ?? lead._creationTime,
+                    q.locale,
+                    true,
+                  )}
+                </span>
+              </>
+            )}
+          </span>
+        </div>
       </div>
       <div className="space-y-1">
         {!board && (
@@ -250,7 +280,9 @@ export function LeadRow({ lead, q }: Props) {
         )}
         <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
           <span className="xl:hidden">{t("LeadNextAction")} </span>
-          {lead.stage==="NEW"&&isSocial(lead.source)?t("LeadCheckChat"):q.nextAction(lead.stage)}
+          {lead.stage === "NEW" && isSocial(lead.source)
+            ? t("LeadCheckChat")
+            : q.nextAction(lead.stage)}
         </p>
       </div>
       {board && q.canEditLeads && (
