@@ -211,7 +211,7 @@ export function RunReview({ p }: { p: Payroll }) {
       close={close}
       wide
     >
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted px-4 py-3">
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 px-4 py-3 dark:bg-slate-800/70">
         {(
           [
             [t("PayGross"), r.totalGross],

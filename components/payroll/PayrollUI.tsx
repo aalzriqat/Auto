@@ -184,7 +184,7 @@ export function Modal({
           }
         }}
         className={
-          "grid-cols-1 max-h-[92dvh] w-[calc(100%-1.5rem)] gap-5 overflow-y-auto rounded-2xl bg-card p-5 [overflow-wrap:anywhere] sm:rounded-2xl sm:p-6 " +
+          "grid-cols-1 dark:[color-scheme:dark] [&_input[type=number]]:text-start [&_input[type=number]]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none max-h-[92dvh] w-[calc(100%-1.5rem)] gap-5 overflow-y-auto rounded-2xl bg-card p-5 [overflow-wrap:anywhere] sm:rounded-2xl sm:p-6 " +
           (wide ? "max-w-4xl" : "max-w-md")
         }
       >
@@ -236,7 +236,7 @@ export function Confirm({
           {t("PayCheck")}
         </DialogTitle>
         <DialogDescription asChild>
-          <div className="space-y-2 rounded-xl bg-muted p-4 text-foreground">
+          <div className="space-y-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-4 text-foreground">
             {children}
           </div>
         </DialogDescription>
@@ -297,6 +297,7 @@ export function PaymentFields({
           {t("PaymentMethodLabel")}
         </label>
         <Select
+          dir={p.locale === "ar" ? "rtl" : "ltr"}
           value={method}
           disabled={locked}
           onValueChange={(v) => chooseMethod(v as PayrollMethod)}
@@ -315,6 +316,7 @@ export function PaymentFields({
       </div>
       {showBank && (
         <PayrollBankPicker
+          dir={p.locale === "ar" ? "rtl" : "ltr"}
           id={id}
           value={bankId}
           onChange={chooseBank}

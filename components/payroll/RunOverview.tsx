@@ -202,7 +202,7 @@ export function RunOverview({
               <li key={label}>
                 <button
                   type="button"
-                  className="group flex min-h-[68px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary"
+                  className="group flex min-h-[68px] w-full items-center gap-3 rounded py-2 text-start text-sm font-medium enabled:hover:text-primary disabled:font-normal disabled:text-slate-500 dark:disabled:text-slate-400 disabled:[&>strong]:font-normal disabled:[&>span:first-child]:grayscale"
                   disabled={!count}
                   onClick={click}
                 >
@@ -213,7 +213,7 @@ export function RunOverview({
                   </strong>
                   <ChevronRight
                     size={16}
-                    className="text-muted-foreground group-disabled:invisible rtl:rotate-180"
+                    className="text-muted-foreground group-disabled:opacity-40 rtl:rotate-180"
                   />
                 </button>
               </li>

@@ -90,7 +90,7 @@ export function IssueAdvance({ p, close }: { p: Payroll; close: () => void }) {
         <Input
           type="number"
           min="0"
-          dir="ltr"
+          dir={p.locale === "ar" ? "rtl" : "ltr"}
           value={p.advAmount}
           disabled={payment.locked}
           onChange={(e) => p.setAdvAmount(e.target.value)}
@@ -316,7 +316,7 @@ export function Salaries({ p }: { p: Payroll }) {
                   {editing === m.userId ? (
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <Input
-                        className="w-32"
+                        className="w-32 dark:[color-scheme:dark] text-start"
                         aria-label={
                           t("MonthlySalary") + " " + m.userName + " " + p.code
                         }

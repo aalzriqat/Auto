@@ -17,6 +17,7 @@ export function PayrollBankPicker({
   options,
   disabled,
   frozenName,
+  dir,
   t,
 }: Readonly<{
   id: string;
@@ -33,6 +34,7 @@ export function PayrollBankPicker({
       }
     | undefined;
   disabled: boolean;
+  dir?: "ltr" | "rtl";
   frozenName?: string | null;
   t: (key: string) => string;
 }>) {
@@ -51,6 +53,7 @@ export function PayrollBankPicker({
         </p>
       ) : (
         <Select
+          dir={dir}
           value={options?.banks.some((bank) => bank._id === value) ? value : ""}
           onValueChange={onChange}
           disabled={
