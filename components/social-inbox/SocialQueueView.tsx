@@ -16,7 +16,7 @@ import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
 import { InboxLoading, useInboxTime } from "@/components/messages/InboxShared";
 import { leadSource } from "@/components/leads/leadDisplay";
 import { SocialConversationDialog } from "@/components/leads/SocialConversationDialog";
-import { Maintenance, SocialFilters } from "./SocialFilters";
+import { SocialFilters } from "./SocialFilters";
 import {
   useSocialQueue,
   type SocialQueue,
@@ -187,10 +187,7 @@ export function SocialQueueView() {
   const more = q.status !== "Exhausted";
   return (
     <div className="social-queue @container mx-auto max-w-[1400px] space-y-3 pb-6 sm:space-y-4">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
-        <Maintenance key={q.activeOrgId} q={q} />
-      </header>
+      <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
       <OverviewPanel
         featured
         className="grid grid-cols-3 gap-1 p-2 max-sm:[&_button>span:first-child]:hidden max-sm:[&_button]:justify-center max-sm:[&_button]:text-center"

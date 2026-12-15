@@ -1,15 +1,13 @@
 import {
-  act,
   cleanup,
   fireEvent,
   render,
-  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
-import { useSocialQueue } from "@/components/social-inbox/useSocialQueue";
+import { SocialQueueView } from "@/components/social-inbox/SocialQueueView";
 import { SocialConversationDialog } from "@/components/leads/SocialConversationDialog";
 import { NewConversationDialog } from "./NewConversationDialog";
 
@@ -94,24 +92,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 it.each([true, false])(
-  "keeps both resync commands separate with manager=%s",
-  async (manager) => {
+  "renders the inbox without resync controls or calls with manager=%s",
+  (manager) => {
     mock.manager = manager;
-    const { result } = renderHook(useSocialQueue);
-    await act(async () => {
-      await result.current.handleResyncNames();
-    });
-    await act(async () => {
-      await result.current.handleResyncVehicleLinks();
-    });
-    expect(mock.write.mock.calls).toEqual(
-      manager
-        ? [
-            ["socialInboxBackfill:resyncContactNames", { orgId }],
-            ["socialInboxBackfill:resyncEvents", { orgId }],
-          ]
-        : [],
-    );
+    render(<SocialQueueView />);
+    expect(screen.getByRole("heading", { name: "SocialInbox" })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /resync|ChatManager/i }),
+    ).toBeNull();
+    expect(
+      mock.write.mock.calls.filter(
+        ([name]) =>
+          name === "socialInboxBackfill:resyncContactNames" ||
+          name === "socialInboxBackfill:resyncEvents",
+      ),
+    ).toEqual([]);
   },
 );
 it.each([true, false])(

@@ -1,12 +1,11 @@
 import { useState } from "react";
 
-import { usePaginatedQuery, useQuery, useAction } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useOrg } from "@/components/providers/OrgProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/convex/utils/permissions";
-import { toast } from "@/components/ui/sonner";
 import { Id } from "@/convex/_generated/dataModel";
 import type { ConversationKey } from "@/components/leads/SocialConversationDialog";
 export type ConversationRow = {
@@ -82,81 +81,6 @@ export function useSocialQueue() {
 
   const [activeConversation, setActiveConversation] =
     useState<ConversationRow | null>(null);
-  // Which maintenance job is in flight, so the trigger can name it while it
-  // runs instead of showing an unlabelled spinner.
-  const [resyncing, setResyncing] = useState<"names" | "vehicles" | null>(null);
-  const resyncContactNamesAction = useAction(
-    api.socialInboxBackfill.resyncContactNames,
-  );
-  const resyncEventsAction = useAction(api.socialInboxBackfill.resyncEvents);
-
-  const handleResyncNames = async () => {
-    if (!activeOrgId || !isManager || resyncing) return;
-    setResyncing("names");
-    try {
-      // This button is intentionally name-only. Vehicle matching, assignment,
-      // and suggestion backfills must never run as a side effect of repairing
-      // a social contact's display name.
-      const nameResyncSummary = await resyncContactNamesAction({
-        orgId: activeOrgId,
-      });
-      const updatedContactCount =
-        nameResyncSummary.resolved + nameResyncSummary.surnamesRepaired;
-      if (nameResyncSummary.attemptedButUnresolved > 0) {
-        toast.warning(
-          t("ResyncNamesPartialFailure").replace(
-            "{count}",
-            String(nameResyncSummary.attemptedButUnresolved),
-          ),
-        );
-      } else if (nameResyncSummary.remaining > 0) {
-        toast.warning(
-          t("ResyncNamesRemaining").replace(
-            "{count}",
-            String(nameResyncSummary.remaining),
-          ),
-        );
-      } else {
-        toast.success(
-          t("ResyncNamesSuccess").replace(
-            "{count}",
-            String(updatedContactCount),
-          ),
-        );
-      }
-    } catch {
-      toast.error(t("ResyncFailed") || "Resync failed");
-    } finally {
-      setResyncing(null);
-    }
-  };
-
-  // Kept as a separate, explicitly chosen action. Folding it back into the
-  // name repair is what caused vehicle links and suggestions to change as a
-  // side effect of fixing a contact's name.
-  const handleResyncVehicleLinks = async () => {
-    if (!activeOrgId || !isManager || resyncing) return;
-    setResyncing("vehicles");
-    try {
-      const summary = await resyncEventsAction({ orgId: activeOrgId });
-      const linked = summary.igVehicles + summary.fbVehicles;
-      const suggested = summary.igHints + summary.fbHints;
-      const details = [
-        linked > 0 ? `${linked} ${t("ResyncLinkedVehicles")}` : null,
-        suggested > 0 ? `${suggested} ${t("ResyncSuggestionsFound")}` : null,
-      ].filter(Boolean);
-      toast.success(
-        details.length > 0
-          ? `${t("ResyncSuccess")} ${details.join(", ")}.`
-          : t("ResyncSuccess"),
-      );
-    } catch {
-      toast.error(t("ResyncFailed") || "Resync failed");
-    } finally {
-      setResyncing(null);
-    }
-  };
-
   const hasActiveFilters =
     filterPlatform !== undefined ||
     filterKind !== undefined ||
@@ -197,9 +121,6 @@ export function useSocialQueue() {
     activeOrgId,
     stats,
     isManager,
-    resyncing,
-    handleResyncNames,
-    handleResyncVehicleLinks,
     search,
     setSearch,
     oldest,
