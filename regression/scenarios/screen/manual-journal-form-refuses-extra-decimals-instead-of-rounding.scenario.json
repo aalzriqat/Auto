@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-refuses-extra-decimals-instead-of-rounding",
+  "fingerprint": "3a40b881fb6ea1ac5187e327b4b885a583b502fcaf66ceec2e72cd23ad920ce7",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountWithTooManyDecimals",
+      "input": {
+        "renderer": "jsdom",
+        "amount": "12.500000005",
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.precisionMessageShown",
+      "value": true
+    },
+    {
+      "observable": "step1.requestsSent",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "USD 12.500000005 is refused with the precision message and nothing is sent"
+  }
+}

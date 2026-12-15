@@ -1,126 +1,48 @@
 "use client";
 
 import { useState } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import type * as z from "zod";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useOrg } from "@/components/providers/OrgProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
-import { useCurrency } from "@/hooks/useCurrency";
-import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import { toast } from "@/components/ui/sonner";
-import { Plus, Trash2, CheckCircle2, XCircle, Loader2, ScrollText } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import { manualJournalSchema, ManualJournalFormValues } from "./manualJournal.schema";
-import { scaleForCurrency } from "./AccountingTabShared";
-import { dateInputToUtcMs, economicTodayDateInput, msToDateInput } from "@/lib/dateInput";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { resolveJournalCurrency } from "./manualJournalCurrency";
+import { formatMinorExact } from "./manualJournalAmount";
+import { localizedAccountName } from "./journalEntryDisplay";
+import { ManualJournalCreateDialog } from "./ManualJournalCreateDialog";
+import { ManualJournalReversals } from "./ManualJournalReversals";
+import { useManualJournalLookups } from "./useManualJournalLookups";
+import { msToDateInput } from "@/lib/dateInput";
 import { getLocalizedErrorMessage } from "@/lib/errors";
-function emptyLine() {
-  return { id: crypto.randomUUID(), accountId: "", side: "DEBIT" as const, amount: 0 };
-}
 
 export function ManualJournalTab() {
   const { activeOrgId } = useOrg();
-  const { t } = useLanguage();
-  const { code: currencyCode } = useCurrency();
-  const formatCurrency = useCurrencyFormatter();
-  const scale = scaleForCurrency(currencyCode);
-  const factor = Math.pow(10, scale);
-  const today = economicTodayDateInput();
+  const { t, locale, isRtl } = useLanguage();
 
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [rejecting, setRejecting] = useState<{ id: Id<"manualJournalDrafts">; reason: string } | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [actingOnId, setActingOnId] = useState<Id<"manualJournalDrafts"> | null>(null);
 
   const me = useQuery(api.users.getMe);
-  const accounts = useQuery(
-    api.chartOfAccounts.list,
-    activeOrgId ? { orgId: activeOrgId, activeOnly: true } : "skip"
-  );
+  const lookups = useManualJournalLookups(activeOrgId);
   const pending = useQuery(
     api.financialAudit.listPendingManualJournals,
     activeOrgId ? { orgId: activeOrgId } : "skip"
   );
 
-  const createDraft = useMutation(api.financialAudit.createManualJournal);
   const approveDraft = useMutation(api.financialAudit.approveManualJournal);
   const rejectDraft = useMutation(api.financialAudit.rejectManualJournal);
 
-  // A legacy chart setting may allow manual posting on the bank control, but
-  // this form cannot capture the physical bank required by its journal line.
-  const manualAccounts = (accounts ?? []).filter((a) => a.allowManualPosting && a.systemKey !== "BANK_ACCOUNT");
-  const accountOptions = manualAccounts.map((a) => ({
-    value: a._id as string,
-    label: a.name,
-    subLabel: a.code,
-  }));
-  const accountsById = new Map(manualAccounts.map((a) => [a._id as string, a]));
-
-  const form = useForm<z.input<typeof manualJournalSchema>, unknown, ManualJournalFormValues>({
-    resolver: zodResolver(manualJournalSchema),
-    defaultValues: { memo: "", accountingDate: today, lines: [emptyLine(), emptyLine()] },
-  });
-
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "lines" });
-  const watchLines = form.watch("lines");
-  const totalDebits = watchLines.reduce((s, l) => s + (l.side === "DEBIT" ? Number(l.amount) || 0 : 0), 0);
-  const totalCredits = watchLines.reduce((s, l) => s + (l.side === "CREDIT" ? Number(l.amount) || 0 : 0), 0);
-  const balanced = totalDebits > 0 && Math.abs(totalDebits - totalCredits) < 1e-9;
-
-  function resetForm() {
-    form.reset({ memo: "", accountingDate: economicTodayDateInput(), lines: [emptyLine(), emptyLine()] });
-  }
-
-  async function onSubmit(values: ManualJournalFormValues) {
-    if (!activeOrgId) return;
-    if (!balanced) {
-      toast.error(t("JournalOutOfBalance"));
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      await createDraft({
-        orgId: activeOrgId,
-        memo: values.memo,
-        accountingDate: dateInputToUtcMs(values.accountingDate),
-        lines: values.lines.map((l) => ({
-          accountId: l.accountId as Id<"chartOfAccounts">,
-          debitMinor: l.side === "DEBIT" ? Math.round(l.amount * factor) : 0,
-          creditMinor: l.side === "CREDIT" ? Math.round(l.amount * factor) : 0,
-        })),
-        idempotencyKey: crypto.randomUUID(),
-      });
-      toast.success(t("ManualJournalCreated"));
-      setDialogOpen(false);
-      resetForm();
-    } catch (error) {
-      toast.error(getLocalizedErrorMessage(error, t as (key: string) => string));
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  // Every account is named here (a draft may name one that was deactivated since), not only the ones the form offers.
+  const accountsById = new Map(lookups.accounts.map((a) => [a._id as string, a]));
+  const banksById = new Map(lookups.banks.map((b) => [b._id as string, b]));
 
   async function handleApprove(draftId: Id<"manualJournalDrafts">) {
     if (!activeOrgId) return;
@@ -152,7 +74,6 @@ export function ManualJournalTab() {
       setActingOnId(null);
     }
   }
-
   if (!activeOrgId) return null;
 
   let pendingSection;
@@ -173,7 +94,32 @@ export function ManualJournalTab() {
     pendingSection = (
       <div className="grid gap-4 md:grid-cols-2">
         {pending.map((draft) => {
+          // Approve waits for users.getMe: while the current user is unknown nobody can be told apart from the creator.
           const isOwnDraft = me?._id === draft.createdBy;
+          const meUnknown = me === undefined;
+          // The amounts the card shows are what the approver approves: no approval while it cannot show them.
+          const lookupsPending = lookups.accountsLoading || lookups.banksLoading || lookups.permissionsLoading || lookups.orgCurrencyLoading;
+          // The draft's own currency, resolved as the server resolves it at approval; unresolvable (an account or bank
+          // this screen cannot see, or a mix) shows no amount rather than a guessed one.
+          const knownLines = draft.lines.every(
+            (l) => accountsById.has(l.accountId as string) && (!l.bankAccountId || banksById.has(l.bankAccountId as string)),
+          );
+          const resolved = knownLines
+            ? resolveJournalCurrency({
+                lines: draft.lines.map((l) => ({
+                  accountId: l.accountId as string,
+                  bankAccountId: accountsById.get(l.accountId as string)?.systemKey === "BANK_ACCOUNT" ? (l.bankAccountId as string | undefined) : undefined,
+                })),
+                accountsById,
+                banksById,
+                // The organization's real currency or null while unknown: the card then shows no amount and cannot be approved.
+                orgCurrency: lookups.orgCurrency,
+              })
+            : null;
+          const draftMoney = (minor: number) =>
+            resolved?.ok ? (
+              <bdi dir="ltr">{formatMinorExact(minor, resolved.scale, resolved.currency, isRtl ? "ar" : "en-US")}</bdi>
+            ) : null;
           const busy = actingOnId === draft._id;
           const hasDate = draft.accountingDate !== undefined;
           return (
@@ -200,7 +146,7 @@ export function ManualJournalTab() {
                           </span>
                         ) : (
                           <span className="text-rose-600 font-medium">
-                            {t("MissingAccountingDate" as any)}
+                            {t("MissingAccountingDate")}
                           </span>
                         )}
                       </span>
@@ -217,26 +163,56 @@ export function ManualJournalTab() {
                     {draft.lines.map((line) => (
                       <TableRow key={`${line.accountId}-${line.debitMinor}-${line.creditMinor}-${line.description ?? ""}`}>
                         <TableCell className="py-1.5 text-sm">
-                          {accountsById.get(line.accountId as string)?.name ?? line.accountId}
+                          {(() => {
+                            const account = accountsById.get(line.accountId as string);
+                            const bank = line.bankAccountId ? banksById.get(line.bankAccountId as string) : undefined;
+                            return (
+                              <>
+                                <bdi dir="auto">{account ? localizedAccountName(account, locale) : line.accountId}</bdi>
+                                {bank ? (
+                                  <span className="block text-xs text-muted-foreground">
+                                    {t("ManualJournalBankOnDraft")}: <bdi dir="auto">{bank.name}</bdi>
+                                  </span>
+                                ) : null}
+                              </>
+                            );
+                          })()}
                         </TableCell>
-                        <TableCell className="py-1.5 text-sm text-right">
-                          {line.debitMinor > 0 ? formatCurrency(line.debitMinor / factor, scale) : ""}
+                        <TableCell className="py-1.5 text-sm text-end">
+                          {line.debitMinor > 0 ? draftMoney(line.debitMinor) : ""}
                         </TableCell>
-                        <TableCell className="py-1.5 text-sm text-right">
-                          {line.creditMinor > 0 ? formatCurrency(line.creditMinor / factor, scale) : ""}
+                        <TableCell className="py-1.5 text-sm text-end">
+                          {line.creditMinor > 0 ? draftMoney(line.creditMinor) : ""}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
 
+                {!resolved?.ok && (
+
+                  <p
+
+                    data-testid="manual-journal-draft-approve-blocked"
+
+                    role="status"
+
+                    className="mt-3 text-xs text-amber-600 dark:text-amber-400"
+
+                  >
+
+                    {lookupsPending ? t("ManualJournalDraftLookupLoading") : t("ManualJournalDraftCurrencyUnresolved")}
+
+                  </p>
+
+                )}
                 {isOwnDraft && (
                   <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">{t("SegregationOfDutiesNotice")}</p>
                 )}
 
                 {!hasDate && (
                   <p className="mt-3 text-xs text-rose-600 dark:text-rose-400 font-medium">
-                    {t("LegacyDraftNoDate" as any)}
+                    {t("LegacyDraftNoDate")}
                   </p>
                 )}
 
@@ -254,7 +230,7 @@ export function ManualJournalTab() {
                   <Button
                     data-testid="approve-draft-btn"
                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-                    disabled={isOwnDraft || busy || !hasDate}
+                    disabled={isOwnDraft || meUnknown || busy || !hasDate || !resolved?.ok}
                     onClick={() => handleApprove(draft._id)}
                   >
                     {busy ? (
@@ -280,183 +256,12 @@ export function ManualJournalTab() {
           <h2 className="text-lg font-semibold text-foreground">{t("PendingManualJournals")}</h2>
           <p className="text-sm text-muted-foreground">{t("ManualJournalDesc")}</p>
         </div>
-        <Dialog
-          open={dialogOpen}
-          onOpenChange={(open) => {
-            setDialogOpen(open);
-            if (!open) resetForm();
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button
-              data-testid="new-manual-journal-btn"
-              size="sm"
-              className="gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              {t("NewManualJournal")}
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{t("NewManualJournal")}</DialogTitle>
-              <DialogDescription>{t("ManualJournalDesc")}</DialogDescription>
-            </DialogHeader>
-
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="memo"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("ManualJournalMemo")}</FormLabel>
-                      <FormControl>
-                        <Textarea data-testid="manual-journal-memo" placeholder={t("ManualJournalMemoPlaceholder")} {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="accountingDate"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("AccountingDate")}</FormLabel>
-                      <FormControl>
-                        <Input data-testid="manual-journal-accounting-date" type="date" max={today} {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label>{t("JournalLines")}</Label>
-                    <Button
-                      data-testid="add-line-btn"
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="gap-1"
-                      onClick={() => append(emptyLine())}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {t("AddLine")}
-                    </Button>
-                  </div>
-
-                  {fields.map((field, index) => (
-                    <div key={field.id} className="grid grid-cols-12 gap-2 items-start">
-                      <div className="col-span-6">
-                        <FormField
-                          control={form.control}
-                          name={`lines.${index}.accountId`}
-                          render={({ field: f }) => (
-                            <FormItem>
-                              <FormControl>
-                                <SearchableSelect
-                                  dataTestId={`journal-line-account-${index}`}
-                                  value={f.value}
-                                  onValueChange={f.onChange}
-                                  options={accountOptions}
-                                  placeholder={t("SelectAccount")}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-                      <div className="col-span-3">
-                        <FormField
-                          control={form.control}
-                          name={`lines.${index}.side`}
-                          render={({ field: f }) => (
-                            <FormItem>
-                              <Select value={f.value} onValueChange={f.onChange}>
-                                <FormControl>
-                                  <SelectTrigger data-testid={`journal-line-side-${index}`}>
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                </FormControl>
-                                {/* Same explicit cap as OpeningBalanceCard rather
-                                    than relying on the shared SelectContent's
-                                    `--radix-select-content-available-height`,
-                                    which does not reliably bound a list inside a
-                                    dialog. Only two options today, so this is
-                                    defensive, not a fix for a live overflow. */}
-                                <SelectContent className="max-h-72">
-                                  <SelectItem value="DEBIT">{t("Debit")}</SelectItem>
-                                  <SelectItem value="CREDIT">{t("Credit")}</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <FormField
-                          control={form.control}
-                          name={`lines.${index}.amount`}
-                          render={({ field: f }) => (
-                            <FormItem>
-                              <FormControl>
-                                <Input data-testid={`journal-line-amount-${index}`} type="number" step={String(1 / factor)} min={0} {...f} />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-                      <div className="col-span-1 pt-1.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t("Remove" as any)}
-                          title={t("Remove" as any)}
-                          disabled={fields.length <= 2}
-                          onClick={() => remove(index)}
-                        >
-                          <Trash2 className="w-4 h-4 text-rose-500" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between rounded-lg bg-muted/50 border border-border p-3 text-sm flex-wrap gap-2">
-                  <span>
-                    {t("TotalDebits")}: <strong>{formatCurrency(totalDebits, scale)}</strong>
-                  </span>
-                  <span>
-                    {t("TotalCredits")}: <strong>{formatCurrency(totalCredits, scale)}</strong>
-                  </span>
-                  <Badge
-                    variant={balanced ? "default" : "destructive"}
-                    className={balanced ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/50" : ""}
-                  >
-                    {balanced ? t("JournalBalanced") : t("JournalOutOfBalance")}
-                  </Badge>
-                </div>
-
-                <DialogFooter>
-                  <Button data-testid="submit-manual-journal-btn" type="submit" disabled={isSubmitting || !balanced} className="gap-2">
-                    {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {t("SubmitForApproval")}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </Form>
-          </DialogContent>
-        </Dialog>
+        <ManualJournalCreateDialog />
       </div>
 
       {pendingSection}
+
+      <ManualJournalReversals currentUserId={me?._id} />
 
       <Dialog open={!!rejecting} onOpenChange={(open) => !open && setRejecting(null)}>
         <DialogContent>

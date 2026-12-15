@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-offers-a-foreign-currency-bank-and-scales-in-its-currency",
+  "fingerprint": "d60d840158425200566bb2512da3ca5f1982e77ae4dca230576c6597f836f6f7",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickForeignBankOnBankLine",
+      "input": {
+        "renderer": "jsdom",
+        "bank": "active-USD",
+        "orgCurrency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.bankOffered",
+      "value": true
+    },
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 700
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a USD bank is offered, sets the journal currency, and amounts are scaled in USD"
+  }
+}

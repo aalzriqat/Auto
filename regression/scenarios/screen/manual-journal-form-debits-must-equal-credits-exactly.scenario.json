@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-form-debits-must-equal-credits-exactly",
+  "fingerprint": "a4e73d2fb64c427f56cf20c11efd325602c2d8ecbfa443df8108229e27e16f28",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterUnequalSides",
+      "input": {
+        "renderer": "jsdom",
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.submitDisabledWhenDebitsHigher",
+      "value": true
+    },
+    {
+      "observable": "step1.submitDisabledWhenCreditsHigher",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "debits larger than credits are out of balance and cannot be submitted"
+  }
+}

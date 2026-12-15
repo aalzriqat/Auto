@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-form-currency-rule-equals-the-server-currency-rule",
+  "fingerprint": "2fbb7793f1c7438d56f539b2f3502a949b29893816226b247d133033fed09d1a",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournal.resolveCurrencyOnClientAndServer",
+      "input": {
+        "renderer": "convex-test",
+        "case": "restriction-bank-mix"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.clientCurrencyEqualsServerCurrency",
+      "value": true
+    },
+    {
+      "observable": "step1.clientRefusesWhatServerRefuses",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/manualJournalCurrencyParity.scrum1057.test.ts",
+    "testName": "a USD bank with a JOD-restricted account is refused by both"
+  }
+}

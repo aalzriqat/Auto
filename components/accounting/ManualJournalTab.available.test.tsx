@@ -34,6 +34,10 @@ vi.mock("@/components/providers/LanguageProvider", () => ({
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ code: "JOD" }) }));
 vi.mock("@/hooks/useCurrencyFormatter", () => ({
   useCurrencyFormatter: () => (n: number) => String(n),
+  useCurrencyFormatterInCurrency: () => (n: number, currency: string, digits = 0) => `${currency} ${n.toFixed(digits)}`,
+}));
+vi.mock("@/hooks/use-permissions", () => ({
+  usePermissions: () => ({ isOwner: false, isLoading: false, canManageFinance: true, hasPermission: () => true, hasAllPermissions: () => true }),
 }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("convex/react", async () => {
@@ -43,6 +47,7 @@ vi.mock("convex/react", async () => {
       if (args === "skip") return undefined;
       const name = getFunctionName(reference);
       if (name === "users:getMe") return { _id: "user_me" };
+      if (name === "manualJournalCurrency:getManualJournalOrgCurrency") return "JOD";
       if (name === "chartOfAccounts:list") {
         return [
           { _id: "acc_a", name: "Account A", code: "1", allowManualPosting: true },

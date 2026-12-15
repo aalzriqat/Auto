@@ -1,0 +1,60 @@
+{
+  "id": "manual-journal-form-a-bank-line-must-name-its-bank-and-sends-it",
+  "fingerprint": "0633e57a1eab2e2053a830d304f912be6253d7dde9ce1164d6b8d56b7ce1f2fe",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.submitBankLineWithoutBank",
+      "input": {
+        "renderer": "jsdom",
+        "balanced": true
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickBankAndSubmit",
+      "input": {
+        "renderer": "jsdom",
+        "bank": "active-JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.requestsSent",
+      "value": 0
+    },
+    {
+      "observable": "step2.requestsSent",
+      "value": 1
+    },
+    {
+      "observable": "step2.bankAccountIdOnBankLineOnly",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "a bank line without a bank is not sent; with a bank it sends bankAccountId on that line only"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "manual-journal-reversal-the-requester-cannot-approve-their-own-request-on-screen",
+  "fingerprint": "a1ab84199655549f785a4bf50e67a23a03146dc4469aeb56f67b246a7fc8f28b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.showPendingReversal",
+      "input": {
+        "renderer": "jsdom",
+        "requestedBy": "current-user"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "approve.disabled",
+      "value": true
+    },
+    {
+      "observable": "ownRequestNoticeShown",
+      "value": true
+    },
+    {
+      "observable": "dismiss.disabled",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "the requester cannot approve their own request, and sees why"
+  }
+}

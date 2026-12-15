@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-form-parses-amounts-exactly-in-minor-units",
+  "fingerprint": "d07bfd78f197ee4d94bc42dde7db49545e1192331c80bb373ed3a877e733568e",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.submitLargeUsdAmount",
+      "input": {
+        "renderer": "jsdom",
+        "amount": "90071992547409.90",
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 9007199254740990
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "USD 90071992547409.90 is sent as 9007199254740990 minor units"
+  }
+}

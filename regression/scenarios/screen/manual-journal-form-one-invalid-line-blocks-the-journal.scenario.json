@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-form-one-invalid-line-blocks-the-journal",
+  "fingerprint": "2bb527d384a93ba4eab27b984b070dae0c0f283b9fd34f864bfa93560105e11a",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.addThirdLineWithInvalidAmount",
+      "input": {
+        "renderer": "jsdom",
+        "amount": "comma-in-amount"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.submitDisabled",
+      "value": true
+    },
+    {
+      "observable": "step1.requestsSent",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a balanced pair plus a third line with an invalid amount: submit is disabled and nothing is sent"
+  }
+}

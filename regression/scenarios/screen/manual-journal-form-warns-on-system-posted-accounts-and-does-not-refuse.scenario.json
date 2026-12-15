@@ -1,0 +1,58 @@
+{
+  "id": "manual-journal-form-warns-on-system-posted-accounts-and-does-not-refuse",
+  "fingerprint": "bd7b1992db95ce088d96a56c21714c7aa81562fecd27efbd43ead015d23115ae",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part4-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickAccount",
+      "input": {
+        "renderer": "jsdom",
+        "allowManualPosting": false,
+        "line": 1
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.pickAccount",
+      "input": {
+        "renderer": "jsdom",
+        "allowManualPosting": true,
+        "line": 2
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "line1.warningShown",
+      "value": true
+    },
+    {
+      "observable": "line2.warningShown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.d8.test.tsx",
+    "testName": "an account that is not for manual posting shows a warning and does not block the line"
+  }
+}
