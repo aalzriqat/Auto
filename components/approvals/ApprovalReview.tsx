@@ -37,7 +37,7 @@ export function Terms({ q, item }: Props) {
       n == null ? "—" : formatMoneyDisplay(n, r.currency || code, locale);
     facts.push(
       ["ApprovalListPrice", money(r.listPrice)],
-      ["ApprovalSalePrice", money(r.salePrice)],
+      ["InboxRequestedPrice", money(r.salePrice)],
       ["InboxMin", money(r.minimumProfit)],
       ["InboxUplift", money(r.requestedProfit)],
     );

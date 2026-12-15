@@ -1,5 +1,6 @@
 import { defineBilingualMessages } from "../../defineBilingualMessages";
 export const inboxMessages = defineBilingualMessages({
+  InboxRequestedPrice: ["Requested price", "السعر المطلوب"],
   InboxTerms: ["Terms", "الشروط"],
   InboxReviewFailed: ["Couldn’t load the review.", "تعذر تحميل المراجعة."],
   Inboxprofit: ["Price exception", "استثناء سعر"],

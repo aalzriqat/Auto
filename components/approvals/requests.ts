@@ -115,7 +115,7 @@ export const valueLabel = (item: Item) =>
   item.kind === "profit"
     ? item.row.salePrice == null
       ? "InboxUplift"
-      : "ApprovalSalePrice"
+      : "InboxRequestedPrice"
     : item.kind === "balance"
       ? "CashBalanceBalance"
       : "Inbox" + item.kind;

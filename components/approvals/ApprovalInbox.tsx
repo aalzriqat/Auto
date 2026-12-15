@@ -1,4 +1,5 @@
 "use client";
+import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import { useState, useEffect } from "react";
 import {
   Inbox as Tray,
@@ -63,7 +64,7 @@ function RequestRow({
   return (
     <li
       data-testid={rowIds[item.kind]}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 text-sm xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)_7rem] xl:gap-4"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 text-sm xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1.48fr)_7rem] xl:gap-4"
     >
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <IconTile icon={icons[item.kind]} color={colors[item.kind]} />
@@ -109,16 +110,28 @@ function RequestRow({
           {dateText(when, locale)}
         </p>
       </div>
-      <div className="text-end max-xl:col-start-2 max-xl:row-start-1 xl:text-start">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-end max-xl:col-start-2 max-xl:row-start-1 max-xl:flex-col xl:text-start">
+        {item.kind === "profit" && item.row.listPrice != null && (
+          <div className="text-muted-foreground">
+            <p className="text-xs">{t("ApprovalListPrice")}</p>
+            <bdi dir="ltr" className="tabular-nums">
+              {formatMoneyDisplay(
+                item.row.listPrice,
+                item.row.currency || code,
+                locale,
+              )}
+            </bdi>
+          </div>
+        )}
         {amount && (
-          <>
+          <div>
             <p className="text-xs text-muted-foreground">
               {t(valueLabel(item))}
             </p>
             <bdi dir="ltr" className="font-bold tabular-nums">
               {amount}
             </bdi>
-          </>
+          </div>
         )}
       </div>
       {restricted ? (
@@ -381,7 +394,7 @@ export function ApprovalInbox(access: Access) {
           {items.length > 0 && (
             <div
               aria-hidden
-              className="mt-3 hidden grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)_7rem] gap-4 border-t py-2 text-xs font-semibold text-muted-foreground xl:grid"
+              className="mt-3 hidden grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1.48fr)_7rem] gap-4 border-t py-2 text-xs font-semibold text-muted-foreground xl:grid"
             >
               <span>{t("InboxType")}</span>
               <span>
