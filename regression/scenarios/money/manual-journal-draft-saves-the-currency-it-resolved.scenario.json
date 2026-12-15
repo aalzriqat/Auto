@@ -1,0 +1,43 @@
+{
+  "id": "manual-journal-draft-saves-the-currency-it-resolved",
+  "fingerprint": "3365336fb769b17ecd180608227c58d3a56f8a9d8af5fc12abc6fcc2a81ef6a0",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "draft.currency",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 1: an organization in USD saves the draft in USD (and an older client with no expectedCurrency still saves)"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

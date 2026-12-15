@@ -1,0 +1,58 @@
+{
+  "id": "manual-journal-approval-refuses-a-finance-member-of-another-organization",
+  "fingerprint": "1e2ef1adb627c41234019fc974a7cce513eda6d6253385f31cca864fd6aa89a7",
+  "domain": "tenancy",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "B"
+      },
+      "action": "financialAudit.approveManualJournal",
+      "input": {
+        "orgId": "A",
+        "draft": "step1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "UNAUTHORIZED"
+    },
+    {
+      "observable": "step2.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "PIN 14: a finance member of another organization cannot approve this organization's draft"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

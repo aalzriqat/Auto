@@ -1,0 +1,72 @@
+{
+  "id": "manual-journal-approval-refuses-after-the-organization-currency-changed",
+  "fingerprint": "6d7fafdbb08a3cfbba698bfc1812a6c64c226d5909eda829462ad150ea92e22c",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD",
+        "amountMinor": 12500
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.setCurrencyDirectlyInTheDatabase",
+      "input": {
+        "currency": "USD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "financialAudit.approveManualJournal",
+      "input": {
+        "draft": "step1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "MANUAL_JOURNAL_CURRENCY_CHANGED"
+    },
+    {
+      "observable": "draft.status",
+      "value": "PENDING_APPROVAL"
+    },
+    {
+      "observable": "step3.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 3: the org currency switched JOD to USD after a 12.500 JOD draft is refused, nothing is written"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

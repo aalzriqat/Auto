@@ -1,0 +1,91 @@
+{
+  "id": "manual-journal-reversal-keeps-the-posted-currency-after-a-restriction-change",
+  "fingerprint": "e0f35a4f1822c90b0974142a1308b67e7c6b10cbe4ba550cd3f1844a9c05700b",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "accountRestriction": "USD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "financialAudit.approveManualJournal",
+      "input": {
+        "draft": "step1"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "chartOfAccounts.update",
+      "input": {
+        "currencyRestriction": "AED"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalReversal.requestManualJournalReversal",
+      "input": {
+        "journal": "step2"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "manualJournalReversal.approveManualJournalReversal",
+      "input": {
+        "request": "step4"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "mirror.currency",
+      "value": "USD"
+    },
+    {
+      "observable": "mirror.lineScale",
+      "value": 2
+    },
+    {
+      "observable": "mirror.sides",
+      "value": "swapped"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "PIN 15: after the restriction changes, the mirror carries the original currency, scale and swapped amounts"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

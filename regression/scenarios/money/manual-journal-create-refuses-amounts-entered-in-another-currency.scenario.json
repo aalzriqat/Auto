@@ -1,0 +1,48 @@
+{
+  "id": "manual-journal-create-refuses-amounts-entered-in-another-currency",
+  "fingerprint": "2dbf5b805418fadbd3b0a4fa8a96c3a550303e997e67ab604b4707f723fd9c0d",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "accountRestriction": "USD",
+        "expectedCurrency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED"
+    },
+    {
+      "observable": "step1.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 17: expectedCurrency that differs from the resolved currency is refused before any write"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

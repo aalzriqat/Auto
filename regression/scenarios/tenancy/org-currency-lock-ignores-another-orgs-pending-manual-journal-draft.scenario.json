@@ -1,0 +1,51 @@
+{
+  "id": "org-currency-lock-ignores-another-orgs-pending-manual-journal-draft",
+  "fingerprint": "8b61352ba51c5a8d863182a7e4f125ba8e0a736ae758b036efedc76dfb8ad2e2",
+  "domain": "tenancy",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "B"
+      },
+      "action": "draftPendingInAnotherOrganization",
+      "input": {
+        "currency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.upsert",
+      "input": {
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.currency",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 22b: another organization's pending draft does not lock this organization"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

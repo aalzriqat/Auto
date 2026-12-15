@@ -1,0 +1,57 @@
+{
+  "id": "organization-currency-change-is-refused-while-a-manual-journal-draft-is-pending",
+  "fingerprint": "8e1736f538da3c4a05fa240435ea3658dc8979897031cab40f002570ad83aeb4",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.upsert",
+      "input": {
+        "currency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT"
+    },
+    {
+      "observable": "step2.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 22: a pending draft refuses the change with its own code, and a rejected draft no longer does"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}
