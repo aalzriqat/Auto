@@ -1,3 +1,4 @@
+import {leadDate} from "./leadDates";
 import {
   Phone,
   Mail,
@@ -174,16 +175,14 @@ export function LeadRow({ lead, q }: Props) {
           className={
             stale ? "font-semibold text-amber-800 dark:text-amber-200" : ""
           }
-          title={interpolate(t("LeadDaysOld"), {
-            count: q.getLeadAgeDays(lead),
-          })}
+          title={t("LeadCreatedLabel")+" · "+leadDate(lead._creationTime,q.locale)}
         >
-          <span className="sr-only">{t("LeadLastActivity")} </span>
+          <span>{t("LeadLastActivity")} · </span>
           {age
             ? interpolate(t(stale ? "LeadStaleDays" : "LeadDaysAgo"), {
                 count: age,
               })
-            : t("LeadLastDay")}
+            : leadDate(lead.updatedAt??lead._creationTime,q.locale,true)}
         </span>
       </div>
       <div className="space-y-1">

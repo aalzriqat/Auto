@@ -1,6 +1,10 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadCreatedLabel: ["Created", "تاريخ الإنشاء"],
+  LeadManualContact: ["Last contacted via social", "آخر تواصل عبر المنصات"],
+  LeadNoContact: ["No contact yet", "لم يتم التواصل بعد"],
+  LeadNoReplyRecord: ["No reply recorded", "لا يوجد رد مسجل"],
   LeadReplyNext: ["Reply to the latest unanswered message", "الرد على أحدث رسالة بلا إجابة"],
   LeadTaskNext: ["Next task", "المهمة التالية"],
   LeadReviewMessages: ["Review unanswered messages", "مراجعة الرسائل دون رد"],

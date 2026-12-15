@@ -1,5 +1,6 @@
 "use client";
 
+import { leadDate } from "./leadDates";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
@@ -86,7 +87,6 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const router = useRouter();
   const { activeOrgId } = useOrg();
   const { t, locale } = useLanguage();
-  const localeCode = locale === "ar" ? "ar-JO" : "en-US";
   const { hasPermission } = usePermissions();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [chat, setChat] = useState(false);
@@ -158,13 +158,12 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   }
 
   const social = isSocial(lead.source);
-  const date = (ts: number) =>
-    new Date(ts).toLocaleDateString(locale === "ar" ? "ar-JO" : "en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      numberingSystem: "latn",
-    });
+  const lastReply = messages?.messages?.reduce(
+    (latest, message) => Math.max(latest, message.manualRepliedAt ?? 0),
+    0,
+  );
+  const partialHistory =
+    (messages?.total ?? 0) > (messages?.messages?.length ?? 0);
   return (
     <div className="mx-auto max-w-[1400px] space-y-3 pb-8 [overflow-wrap:anywhere] sm:space-y-4">
       <header className="flex flex-wrap items-center gap-2">
@@ -296,8 +295,25 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                 lead.assignedUser?.email ||
                 t("NoAssigned"),
             ],
-            [t("CreatedAt"), date(lead._creationTime)],
-            [t("LeadLastActivity"), date(lead.updatedAt ?? lead._creationTime)],
+            [t("LeadCreatedLabel"), leadDate(lead._creationTime, locale)],
+            [
+              t("LeadLastActivity"),
+              leadDate(lead.updatedAt ?? lead._creationTime, locale, true),
+            ],
+            ...(social && messages
+              ? [
+                  [
+                    t("LeadManualContact"),
+                    lastReply
+                      ? leadDate(lastReply, locale, true)
+                      : t(
+                          partialHistory
+                            ? "LeadNoReplyRecord"
+                            : "LeadNoContact",
+                        ),
+                  ],
+                ]
+              : []),
           ].map(([label, value]) => (
             <div key={label} className="flex gap-2">
               <dt>{label}</dt>
@@ -317,12 +333,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                   nextTask.dueDate < currentTime ? "text-destructive" : ""
                 }
               >
-                {new Date(nextTask.dueDate).toLocaleString(localeCode, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  hour12: false,
-                  numberingSystem: "latn",
-                })}
+                {leadDate(nextTask.dueDate, locale, true)}
               </span>
             </p>
             <p className="font-semibold">{nextTask.title}</p>
@@ -423,9 +434,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                               </div>
                               <p className="mt-1 text-xs text-muted-foreground">
                                 {interpolate(t("DueDateLine"), {
-                                  date: new Date(task.dueDate).toLocaleString(
-                                    localeCode,
-                                  ),
+                                  date: leadDate(task.dueDate, locale, true),
                                   assignee:
                                     task.assignedUserName || t("NoAssigned"),
                                 })}
@@ -472,10 +481,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                               ) : (
                                 "—"
                               )}{" "}
-                              ·{" "}
-                              {new Date(quote.createdAt).toLocaleDateString(
-                                localeCode,
-                              )}
+                              · {leadDate(quote.createdAt, locale)}
                             </p>
                           </div>
                         ))}

@@ -1,3 +1,4 @@
+import {leadDate} from "./leadDates";
 import { Trash2 } from "lucide-react";
 import { ActionDialog } from "@/components/ui/ActionDialog";
 import { Button } from "@/components/ui/button";
@@ -77,9 +78,7 @@ export function LeadDialogs({ q }: { q: LeadQueue }) {
             "Unknown Vehicle"
           }
           estimatedPrice={printingLead.vehiclePrice}
-          dateStr={new Date().toLocaleDateString(
-            locale === "ar" ? "ar-JO" : "en-US",
-          )}
+          dateStr={leadDate(new Date().getTime(),locale)}
           orgBranding={{
             name: orgSettings?.dealershipName,
             legalName: orgSettings?.legalCompanyName,

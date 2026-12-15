@@ -1,5 +1,6 @@
 "use client";
 
+import {leadDate} from "./leadDates";
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { Bot, PlusCircle, ArrowRightLeft, UserCheck, UserMinus, Pencil, Trash2, RotateCcw, MessageSquare, Loader2 } from "lucide-react";
@@ -93,14 +94,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
     }
   };
 
-  const formatTimestamp = (ts: number) =>
-    new Date(ts).toLocaleString(locale === "ar" ? "ar" : "en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+  const formatTimestamp = (ts:number)=>leadDate(ts,locale,true);
 
   // Stage is stored as a raw key ("NEGOTIATION"); every other field was already
   // rendered to a display string when the row was written.

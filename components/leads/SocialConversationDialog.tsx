@@ -1,5 +1,6 @@
 "use client";
 
+import {leadDate} from "./leadDates";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useAction, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -365,7 +366,7 @@ export function SocialConversationDialog({
                   >
                     {msg.text && <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{msg.text}</p>}
                     <p className={`text-xs ${msg.direction === "out" ? "opacity-70" : "text-muted-foreground"}`}>
-                      {new Date(msg.timestamp).toLocaleString(locale==="ar"?"ar-JO":"en-GB",{dateStyle:"medium",timeStyle:"short",numberingSystem:"latn"})}
+                      {leadDate(msg.timestamp,locale,true)}
                     </p>
                   </div>
                 </div>
@@ -420,7 +421,7 @@ export function SocialConversationDialog({
                         </div>
                         <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.text}</p>
                         <p className="text-xs text-muted-foreground">
-                          {new Date(event._creationTime).toLocaleString(locale==="ar"?"ar-JO":"en-GB",{dateStyle:"medium",timeStyle:"short",numberingSystem:"latn"})}
+                          {leadDate(event._creationTime,locale,true)}
                         </p>
                       </div>
                     </div>
@@ -433,7 +434,7 @@ export function SocialConversationDialog({
                           <span className="text-xs opacity-80 font-medium">{t("AutoReply")}</span>
                           <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.autoReplyText}</p>
                           <p className="text-xs opacity-70">
-                            {new Date(event.autoRepliedAt ?? 0).toLocaleString(locale==="ar"?"ar-JO":"en-GB",{dateStyle:"medium",timeStyle:"short",numberingSystem:"latn"})}
+                            {leadDate(event.autoRepliedAt,locale,true)}
                           </p>
                         </div>
                       </div>
@@ -448,7 +449,7 @@ export function SocialConversationDialog({
                           </span>
                           <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.manualReplyText}</p>
                           <p className="text-xs opacity-70">
-                            {new Date(event.manualRepliedAt ?? 0).toLocaleString(locale==="ar"?"ar-JO":"en-GB",{dateStyle:"medium",timeStyle:"short",numberingSystem:"latn"})}
+                            {leadDate(event.manualRepliedAt,locale,true)}
                           </p>
                         </div>
                       </div>

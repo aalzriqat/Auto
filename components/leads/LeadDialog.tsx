@@ -1,5 +1,6 @@
 "use client";
 
+import {leadDate} from "./leadDates";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -406,9 +407,7 @@ export function LeadDialog({
                 maximumFractionDigits: 20,
               })}{" "}
               {t("JOD")} {t("OnDate") || "on"}{" "}
-              {new Date(linkedSale.saleDate).toLocaleDateString(
-                locale === "ar" ? "ar" : "en-US",
-              )}
+              {leadDate(linkedSale.saleDate,locale)}
             </div>
           )}
           {activeOrgId && lead && (

@@ -1,5 +1,6 @@
 "use client";
 
+import {leadDate} from "./leadDates";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -70,13 +71,7 @@ export function CustomerMessageList({
       );
   const hiddenCount = data.total - shown.length;
 
-  const formatTimestamp = (ts: number) =>
-    new Date(ts).toLocaleString(locale === "ar" ? "ar" : "en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+  const formatTimestamp = (ts:number)=>leadDate(ts,locale,true);
 
   return (
     <div className="rounded-xl border bg-muted/20">
