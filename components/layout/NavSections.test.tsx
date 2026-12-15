@@ -289,6 +289,29 @@ describe("Arabic", () => {
 });
 
 describe("plan card", () => {
+  test.each([
+    ["en", "Manage plan & billing"],
+    ["ar", "إدارة الخطة والفوترة"],
+  ])("shows the management cue and finds it by name in %s", (locale, label) => {
+    stubStorage({ "autoflow-locale": locale });
+    mount(
+      <>
+        {ownerNav()}
+        <PlanCard permissions={[]} isOwner density="desktop" />
+      </>,
+    );
+    expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(
+      "/org-a/settings/billing",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: label },
+    });
+    expect(
+      within(screen.getByRole("navigation"))
+        .getByRole("link")
+        .getAttribute("href"),
+    ).toBe("/org-a/settings/billing");
+  });
   test("links the owner to Billing", () => {
     mount(
       <PlanCard

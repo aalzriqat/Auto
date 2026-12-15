@@ -477,16 +477,18 @@ export function PlanCard({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-white hover:bg-white/10",
+          "flex items-center gap-2 rounded-lg px-2 py-3 text-white hover:bg-white/10",
           density === "drawer" && "min-h-11",
           FOCUS_RING,
           active && "ring-1 ring-inset ring-teal-300 bg-indigo-500/30",
         )}
       >
         <CreditCard size={19} className="shrink-0 text-teal-200" aria-hidden />
-        <span className="flex-1 text-sm font-medium">{t(billing.name)}</span>
+        <span className="flex-1 text-[13px] font-medium">
+          {t("BillingManagePlan")}
+        </span>
         {subscription?.planDetails && (
-          <span className="max-w-24 truncate rounded-md bg-teal-300/10 px-2 py-1 text-xs text-teal-200">
+          <span className="max-w-16 truncate rounded-md bg-teal-300/10 px-2 py-1 text-xs text-teal-200">
             {isRtl
               ? subscription.planDetails.nameAr
               : subscription.planDetails.name}

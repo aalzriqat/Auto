@@ -16,9 +16,13 @@ function matches(items: NavItem[], term: string) {
   const partial: NavItem[] = [];
   for (const item of items) {
     const key = item.name as TranslationKey;
-    const names = [dictionaries.en[key], dictionaries.ar[key]]
-      .filter(Boolean)
-      .map(normalize);
+    const labels = [dictionaries.en[key], dictionaries.ar[key]];
+    if (item.name === "Billing")
+      labels.push(
+        dictionaries.en.BillingManagePlan,
+        dictionaries.ar.BillingManagePlan,
+      );
+    const names = labels.filter(Boolean).map(normalize);
     if (names.includes(term)) exact.push(item);
     else if (names.some((name) => name.includes(term))) partial.push(item);
   }
