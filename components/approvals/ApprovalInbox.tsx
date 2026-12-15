@@ -529,6 +529,20 @@ export function ApprovalInbox(access: Access) {
                         : "InboxNone",
                 )}
               </h3>
+              {isPending && !applied && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t("InboxCaughtUp")}
+                  </p>
+                  <ul className="flex max-w-xl flex-wrap justify-center gap-2 text-xs">
+                    {q.enabled.map((k) => (
+                      <li key={k} className="rounded-full bg-muted px-3 py-1.5">
+                        {t("Inbox" + k)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </div>
           )}
           {isPending &&

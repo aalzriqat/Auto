@@ -48,6 +48,10 @@ export const inboxMessages = defineBilingualMessages({
     "الأعداد والترتيب للطلبات المحمّلة فقط.",
   ],
   InboxClear: ["Clear filters", "مسح الفلاتر"],
+  InboxCaughtUp: [
+    "You’re all caught up. New requests will appear here.",
+    "راجعت كل الطلبات. ستظهر الطلبات الجديدة هنا.",
+  ],
   InboxNone: ["No matching requests", "لا توجد طلبات مطابقة"],
   InboxNoHistory: [
     "No decisions in this session",
