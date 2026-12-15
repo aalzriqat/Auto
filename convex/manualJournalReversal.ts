@@ -4,7 +4,6 @@ import type { MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { reverseAccountingEvent } from "./accounting/reversals";
 import { manualJournalReversalKey, requireNoStatementMatch, requireReversalNotAlreadyPosted } from "./accounting/manualJournalReversalGuard";
-import { assertManualJournalsEnabled } from "./utils/manualJournalContainment";
 import { requireManualJournalDoor } from "./utils/manualJournalDoorGuard";
 import { MANUAL_JOURNAL_EVENT } from "./utils/manualJournalPayload";
 import { auditLog } from "./utils/financialAuditWriter";
@@ -71,8 +70,6 @@ export const requestManualJournalReversal = mutation({
   returns: requestResult,
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    // SCRUM-795: off for the pilot, like create and approve. After authentication, before any read or write.
-    assertManualJournalsEnabled();
     await requireManualJournalDoor(ctx, args.orgId, membership);
     const reason = trimmed(args.reason, REASON_MAX, "A reason of 1 to 500 characters is required to reverse a manual journal.");
     const key = trimmed(args.idempotencyKey, KEY_MAX, "An idempotency key is required.");
@@ -121,7 +118,6 @@ export const approveManualJournalReversal = mutation({
   returns: approveResult,
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    assertManualJournalsEnabled();
     await requireManualJournalDoor(ctx, args.orgId, membership);
     const request: Request = await requireOwnedRow(ctx, args.orgId, "manualJournalReversalRequests", args.requestId, "Reversal request not found in this organization.");
     // Hardcoded, like approveManualJournal: a manual journal is the unrestricted GL posting, so the second person cannot be waived.
@@ -157,7 +153,6 @@ export const dismissManualJournalReversal = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    assertManualJournalsEnabled();
     await requireManualJournalDoor(ctx, args.orgId, membership);
     const request = await requireOwnedRow(ctx, args.orgId, "manualJournalReversalRequests", args.requestId, "Reversal request not found in this organization.");
     if (request.status !== "PENDING") throw new ConvexError("This reversal request has already been resolved.");

@@ -12,7 +12,6 @@ import type { Id } from "./_generated/dataModel";
 import { MutationCtx } from "./_generated/server";
 import { requireTenantAuth } from "./utils/tenancy";
 import { PERMISSIONS } from "./utils/permissions";
-import { assertManualJournalsEnabled } from "./utils/manualJournalContainment";
 import { postAccountingEvent } from "./accounting/postingEngine";
 import { MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayloadOf } from "./utils/manualJournalPayload";
 import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "./utils/manualJournalValidation";
@@ -199,8 +198,6 @@ export const createManualJournal = mutation({
   },
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    // SCRUM-795: off for the pilot. After authentication, before any read or write.
-    assertManualJournalsEnabled();
     await requireManualJournalDoor(ctx, args.orgId, membership);
     requireManualJournalMemo(args.memo);
 
@@ -291,8 +288,6 @@ export const approveManualJournal = mutation({
   },
   handler: async (ctx, args) => {
     const { user, membership } = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_FINANCE]);
-    // SCRUM-795: off for the pilot. After authentication, before any read or write.
-    assertManualJournalsEnabled();
     await requireManualJournalDoor(ctx, args.orgId, membership);
 
     const draft = await ctx.db.get(args.draftId);

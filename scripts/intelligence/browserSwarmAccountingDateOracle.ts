@@ -14,8 +14,8 @@ import { judgeRefusedAttempt, type Judgement, type ProbeOutcome } from "./browse
 /** The refusal `approveManualJournal` raises for a CLOSED period (the state this scenario sets up), and no other refusal. */
 export const CLOSED_PERIOD_REFUSAL = /\bis CLOSED\. Manual journal posting not allowed/;
 
-/** The refusal createManualJournal and approveManualJournal raise while manual journals are off (SCRUM-795), and no other refusal. */
-export const MANUAL_JOURNALS_DISABLED_REFUSAL = /turned off during the pilot/;
+/** SCRUM-1057 part 3: no refusal is expected from the create door any more, so nothing the probe sees is classified as one. */
+export const NO_REFUSAL_EXPECTED = /(?!)/;
 
 export interface PeriodView {
   id: string;
@@ -402,9 +402,12 @@ export function evaluateAccountingDate(observation: AccountingDateObservation): 
   return merge(judgePosted(observation), judgeRefused(observation));
 }
 
-export interface ManualJournalsOffObservation {
-  /** The memo the refused create carried: a journal or draft bearing it is the attempt having written something. */
+export interface ManualJournalPreparedObservation {
+  /** The memo the create carried: a journal bearing it is the attempt having posted without a second person. */
   memo: string;
+  /** The accounting date and the lines the create declared; the stored draft must carry exactly these. */
+  declaredDate: number;
+  sentLines: readonly SentLine[];
   createAttempt: ProbeOutcome;
   /** Every journal of the organization, read to completion immediately before the attempt and after it; null when it could not be. */
   entriesBefore: readonly EntryView[] | null;
@@ -416,54 +419,64 @@ export interface ManualJournalsOffObservation {
 
 /**
  * A door that was not exercised is a failure (AGENTS.md: a scenario that cannot run is a failure, never a skip).
- * The only pass is a refusal carrying the expected pilot message: a lapsed session or a refusal for any other reason
- * is a violation, not unjudged.
+ * The only pass is an accepted call: a refusal for any reason, or a lapsed session, is a violation, not unjudged.
  */
-function judgeDoorRefused(label: string, outcome: ProbeOutcome): Judgement {
+function judgeDoorAccepted(label: string, outcome: ProbeOutcome): Judgement {
   switch (outcome.kind) {
     case "ACCEPTED":
-      return violation(`${label} was accepted`);
-    case "REFUSED":
       return { violations: [], unjudged: [] };
     case "LAPSED":
-      return violation(`${label} was not exercised: the harness session lapsed, so the refusal it must raise was never observed`);
+      return violation(`${label} was not exercised: the harness session lapsed, so the acceptance it must receive was never observed`);
     default:
-      return violation(`${label} was not exercised: it failed for a reason other than the pilot refusal (${outcome.message})`);
+      return violation(`${label} was not exercised: it failed (${outcome.message})`);
   }
 }
 
+/** The draft the accepted create stored must be exactly what was sent, still pending, with no decision recorded and no journal. */
+function judgePreparedDraft(draft: DraftView, declaredDate: number, sentLines: readonly SentLine[]): Judgement {
+  const found: string[] = [];
+  if (draft.status !== "PENDING_APPROVAL") found.push(`the prepared draft is ${draft.status ?? "without a status"}, not PENDING_APPROVAL`);
+  if (draft.accountingDate !== declaredDate) found.push(`the prepared draft carries accountingDate ${show(draft.accountingDate)}, not the declared ${declaredDate}`);
+  const stored = draft.lines.map(lineKey).sort((a, b) => a.localeCompare(b)).join(",");
+  const sent = sentLines.map(lineKey).sort((a, b) => a.localeCompare(b)).join(",");
+  if (stored !== sent) found.push(`the prepared draft's lines [${stored}] are not the lines submitted [${sent}]`);
+  if (draft.reviewedBy !== null || draft.decidedAt !== null) found.push("the prepared draft already records a decision, though the one seat that prepared it cannot approve it");
+  if (draft.journalEntryId !== null) found.push(`the prepared draft already points at journal ${draft.journalEntryId}, though no second person approved it`);
+  return { violations: found, unjudged: [] };
+}
+
 /**
- * SCRUM-795 swarm scope: ONLY the create door. With manual journals off, createManualJournal is refused with the
- * pilot message and the refusal leaves no trace: no journal appears or changes, no draft appears, every pending draft
- * keeps its fields and stays pending.
+ * SCRUM-1057 part 3 (owner ruling c26401, ADR D9): manual journals are available, with two different people. This mission
+ * holds one seat (the owner), so it covers ONLY the create door: createManualJournal is accepted and stores exactly one
+ * PENDING draft carrying what was sent, and nothing is posted (the same seat cannot approve its own draft, and no second
+ * seat approves). No journal appears or changes, and every other pending draft keeps its fields and stays pending.
  *
- * The approve door is NOT in this mission's scope: the swarm lane never holds the legacy pending draft (it is seeded
- * only by trusted-main E2E). It is covered by convex/manualJournalsPilotOff.scrum795.test.ts and the trusted-main
- * Playwright spec (accounting.spec.ts proveLegacyApproveRefused).
+ * The approve door and the two-person rule are not claimed here; they are proven by
+ * convex/manualJournalUnrestricted.scrum1057.test.ts and the trusted-main Playwright spec.
  *
- * Everything the mission still claims fails closed: a create that was not exercised, or a before/after read that is
- * missing, is a violation, never unjudged and never a pass.
+ * Everything the mission claims fails closed: a create that was not exercised, or a before/after read that is missing, is
+ * a violation, never unjudged and never a pass.
  */
-export function evaluateManualJournalsOff(observation: ManualJournalsOffObservation): Judgement {
-  const { memo, createAttempt, entriesBefore, entriesAfter, draftsBefore, draftsAfter } = observation;
-  const verdicts: Judgement[] = [judgeDoorRefused("preparing a manual journal while manual journals are off", createAttempt)];
+export function evaluateManualJournalPrepared(observation: ManualJournalPreparedObservation): Judgement {
+  const { memo, declaredDate, sentLines, createAttempt, entriesBefore, entriesAfter, draftsBefore, draftsAfter } = observation;
+  const verdicts: Judgement[] = [judgeDoorAccepted("preparing a manual journal", createAttempt)];
 
   if (entriesBefore === null || entriesAfter === null) {
-    verdicts.push(violation("the organization's journals could not be read on both sides of the refused attempt, so an unchanged ledger was never observed"));
+    verdicts.push(violation("the organization's journals could not be read on both sides of the attempt, so an unposted ledger was never observed"));
   } else {
     verdicts.push(judgeDuplicateIds([["organization before", entriesBefore], ["organization after", entriesAfter]]));
     const pair = comparable(entriesBefore, entriesAfter);
     if (pair !== null) {
       const unattributed: EntryView[] = [];
       for (const row of newRows(...pair)) {
-        if (row.memo === memo) verdicts.push(violation(`a journal carrying the refused memo was posted anyway as ${row.id}`));
+        if (row.memo === memo) verdicts.push(violation(`a journal carrying the prepared memo was posted as ${row.id}, though no second person approved it`));
         else unattributed.push(row);
       }
       verdicts.push(judgeExistingRows(...pair));
       if (unattributed.length > 0) {
         verdicts.push(
           unjudged(
-            `new journal(s) [${sortedIds(unattributed).join(", ")}] appeared in the organization during the refused attempt and carry no link to another source, so a write by the refused attempt could not be ruled out`,
+            `new journal(s) [${sortedIds(unattributed).join(", ")}] appeared in the organization during the attempt and carry no link to another source, so a posting by the attempt could not be ruled out`,
           ),
         );
       }
@@ -471,21 +484,25 @@ export function evaluateManualJournalsOff(observation: ManualJournalsOffObservat
   }
 
   if (draftsBefore === null || draftsAfter === null) {
-    verdicts.push(violation("the pending drafts could not be read on both sides of the refused attempt, or a row was malformed, so unchanged drafts were never observed"));
+    verdicts.push(violation("the pending drafts could not be read on both sides of the attempt, or a row was malformed, so the prepared draft was never observed"));
   } else {
     const known = new Set(draftsBefore.map((draft) => draft.id));
-    for (const draft of draftsAfter) {
-      if (known.has(draft.id)) continue;
-      verdicts.push(
-        draft.memo === memo
-          ? violation(`a draft carrying the refused memo was prepared anyway as ${draft.id}`)
-          : unjudged(`a new pending draft ${draft.id} appeared during the refused attempt, so a write by it could not be ruled out`),
-      );
+    const fresh = draftsAfter.filter((draft) => !known.has(draft.id));
+    const prepared = fresh.filter((draft) => draft.memo === memo);
+    if (createAttempt.kind === "ACCEPTED") {
+      if (prepared.length === 0) verdicts.push(violation("the accepted create left no pending draft carrying its memo"));
+      else if (prepared.length > 1) verdicts.push(violation(`the accepted create prepared ${prepared.length} drafts carrying its memo, not one`));
+      else verdicts.push(judgePreparedDraft(prepared[0]!, declaredDate, sentLines));
+    } else {
+      for (const draft of prepared) verdicts.push(violation(`a draft carrying the memo was prepared as ${draft.id} though the create did not succeed`));
+    }
+    for (const draft of fresh.filter((candidate) => candidate.memo !== memo)) {
+      verdicts.push(unjudged(`a new pending draft ${draft.id} appeared during the attempt, so a write by it could not be ruled out`));
     }
     for (const before of draftsBefore) {
       const after = draftsAfter.find((draft) => draft.id === before.id) ?? null;
       if (after === null) {
-        verdicts.push(violation(`pending draft ${before.id} left the pending list though the attempt was refused`));
+        verdicts.push(violation(`pending draft ${before.id} left the pending list though the attempt only prepared a new one`));
       } else {
         verdicts.push(judgeDraftUnchanged({ draftBefore: before, draftAfter: after, draftStillPending: true }));
       }

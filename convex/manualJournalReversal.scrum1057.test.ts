@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 stage B; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 1 stage B (ADR D4): a posted manual journal is undone only by one mirrored journal, requested by one
  * finance person and approved by another, through requestManualJournalReversal / approveManualJournalReversal /
  * dismissManualJournalReversal. `reverseAccountingEvent` refuses a manual journal for every other caller.
@@ -8,7 +6,7 @@
  * Double approve is proven serially; it rests on Convex mutations being serializable, not on a race test.
  * Ledger, bank and snapshot proofs go through the public mutations (triggers fire only through ./functions).
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -17,7 +15,6 @@ import { manualJournalReversalKey } from "./accounting/manualJournalReversalGuar
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

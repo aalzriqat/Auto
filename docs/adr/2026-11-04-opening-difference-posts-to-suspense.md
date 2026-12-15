@@ -22,6 +22,8 @@ classifies it.
   journal. Manual journals are turned off during the pilot (`MANUAL_JOURNALS_PILOT_DISABLED`, both doors refuse), so
   while the pilot lasts nothing can clear the balance and the texts say so. Whether to keep posting to suspense under that
   condition is an open owner question; this change does not enable manual journals or add another route.
+  Update (SCRUM-1057 part 3, owner ruling c26401): manual journals are now available, with two different people, and the
+  switch is gone; an approved manual journal can clear the suspense balance, and the warning and card texts say so.
 - The opening card accepts a valid unbalanced set and shows the amount that will go to suspense.
 
 ## Two readings the owner accepted

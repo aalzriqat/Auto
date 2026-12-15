@@ -2,8 +2,8 @@
  * SCRUM-869 S1 review round 2: a refusal must never send the user to an action that does not exist.
  *
  * Payable correction is blocked (SUPPLIER_PAYABLE_CORRECTION_PILOT_DISABLED), no public mutation adjusts a
- * supplier payable, and manual journals are disabled for the pilot (convex/utils/manualJournalContainment.ts,
- * SCRUM-795). So a refusal on a supplier settlement door may name only an action the user can take now:
+ * supplier payable, and a manual journal is a two-person route that is not a correction path for a settlement
+ * refusal (SCRUM-1057 part 3 removed the pilot switch). So a refusal on a supplier settlement door may name only an action the user can take now:
  * reduce the amount, or leave the record as it stands.
  */
 import { describe, expect, test, vi } from "vitest";

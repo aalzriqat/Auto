@@ -103,9 +103,10 @@ test("the suspense balance stays an open item in the close checklist and is not 
   expect(journals.filter((journal) => journal.status === "POSTED")).toHaveLength(1);
 }));
 
-test("the suspense warning does not offer a route that is switched off during the pilot", () => {
-  // R6 Seat 1: it used to say "classify it with a manual journal" while both manual-journal doors refuse.
-  expect(OPENING_SUSPENSE_OPEN_WARNING).toMatch(/manual journals are turned off during the pilot/);
+test("the suspense warning names the approved manual journal as the way to clear the balance", () => {
+  // SCRUM-1057 c26401: manual journals are available (two people), so the text may point at them; it never says the route is off.
+  expect(OPENING_SUSPENSE_OPEN_WARNING).toMatch(/approved manual journal/);
+  expect(OPENING_SUSPENSE_OPEN_WARNING).not.toMatch(/turned off/);
   expect(OPENING_SUSPENSE_OPEN_WARNING).not.toMatch(/^.*Classify it/);
 });
 

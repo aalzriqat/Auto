@@ -1,0 +1,41 @@
+{
+  "id": "manual-journal-a-different-person-approves-and-it-posts",
+  "fingerprint": "bd000b9e9e875ad3c1131eab9d8bd391e226cce5d72e13e717193e9bb9c2a4da",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3-unrestricted",
+    "firstSeen": "2026-12-14"
+  },
+  "steps": [
+    {
+      "actor": { "role": "finance", "org": "A" },
+      "action": "financialAudit.createManualJournal",
+      "input": { "balanced": true, "datedInOpenPeriod": true }
+    },
+    {
+      "actor": { "role": "finance-reviewer", "org": "A" },
+      "action": "financialAudit.approveManualJournal",
+      "input": { "draft": "step1" }
+    }
+  ],
+  "expected": [
+    { "observable": "journal.category", "value": "MANUAL" },
+    { "observable": "journal.status", "value": "POSTED" },
+    { "observable": "draft.status", "value": "POSTED" },
+    { "observable": "event.type", "value": "MANUAL_JOURNAL_POSTED" }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+    "testName": "a different person approves a created draft and it posts one journal through the engine"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

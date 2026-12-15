@@ -1,21 +1,17 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 stage A; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 1 stage A: the manual journal posts through the posting engine, on any active account,
  * with a physical bank named on every bank-control line.
  *
- * Runs with the pilot switch mocked OFF (importOriginal keeps every other export). The shipped-state
- * suites (manualJournalsPilotOff.scrum795.test.ts) stay unchanged and prove production behaviour.
+ * Runs against the shipped build: the pilot switch no longer exists (SCRUM-1057 part 3, owner ruling c26401).
  * Bank-line and trigger proofs go through the public mutations (triggers fire only through ./functions).
  * Double approve is proven serially; it rests on Convex mutations being serializable, not on a race test.
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { enqueuePendingPost } from "./accountingOutbox";
 import { seedManualJournalWorld, type ManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const EVENT = "MANUAL_JOURNAL_POSTED";

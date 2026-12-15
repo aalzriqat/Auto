@@ -3,7 +3,7 @@
   "fingerprint": "ea07499be30028d96d3263a046071e17dd6288df836cae35d8caaea927e4488a",
   "domain": "permission",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum1057-pilot-off",
@@ -73,5 +73,7 @@
     "file": "convex/manualJournalReversal.pilotOff.scrum1057.test.ts",
     "testName": "request, approve and dismiss are each refused with the coded reason and write nothing"
   },
-  "matrixRow": "SCRUM-50-manual-journal-off"
+  "matrixRow": "SCRUM-50-manual-journal-off",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Ruling SCRUM-1057 c26401 removed the pilot switch: the reversal request, approve and dismiss doors are available. Replaced by manual-journal-reversal-a-different-person-approves-and-the-mirror-posts and the requester-cannot-approve record."
 }

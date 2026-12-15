@@ -34,7 +34,7 @@ afterEach(() => {
   vi.doUnmock("@/lib/pilotCapabilities");
   vi.doUnmock("@/hooks/reviewBarrel");
   vi.doUnmock("@/convex/utils/fixedAssetLifecycleContainment");
-  vi.doUnmock("@/convex/utils/manualJournalContainment");
+  vi.doUnmock("@/convex/utils/openingDepositContainment");
   vi.restoreAllMocks();
   vi.resetModules();
 });
@@ -125,15 +125,15 @@ describe("SCRUM-810 review negative controls", () => {
       .toThrow(/PILOT_SOURCE_UNCLASSIFIED.*fixedAssetLifecycleContainment.ts:1.*CUSTODY_REOPEN_PILOT_DISABLED/);
   }, RELOAD_TIMEOUT_MS);
 
-  test("F4: replacing only the manual-journal guard cannot certify", async () => {
+  test("F4: replacing only the opening-refund bank guard cannot certify", async () => {
     vi.resetModules();
-    vi.doMock("@/convex/utils/manualJournalContainment", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("../convex/utils/manualJournalContainment")>()),
-      assertManualJournalsEnabled: () => undefined,
+    vi.doMock("@/convex/utils/openingDepositContainment", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("../convex/utils/openingDepositContainment")>()),
+      assertOpeningRefundBankAllowed: () => undefined,
     }));
     const parity = await import("./pilotConfigParity");
-    expect(() => parity.assertPilotCertifyingConfig(["MANUAL_JOURNALS_PILOT_DISABLED"])).toThrow(/NOT PILOT CERTIFIED.*server guard refusal/);
-    expect(parity.pilotModuleBasenames()).toContain("manualJournalContainment");
+    expect(() => parity.assertPilotCertifyingConfig(["OPENING_REFUND_BANK_PILOT_DISABLED"])).toThrow(/NOT PILOT CERTIFIED.*server guard refusal/);
+    expect(parity.pilotModuleBasenames()).toContain("openingDepositContainment");
   }, RELOAD_TIMEOUT_MS);
 });
 
@@ -271,11 +271,11 @@ describe("the door-opening detector", () => {
     expect(opensAPilotDoor(src, pilotModuleBasenames(), pilotSwitchNames())).toBe(true);
   });
 
-  test("F4: detects both mock and spy replacements of the manual-journal guard", () => {
+  test("F4: detects both mock and spy replacements of the opening-refund bank guard", () => {
     const modules = pilotModuleBasenames();
     const switches = pilotSwitchNames();
-    expect(opensAPilotDoor(`${DO_MOCK}("@/convex/utils/manualJournalContainment", () => ({}));`, modules, switches)).toBe(true);
-    expect(opensAPilotDoor(`${SPY}(mod, "assertManualJournalsEnabled").mockImplementation(() => undefined);`, modules, switches)).toBe(true);
+    expect(opensAPilotDoor(`${DO_MOCK}("@/convex/utils/openingDepositContainment", () => ({}));`, modules, switches)).toBe(true);
+    expect(opensAPilotDoor(`${SPY}(mod, "assertOpeningRefundBankAllowed").mockImplementation(() => undefined);`, modules, switches)).toBe(true);
   });
 
   test("derives the pilot modules from the source, including the re-export module", () => {

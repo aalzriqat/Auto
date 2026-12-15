@@ -36,12 +36,6 @@ import { manualJournalSchema, ManualJournalFormValues } from "./manualJournal.sc
 import { scaleForCurrency } from "./AccountingTabShared";
 import { dateInputToUtcMs, economicTodayDateInput, msToDateInput } from "@/lib/dateInput";
 import { getLocalizedErrorMessage } from "@/lib/errors";
-// Leaf module shared with the backend (SCRUM-795): one constant, no server code.
-import { MANUAL_JOURNALS_PILOT_DISABLED } from "@/convex/utils/pilotSwitches";
-
-// Widened so the pilot-off branches are not statically narrowed away.
-const MANUAL_JOURNALS_OFF: boolean = MANUAL_JOURNALS_PILOT_DISABLED;
-
 function emptyLine() {
   return { id: crypto.randomUUID(), accountId: "", side: "DEBIT" as const, amount: 0 };
 }
@@ -260,7 +254,7 @@ export function ManualJournalTab() {
                   <Button
                     data-testid="approve-draft-btn"
                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-                    disabled={MANUAL_JOURNALS_OFF || isOwnDraft || busy || !hasDate}
+                    disabled={isOwnDraft || busy || !hasDate}
                     onClick={() => handleApprove(draft._id)}
                   >
                     {busy ? (
@@ -298,7 +292,6 @@ export function ManualJournalTab() {
               data-testid="new-manual-journal-btn"
               size="sm"
               className="gap-2"
-              disabled={MANUAL_JOURNALS_OFF}
             >
               <Plus className="w-4 h-4" />
               {t("NewManualJournal")}
@@ -462,16 +455,6 @@ export function ManualJournalTab() {
           </DialogContent>
         </Dialog>
       </div>
-
-      {MANUAL_JOURNALS_OFF && (
-        <div
-          role="status"
-          data-testid="manual-journals-pilot-off-notice"
-          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          {t("ManualJournalsPilotOffNotice")}
-        </div>
-      )}
 
       {pendingSection}
 

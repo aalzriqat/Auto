@@ -1,0 +1,40 @@
+{
+  "id": "manual-journal-reversal-the-requester-cannot-approve-their-own-request",
+  "fingerprint": "437f64160be9542d0faf09e8722d508f00abe209a7bdaa871f77ccf23596dc7a",
+  "domain": "permission",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1057-part3-unrestricted",
+    "firstSeen": "2026-12-14"
+  },
+  "steps": [
+    {
+      "actor": { "role": "finance", "org": "A" },
+      "action": "manualJournalReversal.requestManualJournalReversal",
+      "input": { "journal": "posted-manual-journal" }
+    },
+    {
+      "actor": { "role": "finance", "org": "A" },
+      "action": "manualJournalReversal.approveManualJournalReversal",
+      "input": { "request": "step1" }
+    }
+  ],
+  "expected": [
+    { "observable": "step2.refusal", "value": "reviewer-cannot-be-the-same-as-the-requester" },
+    { "observable": "original.status", "value": "POSTED" },
+    { "observable": "step2.rowsChanged", "value": 0 }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalUnrestricted.scrum1057.test.ts",
+    "testName": "the requester approving their own request is refused and writes nothing"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

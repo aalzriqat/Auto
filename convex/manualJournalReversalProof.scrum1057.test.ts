@@ -1,17 +1,14 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 stage B; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 1 remediation (round 1): the engine's mirror rule (the mirror of a manual journal is never reversed again) and the
  * dismiss guard (a request whose mirror the engine already posted is never dismissed), each proved conjunct by conjunct.
  * The helpers repeat those of manualJournalReversal.scrum1057.test.ts so that file stays under the size cap.
  */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { manualJournalReversalKey } from "./accounting/manualJournalReversalGuard";
 import { incrementAccountSnapshot } from "./accounting/accountSnapshots";
 import { seedManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

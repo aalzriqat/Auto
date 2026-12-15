@@ -281,9 +281,9 @@ describe("getLocalizedErrorMessage - coded server refusals", () => {
     }
   });
 
-  it("SCRUM-795 MANUAL_JOURNALS_DISABLED resolves to Arabic in ar and the server text in en", async () => {
+  it("SCRUM-795 retired MANUAL_JOURNALS_DISABLED still resolves to Arabic in ar and the server text in en", async () => {
     const { dictionaries } = await import("./i18n/dictionaries");
-    const { MANUAL_JOURNALS_DISABLED_MESSAGE } = await import("../convex/utils/manualJournalContainment");
+    const MANUAL_JOURNALS_DISABLED_MESSAGE = "Manual journal entries are turned off during the pilot. Nothing has been changed.";
     const ar = (key: string) => (dictionaries.ar as Record<string, string>)[key] ?? key;
     const en = (key: string) => (dictionaries.en as Record<string, string>)[key] ?? key;
     const error = new ConvexError({ code: "MANUAL_JOURNALS_DISABLED", message: MANUAL_JOURNALS_DISABLED_MESSAGE });

@@ -1,6 +1,4 @@
 /**
- * NON-PILOT-CERTIFYING: opens the manual-journal doors by mocking the pilot switch off (SCRUM-1057 PR 2; the switch stays on in the shipped build).
- *
  * SCRUM-1057 PR 2, ADR D5: the close checklist names manual movement on a control account inside the period with one warning
  * per account family and currency, even when the reconciliation leaves nothing unexplained, and whether or not any reader is
  * available. Close matches acknowledged warnings by exact string, so the warning must be acknowledged to close.
@@ -19,7 +17,6 @@ vi.mock("./accounting/manualJournalAmounts", async (importOriginal) => {
   const { ReadHeadroomExhausted: Exhausted } = await import("./accounting/accountSnapshots");
   return { ...real, manualControlMovementWarnings: (...args: Parameters<typeof real.manualControlMovementWarnings>) => exhausted.on ? Promise.reject(new Exhausted()) : real.manualControlMovementWarnings(...args) };
 });
-vi.mock("./utils/pilotSwitches", async (importOriginal) => ({ ...(await importOriginal<typeof import("./utils/pilotSwitches")>()), MANUAL_JOURNALS_PILOT_DISABLED: false }));
 
 const MODULE_GLOB = import.meta.glob("./**/*.*s");
 const YEAR = new Date().getUTCFullYear();

@@ -3,7 +3,7 @@
   "fingerprint": "ca977628609fa2536999b8683a911e380fa4e6e36a1bf39c2b390b9d8101347a",
   "domain": "permission",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum795-pilot-off",
@@ -45,5 +45,7 @@
     "file": "convex/manualJournalsPilotOff.scrum795.test.ts",
     "testName": "approving an otherwise-approvable legacy pending draft is refused and posts nothing"
   },
-  "matrixRow": "SCRUM-50-manual-journal-off"
+  "matrixRow": "SCRUM-50-manual-journal-off",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Ruling SCRUM-1057 c26401 removed the pilot switch: approve works for a different person and is refused only to the preparer. Replaced by manual-journal-a-different-person-approves-and-it-posts and manual-journal-the-same-person-cannot-approve-their-own-draft."
 }

@@ -1,7 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { assertManualJournalsEnabled } from "../utils/manualJournalContainment";
 import { auditLog } from "../utils/financialAuditWriter";
 import { assertOrgEconomicallyActive } from "../utils/orgLifecycle";
 import { canonicalManualJournalDraftId } from "../utils/manualJournalDraftId";
@@ -46,8 +45,6 @@ export async function requireManualJournalPosting(
     accountingDate: number; idempotencyKey: string; payload: unknown; actorId: Id<"users">; branchId?: Id<"branches">;
   },
 ): Promise<void> {
-  // SCRUM-795/1057: the pilot switch holds for every caller of the engine, not only the public doors.
-  assertManualJournalsEnabled();
   // The draft carries no branch, so an envelope that names one is not the stored draft. (occurredAt has no stored counterpart to pin.)
   if (command.branchId !== undefined) throw unverified();
   if (command.sourceType !== MANUAL_JOURNAL_SOURCE || command.eventVersion !== MANUAL_JOURNAL_VERSION) throw unverified();

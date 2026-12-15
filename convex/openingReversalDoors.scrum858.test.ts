@@ -125,25 +125,34 @@ test("the generic reversal door refuses an event that is linked to the opening j
   expect(journal?.reversedByJournalEntryId).toBeUndefined();
 }));
 
-test("the manual-journal door refuses a journal that offsets the opening, creating no draft or journal", () => withFrozenScheduler(async () => {
+// SCRUM-1057 c26401 (ADR D9): these two used to pass only because the pilot switch refused every manual journal. Manual
+// journal is now available, with two people; what still holds is that a manual journal never edits or reverses the opening
+// journal: it can only post its own, separate journal after a second person approves.
+test("a manual journal that offsets the opening is only prepared: the preparer's draft posts nothing and the opening journal is untouched", () => withFrozenScheduler(async () => {
   const seed = await fixture();
   const accounts = await seed.owner.query(api.chartOfAccounts.list, { orgId: seed.orgId, activeOnly: true });
   const advances = accounts.find((account) => account.systemKey === "EMPLOYEE_ADVANCES");
   const retained = accounts.find((account) => account.systemKey === "RETAINED_EARNINGS");
   if (!advances || !retained) throw new Error("Missing synthetic account");
   const before = await ledger(seed);
-  await expect(seed.owner.mutation(api.financialAudit.createManualJournal, {
+  const created = await seed.owner.mutation(api.financialAudit.createManualJournal, {
     orgId: seed.orgId, memo: "attack: mirror the opening to wipe it", idempotencyKey: "attack-manual-create",
     accountingDate: Date.now(),
     lines: [
       { accountId: advances._id, debitMinor: 0, creditMinor: 100_000 },
       { accountId: retained._id, debitMinor: 100_000, creditMinor: 0 },
     ],
-  })).rejects.toThrow(/turned off during the pilot/);
-  expect(await ledger(seed)).toEqual(before);
+  });
+  expect(created.alreadyCreated).toBe(false);
+  const after = await ledger(seed);
+  expect({ ...after, drafts: undefined }).toEqual({ ...before, drafts: undefined });
+  expect(after.drafts).toHaveLength(before.drafts.length + 1);
+  const journal = await seed.t.run((ctx) => ctx.db.get(seed.openingJournal._id));
+  expect(journal).toMatchObject({ status: "POSTED" });
+  expect(journal?.reversedByJournalEntryId).toBeUndefined();
 }));
 
-test("the manual-journal approval door refuses a pending draft that would offset the opening, posting nothing", () => withFrozenScheduler(async () => {
+test("the manual-journal approval door, used by a second person on a draft that offsets the opening, posts a separate journal and leaves the opening journal untouched", () => withFrozenScheduler(async () => {
   const seed = await fixture();
   const accounts = await seed.owner.query(api.chartOfAccounts.list, { orgId: seed.orgId, activeOnly: true });
   const advances = accounts.find((account) => account.systemKey === "EMPLOYEE_ADVANCES");
@@ -158,11 +167,17 @@ test("the manual-journal approval door refuses a pending draft that would offset
     accountingDate: Date.now(), idempotencyKey: "attack-manual-approve", createdBy: seed.employeeId, createdAt: Date.now(),
   }));
   const before = await ledger(seed);
-  await expect(seed.owner.mutation(api.financialAudit.approveManualJournal, { orgId: seed.orgId, draftId }))
-    .rejects.toThrow(/turned off during the pilot/);
-  expect(await ledger(seed)).toEqual(before);
+  const approved = await seed.owner.mutation(api.financialAudit.approveManualJournal, { orgId: seed.orgId, draftId });
+  const after = await ledger(seed);
+  expect(after.journals).toHaveLength(before.journals.length + 1);
+  const posted = after.journals.find((row) => row._id === approved.journalId);
+  expect(posted).toMatchObject({ orgId: seed.orgId, category: "MANUAL", status: "POSTED" });
+  // The opening journal row is byte-for-byte what it was: nothing edited it, nothing reversed it.
+  const openingBefore = before.journals.find((row) => row._id === seed.openingJournal._id);
+  expect(after.journals.find((row) => row._id === seed.openingJournal._id)).toEqual(openingBefore);
+  expect(openingBefore).toMatchObject({ status: "POSTED" });
+  expect(openingBefore?.reversedByJournalEntryId).toBeUndefined();
 }));
-
 test("closing and reopening the opening period leaves the opening journal untouched and posts no correction", () => withFrozenScheduler(async () => {
   const seed = await fixture();
   const checklist = await seed.owner.query(api.accountingPeriods.closeChecklist, { orgId: seed.orgId, periodId: seed.periodId });

@@ -3,7 +3,7 @@
   "fingerprint": "a7063ad8ecc51b7523ce3686da6227a78f911bd5e60feaa41f35a8fa28ce466f",
   "domain": "money",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum858-closure",
@@ -83,5 +83,7 @@
     "file": "convex/openingReversalDoors.scrum858.test.ts",
     "testName": "the manual-journal approval door refuses a pending draft that would offset the opening, posting nothing"
   },
-  "matrixRow": "SCRUM-858-opening-journal-reversal-doors"
+  "matrixRow": "SCRUM-858-opening-journal-reversal-doors",
+  "retiredByRuling": "SCRUM-1057#c26401",
+  "retiredReason": "Owner ruling SCRUM-1057 c26401 removed the pilot switch that made this door refuse. A manual journal approved by a second person now posts its own separate journal; the opening journal is still never edited or reversed, which convex/openingReversalDoors.scrum858.test.ts now asserts byte for byte."
 }
