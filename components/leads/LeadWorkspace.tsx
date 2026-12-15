@@ -3,7 +3,17 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
-import { ArrowLeft, Car, CheckSquare, FileText, Mail, MessageCircle, Pencil, Phone, User } from "lucide-react";
+import {
+  ArrowLeft,
+  Car,
+  CheckSquare,
+  FileText,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
+  User,
+} from "lucide-react";
 
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
@@ -14,10 +24,21 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { buildWhatsAppDeepLink } from "@/lib/whatsappDeepLink";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { translateLeadSourceLabel } from "@/lib/i18n/defaultLabels";
-import { translateLeadStage, translateVehicleStatus, translateWorkflowStatus } from "@/lib/i18n/statusLabels";
+import {
+  translateVehicleStatus,
+  translateWorkflowStatus,
+} from "@/lib/i18n/statusLabels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
+import {
+  StageBadge,
+  isSocial,
+  NEXT_ACTION_TRANSLATION_KEYS,
+} from "./LeadStage";
+import { LeadBoundary } from "./LeadBoundary";
+import { SocialConversationDialog } from "./SocialConversationDialog";
+import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import { LeadActivityTrail } from "@/components/leads/LeadActivityTrail";
 import { LeadCustomerMessages } from "@/components/leads/LeadCustomerMessages";
 import { LeadDialog } from "@/components/leads/LeadDialog";
@@ -33,173 +54,429 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
   const localeCode = locale === "ar" ? "ar-JO" : "en-US";
   const { hasPermission } = usePermissions();
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [chat, setChat] = useState(false);
   const canEdit = hasPermission(PERMISSIONS.EDIT_LEADS);
   const canViewCustomers = hasPermission(PERMISSIONS.VIEW_CUSTOMERS);
-  const canCreateQuote = hasPermission(PERMISSIONS.VIEW_SALES) && (
-    hasPermission(PERMISSIONS.CREATE_SALES) || hasPermission(PERMISSIONS.CREATE_SALES_REQUEST)
-  );
+  const canCreateQuote =
+    hasPermission(PERMISSIONS.VIEW_SALES) &&
+    (hasPermission(PERMISSIONS.CREATE_SALES) ||
+      hasPermission(PERMISSIONS.CREATE_SALES_REQUEST));
 
   const lead = useQuery(
     api.leads.get,
-    activeOrgId ? { orgId: activeOrgId, leadId } : "skip"
+    activeOrgId ? { orgId: activeOrgId, leadId } : "skip",
   );
   const relations = useQuery(
     api.customers.getRelations,
     activeOrgId && lead?.customerId && canViewCustomers
       ? { orgId: activeOrgId, customerId: lead.customerId }
-      : "skip"
+      : "skip",
   );
 
   const leadTasks = useMemo(
     () => relations?.tasks?.filter((task) => task.leadId === leadId) ?? [],
-    [leadId, relations]
+    [leadId, relations],
   );
   const leadQuotes = useMemo(
     () => relations?.quotes?.filter((quote) => quote.leadId === leadId) ?? [],
-    [leadId, relations]
+    [leadId, relations],
   );
   const customer = lead?.customer;
   const vehicle = lead?.vehicle;
   const whatsAppUrl = customer
     ? buildWhatsAppDeepLink(
         customer.whatsapp || customer.phone || "",
-        interpolate(t("LeadWhatsAppGreeting"), { name: customer.firstName })
+        interpolate(t("LeadWhatsAppGreeting"), { name: customer.firstName }),
       )
     : null;
   // eslint-disable-next-line react-hooks/purity -- Use one timestamp for every overdue badge in this render.
   const currentTime = Date.now();
 
-  if (lead === undefined) {
-    return <div className="rounded-xl border bg-card p-12 text-center text-muted-foreground">{t("LoadingLeadWorkspace")}</div>;
+  if (lead === undefined || !activeOrgId) {
+    return (
+      <div
+        aria-busy="true"
+        className="rounded-xl border bg-card p-12 text-center text-muted-foreground"
+      >
+        {t("LoadingLeadWorkspace")}
+      </div>
+    );
   }
 
   if (lead === null) {
-    return <div className="rounded-xl border bg-card p-12 text-center text-muted-foreground">{t("LeadNotFound")}</div>;
+    return (
+      <div className="rounded-xl border bg-card p-12 text-center text-muted-foreground">
+        {t("LeadNotFound")}
+      </div>
+    );
   }
 
+  const social = isSocial(lead.source);
+  const date = (ts: number) =>
+    new Date(ts).toLocaleDateString(locale === "ar" ? "ar-JO" : "en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      numberingSystem: "latn",
+    });
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex items-start gap-3">
-          <Button variant="ghost" size="icon" onClick={() => router.back()} aria-label={t("BackToLeads")}>
-            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+    <div className="mx-auto max-w-[1400px] space-y-3 pb-8 [overflow-wrap:anywhere] sm:space-y-4">
+      <header className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => router.back()}
+          aria-label={t("BackToLeads")}
+        >
+          <ArrowLeft className="rtl:rotate-180" />
+        </Button>
+        <h1 className="text-2xl font-bold tracking-tight rtl:tracking-normal">
+          {customer ? (
+            <bdi>
+              {customer.firstName} {customer.lastName}
+            </bdi>
+          ) : (
+            t("UnknownCustomer")
+          )}
+        </h1>
+        <StageBadge stage={lead.stage} />
+        {canEdit && (
+          <Button
+            variant="outline"
+            className="ms-auto rounded-xl"
+            aria-label={t("EditLead")}
+            onClick={() => setIsEditOpen(true)}
+          >
+            <Pencil />
+            <span className="max-sm:hidden">{t("EditLead")}</span>
           </Button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold">{customer ? `${customer.firstName} ${customer.lastName}` : t("UnknownCustomer")}</h1>
-              <Badge>{translateLeadStage(lead.stage, t)}</Badge>
+        )}
+      </header>
+      <OverviewPanel featured className="gap-3 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <IconTile icon={Car} color="bg-white/10 text-teal-200" />
+            <div>
+              <p className="text-xs text-indigo-100">
+                {translateLeadSourceLabel(lead.source, locale)} ·{" "}
+                {vehicle ? (
+                  <bdi>
+                    {vehicle.year} {vehicle.make} {vehicle.model}
+                  </bdi>
+                ) : (
+                  t("NoVehicleSelected")
+                )}
+              </p>
+              <h2 className="mt-1 text-lg font-semibold">
+                {t(NEXT_ACTION_TRANSLATION_KEYS[lead.stage])}
+              </h2>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {vehicle ? `${vehicle.year} ${vehicle.make} ${vehicle.model}` : t("NoVehicleSelected")} · {translateLeadSourceLabel(lead.source, locale)}
-            </p>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&_a]:h-10 [&_a]:rounded-xl [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-white [&_a:hover]:bg-white/20 [&_button]:h-10 [&_button]:rounded-xl">
+            {customer?.phone && (
+              <Button asChild variant="outline" size="sm">
+                <a href={`tel:${customer.phone}`}>
+                  <Phone className="h-4 w-4 " />
+                  {t("Call")}
+                </a>
+              </Button>
+            )}
+            {whatsAppUrl && (
+              <Button asChild variant="outline" size="sm">
+                <a href={whatsAppUrl} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4 " />
+                  {t("WhatsApp")}
+                </a>
+              </Button>
+            )}
+            {customer?.email && (
+              <Button asChild variant="outline" size="sm">
+                <a href={`mailto:${customer.email}`}>
+                  <Mail className="h-4 w-4 " />
+                  {t("Email")}
+                </a>
+              </Button>
+            )}
+            {canCreateQuote && vehicle && (
+              <Button
+                className="bg-teal-200 text-slate-950 hover:bg-teal-100"
+                size="sm"
+                onClick={() =>
+                  router.push(
+                    `/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`,
+                  )
+                }
+              >
+                <FileText className="h-4 w-4 " />
+                {t("NewQuote")}
+              </Button>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {customer?.phone && <Button asChild variant="outline" size="sm"><a href={`tel:${customer.phone}`}><Phone className="h-4 w-4 me-2" />{t("Call")}</a></Button>}
-          {whatsAppUrl && <Button asChild variant="outline" size="sm"><a href={whatsAppUrl} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4 me-2" />{t("WhatsApp")}</a></Button>}
-          {customer?.email && <Button asChild variant="outline" size="sm"><a href={`mailto:${customer.email}`}><Mail className="h-4 w-4 me-2" />{t("Email")}</a></Button>}
-          {canCreateQuote && vehicle && <Button variant="secondary" size="sm" onClick={() => router.push(`/${activeOrgId}/sales?leadId=${lead._id}&customerId=${lead.customerId}&vehicleId=${vehicle._id}`)}><FileText className="h-4 w-4 me-2" />{t("NewQuote")}</Button>}
-          {canEdit && <Button size="sm" onClick={() => setIsEditOpen(true)}><Pencil className="h-4 w-4 me-2" />{t("EditLead")}</Button>}
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 border-t border-white/15 pt-3 text-xs text-indigo-100">
+          {[
+            [
+              t("LeadOwner"),
+              lead.assignedUser?.name ||
+                lead.assignedUser?.email ||
+                t("NoAssigned"),
+            ],
+            [t("CreatedAt"), date(lead._creationTime)],
+            [t("LeadLastActivity"), date(lead.updatedAt ?? lead._creationTime)],
+          ].map(([label, value]) => (
+            <div key={label} className="flex gap-2">
+              <dt>{label}</dt>
+              <dd className="font-semibold text-white">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </OverviewPanel>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <OverviewPanel className="gap-3 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">{t("Messages")}</h2>
+              {social && (
+                <Button
+                  size="sm"
+                  className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
+                  onClick={() => setChat(true)}
+                >
+                  <MessageCircle />
+                  {t("ViewConversation")}
+                </Button>
+              )}
+            </div>
+            <LeadBoundary>
+              <LeadCustomerMessages
+                orgId={activeOrgId}
+                leadId={lead._id}
+                showEmpty
+              />
+            </LeadBoundary>
+          </OverviewPanel>
+          <OverviewPanel className="p-4 sm:p-5">
+            <h2 className="text-lg font-semibold">
+              {t("TimelineStageHistory")}
+            </h2>
+            <LeadBoundary>
+              <LeadActivityTrail
+                orgId={activeOrgId}
+                leadId={lead._id}
+                canAddUpdates={canEdit}
+              />
+            </LeadBoundary>
+          </OverviewPanel>
         </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border bg-card p-4"><p className="text-xs text-muted-foreground">{t("Stage")}</p><p className="mt-1 font-medium">{translateLeadStage(lead.stage, t)}</p></div>
-        <div className="rounded-lg border bg-card p-4"><p className="text-xs text-muted-foreground">{t("LeadOwner")}</p><p className="mt-1 font-medium">{lead.assignedUser?.name || lead.assignedUser?.email || t("NoAssigned")}</p></div>
-        <div className="rounded-lg border bg-card p-4"><p className="text-xs text-muted-foreground">{t("CreatedAt")}</p><p className="mt-1 font-medium">{new Date(lead._creationTime).toLocaleDateString(localeCode)}</p></div>
-        <div className="rounded-lg border bg-card p-4"><p className="text-xs text-muted-foreground">{t("LeadLastActivity")}</p><p className="mt-1 font-medium">{new Date(lead.updatedAt ?? lead._creationTime).toLocaleDateString(localeCode)}</p></div>
-      </div>
-
-      <Tabs defaultValue="activity" className="rounded-xl border bg-card">
-        <div className="overflow-x-auto border-b px-4">
-          <TabsList className="h-12 w-max justify-start bg-transparent p-0">
-            <TabsTrigger value="activity">{t("TimelineStageHistory")}</TabsTrigger>
-            <TabsTrigger value="context">{t("CustomerVehicle")}</TabsTrigger>
-            <TabsTrigger value="messages">{t("Messages")}</TabsTrigger>
-            <TabsTrigger value="work">{t("TasksQuotes")}{(leadTasks.length + leadQuotes.length) > 0 && <Badge variant="secondary" className="ms-2">{leadTasks.length + leadQuotes.length}</Badge>}</TabsTrigger>
-          </TabsList>
-        </div>
-        <div className="p-5">
-          <TabsContent value="activity" className="m-0">
-            <LeadActivityTrail orgId={activeOrgId!} leadId={lead._id} canAddUpdates={canEdit} />
-          </TabsContent>
-          <TabsContent value="context" className="m-0 grid gap-4 lg:grid-cols-2">
-            <section className="rounded-lg border p-4">
-              <h2 className="flex items-center gap-2 font-semibold"><User className="h-4 w-4" />{t("Customer")}</h2>
+        <aside className="min-w-0 space-y-4">
+          {canViewCustomers && (
+            <OverviewPanel className="gap-3 p-4 sm:p-5">
+              <h2 className="text-lg font-semibold">{t("TasksQuotes")}</h2>
+              {relations === undefined ? (
+                <output>{t("Loading")}</output>
+              ) : (
+                <>
+                  <section>
+                    <h2 className="mb-3 flex items-center gap-2 font-semibold">
+                      <CheckSquare className="h-4 w-4" />
+                      {t("Tasks")}
+                    </h2>
+                    {leadTasks.length === 0 ? (
+                      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                        {t("NoTasksLinkedToLead")}
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {leadTasks.map((task) => {
+                          const overdue =
+                            task.status === "PENDING" &&
+                            task.dueDate < currentTime;
+                          return (
+                            <div
+                              key={task._id}
+                              className="rounded-xl border bg-muted/30 p-3 text-sm"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-medium">{task.title}</p>
+                                <Badge
+                                  variant={overdue ? "destructive" : "outline"}
+                                >
+                                  {overdue
+                                    ? t("Overdue")
+                                    : translateWorkflowStatus(task.status, t)}
+                                </Badge>
+                              </div>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {interpolate(t("DueDateLine"), {
+                                  date: new Date(task.dueDate).toLocaleString(
+                                    localeCode,
+                                  ),
+                                  assignee:
+                                    task.assignedUserName || t("NoAssigned"),
+                                })}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                  <section>
+                    <h2 className="mb-3 flex items-center gap-2 font-semibold">
+                      <FileText className="h-4 w-4" />
+                      {t("Quotes")}
+                    </h2>
+                    {leadQuotes.length === 0 ? (
+                      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                        {t("NoQuotesLinkedToLead")}
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {leadQuotes.map((quote) => (
+                          <div
+                            key={quote._id}
+                            className="rounded-xl border bg-muted/30 p-3 text-sm"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-medium">{quote.vehicleDesc}</p>
+                              <Badge variant="outline">
+                                {translateWorkflowStatus(quote.status, t)}
+                              </Badge>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {quote.totalFinancedAmount != null ||
+                              quote.vehiclePrice != null ? (
+                                <bdi dir="ltr">
+                                  {formatMoneyDisplay(
+                                    quote.totalFinancedAmount ??
+                                      quote.vehiclePrice!,
+                                    "JOD",
+                                    locale,
+                                  )}
+                                </bdi>
+                              ) : (
+                                "—"
+                              )}{" "}
+                              ·{" "}
+                              {new Date(quote.createdAt).toLocaleDateString(
+                                localeCode,
+                              )}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+            </OverviewPanel>
+          )}
+          <OverviewPanel className="gap-4 divide-y p-4 sm:p-5">
+            <section className="pb-4 last:pb-0">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <User className="h-4 w-4" />
+                {t("Customer")}
+              </h2>
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div><dt className="text-xs text-muted-foreground">{t("Name")}</dt><dd>{customer ? `${customer.firstName} ${customer.lastName}` : "—"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">{t("Phone")}</dt><dd>{customer?.phone || "—"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">{t("Email")}</dt><dd className="truncate">{customer?.email || "—"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">{t("Address")}</dt><dd>{customer?.address || "—"}</dd></div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t("Name")}</dt>
+                  <dd>
+                    {customer
+                      ? `${customer.firstName} ${customer.lastName}`
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">
+                    {t("Phone")}
+                  </dt>
+                  <dd>
+                    <bdi dir="ltr">{customer?.phone || "—"}</bdi>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">
+                    {t("Email")}
+                  </dt>
+                  <dd dir="auto">{customer?.email || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">
+                    {t("Address")}
+                  </dt>
+                  <dd>{customer?.address || "—"}</dd>
+                </div>
               </dl>
             </section>
-            <section className="rounded-lg border p-4">
-              <h2 className="flex items-center gap-2 font-semibold"><Car className="h-4 w-4" />{t("VehicleOfInterest")}</h2>
+            <section className="pb-4 last:pb-0">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <Car className="h-4 w-4" />
+                {t("VehicleOfInterest")}
+              </h2>
               {vehicle ? (
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="text-xs text-muted-foreground">{t("Vehicle")}</dt><dd>{vehicle.year} {vehicle.make} {vehicle.model}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">{t("VIN")}</dt><dd className="font-mono text-xs">{vehicle.vin || t("VinPending")}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">{t("Price")}</dt><dd>{vehicle.sellingPrice.toLocaleString(localeCode)} {t("JOD")}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">{t("Status")}</dt><dd>{translateVehicleStatus(vehicle.status, t)}</dd></div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {t("Vehicle")}
+                    </dt>
+                    <dd>
+                      {vehicle.year} {vehicle.make} {vehicle.model}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {t("VIN")}
+                    </dt>
+                    <dd className="text-xs">
+                      {vehicle.vin || t("VinPending")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {t("Price")}
+                    </dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {vehicle.sellingPrice == null
+                          ? "—"
+                          : formatMoneyDisplay(
+                              vehicle.sellingPrice,
+                              "JOD",
+                              locale,
+                            )}
+                      </bdi>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {t("Status")}
+                    </dt>
+                    <dd>{translateVehicleStatus(vehicle.status, t)}</dd>
+                  </div>
                 </dl>
               ) : (
-                <p className="mt-4 text-sm text-muted-foreground">{t("NoVehicleSelectedForLead")}</p>
+                <p className="mt-4 text-sm text-muted-foreground">
+                  {t("NoVehicleSelectedForLead")}
+                </p>
               )}
             </section>
-          </TabsContent>
-          <TabsContent value="messages" className="m-0">
-            <LeadCustomerMessages orgId={activeOrgId!} leadId={lead._id} />
-          </TabsContent>
-          <TabsContent value="work" className="m-0 grid gap-5 lg:grid-cols-2">
-            <section>
-              <h2 className="mb-3 flex items-center gap-2 font-semibold"><CheckSquare className="h-4 w-4" />{t("Tasks")}</h2>
-              {leadTasks.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{t("NoTasksLinkedToLead")}</p>
-              ) : (
-                <div className="space-y-2">
-                  {leadTasks.map((task) => {
-                    const overdue = task.status === "PENDING" && task.dueDate < currentTime;
-                    return (
-                      <div key={task._id} className="rounded-lg border p-3 text-sm">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-medium">{task.title}</p>
-                          <Badge variant={overdue ? "destructive" : "outline"}>{overdue ? t("Overdue") : translateWorkflowStatus(task.status, t)}</Badge>
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{interpolate(t("DueDateLine"), {
-                          date: new Date(task.dueDate).toLocaleString(localeCode),
-                          assignee: task.assignedUserName || t("NoAssigned"),
-                        })}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-            <section>
-              <h2 className="mb-3 flex items-center gap-2 font-semibold"><FileText className="h-4 w-4" />{t("Quotes")}</h2>
-              {leadQuotes.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{t("NoQuotesLinkedToLead")}</p>
-              ) : (
-                <div className="space-y-2">
-                  {leadQuotes.map((quote) => (
-                    <div key={quote._id} className="rounded-lg border p-3 text-sm">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-medium">{quote.vehicleDesc}</p>
-                        <Badge variant="outline">{translateWorkflowStatus(quote.status, t)}</Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {quote.totalFinancedAmount?.toLocaleString(localeCode) ?? quote.vehiclePrice?.toLocaleString(localeCode) ?? "—"} {t("JOD")} · {new Date(quote.createdAt).toLocaleDateString(localeCode)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </TabsContent>
-        </div>
-      </Tabs>
-
-      {canEdit && isEditOpen && <LeadDialog open={isEditOpen} onOpenChange={setIsEditOpen} lead={lead} />}
+          </OverviewPanel>
+        </aside>
+      </div>
+      {canEdit && isEditOpen && (
+        <LeadDialog
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+          lead={lead}
+        />
+      )}
+      {chat && social && (
+        <SocialConversationDialog
+          open={chat}
+          onOpenChange={setChat}
+          customerId={lead.customerId}
+        />
+      )}
     </div>
   );
 }

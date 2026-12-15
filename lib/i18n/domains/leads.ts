@@ -1,6 +1,9 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadSyncCount:["Messages synced · {count}","الرسائل التي تمت مزامنتها · {count}"],
+  LeadMessageCount:["Messages · {count}","الرسائل · {count}"],
+  LeadSaveError:["Couldn't save this change. Please try again.","تعذر حفظ التغيير. يُرجى المحاولة مرة أخرى."],
   LeadLoadError:["Couldn't load lead information.","تعذر تحميل بيانات العملاء المحتملين."],
   LeadQueue:["Follow-ups","المتابعة"],
   LeadFresh:["New","جديد"],
@@ -14,14 +17,12 @@ const workspaceMessages = defineBilingualMessages({
   LeadLoaded:["Counts and filters cover loaded leads only.","الأعداد والفلاتر تخص العملاء المحمّلين فقط."],
   LeadOwners:["All owners","كل المسؤولين"],
   LeadSort:["Sort leads","ترتيب العملاء المحتملين"],
-  LeadSearchShort:["Search name, phone or vehicle","ابحث بالاسم أو الهاتف أو المركبة"],
+  LeadSearchShort:["Search leads","بحث في العملاء"],
   LeadActions:["Lead actions","إجراءات العميل المحتمل"],
   LeadProfile:["Customer & interest","العميل واهتماماته"],
   LeadRouting:["Pipeline & ownership","المرحلة والمسؤول"],
-  LeadContactDetails:["Contact details","بيانات التواصل"],
   LeadNoMessages:["No customer messages yet.","لا توجد رسائل من العميل بعد."],
-  LeadTimeline:["Activity","النشاط"],
-  LeadWork:["Linked work","المتابعات المرتبطة"],
+  LeadLastDay:["Last 24h","آخر ٢٤ ساعة"],
   LeadProgress:["Sales pipeline","مسار المبيعات"],
   LeadSendAs:["Direct message","رسالة خاصة"],
   LeadListView: ["List", "القائمة"],

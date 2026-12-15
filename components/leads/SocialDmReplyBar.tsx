@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
-import { getCodedErrorMessage, getErrorMessage } from "@/lib/errors";
+import { getCodedErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type Platform = "instagram" | "facebook";
@@ -81,7 +81,7 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
       setText("");
       toast.success(t("MessageSentSuccess"));
     } catch (error) {
-      toast.error(getCodedErrorMessage(error, t) ?? getErrorMessage(error));
+      toast.error(getCodedErrorMessage(error, t) ?? t("LeadSaveError"));
     } finally {
       setSending(false);
     }
@@ -105,6 +105,7 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
 
   return (
     <div className="px-4 py-3 border-t shrink-0 bg-background">
+      <p className="mb-1 text-xs font-semibold text-muted-foreground">{t("LeadSendAs")} · {platform==="facebook"?"Facebook":platform==="instagram"?"Instagram":""}</p>
       {showDraftRow && (
         <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2">
           {hasOrigin ? (
@@ -120,7 +121,7 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 gap-1 px-2 text-xs"
+              className="h-9 gap-1 rounded-xl bg-indigo-500/10 px-3 text-xs text-indigo-700 dark:text-indigo-200"
               disabled={pending || sending || !boxIsFree}
               aria-busy={pending}
               title={!boxIsFree ? t("SocialAiDraftClearToSuggest") : undefined}
@@ -143,12 +144,12 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads }: 
           rows={2}
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={t("WriteAMessage")}
+          aria-label={t("WriteAMessage")} placeholder={t("WriteAMessage")}
           aria-describedby={hasOrigin ? labelId : undefined}
           className="min-h-9 max-h-40 flex-1 resize-none bg-background field-sizing-content"
         />
-        <Button size="sm" aria-label={t("SendMessage")} disabled={sending || !text.trim()} onClick={() => void handleSend()}>
-          {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+        <Button size="sm" className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700" aria-label={t("SendMessage")} disabled={sending || !text.trim()} onClick={() => void handleSend()}>
+          {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
         </Button>
       </div>
       {aiEnabled && (
