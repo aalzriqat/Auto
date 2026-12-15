@@ -201,7 +201,7 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
             />
           )}
         </div>
-        <div className={task ? "" : "col-span-2"}>
+        <div className="min-w-0">
           <Controller
             name="priority"
             control={control}
@@ -220,7 +220,7 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
             )}
           />
         </div>
-        {task && (
+        {task ? (
           <Controller
             name="status"
             control={control}
@@ -239,6 +239,14 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
               />
             )}
           />
+        ) : (
+          <div className="grid gap-2">
+            <span>{t("Status")}</span>
+            <span className="flex h-9 items-center gap-2 text-sm font-medium">
+              <span className="size-2 rounded-full bg-amber-500" />
+              {t("TaskPending")}
+            </span>
+          </div>
         )}
         <fieldset className="col-span-2 grid min-w-0 gap-3 rounded-xl border bg-muted/25 p-3 grid-cols-2">
           <legend className="px-1 font-semibold">{t("QueueLinks")}</legend>

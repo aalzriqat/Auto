@@ -184,6 +184,7 @@ try {
   await send("softDelete", ids);
   await button(row, /Edit Task/).click();
   await shot("edit");
+  await dialog.getByRole("combobox", { name: /Status/ }).waitFor();
   await setDue();
   for (const name of [/Related Customer/, /Related Vehicle/]) {
     await button(dialog, name).click();
@@ -208,6 +209,7 @@ try {
     await dialog.getByRole("combobox", { name: /Status/ }).count(),
     0,
   );
+  await dialog.getByText("Pending", { exact: true }).waitFor();
   await dialog.locator("input[name=title]").fill("Visit");
   await setDue();
   await send("create", {
