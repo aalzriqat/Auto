@@ -14,9 +14,7 @@ function Shell() {
   const { locale, t } = useLanguage();
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-zinc-950/40">
-      <div className="sticky top-0 hidden h-screen shrink-0 md:flex">
-        <Sidebar />
-      </div>
+      <Sidebar />
       <div className="min-w-0 flex-1">
         <TopNav />
         <main className="p-3 sm:p-4 md:p-6 lg:p-8">
