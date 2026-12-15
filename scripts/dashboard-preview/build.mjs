@@ -18,7 +18,13 @@ const { build } = createRequire(
 const postcss = createRequire(require.resolve("@tailwindcss/postcss"))(
   "postcss",
 );
-export async function buildPreview({ assets, pinned, filesToPin, directory }) {
+export async function buildPreview({
+  assets,
+  pinned,
+  filesToPin,
+  revisions = {},
+  directory,
+}) {
   mkdirSync(assets, { recursive: true });
   const sample = resolve(directory, "sample.jsx");
   const baseline = "79daefe4ae4997280393d0321d05c0318b3f1b4b";
@@ -28,9 +34,13 @@ export async function buildPreview({ assets, pinned, filesToPin, directory }) {
     for (const file of filesToPin) {
       originals.set(
         resolve(file),
-        execFileSync("git", ["show", baseline + ":" + file], {
-          encoding: "utf8",
-        }),
+        execFileSync(
+          "git",
+          ["show", (revisions[file] ?? baseline) + ":" + file],
+          {
+            encoding: "utf8",
+          },
+        ),
       );
     }
   const bundle = await build({
