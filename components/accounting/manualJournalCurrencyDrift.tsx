@@ -5,38 +5,29 @@ import { Button } from "@/components/ui/button";
 import { interpolate } from "@/lib/i18n/interpolate";
 import type { JournalCurrencyResolution } from "./manualJournalCurrency";
 
-const BANK_CONTROL_KEY = "BANK_ACCOUNT";
-
 interface DriftLine {
-  accountId?: string;
-  bankAccountId?: string | null;
   amount?: unknown;
 }
 
 /**
  * SCRUM-1146: the amounts keep the currency they were entered in.
  *
- * The currency is recorded once amounts exist and the journal's currency is settled (every line has its account, and its
- * bank on a bank-control line), and forgotten when every amount is cleared. If the live resolution later differs (an
- * account's restriction or the organization currency changed under the open form, or the user changed an account), the
- * typed text would silently be re-read in the new currency's scale; `drifted` is then true and the form must not submit
- * until `confirm` records the new currency or the user clears the amounts. This is React's documented "adjust state while
- * rendering" pattern, guarded so it settles in one extra render.
+ * The currency the form DISPLAYS is recorded the moment amounts exist (even a provisional one, e.g. before a bank is picked) and
+ * forgotten when every amount is cleared. Any later change of the displayed currency, whatever its cause (the user picks a
+ * bank or account, an account restriction or the organization currency changed under the open form), would silently
+ * re-read the typed text in the new currency's scale; `drifted` is then true and the form must not submit until `confirm`
+ * records the new currency or the user clears the amounts. If no currency can be displayed yet, nothing is recorded. This is
+ * React's documented "adjust state while rendering" pattern, guarded so it settles in one extra render.
  */
 export function useEnteredCurrency(input: {
   lines: ReadonlyArray<DriftLine | undefined>;
-  accountsById: ReadonlyMap<string, { systemKey?: string | null }>;
   resolution: JournalCurrencyResolution;
 }) {
-  const { lines, accountsById, resolution } = input;
+  const { lines, resolution } = input;
   const [entered, setEntered] = useState<string | null>(null);
   const anyAmountTyped = lines.some((l) => String(l?.amount ?? "").trim() !== "");
-  const settled = lines.every((l) => {
-    const account = accountsById.get(l?.accountId ?? "");
-    return !!account && (account.systemKey !== BANK_CONTROL_KEY || !!l?.bankAccountId);
-  });
   if (!anyAmountTyped && entered !== null) setEntered(null);
-  else if (anyAmountTyped && entered === null && resolution.ok && settled) setEntered(resolution.currency);
+  else if (anyAmountTyped && entered === null && resolution.ok) setEntered(resolution.currency);
   const drifted = anyAmountTyped && entered !== null && resolution.ok && resolution.currency !== entered;
   return {
     drifted,

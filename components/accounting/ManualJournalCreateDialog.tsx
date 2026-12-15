@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "convex/react";
@@ -54,6 +54,7 @@ export function ManualJournalCreateDialog() {
 
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const inFlight = useRef(false); // a second submit before the first settles must not post twice
 
   const schema = useMemo(
     () =>
@@ -99,7 +100,7 @@ export function ManualJournalCreateDialog() {
     orgCurrency: lookups.orgCurrency,
   });
   // The amounts keep the currency they were entered in (manualJournalCurrencyDrift.tsx).
-  const drift = useEnteredCurrency({ lines: watchLines, accountsById, resolution });
+  const drift = useEnteredCurrency({ lines: watchLines, resolution });
   const journalCurrency = resolution.ok ? resolution.currency : (lookups.orgCurrency ?? "");
   const scale = resolution.ok ? resolution.scale : 0;
   const currencyError = resolution.ok
@@ -157,6 +158,8 @@ export function ManualJournalCreateDialog() {
       }
     });
     if (missingBank) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setIsSubmitting(true);
     try {
       await createDraft({
@@ -182,6 +185,7 @@ export function ManualJournalCreateDialog() {
     } catch (error) {
       toast.error(getLocalizedErrorMessage(error, t as (key: string) => string));
     } finally {
+      inFlight.current = false;
       setIsSubmitting(false);
     }
   }

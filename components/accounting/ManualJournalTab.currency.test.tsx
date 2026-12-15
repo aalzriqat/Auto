@@ -119,6 +119,8 @@ describe("journal currency follows the server's rule, not the organization's", (
     expect(screen.queryByRole("option", { name: /Closed bank/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Dollar bank/ }));
     expect(screen.getByTestId("manual-journal-currency").textContent).toContain("USD");
+    // The amounts were typed while the form showed JOD: the bank changing the currency needs the user's confirmation (SCRUM-1146).
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
     await submitCreate();
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     const sent = calls(CREATE)[0][0] as { lines: Array<Record<string, unknown>> };

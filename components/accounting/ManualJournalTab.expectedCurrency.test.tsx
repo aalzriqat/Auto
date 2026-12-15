@@ -75,12 +75,13 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-async function fillTwoLines(first: RegExp, second: RegExp, amount = "12.50") {
+async function fillTwoLines(first: RegExp, second: RegExp, amount = "12.50", bankFirst?: RegExp) {
   openCreateDialog();
   setMemo("Expected currency");
   setDate("2026-12-01");
   await pickOption("journal-line-account-0", first);
   await pickOption("journal-line-account-1", second);
+  if (bankFirst) await pickOption("journal-line-bank-0", bankFirst);
   await setSideCredit(1, state.locale === "ar" ? ar.Credit : "Credit");
   setAmount(0, amount);
   setAmount(1, amount);
@@ -105,15 +106,30 @@ describe("create sends the currency the form scaled the amounts with", () => {
     expect(sent().expectedCurrency).toBe("JOD");
   });
 
-  test("a USD bank on a bank-control line sends USD in a JOD organization", async () => {
+  test("a USD bank picked before the amounts are typed sends USD with no drift notice", async () => {
     render(<ManualJournalTab />);
-    await fillTwoLines(/Bank control/, /Vehicle sales/, "7");
-    await pickOption("journal-line-bank-0", /Dollar bank/);
+    await fillTwoLines(/Bank control/, /Vehicle sales/, "7", /Dollar bank/);
+    expect(screen.queryByTestId("manual-journal-currency-drift")).toBeNull();
     await submitCreate();
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
     expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 700 });
   });
 
+  test("a USD bank picked after the amounts were typed in JOD shows the drift notice and sends USD only after confirming", async () => {
+    render(<ManualJournalTab />);
+    await fillTwoLines(/Bank control/, /Vehicle sales/, "7");
+    await pickOption("journal-line-bank-0", /Dollar bank/);
+    expect(screen.getByTestId("manual-journal-currency-drift").textContent).toMatch(/JOD.*USD|USD.*JOD/);
+    expect((screen.getByTestId("submit-manual-journal-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect(calls(CREATE)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
+    await waitFor(() => expect((screen.getByTestId("submit-manual-journal-btn") as HTMLButtonElement).disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+    expect(sent().lines[0]).toMatchObject({ debitMinor: 700 });
+  });
   async function notAsEnteredIsShown(locale: "en" | "ar", expected: string) {
     state.locale = locale;
     state.mutations.set(
@@ -281,6 +297,47 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     expect(submitBtn().disabled).toBe(true);
   });
 
+  test("a restriction change arriving while a line is still incomplete shows the drift notice", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Bank control/, /Vehicle sales/, "7");
+    expect(driftNote()).toBeNull();
+    state.accounts = ACCOUNTS.map((a) => (a._id === "acc_sales" ? { ...a, currencyRestriction: "USD" } : a)) as Array<Record<string, unknown>>;
+    rerender(<ManualJournalTab />);
+    expect(driftNote()?.textContent).toMatch(/JOD/);
+    expect(driftNote()?.textContent).toMatch(/USD/);
+    expect(submitBtn().disabled).toBe(true);
+  });
+
+  test("a double submit after confirming sends exactly once", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    const form = submitBtn().closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(calls(CREATE).length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls(CREATE)).toHaveLength(1);
+  });
+
+  test("closing and reopening the dialog forgets the recorded currency", async () => {
+    const { rerender } = render(<ManualJournalTab />);
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    cashBecomesUsd();
+    rerender(<ManualJournalTab />);
+    expect(driftNote()).not.toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await fillTwoLines(/Cash on hand/, /Vehicle sales/);
+    expect(driftNote()).toBeNull();
+    await waitFor(() => expect(submitBtn().disabled).toBe(false));
+    await submitCreate();
+    await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
+    expect(sent().expectedCurrency).toBe("USD");
+  });
   test("with no drift Submit is enabled, no note is shown and the journal is sent in the entered currency", async () => {
     render(<ManualJournalTab />);
     await fillTwoLines(/Cash on hand/, /Vehicle sales/);
