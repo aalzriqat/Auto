@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-org-currency-is-the-settings-currency",
+  "fingerprint": "1f2b35c1539250299a03ed01a8e88af8b19d039f2fd939c5b2c4724937ce9f77",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1143-org-currency-query",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalCurrency.getManualJournalOrgCurrency",
+      "input": {
+        "orgId": "A",
+        "settingsCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.currency",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalOrgCurrency.scrum1143.test.ts",
+    "testName": "an organization with a USD settings row returns USD"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

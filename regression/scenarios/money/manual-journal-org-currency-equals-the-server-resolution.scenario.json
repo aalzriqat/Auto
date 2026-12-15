@@ -1,0 +1,42 @@
+{
+  "id": "manual-journal-org-currency-equals-the-server-resolution",
+  "fingerprint": "e70b4973589bfff00cebf43a18c506981db69dfdc992f6de4eca66f288029740",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1143-org-currency-query",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalCurrency.getManualJournalOrgCurrency",
+      "input": {
+        "orgId": "A",
+        "settingsCurrency": "JOD-USD-AED-none"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.currency",
+      "value": "equals-server-resolution"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalOrgCurrency.scrum1143.test.ts",
+    "testName": "parity: the screen's value equals what the server resolves for an unrestricted journal"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}
