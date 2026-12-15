@@ -62,8 +62,14 @@ try {
   assert.equal(await main.getByLabel("Task view").inputValue(), "Today");
   assert.equal(await rows.count(), 4);
   await main.getByLabel("Task view").selectOption("Late");
-  assert.equal(await button(main, /Overdue/).getAttribute("aria-pressed"), "true");
-  assert.equal(await button(main, /Due today/).getAttribute("aria-pressed"), "false");
+  assert.equal(
+    await button(main, /Overdue/).getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await button(main, /Due today/).getAttribute("aria-pressed"),
+    "false",
+  );
   assert.equal(await rows.count(), 2);
   await main.getByLabel("Task view").selectOption("All");
   assert.equal(await rows.count(), 11);
@@ -79,7 +85,14 @@ try {
   assert.equal(await rows.count(), 3);
   await main.locator("select").nth(1).selectOption("u1");
   assert.equal(await rows.count(), 2);
-  await button(main, "Clear filters").click();
+  await button(main, /Filters/).click();
+  assert.equal(await button(main, /Remove filter/).count(), 3);
+  await button(main, /Remove filter.*Omar Hasan/).click();
+  assert.equal(await rows.count(), 3);
+  await button(main, /Remove filter.*Low/).click();
+  assert.equal(await rows.count(), 11);
+  await button(main, /Remove filter.*High priority first/).click();
+  assert.equal(await button(main, /Remove filter/).count(), 0);
   await main.getByRole("searchbox").fill("Kareem");
   assert.equal(await rows.count(), 2);
   await p.emulateMedia({ media: "print" });

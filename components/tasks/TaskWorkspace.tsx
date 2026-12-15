@@ -11,6 +11,7 @@ import {
   CheckCheck,
   ChevronDown,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
 import { Input } from "@/components/ui/input";
@@ -85,12 +86,47 @@ function Choice({
 }
 function Controls({ q }: { q: Queue }) {
   const [expanded, setExpanded] = useState(false);
-  const count = [
-    q.assignee !== "all",
-    q.priority !== "all",
-    q.controls.sortKey !== "dueDate" || q.controls.sortDir !== "asc",
-  ].filter(Boolean).length;
   const { t, controls } = q;
+  const staff: [string, string][] = [
+    ["all", t("QueueEveryone")],
+    ...q.people.map(([id, name]): [string, string] => [
+      id,
+      name || t("NoAssigned"),
+    ]),
+  ];
+  const priorities: [string, string][] = [
+    ["all", t("AllPriorities")],
+    ["HIGH", t("High")],
+    ["MEDIUM", t("Medium")],
+    ["LOW", t("Low")],
+  ];
+  const order: [string, string][] = [
+    ["dueDate-asc", t("QueueSoon")],
+    ["dueDate-desc", t("QueueLast")],
+    ["priority-desc", t("QueueHigh")],
+    ["priority-asc", t("QueueLow")],
+  ];
+  const active = [
+    {
+      label: t("AssignedTo"),
+      options: staff,
+      value: q.assignee,
+      clear: () => q.setAssignee("all"),
+    },
+    {
+      label: t("Priority"),
+      options: priorities,
+      value: q.priority,
+      clear: () => q.setPriority("all"),
+    },
+    {
+      label: t("QueueSort"),
+      options: order,
+      value: controls.sortKey + "-" + controls.sortDir,
+      clear: () => controls.setSort("dueDate", "asc"),
+    },
+  ].filter((item) => item.value !== item.options[0][0]);
+  const count = active.length;
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[minmax(14rem,2fr)_repeat(4,minmax(0,1fr))]">
       <div className="relative col-span-2 md:col-span-4 xl:col-span-1">
@@ -104,6 +140,25 @@ function Controls({ q }: { q: Queue }) {
           className="h-10 rounded-lg ps-9"
         />
       </div>
+      {count > 0 && (
+        <div className="col-span-2 flex flex-wrap gap-1 md:hidden">
+          {active.map(({ label, options, value, clear }) => {
+            const text = options.find(([id]) => id === value)?.[1] || label;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-label={[t("QueueRemoveFilter"), label, text].join(" · ")}
+                className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 text-xs font-medium text-indigo-800 dark:text-indigo-200"
+                onClick={clear}
+              >
+                <bdi className="[overflow-wrap:anywhere]">{text}</bdi>
+                <X className="size-3.5 shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      )}
       <Choice
         label={t("QueueView")}
         value={q.view}
@@ -142,24 +197,13 @@ function Controls({ q }: { q: Queue }) {
           label={t("AssignedTo")}
           value={q.assignee}
           change={q.setAssignee}
-          options={[
-            ["all", t("QueueEveryone")],
-            ...q.people.map(([id, name]): [string, string] => [
-              id,
-              name || t("NoAssigned"),
-            ]),
-          ]}
+          options={staff}
         />
         <Choice
           label={t("Priority")}
           value={q.priority}
           change={q.setPriority}
-          options={[
-            ["all", t("AllPriorities")],
-            ["HIGH", t("High")],
-            ["MEDIUM", t("Medium")],
-            ["LOW", t("Low")],
-          ]}
+          options={priorities}
         />
         <Choice
           label={t("QueueSort")}
@@ -168,12 +212,7 @@ function Controls({ q }: { q: Queue }) {
             const [key, dir] = v.split("-");
             controls.setSort(key, dir === "desc" ? "desc" : "asc");
           }}
-          options={[
-            ["dueDate-asc", t("QueueSoon")],
-            ["dueDate-desc", t("QueueLast")],
-            ["priority-desc", t("QueueHigh")],
-            ["priority-asc", t("QueueLow")],
-          ]}
+          options={order}
         />
       </div>
     </div>
