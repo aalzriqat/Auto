@@ -57,8 +57,8 @@ const salesOperationsMessages = defineBilingualMessages({
   TaskCompleted: ["Completed", "مكتمل"],
   CancelTask: ["Cancel Task", "إلغاء المهمة"],
   CancelTaskDesc: [
-    "Please provide a reason for cancelling this task. It will remain in the database for historical purposes.",
-    "يرجى تقديم سبب لإلغاء هذه المهمة. ستبقى في قاعدة البيانات لأغراض الأرشفة.",
+    "This removes the task from open work. The task and your reason stay in the cancelled list.",
+    "ستُزال المهمة من المهام المفتوحة وتبقى مع سبب الإلغاء في قائمة المهام الملغاة.",
   ],
   CancelReason: ["Reason for cancellation...", "سبب الإلغاء..."],
   RescheduleTask: ["Reschedule Task", "إعادة جدولة المهمة"],
@@ -79,8 +79,8 @@ const salesOperationsMessages = defineBilingualMessages({
   KeepTask: ["Keep Task", "الاحتفاظ بالمهمة"],
   DeleteTask: ["Delete Task", "حذف المهمة"],
   DeleteTaskDesc: [
-    "This task will be removed from your lists. An admin can restore it later. To keep it on record with a reason instead, cancel it.",
-    "ستتم إزالة هذه المهمة من قوائمك. يمكن للمسؤول استعادتها لاحقاً. وإذا أردت الاحتفاظ بها في السجل مع بيان السبب، قم بإلغائها بدلاً من حذفها.",
+    "This removes the task from your lists. This cannot be undone here. An administrator can restore it.",
+    "ستُحذف المهمة من قوائمك. لا يمكنك التراجع عن الحذف هنا. يستطيع المسؤول استعادتها.",
   ],
   DeleteTaskConfirm: ["Delete", "حذف"],
   TaskDeletedSuccess: ["Task deleted successfully", "تم حذف المهمة بنجاح"],

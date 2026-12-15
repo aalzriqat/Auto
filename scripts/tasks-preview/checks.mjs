@@ -110,7 +110,7 @@ try {
     "mailto:customer0@example.org",
   );
   await close();
-  await menu("Task History");
+  await button(row, /Task History/).click();
   await shot("history");
   assert.match(await dialog.innerText(), /Customer requested/);
   await close();
@@ -130,11 +130,13 @@ try {
   });
   await menu("Delete Task");
   await shot("delete");
+  assert.match(await dialog.innerText(), /cannot be undone/);
+  assert.match(await dialog.innerText(), /Confirm test drive/);
   assert.equal((await calls()).length, 5);
   await close();
   await menu("Delete Task");
   await send("softDelete", ids);
-  await menu("Edit Task");
+  await button(row, /Edit Task/).click();
   await shot("edit");
   await dialog.locator("input[name=dueDate]").fill(value);
   for (const name of [/Related Customer/, /Related Vehicle/]) {
@@ -240,7 +242,7 @@ try {
       assert.ok(
         await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
-      await row.locator("button").first().click();
+      await row.locator("button.text-indigo-700").click();
       await dialog.waitFor();
       assert.ok(
         await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),

@@ -78,14 +78,17 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
           </DropdownMenuItem>
           {(q.canEdit || q.canDelete) && <DropdownMenuSeparator />}
           {q.canEdit && (
-            <DropdownMenuItem onSelect={() => select({ kind: "cancel", task })}>
+            <DropdownMenuItem
+              className="text-rose-700 focus:text-rose-800 dark:text-rose-300 dark:focus:text-rose-200"
+              onSelect={() => select({ kind: "cancel", task })}
+            >
               <Ban />
               {t("CancelTask")}
             </DropdownMenuItem>
           )}
           {q.canDelete && (
             <DropdownMenuItem
-              className="text-rose-700 dark:text-rose-300"
+              className="text-rose-700 focus:text-rose-800 dark:text-rose-300 dark:focus:text-rose-200"
               onSelect={() => select({ kind: "delete", task })}
             >
               <Trash2 />
@@ -212,8 +215,25 @@ export function TaskList({ q }: { q: Queue }) {
                     (bucket === "Cancelled" ? "line-through" : "")
                   }
                 >
-                  <bdi>{task.title}</bdi>
+                  {q.canEdit ? (
+                    <button
+                      className="inline-flex min-h-7 items-center gap-1.5 rounded text-start hover:underline"
+                      aria-label={t("EditTask") + " · " + task.title}
+                      onClick={() => q.select({ kind: "edit", task })}
+                    >
+                      <bdi>{task.title}</bdi>
+                      <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
+                    </button>
+                  ) : <bdi>{task.title}</bdi>}
                 </h3>
+                <button
+                  title={t("TaskHistory")}
+                  aria-label={t("TaskHistory") + " · " + task.title}
+                  onClick={() => q.select({ kind: "history", task })}
+                  className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <History className="size-4" />
+                </button>
                 {priority && (
                   <span
                     className={
