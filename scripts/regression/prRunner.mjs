@@ -174,13 +174,13 @@ const PLAYWRIGHT_CONFIGS = Object.freeze({
   visual: { file: "playwright.visual.config.ts", env: {} },
   "opening-visual": { file: "playwright.opening.visual.config.ts", env: {} },
   scenarios: { file: "playwright.scenarios.config.ts", env: { CROSS_SCREEN_ORACLE: "1" } },
-  "opening-proof": { file: "playwright.opening-proof.config.ts", env: {} },
+  "opening-proof": { file: "playwright.opening-proof.config.ts", env: {} }, readiness: { file: "playwright.readiness.config.ts", env: {} },
 });
 
 // Tier obligations are repository policy; omitting a report cannot remove an execution requirement.
 export const PLAYWRIGHT_REQUIRED_REPORTS = Object.freeze({
-  pr: Object.freeze(["visual", "opening-visual"]),
-  full: Object.freeze(["tests", "visual", "opening-visual", "scenarios", "opening-proof"]),
+  pr: Object.freeze(["visual", "opening-visual", "readiness"]),
+  full: Object.freeze(["tests", "visual", "opening-visual", "scenarios", "opening-proof", "readiness"]),
 });
 
 function configSignature(config) {
@@ -621,7 +621,7 @@ export function main(argv = process.argv.slice(2), host = DEFAULT_HOST) {
   try {
     invocation = prepareInvocation(argv, host);
   } catch (error) {
-    process.stderr.write(`${cliRefusalCode(error)}: Invalid CLI arguments: --root must match the host-selected root; --config and --playwright-report must stay inside that root; --playwright-report requires a fixed config label (tests, visual, opening-visual, scenarios, opening-proof)=path; --tier must be pr or full.\n`);
+    process.stderr.write(`${cliRefusalCode(error)}: Invalid CLI arguments: --root must match the host-selected root; --config and --playwright-report must stay inside that root; --playwright-report requires a fixed config label (tests, visual, opening-visual, scenarios, opening-proof, readiness)=path; --tier must be pr or full.\n`);
     return 2;
   }
   const { root, config, base, tier, reportPaths } = invocation;

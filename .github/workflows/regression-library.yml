@@ -158,6 +158,17 @@ jobs:
         env:
           CI: true
 
+      # SCRUM-1057: synthetic DOM, no application server or credentials. The audit-readiness
+      # records bind this spec, and the full tier requires its report.
+      - name: Run the synthetic readiness control
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          mkdir -p regression-reports
+          PLAYWRIGHT_JSON_OUTPUT_NAME=regression-reports/readiness.json pnpm exec playwright test -c playwright.readiness.config.ts --reporter=json
+        env:
+          CI: true
+
       # This config renders synthetic static fixtures without an app server,
       # Clerk session or Convex. Retain its captures and bounded diagnostics,
       # never the backend-backed reports or the parent test-results directory.
@@ -188,7 +199,7 @@ jobs:
       # Runs even when an earlier step failed.
       - name: Judge every active record
         if: always()
-        run: node scripts/regression/prRunner.mjs --tier full --playwright-report visual=regression-reports/visual.json --playwright-report opening-visual=regression-reports/opening-visual.json --playwright-report tests=regression-reports/tests.json --playwright-report scenarios=regression-reports/scenarios.json --playwright-report opening-proof=regression-reports/opening-proof.json > regression-library-summary.json
+        run: node scripts/regression/prRunner.mjs --tier full --playwright-report visual=regression-reports/visual.json --playwright-report opening-visual=regression-reports/opening-visual.json --playwright-report tests=regression-reports/tests.json --playwright-report scenarios=regression-reports/scenarios.json --playwright-report opening-proof=regression-reports/opening-proof.json --playwright-report readiness=regression-reports/readiness.json > regression-library-summary.json
         env:
           CI: true
           AUTOFLOW_LOCAL_CONVEX_CI: "1"

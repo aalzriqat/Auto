@@ -174,7 +174,7 @@ it("joins native local execution, both static reports and the admitted shadow ev
     `const {test}=require(${JSON.stringify(require.resolve("@playwright/test"))}); test('shows the total',()=>{});\n`);
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(childEnv)) if (name.startsWith("PLAYWRIGHT_JSON_")) delete childEnv[name];
-  for (const [label, config] of [["visual", "playwright.visual.config.ts"], ["opening-visual", "playwright.opening.visual.config.ts"]]) {
+  for (const [label, config] of [["visual", "playwright.visual.config.ts"], ["opening-visual", "playwright.opening.visual.config.ts"], ["readiness", "playwright.readiness.config.ts"]]) {
     writeFileSync(path.join(checkout, config), "module.exports={testDir:'visual-fixture',projects:[{name:'chromium'}]};\n");
     const actual = execFileSync(process.execPath, [playwright, "test", "-c", config, "--workers=1", "--reporter=json"],
       { cwd: checkout, env: childEnv, encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] });
