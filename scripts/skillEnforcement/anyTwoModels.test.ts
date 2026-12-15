@@ -42,7 +42,7 @@ describe("modelKey: family and version", () => {
     ["gpt-6.1-sol", "gpt", "61"], ["gpt-6.2-sol", "gpt", "62"], ["claude-opus-5-5", "opus", "55"], ["claude-5-5-opus", "opus", "55"],
     ["opus-v5.5", "opus", "55"], ["latest-opus-5-5", "opus", "55"], ["opus-5-5-latest", "opus", "55"], ["opus-5-5-high", "opus", "55"],
     ["claude-fable-5-2", "fable", "52"], ["claude-opus-4-5", "opus", "45"], ["Gemini 4 Hydrogen", "gemini", "4"], ["o3", "o", "3"], ["o4", "o", "4"],
-    ["5-opus", "opus", "5"], ["opus-claude-5-sol", "opus", "5"], ["claude-5-opus-sol", "opus", "5"], ["claude-5", "", "5"], ["anthropic.claude-opus-5-5-v1:0", "opus", "551"], ["openrouter/anthropic/claude-opus-5-5 (x)@y", "opus", "55"],
+    ["5-opus", "opus", "5"], ["opus-claude-5-sol", "opus", "5"], ["claude-5-opus-sol", "opus", "5"], ["claude-5", "", "5"], ["anthropic.claude-opus-5-5-v1:0", "opus", "55"], ["anthropic.claude-3-5-sonnet-20241022-v2:0", "sonnet", "35"], ["claude-3-5-sonnet-v2@20241022", "sonnet", "35"], ["us.anthropic.claude-opus-5-5-20261201-v1:0", "opus", "55"], ["claude-3-7-sonnet-20250219", "sonnet", "37"], ["opus-v5.5", "opus", "55"], ["opus-1234567-5", "opus", "12345675"], ["opus-5-123456789", "opus", "5123456789"], ["opus-5-v", "opus", "5"], ["opus-latest-5", "opus", "5"], ["claude-5-ab", "", "5"], ["claude-opus-5-5[1m]", "opus", "55"], ["Claude Opus 5.5 [1M]", "opus", "55"], ["openrouter/anthropic/claude-opus-5-5 (x)@y", "opus", "55"],
     ["us.anthropic.global-ab-9", "ab", "9"], ["opus", "", ""], ["", "", ""], ["ｏｐｕｓ-5", "opus", "5"], ["op\u200bus-5", "opus", "5"],
   ])("%j -> family %j, version %j", (raw, family, version) => {
     expect(modelKey(raw)).toEqual({ family, version });
@@ -99,6 +99,9 @@ describe("one model is not two: every repro of rounds 1 to 4, in both seat order
     ["latest-opus-5-5", "opus-5-5-latest"], ["thinking-opus-5-5", "opus-5-5-thinking"], ["opus-5-5-high", "opus-5-5-medium"],
     ["claude-5-5-opus", "claude-opus-5-5"], ["opus-v5.5", "claude-opus-5-5"], ["opus-v5.5", "opus-5-5"], ["gpt-6.2-sol", "sol-gpt-6.2"],
     ["claudeopus5", "claude-opus-5-5"], // contained in the unstripped string only
+    // round 6 (provider ids with a date in the middle, brackets, commas)
+    ["anthropic.claude-3-5-sonnet-20241022-v2:0", "claude-3-5-sonnet-v2@20241022"], ["us.anthropic.claude-opus-5-5-20261201-v1:0", "claude-opus-5-5"],
+    ["claude-opus-5-5[1m]", "claude-opus-5-5"], ["Claude Opus 5.5 [1M]", "claude-opus-5-5"], ["gpt-6.2-sol (medium, Codex)", "gpt-6.2-sol"],
     // over-refusal that is accepted: a name that contains another is the same model, and the reviewer picks a different model
     ["gpt-6", "gpt-6.1-sol"], ["opus-5", "opus-5-5"], ["gpt-6.1", "gpt-6.12"], ["o3", "o3-mini"],
   ];
@@ -109,7 +112,7 @@ describe("one model is not two: every repro of rounds 1 to 4, in both seat order
   test.each([
     ["gpt-6.1-sol", "gpt-6.2-sol"], ["claude-opus-5-5", "claude-fable-5-2"], ["claude-opus-5-5", "gpt-6.2-sol"],
     ["Gemini 4 Hydrogen", "claude-opus-5-5"], ["anthropic/claude-opus-5-5", "openai/gpt-6.1-sol"], ["o3", "o4"],
-    ["claude-opus-5-5", "claude-opus-4-5"], ["gpt-6.1-sol", "gemini-4-hydrogen"], ["o3", "gpt-5"], ["usher-2", "opus-5-5"],
+    ["claude-opus-5-5", "claude-opus-4-5"], ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet-20250219"], ["gpt-6.1-sol", "gemini-4-hydrogen"], ["o3", "gpt-5"], ["usher-2", "opus-5-5"],
   ])("keeps %s and %s as two different models, in both orders", async (one, other) => {
     expect(await signedProblems({ "Seat 1 model": one, "Seat 2 model": other })).toEqual([]);
     expect(await signedProblems({ "Seat 1 model": other, "Seat 2 model": one })).toEqual([]);
@@ -120,6 +123,9 @@ describe("one model is not two: every repro of rounds 1 to 4, in both seat order
     expect((await signedProblems({ "Seat 2 model": model })).join("\n")).toContain("must name the reviewing model");
   });
 
+  test.each(["claude-opus-5-5[1m]", "Claude Opus 5.5 [1M]", "gpt-6.2-sol (medium, Codex)", "anthropic.claude-3-5-sonnet-20241022-v2:0"])("%s is a valid model name with brackets, commas or a date", async (model) => {
+    expect((await signedProblems({ "Seat 1 model": model, "Seat 2 model": "gpt-9-zeta" })).join("\n")).not.toContain("must name the reviewing model");
+  });
   test.each(["o3", "o4-mini", "gpt-5", "r1", "v2", "deepseek-v3", "Gemini 4 Hydrogen"])("%s is a valid model name", async (model) => {
     expect((await signedProblems({ "Seat 1 model": "claude-fable-5-2", "Seat 2 model": model })).join("\n")).not.toContain("must name the reviewing model");
   });

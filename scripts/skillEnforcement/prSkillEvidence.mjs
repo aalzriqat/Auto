@@ -31,7 +31,10 @@ const SEAT2_SLACK_PERMALINK = /^https:\/\/autoflow-ncu1880\.slack\.com\/archives
 // There is no model allowlist and no model-specific expiry. Effort is low, medium or high and never above high.
 const EFFORT_WORD = /^(low|medium|high)(?:\s*\(.*\))?$/i;
 // A model name is one short token string: letters, digits and . _ - : @ / ( ) and spaces; the dot is escaped.
+// Applied to the name after "(...)" and "[...]" annotations are removed; the whole raw name also has to fit MODEL_RAW (annotations may hold a comma).
 const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._:@/()-]{1,79}$/;
+const MODEL_RAW = /^[A-Za-z0-9][A-Za-z0-9 ._:@/()\[\],-]{1,159}$/;
+const ANNOTATION = /\([^()\[\]]*\)|\[[^()\[\]]*\]/g;
 
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g; // zero-width and bidi control characters
 // Leading provider, region and release words. They are removed from the canonical string only when each is a SEPARATE token in the
@@ -48,7 +51,7 @@ function prepareModel(raw) {
   let s = String(raw ?? "").normalize("NFKC").replace(INVISIBLE, "").toLowerCase();
   for (let previous = ""; previous !== s;) {
     previous = s;
-    s = s.replace(/\([^()]*\)/g, "");
+    s = s.replace(ANNOTATION, "");
   }
   s = s.split("@")[0].split(":")[0];
   return s.slice(s.lastIndexOf("/") + 1);
@@ -72,13 +75,14 @@ export function normalizeModel(raw) {
 
 /**
  * Family and version key (round 5), computed before the alphanumeric filter on the letter and digit runs of the prepared text.
- * version: all digit runs joined in order. family: the letter run right before the first digit run; when there is none, or it is in
+ * version: all digit runs joined in order, except an 8-digit date and the digits of a "v<digits>" revision that follows another digit run (so "opus-v5.5" is 55 but "sonnet-3-5-v2" is 35). family: the letter run right before the first digit run; when there is none, or it is in
  * NOT_FAMILY, the nearest other letter run of 3+ characters that is not in NOT_FAMILY, searching before the digits first and then after.
  */
 export function modelKey(raw) {
   const runs = prepareModel(raw).match(/[a-z]+|\d+/g) ?? [];
   const firstDigit = runs.findIndex((run) => /^\d/.test(run));
-  const version = runs.filter((run) => /^\d/.test(run)).join("");
+  // A date (a digit run of exactly 8) and a revision ("v" right after an earlier digit run, as in "-v2") are not part of the version.
+  const version = runs.filter((run, i) => /^\d/.test(run) && run.length !== 8 && !(runs[i - 1] === "v" && runs.slice(0, i - 1).some((r) => /^\d/.test(r)))).join("");
   if (firstDigit < 0) return { family: "", version };
   const before = runs.slice(0, firstDigit).reverse(), after = runs.slice(firstDigit).filter((run) => /^[a-z]/.test(run));
   const adjacent = firstDigit > 0 ? runs[firstDigit - 1] : "";
@@ -103,7 +107,12 @@ export function sameModel(a, b) {
 function validModel(model) {
   if (typeof model !== "string") return false;
   const visible = model.normalize("NFKC").replace(INVISIBLE, "").trim(); // the shape is judged on what a reader sees
-  if (!MODEL_SHAPE.test(visible) || isPlaceholder(visible)) return false;
+  let bare = visible;
+  for (let previous = ""; previous !== bare;) {
+    previous = bare;
+    bare = bare.replace(ANNOTATION, "").trim();
+  }
+  if (!MODEL_RAW.test(visible) || !MODEL_SHAPE.test(bare) || isPlaceholder(visible)) return false;
   const canonical = normalizeModel(model);
   return canonical.length >= 2 && canonical.length <= 80 && /[a-z]/.test(canonical) && /\d/.test(canonical) &&
     !PLACEHOLDER_STARTS.some((word) => canonical.startsWith(word));
