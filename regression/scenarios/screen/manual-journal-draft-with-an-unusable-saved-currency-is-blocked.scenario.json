@@ -44,6 +44,6 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
-    "testName": "a saved currency the product cannot price is not shown as an amount and cannot be approved"
+    "testName": "a saved currency the product cannot price (XXX) is not approvable"
   }
 }

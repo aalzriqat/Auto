@@ -1,0 +1,47 @@
+{
+  "id": "manual-journal-form-clearing-all-amounts-after-a-drift-starts-over",
+  "fingerprint": "4294d57fbdaeb455a17e792b1abdde364a2d1976e5af85f9ce44e9833bb14f66",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.clearAmountsAfterCurrencyDrift",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteShown",
+      "value": false
+    },
+    {
+      "observable": "step1.expectedCurrencySent",
+      "value": "USD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "clearing every amount starts over: no drift note and the new currency is used"
+  }
+}

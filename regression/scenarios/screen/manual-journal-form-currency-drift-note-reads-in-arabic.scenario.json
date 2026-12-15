@@ -1,0 +1,47 @@
+{
+  "id": "manual-journal-form-currency-drift-note-reads-in-arabic",
+  "fingerprint": "a133d8a1fb783ff5b912ab9cd535b569eb3e6c5dbbaadbc127eee583dd04c348",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsInJodThenAccountTurnsUsd",
+      "input": {
+        "renderer": "jsdom",
+        "locale": "ar",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteIsArabicWithBothCurrencies",
+      "value": true
+    },
+    {
+      "observable": "step1.confirmButtonIsArabic",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the Arabic drift note names both currencies and has a confirm button"
+  }
+}

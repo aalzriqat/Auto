@@ -1,0 +1,51 @@
+{
+  "id": "manual-journal-form-blocks-submit-when-the-currency-drifts-under-entered-amounts",
+  "fingerprint": "50cad788847c1d47ad8a1ed645dd20c6105cfc21417e8bf727f6c578be6e2618",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsInJodThenAccountTurnsUsd",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD",
+        "amount": "12.50"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteNamesBothCurrencies",
+      "value": true
+    },
+    {
+      "observable": "step1.submitDisabled",
+      "value": true
+    },
+    {
+      "observable": "step1.createCalls",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "an account that turns USD under an open JOD form blocks Submit, names both currencies and sends nothing"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-org-currency-change-under-entered-amounts-is-a-drift",
+  "fingerprint": "4df100360c61eadc518f71c50572ba8f98abfc1f00d412119ba7892bd7cf9a6e",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.enterAmountsInJodThenOrgCurrencyTurnsUsd",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteShown",
+      "value": true
+    },
+    {
+      "observable": "step1.submitDisabled",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "the organization currency changing under an open form is the same drift"
+  }
+}
