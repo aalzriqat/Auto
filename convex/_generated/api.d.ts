@@ -260,6 +260,7 @@ import type * as leadActivities from "../leadActivities.js";
 import type * as leads from "../leads.js";
 import type * as liveChat from "../liveChat.js";
 import type * as manualFinancierNames from "../manualFinancierNames.js";
+import type * as manualJournalCurrency from "../manualJournalCurrency.js";
 import type * as manualJournalReversal from "../manualJournalReversal.js";
 import type * as marketplaceAffordability from "../marketplaceAffordability.js";
 import type * as marketplaceBrowse from "../marketplaceBrowse.js";
@@ -1027,6 +1028,7 @@ declare const fullApi: ApiFromModules<{
   leads: typeof leads;
   liveChat: typeof liveChat;
   manualFinancierNames: typeof manualFinancierNames;
+  manualJournalCurrency: typeof manualJournalCurrency;
   manualJournalReversal: typeof manualJournalReversal;
   marketplaceAffordability: typeof marketplaceAffordability;
   marketplaceBrowse: typeof marketplaceBrowse;

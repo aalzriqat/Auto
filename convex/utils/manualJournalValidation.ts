@@ -53,6 +53,24 @@ export function requireManualJournalMemo(memo: string): void {
 }
 
 /**
+ * SCRUM-1143: the currency of a manual journal whose lines carry no currency restriction: the organization's
+ * `orgSettings.currency`, else "JOD" when it has no settings row. ONE rule, read through the `by_org` index
+ * (one row, never a scan), used by `resolveManualJournalCurrency` (create, approve, engine hook) and by the
+ * `getManualJournalOrgCurrency` query the journal screen reads, so what the screen shows and what the server
+ * posts cannot drift.
+ */
+export async function resolveManualJournalDefaultCurrency(
+  ctx: QueryCtx | MutationCtx,
+  orgId: Id<"organizations">,
+): Promise<string> {
+  const settings = await ctx.db
+    .query("orgSettings")
+    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .unique();
+  return settings?.currency ?? "JOD";
+}
+
+/**
  * SCRUM-1057 D1/D2: every account must exist, belong to the organization and be active (no other account refusal),
  * a line on the bank control account must name an active physical bank of the organization in the journal currency,
  * and no other line may name a bank. A bank line's currency counts as a currency restriction, so a foreign-currency
@@ -99,11 +117,7 @@ export async function resolveManualJournalCurrency(
 
   let effectiveCurrency: string | null = journalCurrency;
   if (!effectiveCurrency) {
-    const settings = await ctx.db
-      .query("orgSettings")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .unique();
-    effectiveCurrency = settings?.currency ?? "JOD";
+    effectiveCurrency = await resolveManualJournalDefaultCurrency(ctx, orgId);
   }
   for (const bankAccountId of bankLines) {
     await requireActiveBankInCurrency(ctx, {
