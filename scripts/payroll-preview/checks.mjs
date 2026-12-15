@@ -54,6 +54,12 @@ try {
   }
   await go();
   await main.locator("[data-open-run]").click();
+  const slips = dialog.locator("tbody tr:visible");
+  assert.equal(await slips.count(), 2);
+  await button(dialog, "Show all 6 payslips").click();
+  assert.equal(await slips.count(), 6);
+  await slips.last().scrollIntoViewIfNeeded();
+  await button(dialog, "Show fewer payslips").click();
   await confirm("Approve", "approveRun", { runId: "r0" }, true);
   await confirm("Approve", "approveRun", { runId: "r0" });
   await confirm("Cancel run", "cancelRun", { runId: "r0" });

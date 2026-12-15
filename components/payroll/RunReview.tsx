@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableRow, TableCell } from "@/components/ui/table";
@@ -168,6 +170,7 @@ function Actions({ p, r }: { p: Payroll; r: Run }) {
   );
 }
 export function RunReview({ p }: { p: Payroll }) {
+  const [expanded, setExpanded] = useState(false);
   const { t } = p,
     r = p.runs?.find((run) => run._id === p.openRun),
     close = () => p.setOpenRun(null);
@@ -235,9 +238,13 @@ export function RunReview({ p }: { p: Payroll }) {
           <State text={t(p.runItems ? "PayNoItems" : "Loading")} />
         ) : (
           <div
+            id="run-payslips"
             aria-label={t("Payslips")}
             role="region"
-            className="max-h-[36dvh] overflow-auto sm:max-h-[43dvh]"
+            className={
+              "md:max-h-[43dvh] md:overflow-auto max-md:[&_tbody>tr]:gap-y-1 max-md:[&_tbody>tr]:py-2 " +
+              (!expanded ? "max-md:[&_tbody>tr:nth-child(n+3)]:hidden" : "")
+            }
             tabIndex={0}
           >
             <Ledger
@@ -278,6 +285,20 @@ export function RunReview({ p }: { p: Payroll }) {
               ))}
             </Ledger>
           </div>
+        )}
+        {p.runItems && p.runItems.length > 2 && (
+          <Button
+            className="w-full rounded-lg text-primary md:hidden"
+            variant="outline"
+            aria-expanded={expanded}
+            aria-controls="run-payslips"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded
+              ? t("PayFewer")
+              : t("PayShowAll").replace("{count}", String(p.runItems.length))}
+            <ChevronDown className={expanded ? "rotate-180" : ""} />
+          </Button>
         )}
       </div>
       <Actions key={r.status} p={p} r={r} />
