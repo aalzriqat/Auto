@@ -30,6 +30,8 @@ const session = "df7e4a61-cb22-4774-9ed8-3c191d397ed2";
 const source = "scripts/skillEnforcement/checkPrSkillEvidence.mjs";
 const testFile = "scripts/skillEnforcement/certificateCarry.test.ts";
 const reviewUrl = "https://github.com/o/r/pull/7#issuecomment-123";
+const seat2Session = "7d1c0a52-3f0e-4b8e-9a57-0c6a1e2b9f44";
+const seat2Url = "https://github.com/o/r/pull/7#issuecomment-124";
 
 const clientA = "app/(dashboard)/[org_id]/payroll/page.tsx";
 const clientB = "app/(dashboard)/[org_id]/expenses/page.tsx";
@@ -58,6 +60,8 @@ Reviewed the change for reuse and simplification; no changes needed.
 - Seat 2 model: gpt-6.1-sol
 - Seat 2 effort: medium
 - Seat 2 SHA: ${certified}
+- Seat 2 session: local:${seat2Session}
+- Seat 2 review: ${seat2Url}
 `;
 const report = `Local Claude session: ${session}
 Local Claude model: claude-opus-5-5
@@ -65,6 +69,13 @@ Local Claude effort: high
 Local Claude SHA: ${certified}
 Local Claude verdict: CERTIFY
 Signed: Claude Seat 1
+`;
+const seat2Report = `Local Codex session: ${seat2Session}
+Local Codex model: gpt-6.1-sol
+Local Codex effort: medium
+Local Codex SHA: ${certified}
+Local Codex verdict: CERTIFY
+Signed: Codex Seat 2
 `;
 
 /**
@@ -94,9 +105,13 @@ function carryRun({ prTouches, mainTouches }) {
     commits: 2, changed_files: prFiles.length,
   });
   routes.set("/pulls/7/files?per_page=100&page=1", prFiles.map(file));
-  routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: head }]);
+  routes.set("/pulls/7/commits?per_page=100&page=1", [{ sha: certified }, { sha: head }].map((c) => ({ ...c, commit: { message: "Implement the change" } })));
   routes.set("/issues/comments/123", {
     html_url: reviewUrl, issue_url: "https://api.github.com/repos/o/r/issues/7", author_association: "OWNER", body: report,
+  });
+  routes.set("/issues/comments/124", {
+    html_url: seat2Url, issue_url: "https://api.github.com/repos/o/r/issues/7", author_association: "OWNER", body: seat2Report,
+    created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
   });
   routes.set(`/compare/${main}...${certified}?per_page=100&page=1`, {
     ...comparison(main, certified, prFiles.map(file)), status: "diverged", merge_base_commit: { sha: oldBase },
