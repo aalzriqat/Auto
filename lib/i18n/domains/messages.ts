@@ -1,4 +1,6 @@
 export const messagesEn = {
+  ChatManager: "Manager",
+  ChatResyncLinks: "Match posts and messages to vehicles. This can update vehicle links and suggestions. Contact names stay unchanged.",
   ChatCreateLead: "Create lead",
   ChatVehicle: "Link vehicle",
   ChatSendDM: "Send DM",
@@ -78,6 +80,8 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatManager: "المدير",
+  ChatResyncLinks: "مطابقة المنشورات والرسائل بالمركبات. قد تتغيّر روابط المركبات والاقتراحات، وتبقى أسماء جهات الاتصال كما هي.",
   ChatCreateLead: "إنشاء عميل محتمل",
   ChatVehicle: "ربط مركبة",
   ChatSendDM: "إرسال رسالة خاصة",

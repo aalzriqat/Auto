@@ -190,7 +190,7 @@ export function SocialQueueView() {
     <div className="social-queue @container mx-auto max-w-[1400px] space-y-3 pb-6 sm:space-y-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
-        <Maintenance q={q} />
+        <Maintenance key={q.activeOrgId} q={q} />
       </header>
       <OverviewPanel
         featured
