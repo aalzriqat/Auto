@@ -134,6 +134,7 @@ try {
     await button(p, "Done").click();
     await button(dialog, /14:15/).waitFor();
   }
+  assert.equal((await button(row, /Reschedule/).innerText()).trim(), "Reschedule");
   await button(row, /Reschedule/).click();
   await shot("move");
   await setDue();

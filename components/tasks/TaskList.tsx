@@ -29,7 +29,7 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
     Toggle = done ? RotateCcw : Check;
   const label = (key: string) => t(key) + " · " + task.title;
   return (
-    <div className="flex items-center justify-end gap-1 max-xl:col-span-2">
+    <div className="flex flex-wrap items-center justify-end gap-1 max-xl:col-span-2 xl:flex-nowrap">
       {q.canEdit && (
         <>
           <Button
@@ -46,12 +46,14 @@ function TaskActions({ q, task }: { q: Queue; task: Task }) {
           </Button>
           <Button
             variant="ghost"
-            size="icon"
+            size="sm"
+            className="max-xl:h-10 max-sm:px-2"
             title={t("QueueMove")}
             aria-label={label("QueueMove")}
             onClick={() => select({ kind: "move", task })}
           >
             <CalendarClock />
+            {t("QueueMove")}
           </Button>
         </>
       )}
