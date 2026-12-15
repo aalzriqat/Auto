@@ -19,10 +19,24 @@ import {
 import { PayslipButton } from "./PayslipButton";
 import type { Payroll, Run } from "./usePayroll";
 
-export function CreateRun({ p, close }: { p: Payroll; close: () => void }) {
+export function CreateRun({
+  p,
+  close,
+  currentOpen,
+}: {
+  p: Payroll;
+  close: () => void;
+  currentOpen?: boolean;
+}) {
   const { t } = p;
   return (
-    <Modal title={t("PayNew")} description={t("PayPeriod")} close={close}>
+    <Modal
+      title={t("PayNew")}
+      description={
+        currentOpen ? t("PayMonthOpen") + " " + t("PayPeriod") : t("PayPeriod")
+      }
+      close={close}
+    >
       <div className="grid grid-cols-2 gap-3 text-sm">
         <label>
           {t("Month")}

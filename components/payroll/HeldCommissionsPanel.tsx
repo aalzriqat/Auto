@@ -141,7 +141,7 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
                     {canOpenSale && (
                       <TableCell>
                         <Link
-                          className="text-sm text-primary underline-offset-4 hover:underline"
+                          className="text-sm text-primary dark:text-indigo-300 underline-offset-4 hover:underline"
                           href={`/${orgId}/sales/${row.saleId}/deal`}
                         >
                           {t("HeldCommissionsOpenSale")}

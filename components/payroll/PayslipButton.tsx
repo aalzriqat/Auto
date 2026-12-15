@@ -34,7 +34,7 @@ export function PayslipButton({ p, run, item }: Props) {
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 shrink-0 px-2 text-primary"
+          className="h-8 shrink-0 px-2 text-primary dark:text-indigo-300"
           title={label}
           aria-label={label}
           data-payslip={item?._id ?? "all"}

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HeldCommissionsSection } from "@/components/payroll/HeldCommissionsPanel";
 import { usePayroll } from "@/components/payroll/usePayroll";
+import { payrollPrimary } from "@/components/payroll/PayrollUI";
 import { RunOverview } from "@/components/payroll/RunOverview";
 import { RunReview, CreateRun } from "@/components/payroll/RunReview";
 import { Salaries, Advances, IssueAdvance } from "@/components/payroll/Team";
@@ -54,6 +55,14 @@ function PayrollContent() {
   const [tab, setTab] = useState("PayRuns"),
     [modal, setModal] = useState("");
   const close = () => setModal("");
+  const today = new Date();
+  const currentOpen = p.runs?.some(
+    (run) =>
+      run.periodMonth === today.getMonth() + 1 &&
+      run.periodYear === today.getFullYear() &&
+      run.status !== "CANCELLED" &&
+      run.status !== "PAID",
+  );
   const readyForRun =
     tab === "PayRuns" &&
     p.runs &&
@@ -76,17 +85,32 @@ function PayrollContent() {
               <HandCoins />
               {t(p.uncertainAdvance ? "PayRetry" : "RecordAdvance")}
             </Button>
-            <Button
-              variant={readyForRun ? "default" : "outline"}
-              className="h-10 rounded-xl"
-              onClick={() => setModal("create")}
-            >
-              <Plus />
-              {t("PayNew")}
-            </Button>
+            {!currentOpen && (tab !== "PayRuns" || !!p.runs?.length) && (
+              <Button
+                variant={readyForRun ? "default" : "outline"}
+                className={
+                  readyForRun ? payrollPrimary + " h-10" : "h-10 rounded-xl"
+                }
+                onClick={() => setModal("create")}
+              >
+                <Plus />
+                {t("PayNew")}
+              </Button>
+            )}
           </div>
         )}
       </header>
+      {canManage && currentOpen && (
+        <div className="flex flex-wrap items-center justify-end gap-x-2 text-xs text-muted-foreground !mt-1">
+          {t("PayMonthOpen")}
+          <button
+            className="min-h-7 font-semibold text-indigo-700 underline underline-offset-4 dark:text-indigo-300"
+            onClick={() => setModal("create")}
+          >
+            {t("PayOtherMonth")}
+          </button>
+        </div>
+      )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList
           aria-label={t("Payroll")}
@@ -115,6 +139,7 @@ function PayrollContent() {
         </TabsList>
         <TabsContent value="PayRuns">
           <RunOverview
+            onCreate={() => setModal("create")}
             p={p}
             onAdvances={() => setTab("PayAdvances")}
             onTeam={() => setTab("PayTeam")}
@@ -137,7 +162,9 @@ function PayrollContent() {
       </Tabs>
       {p.openRun && <RunReview p={p} />}
       {canManage && modal === "advance" && <IssueAdvance p={p} close={close} />}
-      {canManage && modal === "create" && <CreateRun p={p} close={close} />}
+      {canManage && modal === "create" && (
+        <CreateRun currentOpen={currentOpen} p={p} close={close} />
+      )}
     </div>
   );
 }

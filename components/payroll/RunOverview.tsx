@@ -13,6 +13,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
   Money,
+  payrollPrimary,
   period,
   RunBadge,
   State,
@@ -105,7 +106,7 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
         className={
           stage === 2 || r.status === "CANCELLED"
             ? "self-start rounded-lg border border-white/40 bg-transparent text-white hover:bg-white/10"
-            : "self-start rounded-lg bg-teal-300 font-semibold text-slate-950 hover:bg-teal-200"
+            : payrollPrimary + " self-start ring-1 ring-white/60"
         }
       >
         {t(
@@ -126,10 +127,12 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
 export function RunOverview({
   p,
   onAdvances,
+  onCreate,
   onTeam,
 }: {
   p: Payroll;
   onAdvances: () => void;
+  onCreate: () => void;
   onTeam: () => void;
 }) {
   const { t } = p,
@@ -183,14 +186,16 @@ export function RunOverview({
             </h2>
             <p className="text-sm text-indigo-100">{t("PayEmptyHelp")}</p>
             <Button
-              className={
-                p.compensation?.length
-                  ? "bg-transparent text-white hover:bg-white/10"
-                  : "bg-teal-300 font-semibold text-slate-950 hover:bg-teal-200"
+              className={payrollPrimary + " ring-1 ring-white/60"}
+              onClick={
+                p.canManage && p.compensation?.length ? onCreate : onTeam
               }
-              onClick={onTeam}
             >
-              {t("MonthlySalaries")}
+              {t(
+                p.canManage && p.compensation?.length
+                  ? "PayNew"
+                  : "MonthlySalaries",
+              )}
               <ArrowRight className="rtl:rotate-180" />
             </Button>
           </OverviewPanel>
@@ -276,7 +281,7 @@ export function RunOverview({
                 <TableCell className="max-md:col-span-2">
                   <Button
                     variant="ghost"
-                    className="rounded-lg text-primary max-md:w-full max-md:bg-primary/5"
+                    className="rounded-lg text-primary dark:text-indigo-300 max-md:w-full max-md:bg-primary/5"
                     aria-label={
                       t("View") +
                       " " +

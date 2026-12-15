@@ -105,13 +105,13 @@ try {
     method: "CASH",
     amount: 175,
   };
-  const key = await confirm("Record Advance", "recordAdvance", issue);
+  const key = await confirm("Record advance", "recordAdvance", issue);
   await dialog.getByRole("status").first().waitFor();
   assert(await dialog.locator("input[type=number]").isDisabled());
   await p.keyboard.press("Escape");
   await tab("Salaries");
   await main.locator("[data-new-advance]").click();
-  assert.equal(await confirm("Record Advance", "recordAdvance", issue), key);
+  assert.equal(await confirm("Record advance", "recordAdvance", issue), key);
   for (const partial of [false, true]) {
     await go();
     await tab("Advances");
@@ -144,7 +144,12 @@ try {
     "payroll:setCompensation",
     { orgId: "sample", userId: "u0", monthlySalary: 950 },
   ]);
-  await button(main, "New run").click();
+  const monthOpen = await button(main, "Another month").count();
+  if (monthOpen) {
+    assert.equal(await button(main, "New run").count(), 0);
+    await main.getByText("This month already has an open run.").waitFor();
+  }
+  await button(main, monthOpen ? "Another month" : "New run").click();
   await dialog.getByRole("spinbutton").first().fill("11");
   await dialog.getByRole("spinbutton").last().fill("2026");
   await button(dialog, "Create Run").click();
