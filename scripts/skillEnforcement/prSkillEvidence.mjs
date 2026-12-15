@@ -34,33 +34,69 @@ const EFFORT_WORD = /^(low|medium|high)(?:\s*\(.*\))?$/i;
 const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._:@/()-]{1,79}$/;
 
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g; // zero-width and bidi control characters
-// Leading provider and region words are removed from the canonical string. Removal only shortens a string, so it can only add
-// refusals; it never lets through a pair that plain containment would refuse.
-const LEADING_WORDS = /^(?:claude|anthropic|openai|google|vertex|bedrock|usgov|us|eu|apac|global)+/;
+// Leading provider, region and release words. They are removed from the canonical string only when each is a SEPARATE token in the
+// raw text (split on non-alphanumerics), so "us-claude-opus-5" loses "us" and "claude" but "usher-2" stays "usher2". sameModel checks
+// containment on both the stripped and the unstripped canonical strings and accepts either, so stripping can add matches but never
+// remove one that the unstripped strings already make.
+const LEADING_WORDS = new Set(["claude", "anthropic", "openai", "google", "vertex", "bedrock", "usgov", "gov", "us", "eu", "apac", "global"]);
+// Words that are never a model family: the leading words plus release and version markers.
+const NOT_FAMILY = new Set([...LEADING_WORDS, "latest", "v"]);
 const PLACEHOLDER_STARTS = ["unknown", "default", "none", "tbd", "same", "auto"];
 
-/**
- * Canonical string of a reviewer model (SCRUM-1139, review round 4; the simplest rule that fails closed, after token lists
- * and strip chains lost to free text). In this order: NFKC, remove zero-width and bidi controls, lower-case; remove every
- * "(...)" annotation (repeatedly, so nested ones go too); cut at the first "@" and then the first ":"; keep the part after the last
- * "/"; remove every character outside [a-z0-9]; remove leading provider and region words (LEADING_WORDS).
- * "openrouter/anthropic/claude-opus-5-5 (high)@x" is "opus55".
- */
-export function normalizeModel(raw) {
+/** NFKC, invisible characters out, lower case, "(...)" annotations out (nested too), cut at "@" then ":", keep the part after the last "/". */
+function prepareModel(raw) {
   let s = String(raw ?? "").normalize("NFKC").replace(INVISIBLE, "").toLowerCase();
   for (let previous = ""; previous !== s;) {
     previous = s;
     s = s.replace(/\([^()]*\)/g, "");
   }
   s = s.split("@")[0].split(":")[0];
-  s = s.slice(s.lastIndexOf("/") + 1).replace(/[^a-z0-9]/g, "");
-  return s.replace(LEADING_WORDS, "");
+  return s.slice(s.lastIndexOf("/") + 1);
 }
 
-/** The same model when either canonical string contains the other, so a mode, variant or alias is the same model. Empty never matches. */
+function canonicalTokens(raw) {
+  return prepareModel(raw).split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/**
+ * Canonical string of a reviewer model (SCRUM-1139, review round 5). prepareModel, then every character outside [a-z0-9] removed,
+ * then leading provider and region words removed when each is a separate token. "openrouter/anthropic/claude-opus-5-5 (high)@x"
+ * is "opus55"; "usher-2" is "usher2".
+ */
+export function normalizeModel(raw) {
+  const tokens = canonicalTokens(raw);
+  let start = 0;
+  while (start < tokens.length && LEADING_WORDS.has(tokens[start])) start += 1;
+  return tokens.slice(start).join("");
+}
+
+/**
+ * Family and version key (round 5), computed before the alphanumeric filter on the letter and digit runs of the prepared text.
+ * version: all digit runs joined in order. family: the letter run right before the first digit run; when there is none, or it is in
+ * NOT_FAMILY, the nearest other letter run of 3+ characters that is not in NOT_FAMILY, searching before the digits first and then after.
+ */
+export function modelKey(raw) {
+  const runs = prepareModel(raw).match(/[a-z]+|\d+/g) ?? [];
+  const firstDigit = runs.findIndex((run) => /^\d/.test(run));
+  const version = runs.filter((run) => /^\d/.test(run)).join("");
+  if (firstDigit < 0) return { family: "", version };
+  const before = runs.slice(0, firstDigit).reverse(), after = runs.slice(firstDigit).filter((run) => /^[a-z]/.test(run));
+  const adjacent = firstDigit > 0 ? runs[firstDigit - 1] : "";
+  if (adjacent && !NOT_FAMILY.has(adjacent)) return { family: adjacent, version };
+  const family = [...before, ...after].find((run) => run.length >= 3 && !NOT_FAMILY.has(run)) ?? "";
+  return { family, version };
+}
+
+/**
+ * The same model when either the stripped or the unstripped canonical strings contain one another (a mode, variant or alias is the
+ * same model), or when the family and a non-empty version are equal (word order and suffix modes). Empty strings never match by containment.
+ */
 export function sameModel(a, b) {
-  const [x, y] = [normalizeModel(a), normalizeModel(b)];
-  return x !== "" && y !== "" && (x.includes(y) || y.includes(x));
+  const contains = (x, y) => x !== "" && y !== "" && (x.includes(y) || y.includes(x));
+  const raw = (m) => canonicalTokens(m).join("");
+  if (contains(normalizeModel(a), normalizeModel(b)) || contains(raw(a), raw(b))) return true;
+  const [ka, kb] = [modelKey(a), modelKey(b)];
+  return ka.version !== "" && ka.version === kb.version && ka.family === kb.family;
 }
 
 /** A model needs a 2 to 80 character canonical string with a letter and a digit, not starting with a placeholder word ("o3" is valid). */

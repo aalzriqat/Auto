@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { check } from "./checkPrSkillEvidence.mjs";
-import { evaluate, normalizeModel, sameModel } from "./prSkillEvidence.mjs";
+import { evaluate, modelKey, normalizeModel, sameModel } from "./prSkillEvidence.mjs";
 import { fill, fillSigned, signedEvaluate } from "./skillEvidenceFixtures";
 
 const money = ["convex/sales.ts", "convex/sales.test.ts"];
@@ -29,11 +29,23 @@ describe("normalizeModel: canonical string (SCRUM-1139 review round 4)", () => {
     ["claude-opus-5-5:thinking", "opus55"], ["claude-opus-5-5 (high)", "opus55"], ["claude-opus-5-5 (a (b)) (c)", "opus55"],
     ["gpt-6.1-sol (Codex)", "gpt61sol"], ["GPT-6-1-SOL", "gpt61sol"], ["gpt-6.2-sol", "gpt62sol"], ["gpt-6.2sol", "gpt62sol"], ["o3", "o3"],
     ["Gemini 4 Hydrogen", "gemini4hydrogen"], ["vertex_ai/claude-opus-5-5@20261201", "opus55"], ["ｇｐｔ-6.2-sol", "gpt62sol"],
-    ["claude-\u200Bopus-5-5", "opus55"], ["claude-opus-5-5\u202E", "opus55"], ["a/b:c/opus-5-5", "b"], ["x1/y2/opus-5-5", "opus55"], ["openai.gpt-6.2-sol", "gpt62sol"], ["google.gemini-4-hydrogen", "gemini4hydrogen"],
+    ["claude-\u200Bopus-5-5", "opus55"], ["claude-opus-5-5\u202E", "opus55"], ["a/b:c/opus-5-5", "b"], ["x1/y2/opus-5-5", "opus55"], ["usher-2", "usher2"], ["us-usher-2", "usher2"], ["us-gov.anthropic.claude-opus-5-5", "opus55"], ["usopus-5", "usopus5"], ["openai.gpt-6.2-sol", "gpt62sol"], ["google.gemini-4-hydrogen", "gemini4hydrogen"],
     ["vertex.claude-opus-5-5", "opus55"], ["bedrock.claude-opus-5-5", "opus55"], ["us.anthropic.claude-opus-5-5", "opus55"], ["eu.anthropic.claude-opus-5-5", "opus55"],
     ["apac.anthropic.claude-opus-5-5", "opus55"], ["global.anthropic.claude-opus-5-5", "opus55"], ["@stable", ""], ["", ""],
   ])("%j -> %j", (raw, expected) => {
     expect(normalizeModel(raw)).toBe(expected);
+  });
+});
+
+describe("modelKey: family and version", () => {
+  test.each([
+    ["gpt-6.1-sol", "gpt", "61"], ["gpt-6.2-sol", "gpt", "62"], ["claude-opus-5-5", "opus", "55"], ["claude-5-5-opus", "opus", "55"],
+    ["opus-v5.5", "opus", "55"], ["latest-opus-5-5", "opus", "55"], ["opus-5-5-latest", "opus", "55"], ["opus-5-5-high", "opus", "55"],
+    ["claude-fable-5-2", "fable", "52"], ["claude-opus-4-5", "opus", "45"], ["Gemini 4 Hydrogen", "gemini", "4"], ["o3", "o", "3"], ["o4", "o", "4"],
+    ["5-opus", "opus", "5"], ["opus-claude-5-sol", "opus", "5"], ["claude-5-opus-sol", "opus", "5"], ["claude-5", "", "5"], ["anthropic.claude-opus-5-5-v1:0", "opus", "551"], ["openrouter/anthropic/claude-opus-5-5 (x)@y", "opus", "55"],
+    ["us.anthropic.global-ab-9", "ab", "9"], ["opus", "", ""], ["", "", ""], ["ｏｐｕｓ-5", "opus", "5"], ["op\u200bus-5", "opus", "5"],
+  ])("%j -> family %j, version %j", (raw, family, version) => {
+    expect(modelKey(raw)).toEqual({ family, version });
   });
 });
 
@@ -49,6 +61,16 @@ describe("sameModel: either canonical string contains the other", () => {
     expect(sameModel("claude-opus-5-5-thinking", "opus55")).toBe(true);
     expect(sameModel("thinking-opus-5-5", "opus-5-5")).toBe(true);
     expect(sameModel("opus-5-5", "thinking-opus-5-5")).toBe(true);
+  });
+  test("the family and version key joins names that containment misses, and needs a version", () => {
+    expect(sameModel("latest-opus-5-5", "opus-5-5-latest")).toBe(true);
+    expect(sameModel("opus-5-5-high", "opus-5-5-medium")).toBe(true);
+    expect(sameModel("opus-high", "opus-medium")).toBe(false); // no version: the key does not apply
+    expect(sameModel("opus-5-5-high", "fable-5-5-medium")).toBe(false);
+  });
+  test("a match inside the unstripped string still counts after the leading words are stripped", () => {
+    expect(sameModel("claudeopus5", "claude-opus-5-5")).toBe(true);
+    expect(sameModel("claude-opus-5-5", "claudeopus5")).toBe(true);
   });
   test("names that do not contain each other are different", () => {
     expect(sameModel("gpt-6.1-sol", "gpt-6.2-sol")).toBe(false);
@@ -73,6 +95,10 @@ describe("one model is not two: every repro of rounds 1 to 4, in both seat order
     // fullwidth and invisible characters
     ["claude-opus-5-5", "ｃｌａｕｄｅ-opus-5-5"], ["claude-opus-5-5", "clau\u200bde-opus-5-5"], ["claude-opus-5-5", "claude-\u200Bopus-5-5"],
     ["gpt-6.2-sol", "gｐt-6.2-sol"], ["claude-opus-5-5", "claude-opus-5-5\u202E"],
+    // round 5 (family and version key; word order and suffix modes)
+    ["latest-opus-5-5", "opus-5-5-latest"], ["thinking-opus-5-5", "opus-5-5-thinking"], ["opus-5-5-high", "opus-5-5-medium"],
+    ["claude-5-5-opus", "claude-opus-5-5"], ["opus-v5.5", "claude-opus-5-5"], ["opus-v5.5", "opus-5-5"], ["gpt-6.2-sol", "sol-gpt-6.2"],
+    ["claudeopus5", "claude-opus-5-5"], // contained in the unstripped string only
     // over-refusal that is accepted: a name that contains another is the same model, and the reviewer picks a different model
     ["gpt-6", "gpt-6.1-sol"], ["opus-5", "opus-5-5"], ["gpt-6.1", "gpt-6.12"], ["o3", "o3-mini"],
   ];
@@ -83,7 +109,7 @@ describe("one model is not two: every repro of rounds 1 to 4, in both seat order
   test.each([
     ["gpt-6.1-sol", "gpt-6.2-sol"], ["claude-opus-5-5", "claude-fable-5-2"], ["claude-opus-5-5", "gpt-6.2-sol"],
     ["Gemini 4 Hydrogen", "claude-opus-5-5"], ["anthropic/claude-opus-5-5", "openai/gpt-6.1-sol"], ["o3", "o4"],
-    ["claude-opus-5-5", "claude-opus-4-5"],
+    ["claude-opus-5-5", "claude-opus-4-5"], ["gpt-6.1-sol", "gemini-4-hydrogen"], ["o3", "gpt-5"], ["usher-2", "opus-5-5"],
   ])("keeps %s and %s as two different models, in both orders", async (one, other) => {
     expect(await signedProblems({ "Seat 1 model": one, "Seat 2 model": other })).toEqual([]);
     expect(await signedProblems({ "Seat 1 model": other, "Seat 2 model": one })).toEqual([]);
