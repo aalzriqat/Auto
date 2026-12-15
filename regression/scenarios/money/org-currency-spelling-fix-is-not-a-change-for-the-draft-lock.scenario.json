@@ -1,0 +1,63 @@
+{
+  "id": "org-currency-spelling-fix-is-not-a-change-for-the-draft-lock",
+  "fingerprint": "5889c356f6f8fbcb3233a6765ee6015d061156672a7a17a20979ee987e3eb0a5",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.setCurrencyDirectlyInTheDatabase",
+      "input": {
+        "currency": "jod"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.upsert",
+      "input": {
+        "currency": "JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.currency",
+      "value": "JOD"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 22c: a case-only correction of the stored currency is not a change and is not refused by the new lock"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-reversal-keeps-the-posted-currency-after-a-restriction-change",
-  "fingerprint": "e0f35a4f1822c90b0974142a1308b67e7c6b10cbe4ba550cd3f1844a9c05700b",
+  "fingerprint": "d0d3532265cca1c5e681998bf7194d5f6f194fa96469aa35e3686e470327ad53",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -34,7 +34,7 @@
     },
     {
       "actor": {
-        "role": "finance",
+        "role": "owner",
         "org": "A"
       },
       "action": "chartOfAccounts.update",

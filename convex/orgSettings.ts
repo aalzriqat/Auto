@@ -245,7 +245,7 @@ export const upsert = mutation({
         );
       }
       // SCRUM-1142: only a waiting manual journal is in the way here (anything else threw above); it has its own refusal.
-      await refuseCurrencyChangeWhileDraftPending(ctx, args.orgId);
+      await refuseCurrencyChangeWhileDraftPending(ctx, args.orgId, effectiveCurrentCurrency, args.currency);
     }
 
     // SCRUM-778: the commission mode decides whether sales accrue commission

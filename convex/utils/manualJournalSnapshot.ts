@@ -41,7 +41,7 @@ export const manualJournalCurrencyNotAsEnteredMessage = (enteredCurrency: string
   `These amounts were entered in ${enteredCurrency}, but this journal would be saved in ${currentCurrency}. Nothing was saved. Reload the form and enter the amounts again.`;
 
 export const ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE =
-  "The organization currency cannot be changed while a manual journal is waiting for approval: its amounts were saved in the current currency and would be misread. A finance user other than the person who prepared it must reject the draft first (an organization with one finance user needs a second one for this). Then change the currency.";
+  "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, and changing the organization currency is refused until it is approved or rejected. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.";
 
 export function refuseCurrencyUnrecorded(): never {
   throw new ConvexError({ code: ManualJournalCurrencyCode.UNRECORDED, message: MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE });
@@ -97,7 +97,14 @@ export async function requireDraftCurrencyUnchanged(
  * financial record locks it (otherwise the generic refusal is the honest one). Defence in depth: the approval refusal is
  * the control. One indexed probe on `by_org_status`.
  */
-export async function refuseCurrencyChangeWhileDraftPending(ctx: Pick<MutationCtx, "db">, orgId: Id<"organizations">): Promise<void> {
+export async function refuseCurrencyChangeWhileDraftPending(
+  ctx: Pick<MutationCtx, "db">,
+  orgId: Id<"organizations">,
+  storedCurrency: string,
+  requestedCurrency: string,
+): Promise<void> {
+  // A correction of spelling only ("jod" to "JOD") changes no amount's meaning, so it is not a change for this lock.
+  if ((canonicalCurrency(storedCurrency) ?? storedCurrency) === (canonicalCurrency(requestedCurrency) ?? requestedCurrency)) return;
   const pending = await ctx.db
     .query("manualJournalDrafts")
     .withIndex("by_org_status", (q) => q.eq("orgId", orgId).eq("status", "PENDING_APPROVAL"))

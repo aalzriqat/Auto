@@ -8,7 +8,7 @@ import {
   MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayload,
 } from "../utils/manualJournalPayload";
 import { requireManualJournalMemo, validateManualJournalLines } from "../utils/manualJournalValidation";
-import { canonicalCurrency, requireDraftCurrencyUnchanged } from "../utils/manualJournalSnapshot";
+import { requireDraftCurrencyUnchanged } from "../utils/manualJournalSnapshot";
 import type { LineSpec } from "./postingRules";
 
 const unverified = () => new ConvexError("The manual journal could not be verified. Nothing was posted.");
@@ -72,7 +72,9 @@ export async function requireManualJournalPosting(
   // SCRUM-1142: the envelope must be in the draft's SAVED currency, and the live resolution must still equal it. The
   // same rule approveManualJournal uses, so the internal door cannot post a drifted or currency-less draft.
   const saved = await requireDraftCurrencyUnchanged(ctx, command.orgId, draft);
-  if (canonicalCurrency(command.currency) !== saved) throw unverified();
+  // The envelope is compared EXACTLY, never normalised: the engine writes `command.currency` as sent, so " JOD " or "jod"
+  // here would put a second spelling of the currency on the event, the journal and its lines.
+  if (command.currency !== saved) throw unverified();
 }
 
 /**

@@ -19,8 +19,8 @@ const messages = defineBilingualMessages({
     "أُدخلت هذه المبالغ بعملة {enteredCurrency}، لكن القيد سيُحفظ بعملة {currentCurrency}. لم يُحفظ أي شيء. أعد تحميل النموذج وأدخل المبالغ من جديد.",
   ],
   ServerError_ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT: [
-    "The organization currency cannot be changed while a manual journal is waiting for approval: its amounts were saved in the current currency and would be misread. A finance user other than the person who prepared it must reject the draft first (an organization with one finance user needs a second one for this). Then change the currency.",
-    "لا يمكن تغيير عملة المنشأة بينما ينتظر قيد يدوي الاعتماد: فقد حُفظت مبالغه بالعملة الحالية وستُقرأ خطأً. يجب أن يرفض المسودة مستخدم مالي آخر غير من أعدّها (والمنشأة التي فيها مستخدم مالي واحد تحتاج مستخدماً ثانياً لذلك). بعدها غيّر العملة.",
+    "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, and changing the organization currency is refused until it is approved or rejected. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.",
+    "لا يمكن تغيير عملة المنشأة بينما ينتظر قيد يدوي الاعتماد. فمبالغه محفوظة بالعملة التي أُدخلت بها، ويُرفض تغيير عملة المنشأة إلى أن يُعتمد القيد أو يُرفض. يجب أن يرفضه مستخدم مالي آخر غير من أعدّه (والمنشأة التي فيها مستخدم مالي واحد تحتاج مستخدماً ثانياً لذلك). بعدها غيّر العملة.",
   ],
 });
 

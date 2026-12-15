@@ -1,6 +1,6 @@
 {
   "id": "manual-journal-approval-refuses-when-an-account-currency-restriction-changed",
-  "fingerprint": "a86da0e495fe173d69f61b7a10fd328be07ac272c5f203e33c946cab446c3690",
+  "fingerprint": "236a01ee96e34b925bc7eb22133757688a17541a4e3d30de594788c7a3d5ee54",
   "domain": "money",
   "level": "backend",
   "status": "active",
@@ -24,7 +24,7 @@
     },
     {
       "actor": {
-        "role": "finance",
+        "role": "owner",
         "org": "A"
       },
       "action": "chartOfAccounts.update",
@@ -65,7 +65,7 @@
   ],
   "impl": {
     "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
-    "testName": "RED 4b: the refusal carries the saved and the current currency for the message"
+    "testName": "RED 4c: an account restriction changed through the real chartOfAccounts.update mutation is refused, nothing is written"
   },
   "matrixRow": "SCRUM-50-manual-journal"
 }

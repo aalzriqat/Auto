@@ -167,6 +167,14 @@ describe("SCRUM-1142 idempotent replay never re-resolves", () => {
     expect((await counts(w)).drafts).toBe(2); // the fixture's own pending draft plus the one created here
   });
 
+  test.each([[" jod "], ["Jod"], ["JOD "]])("PIN 20b: a replay whose expectedCurrency %j equals the stored JOD canonically returns the original draft", async (spelled) => {
+    const w = await world(`c1142_replay_canon_${spelled.replace(/\W/g, "s")}`);
+    const key = nextKey("replay");
+    const first = await create(w, { key, expectedCurrency: "JOD" });
+    const replay = await create(w, { key, expectedCurrency: spelled });
+    expect(replay).toEqual({ alreadyCreated: true, draftId: first.draftId });
+  });
+
   test("PIN 21: a replay of a legacy draft (no saved currency) with the same content still returns it", async () => {
     const w = await world("c1142_replay_legacy");
     const draftId = await legacyDraft(w, undefined, "legacy_replay_key");
@@ -210,6 +218,18 @@ describe("SCRUM-1142 approval refuses a drifted currency", () => {
     await setOrgCurrency(w, "USD");
     const data = await approve(w, draftId).then(() => null, (error: { data?: Record<string, unknown> }) => error.data ?? null);
     expect(data).toMatchObject({ code: CHANGED, savedCurrency: "JOD", currentCurrency: "USD" });
+  });
+
+  test("RED 4c: an account restriction changed through the real chartOfAccounts.update mutation is refused, nothing is written", async () => {
+    const w = await world("c1142_restr_real");
+    const { draftId } = await create(w);
+    await w.asOwner.mutation(api.chartOfAccounts.update, { orgId: w.orgId, accountId: w.manualAccounts[0]._id, currencyRestriction: "USD" });
+    expect((await w.t.run((ctx) => ctx.db.get(w.manualAccounts[0]._id)))?.currencyRestriction).toBe("USD");
+    const before = await dbSnapshot(w.t, ALL_TABLES);
+    expect(await codeOf(approve(w, draftId))).toBe(CHANGED);
+    expect(await dbSnapshot(w.t, ALL_TABLES)).toEqual(before);
+    expect((await draftOf(w, draftId))?.status).toBe("PENDING_APPROVAL");
+    expect(await counts(w)).toMatchObject({ journals: 0, events: 0, lines: 0 });
   });
 
   test("PIN 5: with no change the journal, event and lines carry the saved currency, its scale and the draft's amounts", async () => {
@@ -325,6 +345,28 @@ describe("SCRUM-1142 the internal posting door cannot post a drifted draft", () 
     expect(await counts(w)).toMatchObject({ journals: 0, events: 0 });
   });
 
+  test("RED 10b: an envelope currency that is not EXACTLY the saved JOD (padded or lower-case) is refused and nothing is written", async () => {
+    const w = await world("c1142_door_spell");
+    const { draftId } = await create(w);
+    const draft = (await draftOf(w, draftId))!;
+    for (const spelled of [" JOD ", "jod", " jod", "JOD "]) {
+      const before = await dbSnapshot(w.t, ALL_TABLES);
+      await expect(w.asReviewer.mutation(internal.accountingLedger.post, envelope(w, draftId, draft.accountingDate!, spelled)), spelled).rejects.toThrow(/could not be verified/i);
+      expect(await dbSnapshot(w.t, ALL_TABLES), spelled).toEqual(before);
+    }
+    expect(await counts(w)).toMatchObject({ journals: 0, events: 0, lines: 0 });
+  });
+
+  test("PIN 10b: the exact saved currency posts through the internal door, in that currency", async () => {
+    const w = await world("c1142_door_exact");
+    const { draftId } = await create(w);
+    const draft = (await draftOf(w, draftId))!;
+    await w.asReviewer.mutation(internal.accountingLedger.post, envelope(w, draftId, draft.accountingDate!, "JOD"));
+    const events = await w.t.run((ctx) => ctx.db.query("accountingEvents").collect());
+    expect(events.map((e) => e.currency)).toEqual(["JOD"]);
+    expect((await counts(w)).journals).toBe(1);
+  });
+
   test("PIN 11 + RED 24b: a draft the internal door already posted settles on its journal after drift, and the settle audit row records the event's currency", async () => {
     const w = await world("c1142_settle");
     const { draftId } = await create(w);
@@ -348,7 +390,7 @@ describe("SCRUM-1142 reversal keeps the posted currency", () => {
     await restrict(w, 0, "USD");
     const { draftId } = await create(w);
     const { journalId } = await approve(w, draftId);
-    await restrict(w, 0, "AED");
+    await w.asOwner.mutation(api.chartOfAccounts.update, { orgId: w.orgId, accountId: w.manualAccounts[0]._id, currencyRestriction: "AED" });
     const { requestId } = await w.asPoster.mutation(api.manualJournalReversal.requestManualJournalReversal, {
       orgId: w.orgId, journalEntryId: journalId, reversalDate: Date.now(), reason: "Wrong account", idempotencyKey: nextKey("rev1142"),
     });
@@ -377,6 +419,29 @@ describe("SCRUM-1142 the organization currency is locked by a pending manual jou
     expect(await dbSnapshot(w.t, ALL_TABLES)).toEqual(before);
     await w.asReviewer.mutation(api.financialAudit.rejectManualJournal, { orgId: w.orgId, draftId, rejectionReason: "Not needed" });
     await expect(change(w, "USD")).resolves.toBeDefined();
+  });
+
+  test("RED 22c: a case-only correction of the stored currency is not a change and is not refused by the new lock", async () => {
+    const w = await world("c1142_lock_case");
+    await w.t.run(async (ctx) => { await ctx.db.delete(w.legacyDraftId); });
+    await create(w);
+    await setOrgCurrency(w, "jod");
+    await expect(change(w, "JOD")).resolves.toBeDefined();
+    expect(await codeOf(change(w, "USD"))).toBe(LOCKED);
+  });
+
+  test("RED 22d: the refusal text is true for a draft saved in another currency than the organization's and names the exit", async () => {
+    const w = await world("c1142_lock_text");
+    await w.t.run(async (ctx) => { await ctx.db.delete(w.legacyDraftId); });
+    await restrict(w, 0, "USD");
+    await create(w);
+    const data = await change(w, "AED").then(() => null, (error: { data?: { code?: string; message?: string } }) => error.data ?? null);
+    expect(data?.code).toBe(LOCKED);
+    expect(data?.message).toMatch(/waiting for approval/);
+    expect(data?.message).toMatch(/saved in the currency they were entered in/);
+    expect(data?.message).toMatch(/refused until it is approved or rejected/);
+    expect(data?.message).toMatch(/finance user other than the person who prepared it must reject it/);
+    expect(data?.message).not.toMatch(/current currency/i);
   });
 
   test("RED 22b: another organization's pending draft does not lock this organization", async () => {
