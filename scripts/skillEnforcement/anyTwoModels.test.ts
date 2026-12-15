@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { check } from "./checkPrSkillEvidence.mjs";
-import { evaluate, normalizeModel } from "./prSkillEvidence.mjs";
+import { evaluate, normalizeModel, sameModel } from "./prSkillEvidence.mjs";
 import { fill, fillSigned, signedEvaluate } from "./skillEvidenceFixtures";
 
 const money = ["convex/sales.ts", "convex/sales.test.ts"];
@@ -22,45 +22,89 @@ const formProblems = async (over: Record<string, string>) =>
 const signedProblems = async (over: Record<string, string>) =>
   (await signedEvaluate({ body: fillSigned(over), files: money, isPrCommit: async () => true })).problems;
 
-describe("normalizeModel (canonical model identity, SCRUM-1139 review round 2)", () => {
+describe("normalizeModel: token identity (SCRUM-1139 review round 3)", () => {
   test.each([
-    ["claude-opus-5-5", "opus55"], ["  Claude-Opus-5-5 ", "opus55"], ["Opus 5.5", "opus55"],
-    ["claude-opus-5-5-20261201", "opus55"], ["claude-opus-5-5@20261201", "opus55"],
-    ["gpt-6.1-sol (Codex)", "gpt61sol"], ["GPT-6-1-SOL", "gpt61sol"], ["gpt-6.2-sol", "gpt62sol"], ["some-new-model-9", "somenewmodel9"],
-    ["gemini-4-hydrogen-2026-12-01", "gemini4hydrogen"], ["Gemini 4 Hydrogen", "gemini4hydrogen"],
-    // The aliases of one model that were accepted as a "different" Seat 2.
-    ["anthropic/claude-opus-5-5", "opus55"], ["us.anthropic.claude-opus-5-5", "opus55"], ["claude-opus-5-5-latest", "opus55"],
-    ["opus5.5", "opus55"], ["claude-claude-opus-5-5", "opus55"], ["opus-5-5:thinking", "opus55"], ["opus-5-5 (note)@stable", "opus55"],
-    ["vertex_ai/claude-opus-5-5@20261201", "opus55"], ["openai.gpt-6.1-sol", "gpt61sol"], ["claude-opus-5-5-2026-12-01-latest", "opus55"],
-    ["ｃｌａｕｄｅ-opus-5-5", "opus55"], ["claude-\u200Bopus-5-5", "opus55"], ["claude-opus-5-5\u202E", "opus55"],
+    ["claude-opus-5-5", "opus 5 5"], ["  Claude-Opus-5-5 ", "opus 5 5"], ["Opus 5.5", "opus 5 5"], ["opus5.5", "opus 5 5"],
+    ["claude-opus-5-5-20261201", "opus 5 5"], ["claude-opus-5-5@20261201", "opus 5 5"], ["gpt-6.1-sol (Codex)", "gpt 6 1 sol codex"],
+    ["GPT-6-1-SOL", "gpt 6 1 sol"], ["gpt-6.2-sol", "gpt 6 2 sol"], ["some-new-model-9", "some new 9"], ["o3", "o 3"],
+    ["Gemini 4 Hydrogen", "gemini 4 hydrogen"], ["gemini-4-hydrogen-2026-12-01", "gemini 4 hydrogen"],
+    ["anthropic.claude-opus-5-5-v1:0", "opus 5 5 0"], ["us.anthropic.claude-opus-5-5-20261201-v1:0", "opus 5 5 0"],
+    ["Claude.Opus.5.5", "opus 5 5"], ["Opus 5.5 20261201", "opus 5 5"], ["opus-5-5_20261201", "opus 5 5"],
+    ["anthropic/claude-opus-5-5", "opus 5 5"], ["vertex_ai/claude-opus-5-5@20261201", "opus 5 5"], ["claude-claude-opus-5-5", "opus 5 5"],
+    ["ｇｐｔ-6.2-sol", "gpt 6 2 sol"], ["claude-\u200Bopus-5-5", "opus 5 5"], ["claude-opus-5-5\u202E", "opus 5 5"],
   ])("%j -> %s", (raw, expected) => {
     expect(normalizeModel(raw)).toBe(expected);
   });
 
-  test("a model that is empty after normalising has no identity", () => {
-    expect(normalizeModel("")).toBe("");
-    expect(normalizeModel("   ")).toBe("");
+  test("a name with nothing left has no identity", () => {
+    for (const raw of ["", "   ", "claude", "anthropic.claude", "v1", "20261201"]) expect(normalizeModel(raw)).toBe("");
   });
 });
 
-describe("one model is not two, and non-models are not models", () => {
+describe("sameModel", () => {
+  test("two names with no identity are never the same model", () => {
+    expect(sameModel("", "")).toBe(false);
+    expect(sameModel("claude", "anthropic")).toBe(false);
+    expect(sameModel("", "opus-5-5")).toBe(false);
+  });
+  test("prefix in either direction is the same model, anything else is not", () => {
+    expect(sameModel("opus 5 5", "opus-5-5-thinking")).toBe(true);
+    expect(sameModel("opus-5-5-thinking", "opus 5 5")).toBe(true);
+    expect(sameModel("gpt-6.1-sol", "gpt-6.2-sol")).toBe(false);
+    expect(sameModel("opus-5-5", "fable-5-2")).toBe(false);
+  });
+});
+
+describe("one model is not two (variants and modes of one base model count as the same)", () => {
+  // Round 1 and round 2 repros, then the round 3 repros.
   test.each([
     "anthropic/claude-opus-5-5", "us.anthropic.claude-opus-5-5", "claude-opus-5-5-latest", "opus5.5", "claude-claude-opus-5-5",
-    "opus-5-5:thinking", "opus-5-5 (note)@stable", "CLAUDE-OPUS-5-5-20261201", "claude-\u200Bopus-5-5",
+    "opus-5-5:thinking", "opus-5-5 (note)@stable", "CLAUDE-OPUS-5-5-20261201", "claude-\u200Bopus-5-5", "clau\u200bde-opus-5-5",
+    "anthropic.claude-opus-5-5-v1:0", "us.anthropic.claude-opus-5-5-20261201-v1:0", "Claude.Opus.5.5", "Opus 5.5 20261201",
+    "opus-5-5_20261201", "opus 5 5 thinking", "claude-opus-5-5-thinking-high", "ｃｌａｕｄｅ-opus-5-5",
   ])("refuses %j as the same model as claude-opus-5-5", async (model) => {
     expect((await signedProblems({ "Seat 2 model": model })).join("\n")).toContain("two different models");
+    expect((await signedProblems({ "Seat 1 model": model, "Seat 2 model": "claude-opus-5-5" })).join("\n")).toContain("two different models");
   });
 
-  test.each(["unknown", "default", "a ()", "a@b", "model", "none", "n/a", "na", "tbd", "same", "any", "auto", "Unknown-9", "opus", "1234"])(
+  test.each([
+    ["gpt-6.2-sol-codex", "gpt-6.2-sol"], ["gemini 4 hydrogen high", "Gemini 4 Hydrogen"], ["gｐt-6.2-sol", "gpt-6.2-sol"],
+    ["gpt-6.2-sol", "openai.gpt-6.2-sol-v2"],
+  ])("refuses %j as the same model as %j", async (one, other) => {
+    expect((await signedProblems({ "Seat 1 model": other, "Seat 2 model": one })).join("\n")).toContain("two different models");
+  });
+
+  // One noise class per test, put before the name so that the prefix rule cannot hide a missing strip.
+  test.each([
+    "anthropic", "openai", "google", "vertex", "vertexai", "bedrock", "azure", "models", "model", "us", "eu", "apac", "global", "claude",
+    "latest", "v1", "v23", "20261201", "2026-12-01", "2026.12.01",
+  ])("the noise token %s in front of the name does not make a different model", async (noise) => {
+    expect((await signedProblems({ "Seat 2 model": `${noise}-opus-5-5` })).join("\n")).toContain("two different models");
+  });
+
+  test.each(["unknown", "default", "a ()", "a@b", "model", "none", "n/a", "na", "tbd", "same", "any", "auto", "Unknown-9", "default-4", "opus", "1234", "x", "7", "v2", "claude-4"])(
     "refuses the non-model %j", async (model) => {
       expect((await signedProblems({ "Seat 2 model": model })).join("\n")).toContain("must name the reviewing model");
     });
 
+  test.each(["o3", "o4-mini", "gpt-5", "r1", "claude-opus-5-5", "Gemini 4 Hydrogen"])("%s is a valid model name", async (model) => {
+    expect((await signedProblems({ "Seat 1 model": "claude-fable-5-2", "Seat 2 model": model })).join("\n")).not.toContain("must name the reviewing model");
+  });
+
+  test("an 81-character model name is refused", async () => {
+    expect((await signedProblems({ "Seat 2 model": `o3${"x".repeat(79)}` })).join("\n")).toContain("must name the reviewing model");
+  });
+
   test.each([
     ["gpt-6.1-sol", "gpt-6.2-sol"], ["claude-opus-5-5", "claude-fable-5-2"], ["claude-opus-5-5", "gpt-6.2-sol"],
-    ["Gemini 4 Hydrogen", "claude-opus-5-5"], ["anthropic/claude-opus-5-5", "openai/gpt-6.1-sol"],
+    ["Gemini 4 Hydrogen", "claude-opus-5-5"], ["anthropic/claude-opus-5-5", "openai/gpt-6.1-sol"], ["o3", "o4"],
+    ["claude-opus-5-5", "claude-opus-4-5"],
   ])("keeps %s and %s as two different models", async (one, other) => {
     expect(await signedProblems({ "Seat 1 model": one, "Seat 2 model": other })).toEqual([]);
+  });
+
+  test("o3-mini is a mode of the base model o3, so it is the same model", async () => {
+    expect((await signedProblems({ "Seat 1 model": "o3", "Seat 2 model": "o3-mini" })).join("\n")).toContain("two different models");
   });
 });
 describe("every Seat 2 must be signed (coordinator ruling after SCRUM-1139 review)", () => {
