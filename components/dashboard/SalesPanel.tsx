@@ -1,3 +1,4 @@
+import { OverviewPanel } from "@/components/ui/OverviewPanel";
 import { useState } from "react";
 import {
   Bar,
@@ -133,7 +134,7 @@ export function SalesPanel({
       )
     : [];
   return (
-    <section className="relative flex min-w-0 flex-col gap-4 rounded-2xl bg-linear-to-br from-[#182343] via-[#202c60] to-[#373887] p-4 text-white shadow-sm sm:p-6">
+    <OverviewPanel featured>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t("SalesOverview")}</h2>
         <label className="flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2 text-sm">
@@ -315,6 +316,6 @@ export function SalesPanel({
           )}
         </>
       )}
-    </section>
+    </OverviewPanel>
   );
 }

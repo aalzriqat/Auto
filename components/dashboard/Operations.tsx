@@ -1,3 +1,4 @@
+import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
 import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import Link from "next/link";
 import { useQuery } from "convex/react";
@@ -22,7 +23,6 @@ type Stock = {
   aging: FunctionReturnType<typeof api.vehicles.getAgingBuckets> | undefined;
 };
 type Summary = Org & { stats: Stats | undefined };
-const panel = "min-w-0 rounded-2xl border bg-card p-4 shadow-xs sm:p-6";
 const muted = "text-sm text-slate-600 dark:text-slate-300";
 
 export function FollowUps({
@@ -74,7 +74,7 @@ export function FollowUps({
     },
   ];
   return (
-    <section className={panel}>
+    <OverviewPanel>
       <h2 className="mb-3 text-lg font-semibold">{t("DashWatch")}</h2>
       <ul className="divide-y">
         {rows
@@ -90,9 +90,7 @@ export function FollowUps({
                 }
                 className="group flex min-h-16 items-center gap-3 rounded py-2"
               >
-                <span className={"rounded-xl p-2.5 " + color}>
-                  <Icon size={19} aria-hidden />
-                </span>
+                <IconTile icon={Icon} color={color} />
                 <span className="me-auto min-w-0 text-sm font-medium group-hover:underline">
                   {t(label)}
                   {!today?.truncated &&
@@ -128,7 +126,7 @@ export function FollowUps({
       {finance && today?.truncated && (
         <p className={muted}>{t("DashLimited")}</p>
       )}
-    </section>
+    </OverviewPanel>
   );
 }
 
@@ -170,7 +168,7 @@ export function Inventory({ orgId, stats, aging }: Summary & Stock) {
       ? total - owned
       : null;
   return (
-    <section className={panel}>
+    <OverviewPanel>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <CarFront size={21} />
@@ -247,7 +245,7 @@ export function Inventory({ orgId, stats, aging }: Summary & Stock) {
           </dl>
         </>
       )}
-    </section>
+    </OverviewPanel>
   );
 }
 
@@ -269,7 +267,7 @@ export function Pipeline({ orgId, stats }: Summary) {
   const { t } = useLanguage();
   const counts = stats?.leadsByStage;
   return (
-    <section className={panel}>
+    <OverviewPanel>
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold rtl:max-sm:text-[15px] sm:gap-2 sm:text-lg">
           <UsersRound
@@ -315,7 +313,7 @@ export function Pipeline({ orgId, stats }: Summary) {
           ))}
         </dl>
       )}
-    </section>
+    </OverviewPanel>
   );
 }
 
