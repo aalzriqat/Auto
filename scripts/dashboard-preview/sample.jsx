@@ -172,9 +172,15 @@ export function useQuery(ref, args) {
       return {
         currency: "JOD",
         truncated: state === "cap",
-        overdueReceivables: { count: empty ? 0 : 3 },
-        collectionsDueToday: { count: empty ? 0 : 6 },
-        chequesDueThisWeek: { count: empty ? 0 : 4 },
+        overdueReceivables: {
+          count: empty ? 0 : 3,
+          amount: empty ? 0 : 4875.25,
+        },
+        collectionsDueToday: { count: empty ? 0 : 6, amount: empty ? 0 : 8250 },
+        chequesDueThisWeek: {
+          count: empty ? 0 : 4,
+          amount: empty ? 0 : 3920.5,
+        },
       };
     case "dashboard:dataQualityStats":
       return {

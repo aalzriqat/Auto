@@ -1,3 +1,4 @@
+import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -36,7 +37,8 @@ export function FollowUps({
     finance: boolean;
     vehicles: boolean;
   }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  const currency = today?.currency;
   const rows = [
     {
       show: finance,
@@ -44,6 +46,7 @@ export function FollowUps({
       icon: CircleAlert,
       color: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
       count: today?.overdueReceivables?.count,
+      amount: today?.overdueReceivables?.amount,
     },
     {
       show: finance,
@@ -51,6 +54,7 @@ export function FollowUps({
       icon: CalendarCheck,
       color: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
       count: today?.collectionsDueToday?.count,
+      amount: today?.collectionsDueToday?.amount,
     },
     {
       show: finance,
@@ -58,6 +62,7 @@ export function FollowUps({
       icon: ReceiptText,
       color: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
       count: today?.chequesDueThisWeek?.count,
+      amount: today?.chequesDueThisWeek?.amount,
     },
     {
       show: vehicles,
@@ -74,7 +79,7 @@ export function FollowUps({
       <ul className="divide-y">
         {rows
           .filter((r) => r.show)
-          .map(({ stock, label, icon: Icon, color, count }) => (
+          .map(({ stock, label, icon: Icon, color, count, amount }) => (
             <li key={label}>
               <Link
                 prefetch={false}
@@ -88,8 +93,21 @@ export function FollowUps({
                 <span className={"rounded-xl p-2.5 " + color}>
                   <Icon size={19} aria-hidden />
                 </span>
-                <span className="me-auto text-sm font-medium group-hover:underline">
+                <span className="me-auto min-w-0 text-sm font-medium group-hover:underline">
                   {t(label)}
+                  {!today?.truncated &&
+                    currency &&
+                    typeof amount === "number" &&
+                    Number.isFinite(amount) && (
+                      <span className="block text-sm font-normal tabular-nums text-slate-600 dark:text-slate-300">
+                        <bdi
+                          dir="ltr"
+                          className="inline-block max-w-full overflow-x-auto text-nowrap align-bottom"
+                        >
+                          {formatMoneyDisplay(amount, currency, locale)}
+                        </bdi>
+                      </span>
+                    )}
                 </span>
                 {(stock ? aging : today) === undefined ? (
                   <Skeleton className="size-6" />
@@ -107,10 +125,8 @@ export function FollowUps({
             </li>
           ))}
       </ul>
-      {finance && (
-        <p className={muted}>
-          {t(today?.truncated ? "DashLimited" : "DashCollectionsHint")}
-        </p>
+      {finance && today?.truncated && (
+        <p className={muted}>{t("DashLimited")}</p>
       )}
     </section>
   );
