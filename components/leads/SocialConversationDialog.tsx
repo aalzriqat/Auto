@@ -41,6 +41,7 @@ interface SocialConversationDialogProps {
    * (platform × customer × post for comments; platform × customer for DMs).
    */
   conversationKey?: ConversationKey | null;
+  recipient?: string;
   /**
    * Leads page path: opens all events for this customer across all platforms
    * and threads. Ignored when conversationKey is provided.
@@ -72,6 +73,7 @@ export function SocialConversationDialog({
   open,
   onOpenChange,
   conversationKey,
+  recipient,
   customerId,
 }: SocialConversationDialogProps) {
   const { activeOrgId } = useOrg();
@@ -236,7 +238,15 @@ export function SocialConversationDialog({
         <DialogHeader className="px-5 pe-12 pt-5 pb-4 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <MessageCircle className="h-4 w-4" />
-            {t("Conversation")}
+            <span className="min-w-0 text-start">
+              <bdi className="block truncate">{recipient || t("Conversation")}</bdi>
+              {ck && (
+                <span className="mt-1 block text-xs font-medium text-muted-foreground">
+                  {leadSource(ck.platform === "instagram" ? "Instagram" : "Facebook", locale)}
+                  {" · "}{t(ck.conversationKind === "dm" ? "LeadSendAs" : "InboxPublic")}
+                </span>
+              )}
+            </span>
           </DialogTitle>
         </DialogHeader>
 
@@ -266,7 +276,7 @@ export function SocialConversationDialog({
                   {syncing
                     ? <Loader2 className="h-3 w-3 animate-spin" />
                     : <RefreshCw className="h-3 w-3" />}
-                  {syncing ? t("Loading") : "Sync history"}
+                  {syncing ? t("Loading") : t("ChatInboxSync")}
                 </Button>
               </div>
 
@@ -282,12 +292,12 @@ export function SocialConversationDialog({
                   <div
                     className={`max-w-[80%] rounded-2xl px-3 py-2 space-y-0.5 ${
                       msg.direction === "out"
-                        ? "bg-primary text-primary-foreground rounded-br-sm"
+                        ? "bg-indigo-600 text-white rounded-ee-sm"
                         : "bg-muted rounded-es-sm"
                     }`}
                   >
                     {msg.text && <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{msg.text}</p>}
-                    <p className={`text-xs ${msg.direction === "out" ? "opacity-70" : "text-muted-foreground"}`}>
+                    <p className={`text-xs ${msg.direction === "out" ? "text-indigo-50" : "text-muted-foreground"}`}>
                       {leadDate(msg.timestamp,locale,true)}
                     </p>
                   </div>
@@ -352,10 +362,10 @@ export function SocialConversationDialog({
                     {/* preclude a real manual follow-up, so this doesn't hide the composer */}
                     {autoReplied && (
                       <div className="flex justify-end">
-                        <div className="max-w-[80%] bg-primary/70 text-primary-foreground rounded-2xl rounded-br-sm px-3 py-2 space-y-1">
-                          <span className="text-xs opacity-80 font-medium">{t("AutoReply")}</span>
+                        <div className="max-w-[80%] bg-slate-700 text-white rounded-2xl rounded-ee-sm px-3 py-2 space-y-1">
+                          <span className="text-xs text-white font-medium">{t("AutoReply")}</span>
                           <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.autoReplyText}</p>
-                          <p className="text-xs opacity-70">
+                          <p className="text-xs text-indigo-50">
                             {leadDate(event.autoRepliedAt,locale,true)}
                           </p>
                         </div>
@@ -365,12 +375,12 @@ export function SocialConversationDialog({
                     {/* Manual reply bubble (end-aligned) */}
                     {manualReplied && (
                       <div className="flex justify-end">
-                        <div className="max-w-[80%] bg-primary text-primary-foreground rounded-2xl rounded-br-sm px-3 py-2 space-y-1">
-                          <span className="text-xs opacity-80 font-medium">
+                        <div className="max-w-[80%] bg-indigo-600 text-white rounded-2xl rounded-ee-sm px-3 py-2 space-y-1">
+                          <span className="text-xs text-white font-medium">
                             {event.manualRepliedByName ?? t("You")}
                           </span>
                           <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{event.manualReplyText}</p>
-                          <p className="text-xs opacity-70">
+                          <p className="text-xs text-indigo-50">
                             {leadDate(event.manualRepliedAt,locale,true)}
                           </p>
                         </div>
@@ -380,13 +390,13 @@ export function SocialConversationDialog({
                     {/* Inline reply composer — comments only, until a human has replied */}
                     {!manualReplied && event.kind === "comment" && (
                       <div className="flex justify-start">
-                        <div className="w-full flex flex-wrap items-center gap-1.5">
+                        <div className="w-full flex flex-col items-stretch gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2">
                           <input
                             type="text"
                             value={replyDrafts[event._id] ?? ""}
                             onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [event._id]: e.target.value }))}
                             placeholder={t("WriteAReply")}
-                            aria-label={t("WriteAReply")} dir="auto" className="min-w-0 flex-1 h-10 text-sm px-3 rounded-xl border bg-background"
+                            aria-label={t("WriteAReply")} dir={replyDrafts[event._id]?"auto":locale==="ar"?"rtl":"ltr"} className="min-w-0 w-full h-10 text-sm px-3 rounded-xl border bg-background"
                           />
                           <Button
                             variant="outline"
@@ -409,14 +419,17 @@ export function SocialConversationDialog({
 
         {/* ── Fixed send bar ── */}
         {hasDmEvent && activeOrgId && effectiveCustomerId && (
-          <SocialDmReplyBar
-            key={`${effectiveCustomerId}:${dmEvent?.platform ?? "none"}`}
-            orgId={activeOrgId}
-            customerId={effectiveCustomerId}
-            recipient={!ck ? dmEvent?.senderDisplayName || dmEvent?.senderHandle || undefined : undefined}
-            platform={dmEvent?.platform ?? null}
-            canEditLeads={hasPermission(PERMISSIONS.EDIT_LEADS)}
-          />
+          <div className={ck ? "max-h-[40dvh] overflow-y-auto shrink-0 border-t p-3" : "contents"}>
+            <SocialDmReplyBar
+              key={`${effectiveCustomerId}:${dmEvent?.platform ?? "none"}`}
+              orgId={activeOrgId}
+              customerId={effectiveCustomerId}
+              compact={Boolean(ck)}
+              recipient={recipient || dmEvent?.senderDisplayName || dmEvent?.senderHandle || undefined}
+              platform={dmEvent?.platform ?? null}
+              canEditLeads={hasPermission(PERMISSIONS.EDIT_LEADS)}
+            />
+          </div>
         )}
       </DialogContent>
     </Dialog>
