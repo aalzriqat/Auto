@@ -1,3 +1,4 @@
+import { QueueTile } from "@/components/ui/QueueTile";
 import { useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
@@ -33,24 +34,9 @@ function Summary({ q }: { q: Queue }) {
       className="grid grid-cols-2 gap-1 p-1 sm:p-2 sm:grid-cols-4"
     >
       {shortcuts.map(([key, icon, color]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={q.view === key}
-          aria-controls="task-queue"
-          onClick={() => q.setView(key)}
-          className="rounded-xl hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-white/20 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/70 flex min-w-0 items-center gap-2 p-1.5 text-start sm:gap-3 lg:px-4 lg:py-2"
-        >
-          <IconTile icon={icon} color={"bg-white/10 " + color} />
-          <span className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-indigo-100 sm:text-sm">
-              {q.t("Queue" + key)}
-            </span>
-            <strong className="text-xl leading-tight tabular-nums sm:text-2xl">
-              {q.counts[key]}
-            </strong>
-          </span>
-        </button>
+        <QueueTile key={key} active={q.view === key} controls="task-queue"
+          onClick={() => q.setView(key)} icon={icon} color={color}
+          label={q.t("Queue" + key)} count={q.counts[key]} />
       ))}
     </OverviewPanel>
   );
