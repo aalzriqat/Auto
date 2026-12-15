@@ -34,66 +34,51 @@ const EFFORT_WORD = /^(low|medium|high)(?:\s*\(.*\))?$/i;
 const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._:@/()-]{1,79}$/;
 
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g; // zero-width and bidi control characters
-// Tokens that name where or how a model is served, not which model it is.
-const NOISE_WORDS = new Set([
-  "anthropic", "openai", "google", "vertex", "vertexai", "bedrock", "azure", "models", "model", // provider and host words
-  "us", "eu", "apac", "global", // region words
-  "claude", "latest",
-]);
-// Whole tokens that are placeholders, not model names.
-const NON_MODEL_WORDS = new Set(["unknown", "default", "none", "tbd", "same", "auto", "any", "na"]);
+// Leading provider and region words are removed from the canonical string. Removal only shortens a string, so it can only add
+// refusals; it never lets through a pair that plain containment would refuse.
+const LEADING_WORDS = /^(?:claude|anthropic|openai|google|vertex|bedrock|usgov|us|eu|apac|global)+/;
+const PLACEHOLDER_STARTS = ["unknown", "default", "none", "tbd", "same", "auto"];
 
 /**
- * The identity of a reviewer model is a token list (SCRUM-1139, review round 3; replaces the earlier strip chain):
- * 1. NFKC, remove zero-width and bidi control characters, lower-case.
- * 2. Replace every run of characters outside [a-z0-9] with one space, and split letter/digit boundaries ("opus5" is "opus 5").
- * 3. Drop noise: provider, host and region words, "claude" and "latest"; a "v" token followed by a digit token, with that
- *    digit token (a version suffix such as v1); "vertex ai"; an 8-digit token (a date); and a yyyy mm dd run of 4, 2 and 2 digits.
- * The tokens that remain are the identity: "claude-opus-5-5" is "opus 5 5" and "gpt-6.2-sol" is "gpt 6 2 sol".
+ * Canonical string of a reviewer model (SCRUM-1139, review round 4; the simplest rule that fails closed, after token lists
+ * and strip chains lost to free text). In this order: NFKC, remove zero-width and bidi controls, lower-case; remove every
+ * "(...)" annotation (repeatedly, so nested ones go too); cut at the first "@" and then the first ":"; keep the part after the last
+ * "/"; remove every character outside [a-z0-9]; remove leading provider and region words (LEADING_WORDS).
+ * "openrouter/anthropic/claude-opus-5-5 (high)@x" is "opus55".
  */
-export function modelTokens(raw) {
-  const text = String(raw ?? "").normalize("NFKC").replace(INVISIBLE, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2");
-  const tokens = text.split(" ").filter(Boolean);
-  const isDigits = (token, length) => new RegExp(`^\\d{${length}}$`).test(token ?? "");
-  const kept = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    if (token === "vertex" && tokens[i + 1] === "ai") { i += 1; continue; } // "vertex_ai"
-    if (NOISE_WORDS.has(token) || isDigits(token, 8)) continue;
-    if (token === "v" && /^\d+$/.test(tokens[i + 1] ?? "")) { i += 1; continue; }
-    if (isDigits(token, 4) && isDigits(tokens[i + 1], 2) && isDigits(tokens[i + 2], 2)) { i += 2; continue; }
-    kept.push(token);
+export function normalizeModel(raw) {
+  let s = String(raw ?? "").normalize("NFKC").replace(INVISIBLE, "").toLowerCase();
+  for (let previous = ""; previous !== s;) {
+    previous = s;
+    s = s.replace(/\([^()]*\)/g, "");
   }
-  return kept;
+  s = s.split("@")[0].split(":")[0];
+  s = s.slice(s.lastIndexOf("/") + 1).replace(/[^a-z0-9]/g, "");
+  return s.replace(LEADING_WORDS, "");
 }
 
-export const normalizeModel = (raw) => modelTokens(raw).join(" ");
+/** The same model when either canonical string contains the other, so a mode, variant or alias is the same model. Empty never matches. */
+export function sameModel(a, b) {
+  const [x, y] = [normalizeModel(a), normalizeModel(b)];
+  return x !== "" && y !== "" && (x.includes(y) || y.includes(x));
+}
 
-const isPrefix = (shorter, longer) => shorter.length > 0 && shorter.every((token, i) => token === longer[i]);
-
-/** The same model if either token list is a prefix of the other, so a mode or variant ("... thinking", "... high") is the same base model. */
-export const sameModel = (a, b) => {
-  const [x, y] = [modelTokens(a), modelTokens(b)];
-  return x.length <= y.length ? isPrefix(x, y) : isPrefix(y, x);
-};
-
-/** A model needs a letter token and a digit token after the noise is dropped, and no placeholder word ("o3" is valid). */
+/** A model needs a 2 to 80 character canonical string with a letter and a digit, not starting with a placeholder word ("o3" is valid). */
 function validModel(model) {
   if (typeof model !== "string") return false;
   const visible = model.normalize("NFKC").replace(INVISIBLE, "").trim(); // the shape is judged on what a reader sees
   if (!MODEL_SHAPE.test(visible) || isPlaceholder(visible)) return false;
-  const tokens = modelTokens(model);
-  return tokens.some((token) => /^[a-z]+$/.test(token)) && tokens.some((token) => /^\d+$/.test(token)) &&
-    !tokens.some((token) => NON_MODEL_WORDS.has(token));
+  const canonical = normalizeModel(model);
+  return canonical.length >= 2 && canonical.length <= 80 && /[a-z]/.test(canonical) && /\d/.test(canonical) &&
+    !PLACEHOLDER_STARTS.some((word) => canonical.startsWith(word));
 }
 
 /** Both seats must name a usable model, and the two must not be the same model. */
 function modelProblems(seat1, seat2) {
   const problems = ["Seat 1", "Seat 2"].filter((_, i) => !validModel(i === 0 ? seat1 : seat2))
-    .map((seat) => `"${seat} model" must name the reviewing model (up to 80 characters of letters, digits and . _ - : @ / ( ) and spaces; after dropping provider, region, version and date words it needs a letter word and a number, and no placeholder such as "unknown", "default" or "none").`);
+    .map((seat) => `"${seat} model" must name the reviewing model (up to 80 characters of letters, digits and . _ - : @ / ( ) and spaces; after removing annotations, suffixes and the provider path it needs a letter and a digit, and must not start with "unknown", "default", "none", "tbd", "same" or "auto").`);
   if (problems.length === 0 && sameModel(seat1, seat2)) {
-    problems.push(`Seat 1 and Seat 2 must use two different models; "${seat1}" and "${seat2}" are the same model ("${normalizeModel(seat1)}" and "${normalizeModel(seat2)}", where one is a prefix of the other).`);
+    problems.push(`Seat 1 and Seat 2 must use two different models; "${seat1}" and "${seat2}" are the same model ("${normalizeModel(seat1)}" and "${normalizeModel(seat2)}": one contains the other). Choose a reviewer on a model that is not a variant of the other seat's.`);
   }
   return problems;
 }
