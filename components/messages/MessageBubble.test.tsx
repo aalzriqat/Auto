@@ -132,3 +132,7 @@ it.each([["sent","Sent","check"],["delivered","Delivered","check-check"],["seen"
  fireEvent.click(button)
  expect(getByText("MessagesStatus"+label)).toBeTruthy()
 })
+it("shows an Arabic staff time without English suffixes",()=>{
+ const {container}=renderBubble(yesterdayAt(16,5))
+ expect(container.querySelector("bdi[dir=ltr]")?.textContent).toBe("16:05")
+})

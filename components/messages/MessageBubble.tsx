@@ -88,8 +88,10 @@ export function MessageBubble({
   showAvatar,
   isGroup,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
+  const locale = isRtl ? "ar-JO-u-hc-h23-nu-latn" : "en-GB";
   const stamp = formatMessageStampParts(_creationTime, {
+    locale,
     yesterdayLabel: t("MessagesYesterday"),
   });
 
@@ -107,7 +109,7 @@ export function MessageBubble({
   );
   // The visible stamp abbreviates ("14:32" for today), so the tooltip carries
   // the full date. Repeating the visible string here would tell nobody anything.
-  const stampTitle = formatMessageStampTitle(_creationTime);
+  const stampTitle = formatMessageStampTitle(_creationTime, { locale });
 
   return (
     <div
