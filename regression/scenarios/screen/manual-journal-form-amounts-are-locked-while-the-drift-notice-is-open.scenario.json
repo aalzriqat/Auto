@@ -1,0 +1,50 @@
+{
+  "id": "manual-journal-form-amounts-are-locked-while-the-drift-notice-is-open",
+  "fingerprint": "20ec402b59c334291584796e337348abf58bbf9c9fa5784b7300de4a34d027dd",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.accountTurnsUsdUnderEnteredAmounts",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountInputsLocked",
+      "value": true
+    },
+    {
+      "observable": "step1.addLineLocked",
+      "value": true
+    },
+    {
+      "observable": "step1.accountPickerUsable",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "while the drift notice is open every amount input and the add-line button are locked, pickers stay usable"
+  }
+}

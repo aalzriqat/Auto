@@ -1,0 +1,55 @@
+{
+  "id": "manual-journal-form-clearing-from-the-drift-notice-allows-reentry",
+  "fingerprint": "39202be010e18c3008d9d957867bb96141f6f8736f603e806f28b0e9452b314b",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.clearAmountsFromDriftNotice",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD",
+        "amount": "5"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.driftNoteShown",
+      "value": false
+    },
+    {
+      "observable": "step1.amountInputsEmptyAndUnlocked",
+      "value": true
+    },
+    {
+      "observable": "step1.expectedCurrencySent",
+      "value": "USD"
+    },
+    {
+      "observable": "step1.debitMinorSent",
+      "value": 500
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "clearing the amounts from the notice resets, unlocks and allows re-entry in the new currency"
+  }
+}

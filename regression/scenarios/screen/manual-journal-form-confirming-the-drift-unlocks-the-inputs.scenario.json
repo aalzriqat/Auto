@@ -1,0 +1,46 @@
+{
+  "id": "manual-journal-form-confirming-the-drift-unlocks-the-inputs",
+  "fingerprint": "c3e61de80e03d7e254e3764020b6d96303515ff5359f46063e8807dcc3d71458",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.confirmDriftUnlocksInputs",
+      "input": {
+        "renderer": "jsdom",
+        "enteredCurrency": "JOD",
+        "newCurrency": "USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.amountInputsUnlocked",
+      "value": true
+    },
+    {
+      "observable": "step1.driftNoteShown",
+      "value": false
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.expectedCurrency.test.tsx",
+    "testName": "after confirming the new currency the inputs unlock"
+  }
+}
