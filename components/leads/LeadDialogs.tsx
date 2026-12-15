@@ -64,7 +64,7 @@ export function LeadDialogs({ q }: { q: LeadQueue }) {
           <div className="rounded-xl border p-4">
             <strong>{leadToDelete.customerName}</strong>
             <p className="text-sm text-muted-foreground">
-              {leadToDelete.vehicleSummary}
+              <bdi>{leadToDelete.vehicleSummary}</bdi>
             </p>
           </div>
         </ActionDialog>

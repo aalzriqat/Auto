@@ -1,5 +1,6 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
@@ -100,6 +101,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
   // rendered to a display string when the row was written.
   const renderValue = (field: string | undefined, value: string | undefined) => {
     if (!value) return t("ActivityEmptyValue") || "(none)";
+    if(field==="source")return leadSource(value,locale);
     return field === "stage" ? translatePipelineStageLabel(value, locale) : value;
   };
 
@@ -107,7 +109,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
     <div className="space-y-2 mb-4 rounded-xl bg-muted/40 p-3">
       <p className="text-xs font-semibold text-muted-foreground">{t("LeadPrivate")}</p>
       <Textarea
-        value={draft} dir="auto" aria-label={t("AddUpdatePlaceholder")}
+        value={draft} dir={draft?"auto":isRtl?"rtl":"ltr"} aria-label={t("AddUpdatePlaceholder")}
         onChange={(e) => setDraft(e.target.value.slice(0, MAX_NOTE_LENGTH))}
         placeholder={
           t("AddUpdatePlaceholder") ||
@@ -226,7 +228,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
 
               <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 flex-wrap">
                 {activity.isSystemActor && <Bot className="h-3 w-3 shrink-0" />}
-                <span>{activity.actorName}</span>
+                <bdi>{activity.actorName}</bdi>
                 <span aria-hidden="true">·</span>
                 <span>{formatTimestamp(activity.createdAt)}</span>
               </p>

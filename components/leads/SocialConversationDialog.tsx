@@ -1,5 +1,6 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useAction, useMutation } from "convex/react";
@@ -272,7 +273,7 @@ export function SocialConversationDialog({
                 <SelectContent>
                   {vehicles.map((v: Doc<"vehicles">) => (
                     <SelectItem key={v._id} value={v._id}>
-                      {v.year} {v.make} {v.model}
+                      <bdi>{v.year} {v.make} {v.model}</bdi>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -394,7 +395,7 @@ export function SocialConversationDialog({
                     {showVehicleLabel && (
                       <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground py-1">
                         <Car className="h-3 w-3" />
-                        {event.vehicleSummary}
+                        <bdi>{event.vehicleSummary}</bdi>
                       </div>
                     )}
 
@@ -402,7 +403,7 @@ export function SocialConversationDialog({
                     <div className="flex justify-start">
                       <div className="max-w-[90%] bg-muted rounded-2xl rounded-es-sm px-3 py-2 space-y-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-semibold">{event.senderDisplayName} · {event.platform==="instagram"?"Instagram":"Facebook"}</span>
+                          <span className="text-xs font-semibold">{event.senderDisplayName} · {leadSource(event.platform==="instagram"?"Instagram":"Facebook",locale)}</span>
                           <Badge variant="secondary" className="text-xs py-0 px-1.5">
                             {event.kind === "dm" ? t("DM") : t("Comment")}
                           </Badge>

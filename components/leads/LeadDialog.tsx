@@ -1,5 +1,6 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -37,7 +38,7 @@ import { CustomFieldsSection } from "@/components/custom-fields/CustomFieldsSect
 import { LeadActivityTrail } from "./LeadActivityTrail";
 import { LeadCustomerMessages } from "./LeadCustomerMessages";
 import {
-  translateLeadSourceLabel,
+
   translatePipelineStageLabel,
 } from "@/lib/i18n/defaultLabels";
 
@@ -354,7 +355,7 @@ export function LeadDialog({
                     <SelectContent>
                       {sourceOptions.map((label: string) => (
                         <SelectItem key={label} value={label}>
-                          {translateLeadSourceLabel(label, locale)}
+                          {leadSource(label, locale)}
                         </SelectItem>
                       ))}
                     </SelectContent>

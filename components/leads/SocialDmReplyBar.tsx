@@ -1,5 +1,6 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -57,7 +58,7 @@ type NoteKey =
  *   closes and remounts it per conversation, so no older draft is ever loaded.
  */
 export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads, recipient }: Readonly<SocialDmReplyBarProps>) {
-  const { t } = useLanguage();
+  const { t,locale } = useLanguage();
   const labelId = useId();
 
   const sendInstagramDirectMessage = useAction(api.instagramEngagement.sendInstagramDirectMessage);
@@ -106,7 +107,7 @@ export function SocialDmReplyBar({ orgId, customerId, platform, canEditLeads, re
 
   return (
     <div className="px-4 py-3 border-t shrink-0 bg-background">
-      <p className="mb-1 text-xs font-semibold text-muted-foreground">{t("LeadSendAs")} · {platform==="facebook"?"Facebook":platform==="instagram"?"Instagram":""}</p>
+      <p className="mb-1 text-xs font-semibold text-muted-foreground">{t("LeadSendAs")} · {platform && leadSource(platform==="facebook"?"Facebook":"Instagram",locale)}</p>
       {showDraftRow && (
         <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2">
           {hasOrigin ? (

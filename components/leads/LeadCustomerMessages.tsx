@@ -1,5 +1,6 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
 import {leadDate} from "./leadDates";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
@@ -103,7 +104,7 @@ export function CustomerMessageList({
               className="scroll-mt-24 px-3 py-2 target:bg-indigo-500/10 target:ring-2 target:ring-inset target:ring-indigo-500"
             >
               <div className="flex items-center gap-1.5 flex-wrap text-xs text-muted-foreground">
-                <span className="font-medium">{platformLabel}</span>
+                <span className="font-medium">{leadSource(platformLabel,locale)}</span>
                 <span aria-hidden="true">·</span>
                 <span className="uppercase">
                   {message.kind === "dm"

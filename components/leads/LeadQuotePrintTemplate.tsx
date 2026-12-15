@@ -50,7 +50,7 @@ export function LeadQuotePrintTemplate({
         <h2 className="text-sm font-semibold uppercase text-[#6a7282] mb-2">
           {t("VehicleSpecs")}
         </h2>
-        <p className="text-base">{vehicleSummary}</p>
+        <p className="text-base"><bdi>{vehicleSummary}</bdi></p>
       </div>
 
       <div className="mb-8">

@@ -1,3 +1,4 @@
+import {leadSource} from "./leadDisplay";
 import { useStageChange } from "./useStageChange";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -96,6 +97,7 @@ export function useLeadQueue() {
       l.vehicleSummary,
       l.assignedUserName,
       l.source,
+      leadSource(l.source,locale),
     ],
     sortAccessors: {
       customer: (l) => (l.customerName ?? "").toLowerCase(),

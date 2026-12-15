@@ -24,7 +24,7 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { usePermissions } from "@/hooks/use-permissions";
 import { buildWhatsAppDeepLink } from "@/lib/whatsappDeepLink";
 import { interpolate } from "@/lib/i18n/interpolate";
-import { translateLeadSourceLabel } from "@/lib/i18n/defaultLabels";
+import {leadSource} from "./leadDisplay";
 import {
   translateVehicleStatus,
   translateWorkflowStatus,
@@ -235,7 +235,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
             <IconTile icon={Car} color="bg-white/10 text-teal-200" />
             <div>
               <p className="text-xs text-indigo-100">
-                {translateLeadSourceLabel(lead.source, locale)} ·{" "}
+                {leadSource(lead.source, locale)} ·{" "}
                 {vehicle ? (
                   <bdi>
                     {vehicle.year} {vehicle.make} {vehicle.model}
@@ -317,7 +317,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           ].map(([label, value]) => (
             <div key={label} className="flex gap-2">
               <dt>{label}</dt>
-              <dd className="font-semibold text-white">{value}</dd>
+              <dd className="font-semibold text-white"><bdi>{value}</bdi></dd>
             </div>
           ))}
         </dl>
@@ -462,7 +462,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                             className="rounded-xl border bg-muted/30 p-3 text-sm"
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p className="font-medium">{quote.vehicleDesc}</p>
+                              <p className="font-medium"><bdi>{quote.vehicleDesc}</bdi></p>
                               <Badge variant="outline">
                                 {translateWorkflowStatus(quote.status, t)}
                               </Badge>
@@ -519,7 +519,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                   <dt className="text-xs text-muted-foreground">
                     {t("Email")}
                   </dt>
-                  <dd dir="auto">{customer?.email || "—"}</dd>
+                  <dd><bdi dir="ltr">{customer?.email || "—"}</bdi></dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">
@@ -541,7 +541,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                       {t("Vehicle")}
                     </dt>
                     <dd>
-                      {vehicle.year} {vehicle.make} {vehicle.model}
+                      <bdi>{vehicle.year} {vehicle.make} {vehicle.model}</bdi>
                     </dd>
                   </div>
                   <div>
@@ -549,7 +549,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
                       {t("VIN")}
                     </dt>
                     <dd className="text-xs">
-                      {vehicle.vin || t("VinPending")}
+                      <bdi>{vehicle.vin || t("VinPending")}</bdi>
                     </dd>
                   </div>
                   <div>

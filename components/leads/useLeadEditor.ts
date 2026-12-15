@@ -1,3 +1,4 @@
+import {addressLabel} from "./leadDisplay";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, usePaginatedQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -48,8 +49,7 @@ function getCurrentCustomerOption(
       subLabel:
         lead.phone ||
         lead.customer?.phone ||
-        lead.email ||
-        lead.customer?.email ||
+        addressLabel(lead.email || lead.customer?.email) ||
         undefined,
     };
   }
@@ -58,7 +58,7 @@ function getCurrentCustomerOption(
     return {
       value: defaultCustomer._id as string,
       label: `${defaultCustomer.firstName} ${defaultCustomer.lastName}`,
-      subLabel: defaultCustomer.phone || defaultCustomer.email || undefined,
+      subLabel: defaultCustomer.phone || addressLabel(defaultCustomer.email),
     };
   }
 
@@ -171,7 +171,7 @@ export function useLeadDropdownOptions({
   const canViewCustomers = hasPermission("view:customers");
   const canViewVehicles = hasPermission("view:vehicles");
   const canViewUsers = hasPermission("view:users");
-  const localeCode = locale === "ar" ? "ar-JO" : "en-US";
+  const localeCode = locale === "ar" ? "ar-JO-u-nu-latn" : "en-US";
   const [customerSearch, setCustomerSearch] = useState("");
   const customerSelectorOptions = useQuery(
     api.customers.selectorOptions,
@@ -283,7 +283,7 @@ export function useLeadDropdownOptions({
         customerSelectorOptions?.map((customer) => ({
           value: customer._id as string,
           label: `${customer.firstName} ${customer.lastName}`,
-          subLabel: customer.phone || customer.email || undefined,
+          subLabel: customer.phone || addressLabel(customer.email),
         })) ?? [],
         getCurrentCustomerOption(
           lead,

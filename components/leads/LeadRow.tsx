@@ -14,7 +14,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { interpolate } from "@/lib/i18n/interpolate";
-import { translateLeadSourceLabel } from "@/lib/i18n/defaultLabels";
+import {leadSource,activityAge} from "./leadDisplay";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,7 +220,7 @@ export function LeadRow({ lead, q }: Props) {
         </span>
         <span>
           <span className="sr-only">{t("LeadSource")} </span>
-          {translateLeadSourceLabel(lead.source, q.locale)}
+          {leadSource(lead.source, q.locale)}
         </span>
       </div>
       <div className="text-xs text-muted-foreground">
@@ -238,9 +238,7 @@ export function LeadRow({ lead, q }: Props) {
             {t("LeadLastActivity")} ·{" "}
           </span>
           {age
-            ? interpolate(t(stale ? "LeadStaleDays" : "LeadDaysAgo"), {
-                count: age,
-              })
+            ? activityAge(age,q.locale,stale)
             : leadDate(lead.updatedAt ?? lead._creationTime, q.locale, true)}
         </span>
       </div>

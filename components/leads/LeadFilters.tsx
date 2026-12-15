@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SlidersHorizontal, Search } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { LEAD_STAGES } from "@/convex/constants";
-import { translateLeadSourceLabel } from "@/lib/i18n/defaultLabels";
+import {leadSource} from "./leadDisplay";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -127,7 +127,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
               ["ALL", t("AllSources")],
               ...q.sourceOptions.map((s): [string, string] => [
                 s,
-                translateLeadSourceLabel(s, q.locale),
+                leadSource(s, q.locale),
               ]),
             ]}
             onChange={q.setSourceFilter}
