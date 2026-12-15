@@ -1,4 +1,6 @@
 export const messagesEn = {
+  ChatCollapse: "Collapse",
+  ChatResume: "Resume",
   ChatResync: "Resync channels",
   ChatManagersOnly: "Managers only",
   ChatManager: "Manager",
@@ -82,6 +84,8 @@ export const messagesEn = {
 };
 
 export const messagesAr = {
+  ChatCollapse: "طي المحادثة",
+  ChatResume: "متابعة",
   ChatResync: "مزامنة القنوات",
   ChatManagersOnly: "للمديرين فقط",
   ChatManager: "المدير",

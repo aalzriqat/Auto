@@ -19,11 +19,18 @@ interface Props {
   conversationId: Id<"dmConversations">;
   currentUserId: Id<"users">;
   onBack?: () => void;
+  mobileDraft?: [string, React.Dispatch<React.SetStateAction<string>>];
 }
 
-export function ChatThread({ conversationId, currentUserId, onBack }: Props) {
+export function ChatThread({
+  conversationId,
+  currentUserId,
+  onBack,
+  mobileDraft,
+}: Props) {
   const { t } = useLanguage();
-  const [body, setBody] = useState("");
+  const localDraft = useState("");
+  const [body, setBody] = mobileDraft ?? localDraft;
   const [isTyping, setIsTyping] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

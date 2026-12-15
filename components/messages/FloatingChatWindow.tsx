@@ -14,7 +14,7 @@ import { MessageBubble } from "./MessageBubble";
 import { useChatAutoScroll } from "./useChatAutoScroll";
 import { playSound } from "@/lib/messageSounds";
 import { cn } from "@/lib/utils";
-import { X, Minus, BellOff, Bell, ChevronDown } from "lucide-react";
+import { X, ChevronUp, BellOff, Bell, ChevronDown } from "lucide-react";
 
 interface Props {
   conversationId: Id<"dmConversations">;
@@ -162,7 +162,8 @@ export function FloatingChatWindow({
       {/* Header — always visible */}
       <div
         className={cn(
-          "flex items-center gap-2 px-3 py-2.5 select-none",
+          "flex items-center gap-2 px-3 select-none",
+          isMinimized ? "py-1" : "py-2.5",
           "bg-indigo-950 text-white",
           hasUnread && "autoflow-chat-attention-soft",
         )}
@@ -171,6 +172,7 @@ export function FloatingChatWindow({
           type="button"
           onClick={() => toggleMinimize(conversationId)}
           className="min-w-0 flex flex-1 items-center gap-2 text-start"
+          aria-expanded={!isMinimized}
           aria-label={isMinimized ? t("MessagesExpand") : t("MessagesMinimize")}
         >
           <span className="relative shrink-0">
@@ -227,7 +229,16 @@ export function FloatingChatWindow({
             }}
             className="p-1.5 rounded-full hover:bg-white/20 transition-colors"
           >
-            <Minus className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1 text-xs">
+              <span className="hidden xl:inline">
+                {t(isMinimized ? "ChatResume" : "ChatCollapse")}
+              </span>
+              {isMinimized ? (
+                <ChevronUp className="size-4" />
+              ) : (
+                <ChevronDown className="size-4" />
+              )}
+            </span>
           </button>
           <button
             type="button"

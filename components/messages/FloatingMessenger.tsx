@@ -15,10 +15,91 @@ import { cn } from "@/lib/utils";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { InboxBoundary } from "./InboxShared";
+import { ChevronUp, ChevronDown, X } from "lucide-react";
 import { ChatThread } from "./ChatThread";
 
 interface Props {
   orgId: Id<"organizations">;
+}
+
+function MobileChat({
+  id,
+  userId,
+  onClose,
+  name,
+}: {
+  id: Id<"dmConversations">;
+  userId: Id<"users">;
+  onClose: () => void;
+  name: string;
+}) {
+  const { t } = useLanguage();
+  const [compact, setCompact] = useState(false);
+  // Keep the draft with this keyed window while its modal and read subscription are closed.
+  const draft = useState("");
+  const resume = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      {compact && (
+        <div className="mobile-chat-bar fixed bottom-0 end-0 z-50 flex max-w-full items-center gap-2 rounded-t-xl bg-indigo-950 px-3 pb-[env(safe-area-inset-bottom)] text-white shadow-xl">
+          <button
+            ref={resume}
+            type="button"
+            onClick={() => setCompact(false)}
+            aria-expanded={false}
+            className="flex min-h-11 min-w-0 items-center gap-2 text-sm"
+          >
+            <ChevronUp className="size-4" />
+            {t("ChatResume")} · <bdi className="truncate">{name}</bdi>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2"
+            aria-label={t("Close")}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+      <Sheet
+        open={!compact}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          closeLabel={t("Close")}
+          onCloseAutoFocus={(e) => {
+            if (resume.current) {
+              e.preventDefault();
+              resume.current.focus();
+            }
+          }}
+          className="h-[88dvh] gap-0 p-0 flex flex-col rounded-t-2xl"
+        >
+          <SheetTitle className="sr-only">{t("InboxTeam")}</SheetTitle>
+          <button
+            type="button"
+            aria-expanded="true"
+            className="flex min-h-12 items-center gap-2 self-start px-4 text-sm font-semibold text-indigo-700 dark:text-indigo-200"
+            onClick={() => setCompact(true)}
+          >
+            <ChevronDown className="size-4" />
+            {t("ChatCollapse")}
+          </button>
+          {!compact && (
+            <ChatThread
+              conversationId={id}
+              currentUserId={userId}
+              mobileDraft={draft}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
+  );
 }
 
 function FloatingMessengerInner({ orgId }: Props) {
@@ -143,12 +224,20 @@ function FloatingMessengerInner({ orgId }: Props) {
   }
 
   if (!me) return null;
+  const current = conversations?.find((item) => item._id === mobileOpenId);
+  const title =
+    current?.type === "DM"
+      ? current.members?.find((m) => m && m._id !== me._id)?.name
+      : current?.name;
 
   return (
     <>
       {/* ── Desktop floating chat windows ────────────────────────────────────── */}
       {/* Rendered before the list so the list paints over them (same z-50). */}
-      <div className="staff-windows hidden md:block" data-testid="messenger-chat-windows">
+      <div
+        className="staff-windows hidden md:block"
+        data-testid="messenger-chat-windows"
+      >
         {openChats.map((id, i) => (
           <FloatingChatWindow
             key={id}
@@ -188,20 +277,15 @@ function FloatingMessengerInner({ orgId }: Props) {
         </div>
       )}
       {/* ── Mobile: full-screen chat sheet ───────────────────────────────────── */}
-      <Sheet
-        open={mobileOpenId !== null}
-        onOpenChange={(v) => !v && setMobileOpenId(null)}
-      >
-        <SheetContent
-          side="bottom"
-          className="h-[94dvh] gap-0 p-0 flex flex-col rounded-t-2xl"
-        >
-          <SheetTitle className="sr-only">{t("InboxTeam")}</SheetTitle>
-          {mobileOpenId && (
-            <ChatThread conversationId={mobileOpenId} currentUserId={me._id} />
-          )}
-        </SheetContent>
-      </Sheet>
+      {mobileOpenId && (
+        <MobileChat
+          key={mobileOpenId}
+          id={mobileOpenId}
+          userId={me._id}
+          name={title || t("InboxTeam")}
+          onClose={() => setMobileOpenId(null)}
+        />
+      )}
 
       {/* ── New conversation dialog ───────────────────────────────────────────── */}
       {dialogMode && (

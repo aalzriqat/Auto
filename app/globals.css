@@ -467,3 +467,7 @@
     box-shadow: none;
   }
 }
+
+body:has(.mobile-chat-bar) main:has(.social-queue) {
+  margin-bottom: calc(3rem + env(safe-area-inset-bottom));
+}
