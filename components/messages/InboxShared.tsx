@@ -61,7 +61,7 @@ export function useInboxTime() {
     const id = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(id);
   }, []);
-  return function inboxTime(stamp: number) {
+  return function inboxTime(stamp: number, waiting = false) {
     if (!Number.isFinite(stamp)) return null;
     const mins = Math.floor((now - stamp) / 60000);
     const relative = clocks[locale === "ar" ? "ar" : "en"];
@@ -69,17 +69,29 @@ export function useInboxTime() {
       <time
         dateTime={new Date(stamp).toISOString()}
         title={leadDate(stamp, locale, true)}
-        className="whitespace-nowrap tabular-nums"
+        className={
+          waiting
+            ? "inline-flex flex-wrap items-center gap-x-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums " +
+              (mins >= 240
+                ? "bg-red-500/10 text-red-800 dark:text-red-300"
+                : mins >= 60
+                  ? "bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                  : "bg-muted text-muted-foreground")
+            : "whitespace-nowrap tabular-nums"
+        }
       >
-        {mins < 1
-          ? t("InboxNow")
-          : mins < 60
-            ? relative.format(-mins, "minute")
-            : mins < 1440
-              ? relative.format(-Math.floor(mins / 60), "hour")
-              : mins < 10080
-                ? relative.format(-Math.floor(mins / 1440), "day")
-                : leadDate(stamp, locale)}
+        {waiting && t("InboxLatest")}{" "}
+        <span className="whitespace-nowrap">
+          {mins < 1
+            ? t("InboxNow")
+            : mins < 60
+              ? relative.format(-mins, "minute")
+              : mins < 1440
+                ? relative.format(-Math.floor(mins / 60), "hour")
+                : mins < 10080
+                  ? relative.format(-Math.floor(mins / 1440), "day")
+                  : leadDate(stamp, locale)}
+        </span>
       </time>
     );
   };

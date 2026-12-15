@@ -91,11 +91,14 @@ function Thread({
             <bdi className="truncate text-sm font-semibold">
               {row.senderDisplayName || t("UnknownCustomer")}
             </bdi>
-            <span className="ms-auto text-xs text-muted-foreground">
-              <span className="sr-only">{t("InboxLatest")} </span>
-              {time(row.latestCreationTime)}
-            </span>
+            {!row.needsReply && (
+              <span className="ms-auto text-xs text-muted-foreground">
+                <span className="sr-only">{t("InboxLatest")} </span>
+                {time(row.latestCreationTime)}
+              </span>
+            )}
           </span>
+          {row.needsReply && time(row.latestCreationTime, true)}
           <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span
               className={
