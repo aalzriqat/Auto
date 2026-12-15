@@ -2,7 +2,8 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { Check, CheckCheck } from "lucide-react";
+import { useState } from "react";
+import { Check, CheckCheck, Eye } from "lucide-react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import {
   formatMessageStampParts,
@@ -33,34 +34,46 @@ interface Props {
 
 function StatusIcon({ status }: { status: MessageStatus }) {
   const { t } = useLanguage();
-  if (status === "sent") {
-    return (
-      <Check
-        role="img"
-        aria-label={t("MessagesStatusSent")}
-        className="h-3 w-3 text-muted-foreground"
+  const [visible, setVisible] = useState(false);
+  if (status === "received") return null;
+  const Icon =
+    status === "seen" ? Eye : status === "delivered" ? CheckCheck : Check;
+  const label = t(
+    status === "seen"
+      ? "MessagesStatusSeen"
+      : status === "delivered"
+        ? "MessagesStatusDelivered"
+        : "MessagesStatusSent",
+  );
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className="relative flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+      onFocus={() => setVisible(true)}
+      onBlur={() => setVisible(false)}
+      onClick={(e) => {
+        e.currentTarget.focus();
+        setVisible(true);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setVisible(false);
+      }}
+    >
+      <Icon
+        aria-hidden
+        className={cn(
+          "size-3.5",
+          status === "seen" && "text-blue-600 dark:text-blue-300",
+        )}
       />
-    );
-  }
-  if (status === "delivered") {
-    return (
-      <CheckCheck
-        role="img"
-        aria-label={t("MessagesStatusDelivered")}
-        className="h-3 w-3 text-muted-foreground"
-      />
-    );
-  }
-  if (status === "seen") {
-    return (
-      <CheckCheck
-        role="img"
-        aria-label={t("MessagesStatusSeen")}
-        className="h-3 w-3 text-blue-500"
-      />
-    );
-  }
-  return null;
+      {visible && (
+        <span className="absolute bottom-full end-0 z-10 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow">
+          {label}
+        </span>
+      )}
+    </button>
+  );
 }
 
 export function MessageBubble({
@@ -177,25 +190,29 @@ export function MessageBubble({
             </span>
 
             {seenBy.length > 0 ? (
-              <div className="flex -space-x-1 flex-row-reverse">
-                {seenBy.slice(0, 6).map((u) => (
-                  <Avatar
-                    key={u.userId}
-                    className="h-4 w-4 border border-white"
-                    title={`${t("InboxSee")} ${u.name}`}
-                  >
-                    {u.imageUrl && <AvatarImage src={u.imageUrl} />}
-                    <AvatarFallback className="text-[8px] bg-blue-100 text-blue-600">
-                      {u.name.slice(0, 1).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                ))}
-                {seenBy.length > 6 && (
-                  <span className="text-[9px] text-muted-foreground ps-1">
-                    +{seenBy.length - 6}
-                  </span>
-                )}
-              </div>
+              <>
+                {" "}
+                <StatusIcon status="seen" />
+                <div className="flex -space-x-1 flex-row-reverse">
+                  {seenBy.slice(0, 6).map((u) => (
+                    <Avatar
+                      key={u.userId}
+                      className="h-4 w-4 border border-white"
+                      title={`${t("InboxSee")} ${u.name}`}
+                    >
+                      {u.imageUrl && <AvatarImage src={u.imageUrl} />}
+                      <AvatarFallback className="text-[8px] bg-blue-100 text-blue-600">
+                        {u.name.slice(0, 1).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  ))}
+                  {seenBy.length > 6 && (
+                    <span className="text-[9px] text-muted-foreground ps-1">
+                      +{seenBy.length - 6}
+                    </span>
+                  )}
+                </div>
+              </>
             ) : (
               /* show tick status when nobody has seen yet */
               <StatusIcon status={status} />

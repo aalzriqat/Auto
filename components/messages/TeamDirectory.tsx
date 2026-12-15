@@ -159,7 +159,7 @@ export function TeamDirectory({
                   <span className="flex items-center gap-2">
                     <span
                       className={
-                        "flex-1 truncate text-sm " +
+                        "line-clamp-2 flex-1 break-words text-sm " +
                         (c.hasUnread
                           ? "font-semibold"
                           : "text-muted-foreground")

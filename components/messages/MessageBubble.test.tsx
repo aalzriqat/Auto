@@ -10,7 +10,7 @@
  *     order in a real browser; asserted structurally here.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { render, cleanup,fireEvent } from "@testing-library/react";
 
 // Literal, not the constant below: vi.mock factories are hoisted above it.
 vi.mock("@/components/providers/LanguageProvider", () => ({
@@ -121,3 +121,14 @@ describe("MessageBubble stamp", () => {
     expect(container.textContent).not.toContain(YESTERDAY_LABEL);
   });
 });
+
+it.each([["sent","Sent","check"],["delivered","Delivered","check-check"],["seen","Seen","eye"]])("reveals the %s receipt by keyboard or tap",(status,label,icon)=>{
+ const {getByRole,getByText}=renderBubble(Date.now(),{status})
+ const button=getByRole("button",{name:"MessagesStatus"+label})
+ expect(button.querySelector(".lucide-"+icon)).toBeTruthy()
+ fireEvent.focus(button)
+ expect(getByText("MessagesStatus"+label)).toBeTruthy()
+ fireEvent.blur(button)
+ fireEvent.click(button)
+ expect(getByText("MessagesStatus"+label)).toBeTruthy()
+})

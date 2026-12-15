@@ -127,7 +127,7 @@ function Thread({
               <span className="sr-only">{t("Messages")}</span>
             </span>
           </span>
-          <bdi className="block truncate text-sm text-muted-foreground">
+          <bdi className="line-clamp-2 break-words text-sm text-muted-foreground">
             {row.latestText || "—"}
           </bdi>
         </span>
