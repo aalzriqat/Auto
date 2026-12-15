@@ -118,46 +118,48 @@ export function TopNav() {
                   <NavigationBrand logoUrl={logoUrl} />
                 </SheetTitle>
               </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 [color-scheme:dark]">
-                <NavSections
-                  permissions={permissions}
-                  isOwner={isOwner}
-                  density="drawer"
-                  badges={{ Approvals: pendingCount }}
-                  onNavigate={() => setIsMobileMenuOpen(false)}
-                />
-              </div>
-              <div className="flex max-h-[42dvh] shrink-0 flex-col gap-1 overflow-y-auto border-t border-white/10 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] [&>button]:shrink-0 [&>button]:text-slate-200 [&>button:hover]:bg-white/10 [&>button>svg]:text-slate-400">
-                <PlanCard
-                  permissions={permissions}
-                  isOwner={isOwner}
-                  density="drawer"
-                  onNavigate={() => setIsMobileMenuOpen(false)}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    openFeedbackPanel();
-                  }}
-                  className="flex h-11 w-full items-center gap-3 px-3 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                >
-                  <MessageSquarePlus
-                    className="h-4 w-4 shrink-0 text-slate-500"
-                    aria-hidden="true"
-                  />
-                  <span className="flex-1 text-start">
-                    {t("FeedbackWidgetTitle")}
-                  </span>
-                </button>
-                <OptionalWidgetBoundary widget="expense-assistant-drawer">
-                  <ExpenseAssistantButton
-                    variant="drawer"
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [color-scheme:dark]">
+                <div className="p-4">
+                  <NavSections
                     permissions={permissions}
-                    onOpen={() => setIsMobileMenuOpen(false)}
-                    returnFocusTo={() => menuTriggerRef.current}
+                    isOwner={isOwner}
+                    density="drawer"
+                    badges={{ Approvals: pendingCount }}
+                    onNavigate={() => setIsMobileMenuOpen(false)}
                   />
-                </OptionalWidgetBoundary>
+                </div>
+                <div className="flex flex-col gap-1 border-t border-white/10 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] [&>button]:shrink-0 [&>button]:text-slate-200 [&>button:hover]:bg-white/10 [&>button>svg]:text-slate-400">
+                  <PlanCard
+                    permissions={permissions}
+                    isOwner={isOwner}
+                    density="drawer"
+                    onNavigate={() => setIsMobileMenuOpen(false)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      openFeedbackPanel();
+                    }}
+                    className="flex h-11 w-full items-center gap-3 px-3 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                  >
+                    <MessageSquarePlus
+                      className="h-4 w-4 shrink-0 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 text-start">
+                      {t("FeedbackWidgetTitle")}
+                    </span>
+                  </button>
+                  <OptionalWidgetBoundary widget="expense-assistant-drawer">
+                    <ExpenseAssistantButton
+                      variant="drawer"
+                      permissions={permissions}
+                      onOpen={() => setIsMobileMenuOpen(false)}
+                      returnFocusTo={() => menuTriggerRef.current}
+                    />
+                  </OptionalWidgetBoundary>
+                </div>
               </div>
             </SheetContent>
           </Sheet>

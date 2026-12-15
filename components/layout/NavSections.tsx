@@ -87,6 +87,7 @@ function NavRow({
 }: NavRowProps) {
   const { t } = useLanguage();
   const active = isNavPathActive(pathname, `/${orgId}${item.href}`);
+  const tile = density === "drawer" && item.group === "overview";
   return (
     <li>
       <Link
@@ -96,6 +97,8 @@ function NavRow({
         className={cn(
           "relative flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors motion-reduce:transition-none",
           ROW_HEIGHT[density],
+          tile &&
+            "h-full min-h-20 flex-col justify-center gap-1.5 rounded-xl bg-white/5 px-1 py-3 text-center text-[13px]",
           FOCUS_RING,
           active
             ? "bg-indigo-500/30 font-semibold text-white ring-1 ring-inset ring-indigo-300/20 before:absolute before:start-0 before:h-5 before:w-1 before:rounded-full before:bg-teal-300"
@@ -105,15 +108,23 @@ function NavRow({
         <item.icon
           className={cn(
             "size-[17px] shrink-0",
+            tile && "size-5",
             active ? "text-teal-200" : "text-slate-400",
           )}
           aria-hidden="true"
         />
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span
+          className={cn("min-w-0 [overflow-wrap:anywhere]", !tile && "flex-1")}
+        >
           {t(item.name)}
         </span>
         {badge != null && badge > 0 && (
-          <span className="rounded-md bg-rose-200 px-1.5 text-xs font-bold leading-5 text-rose-950">
+          <span
+            className={cn(
+              "rounded-md bg-rose-200 px-1.5 text-xs font-bold leading-5 text-rose-950",
+              tile && "absolute end-1 top-1",
+            )}
+          >
             {badge}
           </span>
         )}
@@ -169,6 +180,7 @@ function NavSection({
   const trigger = cn(
     "flex w-full cursor-pointer list-none items-center gap-2.5 rounded-xl px-2 py-2 text-start text-sm font-semibold text-slate-100 hover:bg-white/10 [&::-webkit-details-marker]:hidden",
     FOCUS_RING,
+    row.density === "drawer" && "min-h-14 gap-3 px-3",
     expanded && "bg-white/5",
     active &&
       !expanded &&
@@ -315,7 +327,13 @@ function Navigation({
   return (
     <nav aria-label={t("NavMainLabel")}>
       {overview && (
-        <ul className="space-y-1">
+        <ul
+          className={
+            density === "drawer"
+              ? "grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-2"
+              : "space-y-1"
+          }
+        >
           {overview.items.map((item) => (
             <NavRow
               key={item.name}
