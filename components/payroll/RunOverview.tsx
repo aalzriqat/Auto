@@ -48,13 +48,13 @@ function Spotlight({ p, r }: { p: Payroll; r: Run }) {
         <div>
           <p className="text-sm text-indigo-100">{t("PayNet")}</p>
           <p className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-[2rem]">
-            <Money p={p} value={r.totalNet} />
+            <Money p={p} currency={r.currency} value={r.totalNet} />
           </p>
         </div>
         <div className="border-s border-white/25 ps-5">
           <p className="text-sm text-indigo-100">{t("PayGross")}</p>
           <p className="text-lg font-semibold">
-            <Money p={p} value={r.totalGross} />
+            <Money p={p} currency={r.currency} value={r.totalGross} />
           </p>
         </div>
       </div>
@@ -248,11 +248,11 @@ export function RunOverview({
                 <TableCell className="font-medium">{period(p, row)}</TableCell>
                 <TableCell className="max-md:!text-start">
                   <MobileLabel text={t("Gross")} />
-                  <Money p={p} value={row.totalGross} />
+                  <Money p={p} currency={row.currency} value={row.totalGross} />
                 </TableCell>
                 <TableCell className="font-semibold">
                   <MobileLabel text={t("Net")} />
-                  <Money p={p} value={row.totalNet} />
+                  <Money p={p} currency={row.currency} value={row.totalNet} />
                 </TableCell>
                 <TableCell className="max-md:col-start-2 max-md:row-start-1">
                   <RunBadge status={row.status} />

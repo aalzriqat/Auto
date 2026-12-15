@@ -18,29 +18,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  formatExactMinorAmount,
-  moneyDisplayLabel,
-  type MoneyLocale,
-} from "@/lib/moneyDisplay";
+import type { MoneyLocale } from "@/lib/moneyDisplay";
+import { Money } from "./PayrollUI";
 
 type HeldCommission = FunctionReturnType<
   typeof api.commissionHolds.listHeldCommissions
 >["held"][number];
 
 const DASH = "—";
-
-function money(
-  minor: number | null | undefined,
-  currency: string,
-  locale: MoneyLocale,
-): string {
-  if (typeof minor !== "number") return DASH;
-  const amount = formatExactMinorAmount(minor, currency);
-  return amount === DASH
-    ? DASH
-    : amount + " " + moneyDisplayLabel(currency, locale);
-}
 
 function saleDate(value: number | undefined, locale: MoneyLocale): string {
   if (!isRenderableMoment(value)) return DASH;
@@ -117,7 +102,10 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
                   <TableRow key={`${row.saleId}:${row.salespersonId}`}>
                     <TableCell>{row?.salespersonName || DASH}</TableCell>
                     <TableCell>
-                      <bdi dir={locale === "ar" ? "rtl" : "ltr"} className="tabular-nums">
+                      <bdi
+                        dir={locale === "ar" ? "rtl" : "ltr"}
+                        className="tabular-nums"
+                      >
                         {saleDate(row?.saleDate, locale)}
                       </bdi>
                     </TableCell>
@@ -128,13 +116,11 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
                       >
                         {t("HeldCommissionsAmount")}
                       </span>
-                      <bdi dir="ltr" className="tabular-nums">
-                        {money(
-                          row?.commissionMinor,
-                          row?.currency ?? "",
-                          locale,
-                        )}
-                      </bdi>
+                      <Money
+                        p={{ locale, code: row?.currency ?? "" }}
+                        minor
+                        value={row?.commissionMinor}
+                      />
                     </TableCell>
                     <TableCell className="text-end">
                       <span
@@ -143,13 +129,11 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
                       >
                         {t("HeldCommissionsOutstanding")}
                       </span>
-                      <bdi dir="ltr" className="tabular-nums">
-                        {money(
-                          row?.invoiceOutstandingMinor,
-                          row?.currency ?? "",
-                          locale,
-                        )}
-                      </bdi>
+                      <Money
+                        p={{ locale, code: row?.currency ?? "" }}
+                        minor
+                        value={row?.invoiceOutstandingMinor}
+                      />
                     </TableCell>
                     <TableCell className="text-sm">
                       {t(`HeldCommissionReason_${row.reason}`)}

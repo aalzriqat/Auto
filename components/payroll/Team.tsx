@@ -82,9 +82,7 @@ export function IssueAdvance({ p, close }: { p: Payroll; close: () => void }) {
           {p.members?.find((m) => m.userId === p.advUser)?.userName ??
             t("SelectTeamMember")}
         </strong>
-        <bdi dir="ltr">
-          {p.advAmount} {moneyDisplayLabel(p.code, p.locale)}
-        </bdi>
+        <Money p={p} value={p.advAmount} />
         <PaymentSummary {...payment} />
       </Confirm>
     </Modal>
@@ -125,7 +123,7 @@ function Repayment({
       <p className="flex flex-wrap justify-between rounded-xl bg-muted p-3 text-sm">
         {t("Outstanding")}
         <strong>
-          <Money p={p} value={a.outstanding} />
+          <Money p={p} currency={a.currency} value={a.outstanding} />
         </strong>
       </p>
       <label className="space-y-1 text-sm font-medium">
@@ -158,12 +156,11 @@ function Repayment({
         <strong>{a.userName}</strong>
         <p>
           {raw.trim() ? (
-            <bdi dir="ltr">
-              {raw} {moneyDisplayLabel(p.code, p.locale)}
-            </bdi>
+            <Money p={p} value={raw} currency={a.currency} />
           ) : (
             <>
-              {t("PayFull")} · <Money p={p} value={a.outstanding} />
+              {t("PayFull")} ·{" "}
+              <Money p={p} currency={a.currency} value={a.outstanding} />
             </>
           )}
         </p>
@@ -200,11 +197,11 @@ export function Advances({ p }: { p: Payroll }) {
               <TableCell className="font-medium">{a.userName}</TableCell>
               <TableCell className="max-md:!text-start">
                 <MobileLabel text={t("PayAmount")} />
-                <Money p={p} value={a.amount} />
+                <Money p={p} currency={a.currency} value={a.amount} />
               </TableCell>
               <TableCell className="font-semibold">
                 <MobileLabel text={t("Outstanding")} />
-                <Money p={p} value={a.outstanding} />
+                <Money p={p} currency={a.currency} value={a.outstanding} />
               </TableCell>
               <AdvanceStatusCell advance={a} />
               {p.canManage && (

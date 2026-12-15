@@ -55,7 +55,8 @@ export function CreateRun({ p, close }: { p: Payroll; close: () => void }) {
   );
 }
 
-function Actions({ p, r }: { p: Payroll; r: Run }) {
+function Actions({ p: payroll, r }: { p: Payroll; r: Run }) {
+  const p = { ...payroll, code: r.currency ?? payroll.code };
   const { t } = p,
     id = r._id;
   const method = p.payMethods[id] ?? "BANK_TRANSFER",
@@ -220,7 +221,7 @@ export function RunReview({ p }: { p: Payroll }) {
           <div key={label} className="min-w-0">
             <p className="text-sm text-muted-foreground">{label}</p>
             <strong className="text-lg">
-              <Money p={p} value={value} />
+              <Money p={p} currency={r.currency} value={value} />
             </strong>
           </div>
         ))}
@@ -264,22 +265,32 @@ export function RunReview({ p }: { p: Payroll }) {
                   </TableCell>
                   <TableCell className="max-md:!text-start">
                     <MobileLabel text={t("Salary")} />
-                    <Money p={p} value={item.baseSalary} />
+                    <Money
+                      p={p}
+                      currency={item.currency}
+                      value={item.baseSalary}
+                    />
                   </TableCell>
                   <TableCell>
                     <MobileLabel text={t("Commission")} />
-                    <Money p={p} value={item.commission} />
+                    <Money
+                      p={p}
+                      currency={item.currency}
+                      value={item.commission}
+                    />
                   </TableCell>
                   <TableCell className="max-md:!text-start">
                     <MobileLabel text={t("AdvanceDeduction")} />
-                    <span dir="ltr">
-                      {item.advanceDeduction > 0 && "−"}
-                      <Money p={p} value={item.advanceDeduction} />
-                    </span>
+                    <Money
+                      p={p}
+                      currency={item.currency}
+                      value={item.advanceDeduction}
+                      deduction
+                    />
                   </TableCell>
                   <TableCell className="font-semibold">
                     <MobileLabel text={t("Net")} />
-                    <Money p={p} value={item.net} />
+                    <Money p={p} currency={item.currency} value={item.net} />
                   </TableCell>
                 </TableRow>
               ))}

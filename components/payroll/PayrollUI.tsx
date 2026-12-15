@@ -23,7 +23,12 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { useLanguage } from "@/components/providers/LanguageProvider";
-import { formatMoneyDisplay } from "@/lib/moneyDisplay";
+import {
+  formatMoneyAmount,
+  formatExactMinorAmount,
+  moneyDisplayLabel,
+  type MoneyLocale,
+} from "@/lib/moneyDisplay";
 import { PayrollBankPicker } from "./PayrollBankPicker";
 import {
   METHODS,
@@ -32,12 +37,36 @@ import {
   type Run,
 } from "./usePayroll";
 
-export function Money({ p, value }: { p: Payroll; value?: number }) {
+// Keep the sign and digits in one isolated run. Typed amounts are shown
+// verbatim during confirmation, including any extra digits before validation.
+export function Money({
+  p,
+  value,
+  currency = p.code,
+  deduction = false,
+  minor = false,
+}: {
+  p: { locale: MoneyLocale; code: string };
+  value?: number | string | null;
+  currency?: string;
+  deduction?: boolean;
+  minor?: boolean;
+}) {
+  const amount =
+    typeof value === "string"
+      ? value.trim()
+      : typeof value === "number"
+        ? minor
+          ? formatExactMinorAmount(value, currency)
+          : formatMoneyAmount(value, currency)
+        : "—";
+  if (!amount || amount === "—") return <>—</>;
   return (
-    <bdi dir="ltr" className="inline-block max-w-full tabular-nums">
-      {typeof value === "number"
-        ? formatMoneyDisplay(value, p.code, p.locale)
-        : "—"}
+    <bdi dir="ltr" className="inline-block whitespace-nowrap tabular-nums">
+      {deduction && typeof value === "number" && value > 0 && "−"}
+      {amount}
+      {"\u00a0"}
+      {moneyDisplayLabel(currency, p.locale)}
     </bdi>
   );
 }
