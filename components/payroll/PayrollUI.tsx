@@ -80,8 +80,13 @@ export function Money({
           : "")
       }
     >
-      {deduction && typeof value === "number" && value > 0 && "−"}
-      {amount}
+      {deduction && typeof value === "number" && value > 0 ? (
+        <bdi dir="ltr" className="[unicode-bidi:isolate]">
+          {"−" + amount}
+        </bdi>
+      ) : (
+        amount
+      )}
       {"\u00a0"}
       {moneyDisplayLabel(currency, p.locale)}
     </bdi>

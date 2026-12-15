@@ -184,6 +184,36 @@ try {
       );
     }
   }
+  for (const width of [390, 1440]) {
+    await p.setViewportSize({ width, height: 844 });
+    await p.goto(url + "?lang=ar&state=draft");
+    await main.locator("[data-open-run]").click();
+    const signed = dialog
+      .locator("tbody tr")
+      .first()
+      .locator("td")
+      .nth(3)
+      .locator("bdi.tabular-nums");
+    assert.match(await signed.innerText(), /^−100/);
+    assert.ok(
+      await signed.evaluate((el) => {
+        const text = el.querySelector("bdi").firstChild;
+        const range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 1);
+        const minus = range.getBoundingClientRect();
+        range.setStart(text, 1);
+        range.setEnd(text, 4);
+        const digits = range.getBoundingClientRect();
+        return (
+          minus.width > 0 &&
+          minus.left < digits.left &&
+          minus.top === digits.top
+        );
+      }),
+      "minus precedes digits at " + width,
+    );
+  }
   await go("loading");
   await main.getByRole("status").first().waitFor();
   await p.goto(url + "?state=error");
