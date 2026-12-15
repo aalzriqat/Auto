@@ -1,6 +1,11 @@
 import { defineBilingualMessages } from "../defineBilingualMessages";
 
 const workspaceMessages = defineBilingualMessages({
+  LeadColumn: ["Lead", "العميل المحتمل"],
+  LeadOwnerSource: ["Owner / Source", "المسؤول / المصدر"],
+  LeadStageStep: ["Stage & next step", "المرحلة والخطوة التالية"],
+  LeadSortUp: ["Ascending", "تصاعدي"],
+  LeadSortDown: ["Descending", "تنازلي"],
   LeadCreatedLabel: ["Created", "تاريخ الإنشاء"],
   LeadManualContact: ["Last contacted via social", "آخر تواصل عبر المنصات"],
   LeadNoContact: ["No contact yet", "لم يتم التواصل بعد"],
@@ -29,7 +34,7 @@ const workspaceMessages = defineBilingualMessages({
   LeadLoaded:["Counts and filters cover loaded leads only.","الأعداد والفلاتر تخص العملاء المحمّلين فقط."],
   LeadOwners:["All owners","كل المسؤولين"],
   LeadSort:["Sort leads","ترتيب العملاء المحتملين"],
-  LeadSearchShort:["Search leads","بحث في العملاء"],
+  LeadSearchShort:["Customer, phone, vehicle, salesperson","العميل، الهاتف، المركبة، مسؤول المبيعات"],
   LeadActions:["Lead actions","إجراءات العميل المحتمل"],
   LeadProfile:["Customer & interest","العميل واهتماماته"],
   LeadRouting:["Pipeline & ownership","المرحلة والمسؤول"],

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LEAD_STAGES } from "@/convex/constants";
 
-import { LeadRow } from "./LeadRow";
+import { LeadColumns, LeadRow } from "./LeadRow";
 import { LeadDialogs } from "./LeadDialogs";
 import { useLeadQueue, type LeadQueue } from "./useLeadQueue";
 import { LeadFilters } from "./LeadFilters";
@@ -170,6 +170,7 @@ export function LeadInbox() {
                   {t("SelectAllFilteredLeads")}
                 </label>
               )}
+              {q.view === "table" && <LeadColumns q={q} />}
               {q.view === "kanban" ? (
                 <Pipeline q={q} />
               ) : (

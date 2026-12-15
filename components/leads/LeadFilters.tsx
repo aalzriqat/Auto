@@ -71,6 +71,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
   for (const [key, label] of [
     ["customer", "Customer"],
     ["stage", "Stage"],
+    ["owner","LeadOwner"],
     ["createdAt", "CreatedAt"],
     ["updatedAt", "LeadLastActivity"],
   ]) {
@@ -90,7 +91,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
             placeholder={t("LeadSearchShort")}
             value={q.searchQuery}
             onChange={(e) => q.setSearchQuery(e.target.value)}
-            className="h-10 rounded-xl ps-9"
+            className="h-10 rounded-xl ps-9 placeholder:text-xs"
           />
         </div>
         <Button
@@ -107,7 +108,7 @@ export function LeadFilters({ q }: { q: LeadQueue }) {
         <div
           id="lead-filters"
           className={
-            "grid-cols-2 gap-2 basis-full sm:grid-cols-4 xl:grid xl:basis-[65%] " +
+            "grid-cols-2 gap-2 basis-full sm:grid-cols-4 xl:grid xl:basis-[62%] " +
             (show ? "grid" : "hidden")
           }
         >

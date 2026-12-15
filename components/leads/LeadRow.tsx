@@ -1,5 +1,8 @@
-import {leadDate} from "./leadDates";
+import { leadDate } from "./leadDates";
 import {
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
   Phone,
   Mail,
   MoreHorizontal,
@@ -25,6 +28,53 @@ import { LEAD_STAGES } from "@/convex/constants";
 import { StageBadge, isSocial, type LeadStage } from "./LeadStage";
 import { Choice } from "./LeadFilters";
 import type { Lead, LeadQueue } from "./useLeadQueue";
+const columns =
+  "xl:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_15rem] xl:gap-3 ";
+export function LeadColumns({ q }: { q: LeadQueue }) {
+  const { t } = q;
+  return (
+    <div
+      className={
+        "hidden xl:grid items-center px-1 pb-1 text-xs font-medium text-muted-foreground " +
+        columns
+      }
+    >
+      {(
+        [
+          ["customer", "LeadColumn"],
+          ["owner", "LeadOwnerSource"],
+          ["updatedAt", "LeadLastActivity"],
+          ["stage", "LeadStageStep"],
+        ] as const
+      ).map(([key, label]) => {
+        const active = q.sortKey === key;
+        const Icon = !active
+          ? ArrowUpDown
+          : q.sortDir === "asc"
+            ? ArrowUp
+            : ArrowDown;
+        return (
+          <button
+            key={key}
+            type="button"
+            className="flex min-h-8 items-center gap-1 text-start hover:text-foreground aria-pressed:text-indigo-700 dark:aria-pressed:text-indigo-300"
+            aria-pressed={active}
+            onClick={() => q.toggleSort(key)}
+          >
+            {t(label)}
+            <Icon className="size-3 shrink-0" aria-hidden />
+            {active && (
+              <span className="sr-only">
+                {t(q.sortDir === "asc" ? "LeadSortUp" : "LeadSortDown")}
+              </span>
+            )}
+          </button>
+        );
+      })}
+      <span className="text-end">{t("Actions")}</span>
+    </div>
+  );
+}
 type Props = { lead: Lead; q: LeadQueue };
 function Actions({ lead, q }: { lead: Lead; q: LeadQueue }) {
   const { t } = q;
@@ -131,7 +181,7 @@ export function LeadRow({ lead, q }: Props) {
         "grid min-w-0 items-center gap-2 text-sm " +
         (board
           ? "rounded-xl border bg-card p-3 shadow-xs"
-          : "px-1 py-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] xl:gap-3 ") +
+          : "px-1 py-3 " + columns) +
         (q.highlightedLeadId === lead._id ? " ring-2 ring-amber-400" : "")
       }
     >
@@ -171,18 +221,26 @@ export function LeadRow({ lead, q }: Props) {
           <span className="sr-only">{t("LeadSource")} </span>
           {translateLeadSourceLabel(lead.source, q.locale)}
         </span>
+      </div>
+      <div className="text-xs text-muted-foreground">
         <span
           className={
             stale ? "font-semibold text-amber-800 dark:text-amber-200" : ""
           }
-          title={t("LeadCreatedLabel")+" · "+leadDate(lead._creationTime,q.locale)}
+          title={
+            t("LeadCreatedLabel") +
+            " · " +
+            leadDate(lead._creationTime, q.locale)
+          }
         >
-          <span>{t("LeadLastActivity")} · </span>
+          <span className={board ? "" : "xl:sr-only"}>
+            {t("LeadLastActivity")} ·{" "}
+          </span>
           {age
             ? interpolate(t(stale ? "LeadStaleDays" : "LeadDaysAgo"), {
                 count: age,
               })
-            : leadDate(lead.updatedAt??lead._creationTime,q.locale,true)}
+            : leadDate(lead.updatedAt ?? lead._creationTime, q.locale, true)}
         </span>
       </div>
       <div className="space-y-1">

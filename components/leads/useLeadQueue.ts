@@ -85,6 +85,7 @@ export function useLeadQueue() {
     setSearch: setSearchQuery,
     sortKey,
     sortDir,
+    toggleSort,
     setSort,
     rows: searchedLeads,
   } = useTableControls({
@@ -100,6 +101,7 @@ export function useLeadQueue() {
     sortAccessors: {
       customer: (l) => (l.customerName ?? "").toLowerCase(),
       stage: (l) => l.stage,
+      owner:(l)=>l.assignedUserName??"",
       createdAt: (l) => l._creationTime,
       updatedAt: (l) => l.updatedAt ?? l._creationTime,
     },
@@ -377,6 +379,7 @@ export function useLeadQueue() {
     setSearchQuery,
     sortKey,
     sortDir,
+    toggleSort,
     setSort,
     sourceOptions,
     filteredLeads,
