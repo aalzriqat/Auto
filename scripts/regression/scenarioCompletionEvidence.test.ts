@@ -17,7 +17,7 @@ const backend = { id: "ordinary-ledger", level: "backend", domain: "money", stat
 const browser = { id: "supplier-p7-browser-ar", level: "browser", domain: "screen", status: "active",
   fingerprint: "e".repeat(64), sourceGlobs: ["screen.ts"],
   impl: { file: "playwright/tests/supplier-identity.spec.ts", testName: "supplier in Arabic" } };
-const requiredSteps = ["Run the static visual projects", "Run the library's bound local scenarios",
+const requiredSteps = ["Run the static visual projects", "Run the synthetic readiness control", "Run the library's bound local scenarios",
   "Publish the selected local verdicts and bindings"];
 
 function fixture(protectedReplay = false) {

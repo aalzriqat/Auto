@@ -465,10 +465,13 @@ describe("Convex credential boundary across every workflow (SCRUM-350)", () => {
   // Previous fingerprint 52d45613f850b22f28d24896bd68cad32aca55721fab49948d685359ffb45fde.
   // Adopted bases now release the reader and let protected completion events
   // aggregate the same local and browser evidence.
+  // SCRUM-1057: re-pinned for the credential-free synthetic readiness control step in
+  // local-scenarios and the legacy job, plus its report label. No secret, grant or trigger change.
+  // Previous fingerprint d682855167b16f1c89dab91029368845e06c563bf14a42e9183f70de7026cb42.
   it("pins the scenario workflow that supplies admitted reports and keeps candidate execution credential-free", () => {
     const scenario = workflows.find(({ name }) => name === "scenario-runner.yml");
     expect(scenario).toBeDefined();
-    expect(workflowFingerprint(scenario?.workflow)).toBe("d682855167b16f1c89dab91029368845e06c563bf14a42e9183f70de7026cb42");
+    expect(workflowFingerprint(scenario?.workflow)).toBe("63d090942cc45ce4034742957101188d1bdfc1b18b62b4f9a9b722b6ca523df7");
     const completion = workflows.find(({ name }) => name === "scenario-completion.yml");
     expect(completion).toBeDefined();
     expect(workflowFingerprint(completion?.workflow)).toBe("6cd0bd85aee7dca098be907014f9fda0da2e587ee790007d8ca655d6f3214b2c");

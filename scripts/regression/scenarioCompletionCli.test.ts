@@ -116,7 +116,7 @@ function fixture(adopted = true, protectedReplay = false) {
   responses.set("/actions/runs/200/attempts/2/jobs?per_page=100", { total_count: 1, jobs: [{
     id: 201, name: "local-scenarios", run_id: 200, run_attempt: 2, status: "completed", conclusion: "success",
     started_at: "2026-11-21T00:01:00Z", completed_at: "2026-11-21T00:04:00Z",
-    steps: ["Run the static visual projects", "Run the library's bound local scenarios", "Publish the selected local verdicts and bindings"]
+    steps: ["Run the static visual projects", "Run the synthetic readiness control", "Run the library's bound local scenarios", "Publish the selected local verdicts and bindings"]
       .map((name, index) => ({ name, number: index + 1, status: "completed", conclusion: "success" })),
   }] });
   responses.set("/actions/runs/200/artifacts?name=pr-local-scenarios-200-2&per_page=100", { total_count: 1, artifacts: [artifact] });
