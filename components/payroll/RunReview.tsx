@@ -16,6 +16,7 @@ import {
   State,
   type Payment,
 } from "./PayrollUI";
+import { PayslipButton } from "./PayslipButton";
 import type { Payroll, Run } from "./usePayroll";
 
 export function CreateRun({ p, close }: { p: Payroll; close: () => void }) {
@@ -227,14 +228,17 @@ export function RunReview({ p }: { p: Payroll }) {
         ))}
       </div>
       <div className="space-y-2">
-        <h3 className="flex items-center gap-2 font-semibold">
-          {t("Payslips")}
-          {p.runItems && (
-            <span className="rounded-full bg-indigo-500/10 px-2 text-sm text-indigo-700 dark:text-indigo-300">
-              {p.runItems.length}
-            </span>
-          )}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-semibold">
+            {t("Payslips")}
+            {p.runItems && (
+              <span className="rounded-full bg-indigo-500/10 px-2 text-sm text-indigo-700 dark:text-indigo-300">
+                {p.runItems.length}
+              </span>
+            )}
+          </h3>
+          {!!p.runItems?.length && <PayslipButton p={p} run={r} />}
+        </div>
         {!p.runItems?.length ? (
           <State text={t(p.runItems ? "PayNoItems" : "Loading")} />
         ) : (
@@ -261,7 +265,10 @@ export function RunReview({ p }: { p: Payroll }) {
               {p.runItems.map((item) => (
                 <TableRow key={item._id}>
                   <TableCell className="font-medium max-md:col-span-2">
-                    {item.userName}
+                    <div className="flex items-center justify-between gap-1">
+                      <bdi>{item.userName}</bdi>
+                      <PayslipButton p={p} run={r} item={item} />
+                    </div>
                   </TableCell>
                   <TableCell className="max-md:!text-start">
                     <MobileLabel text={t("Salary")} />
