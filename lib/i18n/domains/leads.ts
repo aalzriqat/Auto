@@ -21,7 +21,7 @@ const workspaceMessages = defineBilingualMessages({
   LeadReplyNext: ["Reply to the latest unanswered message", "الرد على أحدث رسالة بلا إجابة"],
   LeadTaskNext: ["Next task", "المهمة التالية"],
   LeadReviewMessages: ["Review unanswered messages", "مراجعة الرسائل دون رد"],
-  LeadWizardHint: ["Continue in Sales to review before submitting", "راجع الطلب في المبيعات قبل إرساله"],
+  LeadWizardHint: ["Opens a prefilled request. Created only on submission.", "يفتح طلب بيع معبّأ مسبقًا ولا يُنشأ الطلب إلا عند الإرسال."],
   LeadConvert: ["Convert to sale request", "تحويل إلى طلب بيع"],
   LeadSendTo: ["Send to", "إرسال إلى"],
   LeadPrivate: ["Internal note · team only", "ملاحظة داخلية · للفريق فقط"],

@@ -188,15 +188,17 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
           </Button>
         )}
         {openSales && (
+          <div className="flex flex-col items-start gap-1 sm:items-end">
           <Button
-            title={t("LeadWizardHint")}
-            className="rounded-xl h-10 bg-indigo-600 text-white hover:bg-indigo-700"
+            aria-describedby="sales-hint"
+            variant="outline" className="rounded-xl h-10 border-indigo-400 bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-100"
             size="sm"
             onClick={openSales}
           >
             <FileText className="h-4 w-4 " />
             {t("LeadConvert")}
           </Button>
+          <span id="sales-hint" className="text-xs text-muted-foreground">{t("LeadWizardHint")}</span></div>
         )}
       </header>
       <OverviewPanel featured className="gap-2 p-3 sm:p-4">
