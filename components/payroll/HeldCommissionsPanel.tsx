@@ -45,7 +45,9 @@ function money(
 function saleDate(value: number | undefined, locale: MoneyLocale): string {
   if (!isRenderableMoment(value)) return DASH;
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-JO" : "en-GB", {
-    dateStyle: "medium",
+    day: "numeric",
+    month: locale === "ar" ? "long" : "short",
+    year: "numeric",
     numberingSystem: "latn",
   }).format(new Date(value));
 }
@@ -115,7 +117,7 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
                   <TableRow key={`${row.saleId}:${row.salespersonId}`}>
                     <TableCell>{row?.salespersonName || DASH}</TableCell>
                     <TableCell>
-                      <bdi dir="ltr" className="tabular-nums">
+                      <bdi dir={locale === "ar" ? "rtl" : "ltr"} className="tabular-nums">
                         {saleDate(row?.saleDate, locale)}
                       </bdi>
                     </TableCell>
