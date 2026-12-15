@@ -1,0 +1,30 @@
+# SCRUM-1139: the skill-evidence gate accepts any two different reviewer models
+
+Status: accepted (owner ruling 2026-12-15). Supersedes the model rules of SCRUM-994 (Sol/Luna pairing), SCRUM-1002 (Gemini as Seat 2, expiry 2026-12-25), SCRUM-1042 (Fable as Seat 2, same expiry) and SCRUM-1129 (medium/high effort for Opus and Fable). It changes the gate scripts under `scripts/skillEnforcement/`, which run from `main` (`pull_request_target`), so a PR cannot loosen its own check.
+
+## Owner ruling
+
+"we need to change the gate so it accepts any 2 regardless of which model we use, it just has to be 2 different models / families" (2026-12-15). Recorded interpretation: two different models suffice, so Opus 5.5 plus Fable 5.2 (both Claude) is valid.
+
+## Context
+
+The gate carried a growing set of model allowlists and dated exceptions: Seat 1 had to be Opus 5.5; Seat 2 had to be a Codex Sol or Luna model at a model-specific effort, or, until 2026-12-25, Gemini 4 Hydrogen or claude-fable-5-2. Every change in which reviewers were available meant a gate PR, and the two dated exceptions were about to lapse. The owner's invariant is independence of review, not a vendor list.
+
+## Decision
+
+1. **No reviewer model allowlist and no model-specific expiry**, for Seat 1 and Seat 2, on the regular (financial) route and on the registered non-accounting route.
+2. **The two seats must name different models.** The comparison uses the normalised name: trim and lower-case; drop a trailing `(note)`; drop `@...`; turn runs of spaces, dots and underscores into `-`; drop a trailing `-YYYYMMDD` or `-YYYY-MM-DD`; drop a leading `claude-`; trim stray `-`. The same model in both seats is refused before any signed report is read. A model name must be 2 to 80 characters from letters, digits and `. _ - : @ / ( )`, and not a placeholder.
+3. **Effort is low, medium or high for either seat; anything above high is refused** (owner rule: never above high). A Slack-permalink seat records no effort and may say `not applicable`.
+4. **Report prefixes are not tied to a model.** A local signed report uses either the `Local Claude` or the `Local Codex` prefix, one prefix for all of its lines; the Seat 1 report must repeat the Seat 1 model line exactly. The registered non-accounting route is selected by its Seat 1 session being an AutoFlow Slack permalink, not by a model name (its protected per-PR registration of the Slack seat's model stays: it is a registry binding, not an allowlist).
+5. **A signed Seat 2 is selected by its `Seat 2 review` line, not by its model.** With the line, the same checks as the former Gemini and Fable routes apply to any model (separate local UUID or Slack permalink, its own signed same-PR comment, exact head SHA, effort word repeated in the report). Without it, Seat 2 is the form-only seat the Codex route always was.
+
+## Kept unchanged
+
+Signed seat comments with session, model, effort, SHA and verdict lines; SHA binding to the full current head; certificate carry across update-from-main merges (SCRUM-874); red run naming a test in the PR diff; `/simplify` output; the implementer session line and its separation from every seat; edited or non-collaborator reports refused; the check verifies form, not model execution.
+
+## Consequences and residual risk
+
+- Two reviews on two names are accepted whatever those names are. The gate cannot tell a strong reviewer from a weak one; the seats' own signed comments, read by the owner, remain the authoritative evidence. This is the owner's explicit choice.
+- Because a form-only Seat 2 was already allowed for Codex, a Seat 2 with no `Seat 2 review` line is now allowed for every model name. The model-differs and effort rules still apply to it.
+- Gemini and Fable ceased to need their special-case routes and expiry constants; `GEMINI_SEAT2_*` and `FABLE_SEAT2_*` exports are gone, and `SEAT2_SIGNED_HELP` replaces both help texts.
+- Tests: `scripts/skillEnforcement/anyTwoModels.test.ts` is new (it failed first); `seat2Pairing`, `geminiSeat2`, `fableSeat2`, `nonFinancialReviewerEvidence`, `certificateCarry` and `skillEnforcement` tests that asserted the old allowlists, expiry or effort rules were rewritten to the new rule.
