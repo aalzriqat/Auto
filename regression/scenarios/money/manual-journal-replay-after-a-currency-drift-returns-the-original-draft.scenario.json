@@ -1,0 +1,71 @@
+{
+  "id": "manual-journal-replay-after-a-currency-drift-returns-the-original-draft",
+  "fingerprint": "f0445233ef48d4e0e666fb3c9f6348a935cc105b546efa25d8b3c29361ce6617",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "expectedCurrency": "JOD",
+        "key": "k"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.setCurrencyDirectlyInTheDatabase",
+      "input": {
+        "currency": "USD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "expectedCurrency": "JOD",
+        "key": "k"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.alreadyCreated",
+      "value": true
+    },
+    {
+      "observable": "step3.draft",
+      "value": "same-as-step1"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "PIN 19 (guards the lookup-first order): create, drift, replay with the same key and expectedCurrency returns the original draft"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

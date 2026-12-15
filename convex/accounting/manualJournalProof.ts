@@ -7,7 +7,8 @@ import { canonicalManualJournalDraftId } from "../utils/manualJournalDraftId";
 import {
   MANUAL_JOURNAL_EVENT, MANUAL_JOURNAL_SOURCE, MANUAL_JOURNAL_VERSION, manualJournalKey, manualJournalPayload,
 } from "../utils/manualJournalPayload";
-import { requireManualJournalMemo, resolveManualJournalCurrency, validateManualJournalLines } from "../utils/manualJournalValidation";
+import { requireManualJournalMemo, validateManualJournalLines } from "../utils/manualJournalValidation";
+import { requireDraftCurrencyUnchanged } from "../utils/manualJournalSnapshot";
 import type { LineSpec } from "./postingRules";
 
 const unverified = () => new ConvexError("The manual journal could not be verified. Nothing was posted.");
@@ -68,8 +69,12 @@ export async function requireManualJournalPosting(
       sent.creditMinor === line.creditMinor && sent.description === line.description;
   });
   if (!same) throw unverified();
-  const { currency } = await resolveManualJournalCurrency(ctx, command.orgId, draft.lines);
-  if (currency.toUpperCase() !== command.currency.toUpperCase()) throw unverified();
+  // SCRUM-1142: the envelope must be in the draft's SAVED currency, and the live resolution must still equal it. The
+  // same rule approveManualJournal uses, so the internal door cannot post a drifted or currency-less draft.
+  const saved = await requireDraftCurrencyUnchanged(ctx, command.orgId, draft);
+  // The envelope is compared EXACTLY, never normalised: the engine writes `command.currency` as sent, so " JOD " or "jod"
+  // here would put a second spelling of the currency on the event, the journal and its lines.
+  if (command.currency !== saved) throw unverified();
 }
 
 /**
@@ -112,7 +117,7 @@ export async function settleDraftFromPostedEvent(
   await auditLog(ctx, {
     orgId: draft.orgId, actorId: reviewerId, actionType: "POST_MANUAL_JOURNAL", resourceType: "journalEntries",
     resourceId: held.journalEntryId.toString(), description: `Manual journal posted: ${draft.memo}`,
-    after: { lines: draft.lines.length, totalDebits: draft.lines.reduce((sum, l) => sum + l.debitMinor, 0), createdBy: draft.createdBy, draftId: draft._id },
+    after: { lines: draft.lines.length, totalDebits: draft.lines.reduce((sum, l) => sum + l.debitMinor, 0), createdBy: draft.createdBy, draftId: draft._id, currency: held.currency },
   });
   return held.journalEntryId;
 }

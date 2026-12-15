@@ -10,6 +10,7 @@ import { AppErrorCode, throwAppError } from "./utils/errors";
 import { effectiveCommissionMode } from "./utils/commissionMode";
 import { isCommissionOwed } from "./utils/commission";
 import { toPublicOrgSettings } from "./utils/orgSettingsProjection";
+import { refuseCurrencyChangeWhileDraftPending } from "./utils/manualJournalSnapshot";
 
 const commissionModeValidator = v.union(v.literal("AUTO_TIERS"), v.literal("AUTO_MEMBER"), v.literal("MANUAL"));
 
@@ -243,6 +244,8 @@ export const upsert = mutation({
           "The organization currency cannot be changed after financial records exist — stored amounts are not converted and would be misread. Contact support for a currency migration."
         );
       }
+      // SCRUM-1142: only a waiting manual journal is in the way here (anything else threw above); it has its own refusal.
+      await refuseCurrencyChangeWhileDraftPending(ctx, args.orgId, effectiveCurrentCurrency, args.currency);
     }
 
     // SCRUM-778: the commission mode decides whether sales accrue commission

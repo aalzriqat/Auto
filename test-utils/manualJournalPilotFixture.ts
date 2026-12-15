@@ -111,6 +111,8 @@ export async function seedManualJournalWorld(
       memo: "Legacy pending draft",
       lines,
       accountingDate: Date.now(),
+      // SCRUM-1142: an approvable draft carries the currency it was saved in (the fixture org is JOD).
+      currency: "JOD",
       idempotencyKey: `${tag}_legacy`,
       createdBy: posterId,
       createdAt: Date.now(),

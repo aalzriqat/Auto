@@ -1063,8 +1063,7 @@ export const E2E_LEGACY_MANUAL_JOURNAL_MEMO = "E2E legacy pending draft (SCRUM-7
  * Stands in for a manual-journal draft written BEFORE the pilot switch, so the
  * trusted E2E can prove on a REAL backend that `approveManualJournal` is refused
  * (owner verification requirement, SCRUM-795 c22479). It runs only under the
- * preview marker the bootstrap already requires, and is idempotent: the fixed
- * key is looked up first and nothing is inserted when it already exists.
+ * preview marker the bootstrap already requires, and is idempotent (fixed key, looked up first). SCRUM-1142: saved in the org currency.
  */
 async function seedLegacyManualJournalDraft(
   ctx: MutationCtx,
@@ -1099,6 +1098,7 @@ async function seedLegacyManualJournalDraft(
       { accountId: manual[1]._id, debitMinor: 0, creditMinor: 10_000 },
     ],
     accountingDate: Date.UTC(2026, 7, 15),
+    currency: DEFAULT_SETTINGS.currency,
     idempotencyKey: E2E_LEGACY_MANUAL_JOURNAL_KEY,
     createdBy: ownerUserId,
     createdAt: Date.now(),

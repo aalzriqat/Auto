@@ -1,0 +1,68 @@
+{
+  "id": "manual-journal-internal-post-door-refuses-a-drifted-draft",
+  "fingerprint": "aa9068bc4e7a2980d2ec22093e57114c89f492ffea4a0b13e4ecba09d7b775b8",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "owner",
+        "org": "A"
+      },
+      "action": "orgSettings.setCurrencyDirectlyInTheDatabase",
+      "input": {
+        "currency": "USD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "accountingLedger.post",
+      "input": {
+        "draft": "step1",
+        "envelopeCurrency": "todays-resolved-USD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step3.refusal",
+      "value": "MANUAL_JOURNAL_CURRENCY_CHANGED"
+    },
+    {
+      "observable": "step3.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 9: accountingLedger.post with TODAY's resolved currency is refused when the saved currency differs"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}

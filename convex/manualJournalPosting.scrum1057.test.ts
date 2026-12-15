@@ -157,7 +157,7 @@ describe("SCRUM-1057 D2: bank lines name their bank", () => {
   test("approval refuses a persisted bank-control draft that names no bank", async () => {
     const w = await world("d2h");
     const draftId = await w.t.run((ctx) => ctx.db.insert("manualJournalDrafts", {
-      orgId: w.orgId, status: "PENDING_APPROVAL", memo: "Unbanked", accountingDate: Date.now(), idempotencyKey: "persisted_unbanked",
+      orgId: w.orgId, status: "PENDING_APPROVAL", memo: "Unbanked", accountingDate: Date.now(), currency: "JOD", idempotencyKey: "persisted_unbanked",
       lines: [{ accountId: w.bankControl._id, debitMinor: 5, creditMinor: 0 }, { accountId: w.restricted._id, debitMinor: 0, creditMinor: 5 }],
       createdBy: w.posterId, createdAt: Date.now(),
     }));

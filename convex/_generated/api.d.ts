@@ -524,6 +524,7 @@ import type * as utils_manualFinanceRefusals from "../utils/manualFinanceRefusal
 import type * as utils_manualJournalDoorGuard from "../utils/manualJournalDoorGuard.js";
 import type * as utils_manualJournalDraftId from "../utils/manualJournalDraftId.js";
 import type * as utils_manualJournalPayload from "../utils/manualJournalPayload.js";
+import type * as utils_manualJournalSnapshot from "../utils/manualJournalSnapshot.js";
 import type * as utils_manualJournalValidation from "../utils/manualJournalValidation.js";
 import type * as utils_marketplaceMatching from "../utils/marketplaceMatching.js";
 import type * as utils_marketplaceWeeklyReportEmail from "../utils/marketplaceWeeklyReportEmail.js";
@@ -1292,6 +1293,7 @@ declare const fullApi: ApiFromModules<{
   "utils/manualJournalDoorGuard": typeof utils_manualJournalDoorGuard;
   "utils/manualJournalDraftId": typeof utils_manualJournalDraftId;
   "utils/manualJournalPayload": typeof utils_manualJournalPayload;
+  "utils/manualJournalSnapshot": typeof utils_manualJournalSnapshot;
   "utils/manualJournalValidation": typeof utils_manualJournalValidation;
   "utils/marketplaceMatching": typeof utils_marketplaceMatching;
   "utils/marketplaceWeeklyReportEmail": typeof utils_marketplaceWeeklyReportEmail;

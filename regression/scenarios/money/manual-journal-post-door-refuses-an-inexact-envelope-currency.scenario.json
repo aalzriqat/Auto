@@ -1,0 +1,58 @@
+{
+  "id": "manual-journal-post-door-refuses-an-inexact-envelope-currency",
+  "fingerprint": "e05f6e3cb58bb0049e144f60d92c00cd9d6c50c0f49d0f38f3916b85ae1cde4b",
+  "domain": "money",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1142-journal-currency-snapshot",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "financialAudit.createManualJournal",
+      "input": {
+        "balanced": true,
+        "datedInOpenPeriod": true,
+        "orgCurrency": "JOD"
+      }
+    },
+    {
+      "actor": {
+        "role": "finance-reviewer",
+        "org": "A"
+      },
+      "action": "accountingLedger.post",
+      "input": {
+        "draft": "step1",
+        "envelopeCurrency": "jod-or-padded-JOD"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step2.refusal",
+      "value": "could-not-be-verified"
+    },
+    {
+      "observable": "step2.rowsChanged",
+      "value": 0
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalCurrencySnapshot.scrum1142.test.ts",
+    "testName": "RED 10b: an envelope currency that is not EXACTLY the saved JOD (padded or lower-case) is refused and nothing is written"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}
