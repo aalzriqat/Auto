@@ -1,0 +1,41 @@
+{
+  "id": "manual-journal-org-currency-refuses-a-finance-member-of-another-organization",
+  "fingerprint": "bb132ea322b9bc86256cbcabef91a35e4a353beefb9e7fa41504e5587e0265a6",
+  "domain": "tenancy",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1143-org-currency-query",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "B"
+      },
+      "action": "manualJournalCurrency.getManualJournalOrgCurrency",
+      "input": {
+        "orgId": "A"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.refusal",
+      "value": "UNAUTHORIZED"
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1057#c26401",
+      "digest": "ec8f7c50771689b76aea0b6d0aeaf4e40315eb37e851798f5430fa43fde5bfb6"
+    }
+  ],
+  "impl": {
+    "file": "convex/manualJournalOrgCurrency.scrum1143.test.ts",
+    "testName": "a finance member of another organization is refused"
+  },
+  "matrixRow": "SCRUM-50-manual-journal"
+}
