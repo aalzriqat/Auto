@@ -49,6 +49,7 @@ import {
 
 interface CustomerDetailsDialogProps {
   customerId: Id<"customers"> | null;
+  taskContext?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -59,6 +60,7 @@ function formatCustomerDate(timestamp: number, locale: "en" | "ar"): string {
 
 export function CustomerDetailsDialog({
   customerId,
+  taskContext,
   open,
   onOpenChange,
 }: CustomerDetailsDialogProps) {
@@ -111,21 +113,26 @@ export function CustomerDetailsDialog({
 
   const createApplication = useMutation(api.applications.createFromQuote);
 
-  async function handleDownloadQuote(quote: any) {
-    setPrintingQuoteId(quote._id);
-    // Wait for the (now-mounted) print template to actually paint before capturing it.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  async function handleDownloadQuote(quote: { _id: Id<"quotes"> }) {
+    try {
+      setPrintingQuoteId(quote._id);
+      // Wait for the (now-mounted) print template to actually paint before capturing it.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-    const saved = await downloadElementAsPdf("pdf-quote-content", `Quote_${customer?.firstName ?? ""}.pdf`);
-    if (saved) {
-      toast.success(t("QuotePDFGenerated" as any));
-    } else {
-      toast.error(t("FailedGeneratePDF" as any));
+      const saved = await downloadElementAsPdf("pdf-quote-content", `Quote_${customer?.firstName ?? ""}.pdf`);
+      if (saved) {
+        toast.success(t("QuotePDFGenerated"));
+      } else {
+        toast.error(t("FailedGeneratePDF"));
+      }
+    } catch {
+      toast.error(t("FailedGeneratePDF"));
+    } finally {
+      setPrintingQuoteId(null);
     }
-    setPrintingQuoteId(null);
   }
 
-  const printingQuote = relations?.quotes?.find((q: any) => q._id === printingQuoteId);
+  const printingQuote = relations?.quotes?.find((q) => q._id === printingQuoteId);
   const activityItems = useMemo<CustomerActivityItem[]>(() => {
     if (!relations) return [];
     return [
@@ -186,19 +193,21 @@ export function CustomerDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0">
-        <div className="p-6 pb-2 shrink-0">
-          <DialogHeader>
+      <DialogContent className={taskContext
+        ? "flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-0 overflow-y-auto rounded-2xl bg-card p-0 [overflow-wrap:anywhere] sm:rounded-2xl [&_[role=tab]]:px-3"
+        : "max-w-4xl max-h-[90vh] flex flex-col p-0"}>
+        <div className={taskContext ? "shrink-0 bg-indigo-500/5 p-4 sm:p-5" : "p-6 pb-2 shrink-0"}>
+          <DialogHeader className={taskContext ? "pe-6 text-start sm:text-start" : undefined}>
             <DialogTitle className="text-xl">
-              {customer ? `${customer.firstName} ${customer.lastName}` : (t("CustomerDetails" as any))}
+              {customer ? `${customer.firstName} ${customer.lastName}` : (t("CustomerDetails"))}
             </DialogTitle>
             <DialogDescription>
-              {t("CustomerDetailsDialogDesc" as any)}
+              {taskContext ? <>{t("Task")} · <bdi>{taskContext}</bdi></> : t("CustomerDetailsDialogDesc")}
             </DialogDescription>
           </DialogHeader>
           {customer && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {customer.phone && <Button asChild variant="outline" size="sm"><a href={`tel:${customer.phone}`}><Phone className="h-4 w-4 me-2" />{t("Call")}</a></Button>}
+            <div className={taskContext ? "mt-4 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2 [&>a]:h-10 [&>a]:rounded-lg [&>button]:h-10 max-sm:[&>a:first-child]:col-span-2" : "mt-4 flex flex-wrap gap-2"}>
+              {customer.phone && <Button asChild variant="outline" size="sm"><a href={`tel:${customer.phone}`}><Phone className="h-4 w-4 me-2" />{t("Call")}{taskContext && <bdi dir="ltr">{customer.phone}</bdi>}</a></Button>}
               {whatsAppUrl && <Button asChild variant="outline" size="sm"><a href={whatsAppUrl} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4 me-2" />{t("WhatsApp")}</a></Button>}
               {customer.email && <Button asChild variant="outline" size="sm"><a href={`mailto:${customer.email}`}><Mail className="h-4 w-4 me-2" />{t("Email")}</a></Button>}
               {canCreateLead && <Button size="sm" onClick={() => { onOpenChange(false); router.push(`/${activeOrgId}/leads?customerId=${customer._id}`); }}><Plus className="h-4 w-4 me-2" />{t("NewLead")}</Button>}
@@ -208,12 +217,12 @@ export function CustomerDetailsDialog({
         </div>
 
         {customer === undefined ? (
-          <div className="py-8 text-center text-muted-foreground p-6">{t("Loading" as any)}</div>
+          <div className="py-8 text-center text-muted-foreground p-6">{t("Loading")}</div>
         ) : customer === null ? (
-          <div className="py-8 text-center text-muted-foreground p-6">{t("NoCustomers" as any)}</div>
+          <div className="py-8 text-center text-muted-foreground p-6">{t("NoCustomers")}</div>
         ) : (
-          <Tabs defaultValue="activity" className="flex-1 flex flex-col min-h-0">
-            <div className="px-6 border-b overflow-x-auto [&::-webkit-scrollbar]:hidden shrink-0">
+          <Tabs defaultValue="activity" className={taskContext ? "flex min-h-52 flex-1 flex-col" : "flex-1 flex flex-col min-h-0"}>
+            <div className={taskContext ? "shrink-0 overflow-x-auto border-b px-2" : "px-6 border-b overflow-x-auto [&::-webkit-scrollbar]:hidden shrink-0"}>
               <TabsList className="bg-transparent h-12 p-0 -mb-px flex w-max min-w-full justify-start">
                 <TabsTrigger
                   value="activity"
@@ -235,16 +244,16 @@ export function CustomerDetailsDialog({
                   value="financials"
                   className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:shadow-none rounded-none h-12 px-6"
                 >
-                  {t("Financials" as any)}
+                  {t("Financials")}
                 </TabsTrigger>
               </TabsList>
             </div>
 
-            <div className="flex-1 overflow-y-auto min-h-0 p-6">
+            <div className={taskContext ? "min-h-0 flex-1 overflow-y-auto p-4 sm:p-5" : "flex-1 overflow-y-auto min-h-0 p-6"}>
               <TabsContent value="activity" className="m-0 focus-visible:outline-none space-y-5">
                 <div className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div><p className="text-xs text-muted-foreground">{t("Phone")}</p><p className="text-sm font-medium">{customer.phone || "—"}</p></div>
-                  <div><p className="text-xs text-muted-foreground">{t("Email")}</p><p className="text-sm font-medium truncate">{customer.email || "—"}</p></div>
+                  <div><p className="text-xs text-muted-foreground">{t("Phone")}</p><p className="text-sm font-medium"><bdi dir="ltr">{customer.phone || "—"}</bdi></p></div>
+                  <div><p className="text-xs text-muted-foreground">{t("Email")}</p><p className={taskContext ? "text-sm font-medium" : "text-sm font-medium truncate"}>{customer.email || "—"}</p></div>
                   <div><p className="text-xs text-muted-foreground">{t("Source")}</p><p className="text-sm font-medium">{customer.source || t("DirectSource")}</p></div>
                   <div><p className="text-xs text-muted-foreground">{t("CustomerSince")}</p><p className="text-sm font-medium">{formatCustomerDate(customer.createdAt ?? customer._creationTime, locale)}</p></div>
                 </div>
@@ -254,11 +263,11 @@ export function CustomerDetailsDialog({
 
               <TabsContent value="deals" className="m-0 rounded-lg border p-4 focus-visible:outline-none space-y-6">
                 <div>
-                  <h3 className="font-semibold text-sm mb-3">{t("PastPurchases" as any)}</h3>
+                  <h3 className="font-semibold text-sm mb-3">{t("PastPurchases")}</h3>
                   {!relations ? (
-                    <p className="text-sm text-muted-foreground">{t("Loading" as any)}</p>
+                    <p className="text-sm text-muted-foreground">{t("Loading")}</p>
                   ) : relations.sales.length === 0 ? (
-                    <p className="text-sm text-muted-foreground italic">{t("NoSalesCustomer" as any)}</p>
+                    <p className="text-sm text-muted-foreground italic">{t("NoSalesCustomer")}</p>
                   ) : (
                     <div className="space-y-3">
                       {relations.sales.map((sale) => (
@@ -268,9 +277,9 @@ export function CustomerDetailsDialog({
                             <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded">{translateWorkflowStatus(sale.status, t)}</span>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-muted-foreground text-xs">
-                            <p>{t("SaleDate" as any)}: {formatCustomerDate(sale.saleDate, locale)}</p>
-                            <p>{t("Price" as any)}: <span className="font-medium text-foreground">{sale.salePrice.toLocaleString(localeCode)} {t("JOD")}</span></p>
-                            <p>{t("Salesperson" as any)}: {sale.salespersonName}</p>
+                            <p>{t("SaleDate")}: {formatCustomerDate(sale.saleDate, locale)}</p>
+                            <p>{t("Price")}: <span className="font-medium text-foreground">{sale.salePrice.toLocaleString(localeCode)} {t("JOD")}</span></p>
+                            <p>{t("Salesperson")}: {sale.salespersonName}</p>
                           </div>
                         </div>
                       ))}
@@ -305,11 +314,11 @@ export function CustomerDetailsDialog({
                 )}
 
                 <div>
-                  <h3 className="font-semibold text-sm mb-3">{t("ActivePastLeads" as any)}</h3>
+                  <h3 className="font-semibold text-sm mb-3">{t("ActivePastLeads")}</h3>
                   {!relations ? (
-                    <p className="text-sm text-muted-foreground">{t("Loading" as any)}</p>
+                    <p className="text-sm text-muted-foreground">{t("Loading")}</p>
                   ) : relations.leads.length === 0 ? (
-                    <p className="text-sm text-muted-foreground italic">{t("NoLeadsCustomer" as any)}</p>
+                    <p className="text-sm text-muted-foreground italic">{t("NoLeadsCustomer")}</p>
                   ) : (
                     <div className="space-y-3">
                       {relations.leads.map((lead) => (
@@ -318,7 +327,7 @@ export function CustomerDetailsDialog({
                             <span className="font-medium">{lead.vehicleDesc}</span>
                             <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded">{lead.stage}</span>
                           </div>
-                          <p className="text-xs text-muted-foreground mb-2">{t("Source" as any)}: {lead.source} • {t("Assigned" as any)}: {lead.assignedUserName}</p>
+                          <p className="text-xs text-muted-foreground mb-2">{t("Source")}: {lead.source} • {t("Assigned")}: {lead.assignedUserName}</p>
                           {lead.notes && <p className="text-xs italic">&ldquo;{lead.notes}&rdquo;</p>}
                         </div>
                       ))}
@@ -327,14 +336,14 @@ export function CustomerDetailsDialog({
                 </div>
 
                 <Separator />
-                <h3 className="font-semibold text-sm mb-3">{t("GeneratedQuotes" as any)}</h3>
+                <h3 className="font-semibold text-sm mb-3">{t("GeneratedQuotes")}</h3>
                 {!relations ? (
-                  <p className="text-sm text-muted-foreground">{t("Loading" as any)}</p>
+                  <p className="text-sm text-muted-foreground">{t("Loading")}</p>
                 ) : !relations.quotes || relations.quotes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground italic">{t("NoQuotesCustomer" as any)}</p>
+                  <p className="text-sm text-muted-foreground italic">{t("NoQuotesCustomer")}</p>
                 ) : (
                   <div className="space-y-4">
-                    {relations.quotes.map((quote: any) => (
+                    {relations.quotes.map((quote) => (
                       <div key={quote._id} className="bg-card shadow-sm p-4 rounded-lg border text-sm flex flex-col space-y-3">
                         <div className="flex justify-between items-start">
                           <div>
@@ -351,24 +360,24 @@ export function CustomerDetailsDialog({
 
                         <div className={`grid grid-cols-2 ${isFinancedQuotePresentation(quote) ? "md:grid-cols-4" : ""} gap-4 bg-muted/50 p-3 rounded-md`}>
                           <div>
-                            <p className="text-xs text-muted-foreground">{t("VehiclePrice" as any)}</p>
+                            <p className="text-xs text-muted-foreground">{t("VehiclePrice")}</p>
                             <p className="font-medium">{quote.vehiclePrice?.toLocaleString(localeCode)} {t("JOD")}</p>
                           </div>
                           {isFinancedQuotePresentation(quote) && (
                             <div>
-                              <p className="text-xs text-muted-foreground">{t("DownPayment" as any)}</p>
+                              <p className="text-xs text-muted-foreground">{t("DownPayment")}</p>
                               <p className="font-medium">{quote.downPayment?.toLocaleString(localeCode)} {t("JOD")}</p>
                             </div>
                           )}
                           {isFinancedQuotePresentation(quote) && (
                             <div>
-                              <p className="text-xs text-muted-foreground">{t("Term" as any)}</p>
+                              <p className="text-xs text-muted-foreground">{t("Term")}</p>
                               <p className="font-medium">{quote.termMonths} {t("Months")}</p>
                             </div>
                           )}
                           {isFinancedQuotePresentation(quote) && (
                             <div>
-                              <p className="text-xs text-muted-foreground">{t("ProfitRate" as any)}</p>
+                              <p className="text-xs text-muted-foreground">{t("ProfitRate")}</p>
                               <p className="font-medium">{quote.profitRateApplied || 0}%</p>
                             </div>
                           )}
@@ -378,20 +387,20 @@ export function CustomerDetailsDialog({
                           <div>
                             <p className="text-xs text-muted-foreground">
                               {isCashQuotePresentation(quote)
-                                ? t("VehiclePrice" as any)
-                                : t("TotalAmountDueFinanced" as any)}
+                                ? t("VehiclePrice")
+                                : t("TotalAmountDueFinanced")}
                             </p>
                             <p className="font-medium">{customerQuoteTotalAmount(quote)?.toLocaleString(localeCode, { minimumFractionDigits: 2 }) ?? "—"} {customerQuoteTotalAmount(quote) !== undefined ? t("JOD") : ""}</p>
                           </div>
                           {isFinancedQuotePresentation(quote) && (
                             <div>
-                              <p className="text-xs text-muted-foreground">{t("TotalProfit" as any)}</p>
+                              <p className="text-xs text-muted-foreground">{t("TotalProfit")}</p>
                               <p className="font-medium text-orange-600">{quote.totalProfit?.toLocaleString(localeCode, { minimumFractionDigits: 2 })} {t("JOD")}</p>
                             </div>
                           )}
                           {isFinancedQuotePresentation(quote) && (
                             <div className="bg-primary/10 -m-2 p-2 rounded-md text-center">
-                              <p className="text-xs text-primary font-medium">{t("MonthlyInstallment" as any)}</p>
+                              <p className="text-xs text-primary font-medium">{t("MonthlyInstallment")}</p>
                               <p className="text-lg font-bold text-primary">{quote.monthlyInstallment?.toLocaleString(localeCode, { minimumFractionDigits: 2 })} <span className="text-xs font-normal">{t("JOD")}</span></p>
                             </div>
                           )}
@@ -411,9 +420,9 @@ export function CustomerDetailsDialog({
 
                         <div className="flex justify-between items-center text-xs text-muted-foreground pt-2">
                           <div className="flex flex-col gap-0.5">
-                            <p>{t("GeneratedOn" as any)}: {formatCustomerDateTime(quote.createdAt, locale)}</p>
+                            <p>{t("GeneratedOn")}: {formatCustomerDateTime(quote.createdAt, locale)}</p>
                             {quote.createdByUserName && (
-                              <p>{t("GeneratedBy" as any) || "Generated By"}: {quote.createdByUserName}</p>
+                              <p>{t("GeneratedBy") || "Generated By"}: {quote.createdByUserName}</p>
                             )}
                           </div>
                           <div className="flex gap-2">
@@ -427,7 +436,7 @@ export function CustomerDetailsDialog({
                             }}
                           >
                             <FileText className="w-4 h-4" />
-                            {t("DownloadPDF" as any)}
+                            {t("DownloadPDF")}
                           </Button>
                           <Button
                             variant="outline"
@@ -440,14 +449,14 @@ export function CustomerDetailsDialog({
                                   orgId: activeOrgId!,
                                   quoteId: quote._id,
                                 });
-                                toast.success(t("ApplicationCreatedSuccess" as any));
+                                toast.success(t("ApplicationCreatedSuccess"));
                               } catch (error) {
                                 toast.error(localizedMessage(error, t));
                               }
                             }}
                           >
                             <Send className="w-4 h-4" />
-                            {t("SubmitApplication" as any)}
+                            {t("SubmitApplication")}
                           </Button>
                           </div>
                         </div>
@@ -467,7 +476,7 @@ export function CustomerDetailsDialog({
         {printingQuote && customer && (
           <QuotePrintTemplate
             paymentType={customerQuotePaymentType(printingQuote)}
-            wizardData={{} as any}
+            wizardData={{} as import("@/components/sales/wizard/types").WizardData}
             selectedVehicle={printingQuote.vehicle ?? undefined}
             selectedCustomer={customer}
             selectedResult={{
