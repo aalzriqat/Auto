@@ -93,7 +93,7 @@ export function TaskDialogs({ q }: { q: Queue }) {
         {move && <DueField value={date} change={setDate} />}
         {!remove && (
           <label className="grid gap-2 font-medium">
-            {t("NoteReason")}
+            {t("NoteReason")} *
             <textarea
               required
               value={note}

@@ -1,4 +1,12 @@
 "use client";
+import { DateTimePicker } from "@/components/ui/datetime-picker";
+import {
+  Select,
+  SelectContent,
+  SelectTrigger,
+  SelectItem,
+  SelectValue,
+} from "@/components/ui/select";
 import { useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import {
@@ -18,34 +26,45 @@ export function DueField({
   change: (date?: Date) => void;
 }) {
   const { t } = useLanguage();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const valid = value && Number.isFinite(value.getTime());
-  const initial = valid
-    ? [
-        value.getFullYear(),
-        pad(value.getMonth() + 1),
-        pad(value.getDate()),
-      ].join("-") +
-      "T" +
-      pad(value.getHours()) +
-      ":" +
-      pad(value.getMinutes())
-    : "";
   return (
-    <label className="grid min-w-0 gap-2 text-sm font-medium">
-      {t("DueDateTime")}
-      <Input
-        name="dueDate"
-        type="datetime-local"
-        dir="ltr"
-        required
-        className="min-w-0 dark:[color-scheme:dark]"
-        defaultValue={initial}
-        onChange={(event) =>
-          change(event.target.value ? new Date(event.target.value) : undefined)
-        }
-      />
-    </label>
+    <div className="grid min-w-0 gap-2 text-sm font-medium">
+      <span>{t("DueDateTime")} *</span>
+      <DateTimePicker value={value} onChange={change} />
+    </div>
+  );
+}
+export function TaskChoice({
+  label,
+  value,
+  change,
+  options,
+}: {
+  label: string;
+  value?: string;
+  change: (value: string) => void;
+  options: [string, string][];
+}) {
+  const { locale } = useLanguage();
+  return (
+    <div className="grid min-w-0 gap-2">
+      <span>{label}</span>
+      <Select
+        dir={locale === "ar" ? "rtl" : "ltr"}
+        value={value}
+        onValueChange={change}
+      >
+        <SelectTrigger aria-label={label} className="bg-background font-normal">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map(([id, name]) => (
+            <SelectItem key={id} value={id}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 type Option = { id: string; name: string; detail?: string };
@@ -98,7 +117,7 @@ export function TaskLookup({
           <Button
             type="button"
             variant="outline"
-            aria-label={label + " · " + (display)}
+            aria-label={label + " · " + display}
             aria-invalid={error}
             className="w-full min-w-0 justify-between bg-background px-3 font-normal"
           >

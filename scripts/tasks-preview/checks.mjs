@@ -81,7 +81,10 @@ try {
     window.print = () => {
       const list = document.querySelector("#tasks-print");
       window.printed = list.innerText;
-      window.printLayout = [list.offsetHeight > 0, document.querySelector("main").offsetHeight === 0];
+      window.printLayout = [
+        list.offsetHeight > 0,
+        document.querySelector("main").offsetHeight === 0,
+      ];
     };
   });
   await button(main, "Print list").click();
@@ -92,7 +95,9 @@ try {
   assert.doesNotMatch(await p.evaluate(() => window.printed), /Noor/);
   await button(main, "Clear filters").click();
   await button(row, /Complete/).click();
-  const feedback = p.locator("[data-sonner-toast]").filter({ hasText: "Confirm test drive" });
+  const feedback = p
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Confirm test drive" });
   await button(feedback, "Undo").click();
   await p.waitForFunction(() => window.calls.length === 2);
   await button(main.locator('[data-task="t7"]'), /Reopen/).click();
@@ -117,11 +122,21 @@ try {
   await shot("history");
   assert.match(await dialog.innerText(), /Customer requested/);
   await close();
-  const value = "2027-04-09T14:15";
-  const dueDate = await p.evaluate((value) => new Date(value).getTime(), value);
+  const dueDate = await p.evaluate(() => new Date().setHours(14, 15, 0, 0));
+  async function choose(label, value) {
+    await p.getByRole("combobox", { name: label, exact: true }).click();
+    await p.getByRole("option", { name: value, exact: true }).click();
+  }
+  async function setDue() {
+    await button(dialog, /Due Date & Time/).click();
+    await choose("Hour", "14");
+    await choose("Minute", "15");
+    await button(p, "Done").click();
+    await button(dialog, /14:15/).waitFor();
+  }
   await button(row, /Reschedule/).click();
   await shot("move");
-  await dialog.locator("input").fill(value);
+  await setDue();
   await dialog.locator("textarea").fill("  Later  ");
   await send("update", { ...ids, dueDate, statusNote: "Later" });
   await menu("Cancel Task");
@@ -141,13 +156,13 @@ try {
   await send("softDelete", ids);
   await button(row, /Edit Task/).click();
   await shot("edit");
-  await dialog.locator("input[name=dueDate]").fill(value);
+  await setDue();
   for (const name of [/Related Customer/, /Related Vehicle/]) {
     await button(dialog, name).click();
     await button(p, "Not set").click();
   }
-  await dialog.locator("select[name=priority]").selectOption("none");
-  await dialog.locator("select[name=communicationMethod]").selectOption("none");
+  await choose("Priority", "Not set");
+  await choose("Preferred Communication", "Not set");
   await send("update", {
     ...ids,
     title: "Confirm test drive",
@@ -161,8 +176,12 @@ try {
     status: "PENDING",
   });
   await button(main, "Schedule Task").click();
+  assert.equal(
+    await dialog.getByRole("combobox", { name: /Status/ }).count(),
+    0,
+  );
   await dialog.locator("input[name=title]").fill("Visit");
-  await dialog.locator("input[name=dueDate]").fill(value);
+  await setDue();
   await send("create", {
     orgId,
     title: "Visit",
@@ -177,9 +196,9 @@ try {
   });
   await button(main, "Schedule Task").click();
   await dialog.locator("input[name=title]").fill("Confirm booking");
-  await dialog.locator("input[name=dueDate]").fill(value);
-  await dialog.locator("select[name=priority]").selectOption("HIGH");
-  await dialog.locator("select[name=communicationMethod]").selectOption("PHONE");
+  await setDue();
+  await choose("Priority", "High");
+  await choose("Preferred Communication", "Phone");
   for (const [label, query] of [
     [/Layan Khalil/, "Omar"],
     [/Related Customer/, "Noor"],
@@ -245,13 +264,25 @@ try {
       assert.ok(
         await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
-      await row.locator("button.text-indigo-700").click();
+      await button(row, /Kareem Haddad|كريم حداد/).click();
       await dialog.waitFor();
       assert.ok(
         await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
       if (lang === "ar" && width === 390) await shot("customer-ar");
       await close();
+      if (lang === "ar" && width === 390) {
+        await button(main, "جدولة مهمة").click();
+        await button(dialog, /تاريخ ووقت الاستحقاق/).click();
+        await button(p, "تم").waitFor();
+        await p.screenshot({
+          path: root + "/picker-ar.png",
+          animations: "disabled",
+        });
+        await button(p, "تم").click();
+        await button(p, "تم").waitFor({ state: "hidden" });
+        await close();
+      }
       await row.locator("button").last().focus();
       await p.keyboard.press("Enter");
       await p.getByRole("menuitem").first().waitFor();

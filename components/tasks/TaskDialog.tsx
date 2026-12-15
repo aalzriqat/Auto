@@ -17,7 +17,7 @@ import {
   type TaskFormValues,
   type TaskDialogProps,
 } from "./task.schema";
-import { DueField, TaskLookup } from "./TaskFields";
+import { DueField, TaskChoice, TaskLookup } from "./TaskFields";
 import { getCodedErrorMessage } from "@/lib/errors";
 
 export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
@@ -128,8 +128,6 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
   };
 
   const submit = t(task ? "SaveChanges" : "CreateTask");
-  const choice =
-    "h-9 w-full min-w-0 rounded-md border bg-background px-2 font-normal dark:[color-scheme:dark]";
   return (
     <ActionDialog
       open={open}
@@ -163,7 +161,7 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
         className="grid grid-cols-2 gap-3 text-sm font-medium [&_label]:grid [&_label]:min-w-0 [&_label]:gap-2"
       >
         <label className="col-span-2">
-          {t("TaskTitle")}
+          {t("TaskTitle")} *
           <Input
             placeholder={t("TaskTitlePlaceholder")}
             {...register("title")}
@@ -188,7 +186,7 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
               name="assignedTo"
               render={({ field }) => (
                 <TaskLookup
-                  label={t("AssignTo")}
+                  label={t("AssignTo") + " *"}
                   placeholder={t("SelectTeamMember")}
                   value={field.value}
                   change={field.onChange}
@@ -203,25 +201,45 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
             />
           )}
         </div>
-        <label>
-          {t("Priority")}
-          <select className={choice} {...register("priority")}>
-            <option value="none">{t("QueueUnspecified")}</option>
-            <option value="HIGH">{t("High")}</option>
-            <option value="MEDIUM">{t("Medium")}</option>
-            <option value="LOW">{t("Low")}</option>
-          </select>
-        </label>
-        <label>
-          {t("Status")}
-          <select className={choice} {...register("status")}>
-            <option value="PENDING">{t("TaskPending")}</option>
-            <option value="COMPLETED">{t("TaskCompleted")}</option>
-            {task?.status === "CANCELLED" && (
-              <option value="CANCELLED">{t("Cancelled")}</option>
+        <div className={task ? "" : "col-span-2"}>
+          <Controller
+            name="priority"
+            control={control}
+            render={({ field }) => (
+              <TaskChoice
+                label={t("Priority")}
+                value={field.value}
+                change={field.onChange}
+                options={[
+                  ["none", t("QueueUnspecified")],
+                  ["HIGH", t("High")],
+                  ["MEDIUM", t("Medium")],
+                  ["LOW", t("Low")],
+                ]}
+              />
             )}
-          </select>
-        </label>
+          />
+        </div>
+        {task && (
+          <Controller
+            name="status"
+            control={control}
+            render={({ field }) => (
+              <TaskChoice
+                label={t("Status") + " *"}
+                value={field.value}
+                change={field.onChange}
+                options={[
+                  ["PENDING", t("TaskPending")],
+                  ["COMPLETED", t("TaskCompleted")],
+                  ...(task.status === "CANCELLED"
+                    ? [["CANCELLED", t("Cancelled")] as [string, string]]
+                    : []),
+                ]}
+              />
+            )}
+          />
+        )}
         <fieldset className="col-span-2 grid min-w-0 gap-3 rounded-xl border bg-muted/25 p-3 grid-cols-2">
           <legend className="px-1 font-semibold">{t("QueueLinks")}</legend>
           <Controller
@@ -260,15 +278,25 @@ export function TaskDialog({ open, onOpenChange, task }: TaskDialogProps) {
               />
             )}
           />
-          <label className="col-span-2">
-            {t("PreferredCommunication")}
-            <select className={choice} {...register("communicationMethod")}>
-              <option value="none">{t("QueueUnspecified")}</option>
-              <option value="PHONE">{t("Phone")}</option>
-              <option value="EMAIL">{t("Email")}</option>
-              <option value="FAX">{t("Fax")}</option>
-            </select>
-          </label>
+          <div className="col-span-2">
+            <Controller
+              name="communicationMethod"
+              control={control}
+              render={({ field }) => (
+                <TaskChoice
+                  label={t("PreferredCommunication")}
+                  value={field.value}
+                  change={field.onChange}
+                  options={[
+                    ["none", t("QueueUnspecified")],
+                    ["PHONE", t("Phone")],
+                    ["EMAIL", t("Email")],
+                    ["FAX", t("Fax")],
+                  ]}
+                />
+              )}
+            />
+          </div>
         </fieldset>
         <label className="col-span-2">
           {t("DescriptionNotes")}
