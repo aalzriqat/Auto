@@ -12,6 +12,8 @@ const salesOperationsMessages = defineBilingualMessages({
   PickerNext: ["Next month", "الشهر التالي"],
   QueueFilters: ["Filters", "تصفية"],
   QueueSchedule: ["Schedule a task", "جدولة مهمة"],
+  QueueDue: ["Due", "الاستحقاق"],
+  QueueCustomer: ["Customer", "العميل"],
   QueueOpen: ["Open tasks", "المهام المفتوحة"],
   QueueToday: ["Due today", "مستحقة اليوم"],
   QueueLate: ["Overdue", "متأخرة"],

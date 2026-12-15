@@ -114,6 +114,7 @@ function Customer({ q, task }: { q: Queue; task: Task }) {
   const name = task.customerName;
   const content = (
     <>
+      <span className="sr-only">{q.t("QueueCustomer")}</span>
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="flex flex-wrap gap-x-2 xl:flex-col">
         <bdi>{name || q.t("QueueGeneral")}</bdi>
@@ -145,6 +146,9 @@ function Customer({ q, task }: { q: Queue; task: Task }) {
     </span>
   );
 }
+const columns =
+  "xl:grid-cols-[7rem_minmax(0,1.9fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_17rem] xl:gap-3";
+
 export function TaskList({ q }: { q: Queue }) {
   const { t, today } = q;
   const language = q.locale === "ar" ? "ar-JO" : "en-GB";
@@ -166,7 +170,28 @@ export function TaskList({ q }: { q: Queue }) {
     numberingSystem: "latn",
   });
   const currentYear = new Date(today).getFullYear();
-  if (q.controls.sortKey !== "dueDate") return renderRows(q.rows);
+  const header = (
+    <div
+      aria-hidden="true"
+      className={
+        columns +
+        " hidden xl:grid border-b border-s-2 border-s-transparent px-2 py-1.5 text-xs font-semibold text-muted-foreground"
+      }
+    >
+      <span>{t("QueueDue")}</span>
+      <span>{t("Task")}</span>
+      <span>{t("QueueCustomer")}</span>
+      <span>{t("AssignedTo")}</span>
+      <span className="text-center">{t("Actions")}</span>
+    </div>
+  );
+  if (q.controls.sortKey !== "dueDate")
+    return (
+      <>
+        {header}
+        {renderRows(q.rows)}
+      </>
+    );
   const groups = new Map<string, Task[]>();
   for (const task of q.rows) {
     const bucket = taskBucket(task, today);
@@ -176,6 +201,7 @@ export function TaskList({ q }: { q: Queue }) {
   }
   return (
     <>
+      {header}
       {Array.from(groups, ([bucket, rows]) => (
         <section key={bucket}>
           <h3
@@ -215,7 +241,10 @@ export function TaskList({ q }: { q: Queue }) {
               data-task={task._id}
               data-overdue={bucket === "Late"}
               key={task._id}
-              className="grid data-[overdue=true]:border-s-2 data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:gap-y-2 xl:py-1.5 xl:grid-cols-[7rem_minmax(0,1.9fr)_minmax(7rem,1fr)_minmax(7rem,0.9fr)_17rem] xl:gap-3"
+              className={
+                columns +
+                " grid border-s-2 border-s-transparent data-[overdue=true]:border-s-rose-500 data-[overdue=true]:bg-rose-500/[0.04] px-2 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:gap-y-2 xl:py-1.5"
+              }
             >
               <div className="flex flex-wrap items-center gap-2 text-xs xl:col-span-1 xl:flex-col xl:items-start xl:gap-0.5">
                 <span
