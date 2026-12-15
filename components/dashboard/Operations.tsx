@@ -158,6 +158,17 @@ export function Inventory({ orgId, stats, aging }: Summary & Stock) {
       ),
     );
   const total = complete ? buckets.reduce((sum, b) => sum + b.count, 0) : null;
+  // Both reads count live AVAILABLE vehicles. The histogram includes the
+  // sourced stock that dashboard.stats excludes. Hide an inconsistent split.
+  const owned = stats?.availableVehicles;
+  const sourced =
+    total !== null &&
+    typeof owned === "number" &&
+    Number.isSafeInteger(owned) &&
+    owned >= 0 &&
+    owned <= total
+      ? total - owned
+      : null;
   return (
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -188,7 +199,21 @@ export function Inventory({ orgId, stats, aging }: Summary & Stock) {
           </span>
         )}
       </h3>
-      <p className={muted}>{t("DashIncludes")}</p>
+      <p className={muted}>
+        {sourced === null ? (
+          t("DashIncludes")
+        ) : (
+          <>
+            <span className="whitespace-nowrap">
+              <b>{owned}</b> {t("DashAvailableOwned")}
+            </span>
+            {" · "}
+            <span className="whitespace-nowrap">
+              <b>{sourced}</b> {t("DashAvailableSourced")}
+            </span>
+          </>
+        )}
+      </p>
       {aging === undefined ? (
         <Skeleton className="mt-4 h-16" />
       ) : !complete ? (
