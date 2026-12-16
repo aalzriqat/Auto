@@ -87,6 +87,8 @@ function fakeApi(options: {
         ...options.releaseWorkflow,
       } };
     }
+    if (path.endsWith("/check-suites")) return { status: 200, body: { check_suites: [] } };
+    if (path === "/actions/runs") return { status: 200, body: { workflow_runs: [] } };
     if (options.failStatuses) return { status: options.failStatuses, body: null };
     return { status: 200, body: { statuses: options.statuses ?? [] } };
   };

@@ -165,7 +165,7 @@ describe("shorter PR checks (SCRUM-1025)", () => {
     const raw = fs.readFileSync(path.resolve(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
     expect(raw).not.toMatch(/impacted|AUTOFLOW_COVERAGE_SELECTION|unit-selection|workflow_call|notify-nightly/);
     const triggers = (parseYaml(raw) as { on: Record<string, unknown> }).on;
-    expect(Object.keys(triggers).sort()).toEqual(["pull_request", "push"]);
+    expect(Object.keys(triggers).sort()).toEqual(["merge_group", "pull_request", "push"]);
   });
 
   test("the plan runs the selector on every event, with Node only and no install", () => {

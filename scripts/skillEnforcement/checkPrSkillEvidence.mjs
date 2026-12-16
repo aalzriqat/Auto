@@ -466,16 +466,49 @@ async function getPages(fetchImpl, token, path, repo) {
   throw new Error(`${path} has more than 3000 entries; the check cannot read them all`);
 }
 
+/**
+ * Merge queue: PR files/commits follow the live branch (A -> B -> A), so read both from the immutable proven SHA.
+ * Returns undefined when the inventory is missing, malformed, 300 or more files, or the commit list is incomplete.
+ */
+async function readProvenInventory(read, pr, expectedHead) {
+  const range = await compare(read, pr.base.sha, expectedHead);
+  const commits = [...range.commits];
+  for (let page = 2; commits.length < range.total_commits && page <= 3; page++) {
+    commits.push(...(await compare(read, pr.base.sha, expectedHead, page)).commits);
+  }
+  let fileRows;
+  try {
+    fileRows = completeFiles(range.files);
+  } catch {
+    return undefined;
+  }
+  return commits.length === range.total_commits ? { fileRows, commits } : undefined;
+}
 /** Returns {exitCode, lines}. All I/O goes through the injected fetch. */
-export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, scopes = GEMINI_NON_FINANCIAL_SCOPES, now = () => new Date()) {
+export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" }, fetchImpl = fetch, scopes = GEMINI_NON_FINANCIAL_SCOPES, now = () => new Date()) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(REPO ?? "") || !/^\d+$/.test(PR_NUMBER ?? "") || !positiveInteger(PR_NUMBER) || !GH_TOKEN) {
     throw new Error("REPO, PR_NUMBER and GH_TOKEN are required");
   }
   const prefix = repositoryPrefix(REPO);
   const base = `${prefix}/pulls/${encodeURIComponent(PR_NUMBER)}`;
-  const pr = await getJson(fetchImpl, GH_TOKEN, base, REPO);
-  const fileRows = await getPages(fetchImpl, GH_TOKEN, `${base}/files`, REPO);
-  const names = new Set(fileRows.map((row) => row?.filename));
+  let pr = await getJson(fetchImpl, GH_TOKEN, base, REPO);
+  const read = (path) => getJson(fetchImpl, GH_TOKEN, `${prefix}${path}`, REPO);
+  // Merge queue only (set from queueRevision.mjs): the judged head must be the revision proven to have built the group.
+  if (EXPECTED_HEAD_SHA && pr.head?.sha !== EXPECTED_HEAD_SHA) {
+    return { exitCode: 1, headSha: pr.head?.sha, lines: [`skill-evidence: the PR head ${pr.head?.sha} is not the revision proven to have built this merge group (${EXPECTED_HEAD_SHA}); it moved after the group was built.`] };
+  }
+  let fileRows;
+  let commits;
+  if (EXPECTED_HEAD_SHA) {
+    const inventory = await readProvenInventory(read, pr, EXPECTED_HEAD_SHA);
+    if (!inventory) {
+      return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: complete PR file inventory is unavailable."] };
+    }
+    ({ fileRows, commits } = inventory);
+    pr = { ...pr, changed_files: fileRows.length, commits: commits.length };
+  } else {
+    fileRows = await getPages(fetchImpl, GH_TOKEN, `${base}/files`, REPO);
+  }  const names = new Set(fileRows.map((row) => row?.filename));
   if (fileRows.length !== pr.changed_files || names.size !== fileRows.length ||
       fileRows.some((row) => typeof row?.filename !== "string" || !row.filename ||
         (row.status === "renamed" && (typeof row.previous_filename !== "string" || !row.previous_filename)))) {
@@ -484,7 +517,7 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
   const files = fileRows.flatMap((row) => [row.filename, row.previous_filename].filter(Boolean));
   // The PR's own range: head plus every commit GitHub lists for the PR.
   // A main commit from before the PR is not accepted as a certified SHA.
-  const commits = await getPages(fetchImpl, GH_TOKEN, `${base}/commits`, REPO);
+  commits ??= await getPages(fetchImpl, GH_TOKEN, `${base}/commits`, REPO);
   const carryLines = [];
   const own = commits.map((c) => c.sha);
   const commitText = commits.map((c) => c.commit?.message ?? "").join("\n");
@@ -496,7 +529,6 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
       fullSha(commit.sha) && typeof commit.commit?.message === "string" && commit.commit.message.trim().length > 0);
   const verifiedReports = new Map();
   const registered = scopes.get(Number(PR_NUMBER));
-  const read = (path) => getJson(fetchImpl, GH_TOKEN, `${prefix}${path}`, REPO);
   const geminiEligible = await hasNonFinancialScope(pr, fileRows, registered, read);
   const result = await evaluate({ body: pr.body ?? "", files, isPrCommit, commitText,
     canonicalReviewUrl: (url) => sameCommentUrl(url, REPO, PR_NUMBER),
@@ -518,7 +550,11 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
       },
     }),
   });
-  if (!result.required) {
+  // Merge queue only: the inventory above was read over several calls. Re-read the live head after all of them and
+  // refuse unless it is still the revision proven to have built the group.
+  if (EXPECTED_HEAD_SHA && (await getJson(fetchImpl, GH_TOKEN, base, REPO)).head?.sha !== EXPECTED_HEAD_SHA) {
+    return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: PR head moved while it was being verified; it is no longer the revision proven to have built this merge group."] };
+  }  if (!result.required) {
     return { exitCode: 0, headSha: pr.head.sha, lines: ["skill-evidence: no money, permission or gate paths touched; not required."] };
   }
   if (result.ok && verifiedReports.size > 0) {
