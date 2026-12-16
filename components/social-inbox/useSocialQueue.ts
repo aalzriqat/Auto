@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { useOrg } from "@/components/providers/OrgProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { usePermissions } from "@/hooks/use-permissions";
-import { PERMISSIONS } from "@/convex/utils/permissions";
+import { PERMISSIONS } from "@/lib/permissions";
 import { Id } from "@/convex/_generated/dataModel";
 import type { ConversationKey } from "@/components/leads/SocialConversationDialog";
 export type ConversationRow = {
