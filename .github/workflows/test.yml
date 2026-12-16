@@ -794,7 +794,7 @@ jobs:
 
     # Scan range, as the action built it (src/gitleaks.js Scan: `--log-opts=--no-merges --first-parent <base>^..<head>`
     # for push and pull_request, `--log-opts=-1` for a single commit, no --log-opts, i.e. all history, for
-    # workflow_dispatch and schedule). Here the range is the PR's own commits (base..head) or the pushed commits
+    # workflow_dispatch and schedule; src/index.js 152-163 builds the push range from the payload commits). Here the range is the PR's own commits (base..head) or the pushed commits
     # (before..after); a merge group scans base_sha..head_sha. The repository's own gitleaks config and ignore files are
     # read from the source root by gitleaks itself, as they were by the action; no ignore entry is added here.
     - name: Secret scan
@@ -822,9 +822,16 @@ jobs:
             args+=("--log-opts=--no-merges --first-parent ${base}..${head}")
             ;;
           push)
-            # A new branch or a before commit that is not available scans all history instead of nothing.
+            # Never all history on a push. With a usable `before` the pushed commits are scanned; otherwise only the
+            # pushed commit, which is what the action did when its first and last commit were the same
+            # (src/gitleaks.js Scan: `--log-opts=-1`).
             if usable "$PUSH_BEFORE" "$PUSH_AFTER"; then
               args+=("--log-opts=--no-merges --first-parent ${PUSH_BEFORE}..${PUSH_AFTER}")
+            elif [[ "$PUSH_AFTER" =~ $sha_re ]] && git cat-file -e "$PUSH_AFTER^{commit}"; then
+              args+=("--log-opts=--no-merges --first-parent -1 ${PUSH_AFTER}")
+            else
+              echo "::error::Cannot determine the pushed commit to scan; refusing to pass."
+              exit 1
             fi
             ;;
           *) ;;

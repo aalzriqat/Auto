@@ -2054,12 +2054,14 @@ describe("workflow repository gates (SCRUM-753)", () => {
     const condition = sonarCondition();
     const literals = [...condition.matchAll(/github\.repository\s*==\s*'([^']*)'/g)].map((m) => m[1]).sort();
     expect(literals).toEqual([...CANONICAL].sort());
-    // The repository group is the outermost conjunct, so it guards workflow_run as well as workflow_dispatch.
-    const flat = condition.replace(/\s+/g, "");
-    expect(flat.startsWith("(github.repository=='aalzriqat/Auto'||github.repository=='AutoflowDealer/Auto')&&(")).toBe(true);
-    expect(flat.endsWith(")")).toBe(true);
-  });
-  it("explorer benchmark admission accepts exactly the two canonical repositories, case-insensitively", () => {
+    // The whole condition, whitespace aside: any added `|| ...` or dropped conjunct changes it.
+    expect(condition.replace(/\s+/g, "")).toBe(
+      ("(github.repository == 'aalzriqat/Auto' || github.repository == 'AutoflowDealer/Auto') && " +
+        "((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' && " +
+        "github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event == 'push') || " +
+        "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))").replace(/\s+/g, ""),
+    );
+  });  it("explorer benchmark admission accepts exactly the two canonical repositories, case-insensitively", () => {
     const yml = read(".github/workflows/explorer-shard-benchmark.yml");
     const names = [...yml.matchAll(/"\$\{GITHUB_REPOSITORY,,\}" == "([^"]*)"/g)].map((m) => m[1]).sort();
     expect(names).toEqual(["aalzriqat/auto", "autoflowdealer/auto"]);

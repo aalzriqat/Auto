@@ -4,8 +4,9 @@
  * independent is that their links name different comments.
  */
 import { describe, expect, test } from "vitest";
-import { check, scopeDigest } from "./checkPrSkillEvidence.mjs";
-import { fill } from "./skillEvidenceFixtures";
+import { check, sameCommentUrl, scopeDigest } from "./checkPrSkillEvidence.mjs";
+import { evaluate } from "./prSkillEvidence.mjs";
+import { fill, SEAT2_UUID } from "./skillEvidenceFixtures";
 
 const sha = "a".repeat(40);
 const gemini = "https://autoflow-ncu1880.slack.com/archives/C0CEKAY4GL8/p1794613916827239";
@@ -66,5 +67,29 @@ describe("owner aliases of one comment are one report", () => {
     const result = await run(fetchFor(seat1, seat2, both));
     expect(result.exitCode).toBe(1);
     expect(result.lines.join("\n")).toContain("Two separate signed same-PR reports are required");
+  });
+});
+
+describe("ordinary seats (local Seat 1, signed Seat 2): owner aliases of one comment are one report", () => {
+  const opus = "34ac5a8c-b7c5-4c86-b828-a441cf9d671a";
+  const money = ["convex/sales.ts", "convex/sales.test.ts"];
+  const body = (seat1Url: string, seat2Url: string) => fill({
+    "Seat 1 session": `local:${opus}`, "Seat 1 SHA": sha, "Seat 2 SHA": sha, "Seat 2 model": "claude-fable-5-2", "Seat 2 effort": "medium",
+  }) + `- Implementer session: ${implementer}\n- Seat 1 review: ${seat1Url}\n- Seat 2 session: local:${SEAT2_UUID}\n- Seat 2 review: ${seat2Url}\n`;
+  const run = (seat1Url: string, seat2Url: string) => evaluate({
+    body: body(seat1Url, seat2Url), files: money, head: sha, isPrCommit: async () => true, localReview: async () => [], geminiSeat2Review: async () => [],
+    canonicalReviewUrl: (url: string | undefined) => sameCommentUrl(url, repo, "7"),
+  });
+
+  test("control: two different comments pass", async () => {
+    expect((await run(link("aalzriqat", 123), link("AutoflowDealer", 124))).problems).toEqual([]);
+  });
+
+  test.each([
+    ["old owner then new owner", link("aalzriqat", 124), link("AutoflowDealer", 124)],
+    ["new owner then old owner", link("AutoflowDealer", 124), link("aalzriqat", 124)],
+    ["old owner then lower-case owner", link("aalzriqat", 124), link("autoflowdealer", 124)],
+  ])("%s is refused as one report", async (_label, seat1, seat2) => {
+    expect((await run(seat1, seat2)).problems).toEqual(["Seat 1 and Seat 2 need two separate signed same-PR reports."]);
   });
 });
