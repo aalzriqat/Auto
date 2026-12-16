@@ -42,13 +42,14 @@ GitHub Docs: *Managing a merge queue*; *Events that trigger workflows* (`merge_g
 3. Rehearse with a docs-only PR: all 13 contexts report on the queue branch, **in particular that SonarQube Cloud posts `SonarCloud Code Analysis` on the group's head commit** (unconfirmed above). If it does not, the queue stalls fail-closed, not open; disable the queue rather than weaken the ruleset.
 4. After the first queue merge, check the release guard at the new tip: Sonar's tip result (branch analysis by `sonar-main.yml` plus the queue's PR analysis) must read as one `sonarqubecloud` result.
 
-## Residual risks (follow-ups)
+## Residual risks
 
-- Same-name checks: a PR can add its own Actions job named `Analyze (javascript-typescript)` or `skill-evidence` and the ruleset pin (GitHub Actions, 15368) accepts it. This exposure exists today on the PR side; closing it needs a different producer identity, not a queue change.
-- The LCOV for the queue's Sonar scan is candidate-supplied (produced by the queue's Tests run). It is validated against the commit, as on the PR side today.
 - Owner action at merge: switch CodeQL default setup off, or each `Analyze` check is reported twice.
 - The revision proof needs `git merge-tree --write-tree` to reproduce GitHub's merge; a difference refuses (fail-closed), and the PR is re-queued.
+- The release binds Sonar to the main analysis from the check run alone (https, host `sonarcloud.io`, project `AutoflowDealer_Auto`, exactly one `branch=main`, no `pullRequest`): on a landed commit GitHub puts each non-Actions app's checks in one suite on the queue branch, so the suite branch is not used. If the Sonar project key changes, the constant in `releaseChecks.mjs` must change with it.
 
 ## Follow-ups
 
-Queue-time `local-scenarios`; `Analyze (actions)` is required by the release guard but not by the 13; only the PR analysis key N is reused by Sonar for the group.
+- PRE-EXISTING, identical on today's PR side (to be filed in Jira): a PR can add its own Actions job named `Analyze (javascript-typescript)` or `skill-evidence`, and the ruleset pin (GitHub Actions, 15368) accepts it. Closing it needs a different producer identity, not a queue change.
+- PRE-EXISTING, identical on today's PR side (to be filed in Jira): the LCOV for the queue's Sonar scan is candidate-supplied (produced by the queue's Tests run); it is validated against the commit as on the PR side.
+- Queue-time `local-scenarios`; `Analyze (actions)` is required by the release guard but not by the 13; Sonar reuses the PR analysis key N for the group.

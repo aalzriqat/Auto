@@ -10,6 +10,7 @@
  * Env (CLI): BASE_SHA, HEAD_SHA (group head), PR_HEAD_REF (default refs/autoflow/pr-head, fetched from refs/pull/N/head).
  */
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
 
@@ -27,14 +28,14 @@ export function groupBuiltFromPrHead({ baseSha, prHeadSha, groupHeadSha, repo = 
     const mergedTree = git(["merge-tree", "--write-tree", "--no-messages", baseSha, prHeadSha]).split("\n")[0];
     const groupTree = git(["rev-parse", `${groupHeadSha}^{tree}`]);
     return mergedTree === groupTree
-      ? { ok: true }
+      ? { ok: true, prHeadSha }
       : { ok: false, reason: `The PR's current head ${prHeadSha} is not the revision this merge group was built from.` };
   } catch {
     return { ok: false, reason: "The PR head could not be merged onto the group's base, or an object is missing." };
   }
 }
 
-export function main(env = process.env) {
+export function main(env = process.env, append = appendFileSync) {
   let prHeadSha;
   try {
     prHeadSha = defaultGit(".")(["rev-parse", "--verify", `${env.PR_HEAD_REF ?? "refs/autoflow/pr-head"}^{commit}`]);
@@ -43,8 +44,13 @@ export function main(env = process.env) {
     return 1;
   }
   const result = groupBuiltFromPrHead({ baseSha: env.BASE_SHA, prHeadSha, groupHeadSha: env.HEAD_SHA });
-  if (!result.ok) console.error(`::error::${result.reason}`);
-  return result.ok ? 0 : 1;
+  if (!result.ok) {
+    console.error(`::error::${result.reason}`);
+    return 1;
+  }
+  // The judge must read exactly this head (EXPECTED_HEAD_SHA in checkPrSkillEvidence.mjs).
+  append(env.GITHUB_ENV ?? "", `PROVEN_PR_HEAD=${result.prHeadSha}\n`);
+  return 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main();

@@ -40,6 +40,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ github.workflow_sha }}
+          # merge-tree needs the merge base: a full history (actions/checkout: fetch-depth 0 fetches all history)
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -66,11 +68,12 @@ jobs:
         run: node scripts/skillEnforcement/checkPrSkillEvidence.mjs
         env:
           PR_NUMBER: ${{ env.PR_NUMBER }}
+          EXPECTED_HEAD_SHA: ${{ env.PROVEN_PR_HEAD }}
 
       - name: Post the skill-evidence check on the merge group's head commit
         if: always()
         run: node scripts/skillEnforcement/postQueueCheck.mjs
         env:
           CHECK_NAME: skill-evidence
-          CONCLUSION: ${{ steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success' && 'success' || 'failure' }}
+          CONCLUSION: ${{ steps.objects.outcome == 'success' && steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success' && 'success' || 'failure' }}
           SUMMARY: "Queued pull request ${{ env.PR_NUMBER }}: revision ${{ steps.revision.outcome }}, judge ${{ steps.judge.outcome }} (main's scripts). Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

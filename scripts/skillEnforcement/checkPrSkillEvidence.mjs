@@ -467,13 +467,17 @@ async function getPages(fetchImpl, token, path, repo) {
 }
 
 /** Returns {exitCode, lines}. All I/O goes through the injected fetch. */
-export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, scopes = GEMINI_NON_FINANCIAL_SCOPES, now = () => new Date()) {
+export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" }, fetchImpl = fetch, scopes = GEMINI_NON_FINANCIAL_SCOPES, now = () => new Date()) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(REPO ?? "") || !/^\d+$/.test(PR_NUMBER ?? "") || !positiveInteger(PR_NUMBER) || !GH_TOKEN) {
     throw new Error("REPO, PR_NUMBER and GH_TOKEN are required");
   }
   const prefix = repositoryPrefix(REPO);
   const base = `${prefix}/pulls/${encodeURIComponent(PR_NUMBER)}`;
   const pr = await getJson(fetchImpl, GH_TOKEN, base, REPO);
+  // Merge queue only (set from queueRevision.mjs): the judged head must be the revision proven to have built the group.
+  if (EXPECTED_HEAD_SHA && pr.head?.sha !== EXPECTED_HEAD_SHA) {
+    return { exitCode: 1, headSha: pr.head?.sha, lines: [`skill-evidence: the PR head ${pr.head?.sha} is not the revision proven to have built this merge group (${EXPECTED_HEAD_SHA}); it moved after the group was built.`] };
+  }
   const fileRows = await getPages(fetchImpl, GH_TOKEN, `${base}/files`, REPO);
   const names = new Set(fileRows.map((row) => row?.filename));
   if (fileRows.length !== pr.changed_files || names.size !== fileRows.length ||

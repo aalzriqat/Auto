@@ -62,7 +62,11 @@ describe("the queue producers cannot be supplied by the candidate tree", () => {
     // success needs the revision proof as well as the judge: a PR head that moved after enqueue posts failure
     expect(text).toContain("node scripts/skillEnforcement/queueRevision.mjs");
     expect(text).toMatch(/id: revision\n\s+continue-on-error: true/);
-    expect(text).toContain("steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success'");
+    // merge-base needs history: a full checkout (actions/checkout: fetch-depth 0 fetches all history), and a fetch that must succeed
+    expect(text).toMatch(/fetch-depth: 0\n/);
+    // the judge reads the same head that was proven
+    expect(text).toContain("EXPECTED_HEAD_SHA: ${{ env.PROVEN_PR_HEAD }}");
+    expect(text).toContain("steps.objects.outcome == 'success' && steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success'");
     expect(text).toContain("node scripts/skillEnforcement/mergeGroupPr.mjs");
     expect(text).toContain("node scripts/skillEnforcement/checkPrSkillEvidence.mjs");
     expect(text).toMatch(/CHECK_NAME: skill-evidence\n/);

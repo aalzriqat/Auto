@@ -55,7 +55,7 @@ const run = (prHeadSha: string) => groupBuiltFromPrHead({ baseSha: base, prHeadS
 
 describe("groupBuiltFromPrHead", () => {
   test("the PR head that built the group is accepted", () => {
-    expect(run(prHead)).toEqual({ ok: true });
+    expect(run(prHead)).toEqual({ ok: true, prHeadSha: prHead });
   });
 
   test("a PR head that moved after enqueue is refused", () => {
@@ -65,7 +65,7 @@ describe("groupBuiltFromPrHead", () => {
   });
 
   test("a reworded head with the same content is the same revision", () => {
-    expect(run(sameTreeHead)).toEqual({ ok: true });
+    expect(run(sameTreeHead)).toEqual({ ok: true, prHeadSha: sameTreeHead });
   });
 
   test("a head that conflicts with the base, or an unknown object, is refused", () => {

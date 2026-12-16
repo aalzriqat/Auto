@@ -79,45 +79,58 @@ describe("merge_group results are never release evidence", () => {
   });
 });
 
-// Live data (gh api, 2026-12-16): the main-branch analysis check run has details_url `...&branch=main` and a suite whose
-// head_branch is `main`; a pull request analysis has `...&pullRequest=<n>` and a suite on the PR branch. external_id is empty.
-describe("the release binds Sonar to the main-branch analysis", () => {
+// Live data (gh api, 2026-12-16): the main-branch analysis check run has details_url
+// `https://sonarcloud.io/dashboard?id=AutoflowDealer_Auto&branch=main`; a pull request analysis has `...&pullRequest=<n>`;
+// external_id is empty. On a commit that landed through the queue, GitHub puts each non-Actions app's checks in ONE suite
+// whose head_branch is the queue branch (vscode's main shows this), so the suite branch cannot identify the analysis.
+describe("the release binds Sonar to the main-branch analysis, from the check run alone", () => {
   const SONAR = { name: "SonarCloud Code Analysis", slug: "sonarqubecloud" };
-  const MAIN_URL = "https://sonarcloud.io/dashboard?id=AutoflowDealer_Auto&branch=main";
-  const PR_URL = "https://sonarcloud.io/dashboard?id=AutoflowDealer_Auto&pullRequest=5";
+  const url = (query: string, origin = "https://sonarcloud.io") => `${origin}/dashboard?${query}`;
+  const MAIN_URL = url("id=AutoflowDealer_Auto&branch=main");
+  const PR_URL = url("id=AutoflowDealer_Auto&pullRequest=5");
   const required = [{ producer: "sonarqubecloud", name: "SonarCloud Code Analysis" }];
-  const suites = [{ id: 10, head_branch: "main" }, { id: 40, head_branch: QUEUE }, { id: 50, head_branch: "main" }];
+  // one Sonar suite, on the queue branch, holds every Sonar check at the landed commit
+  const suites = [{ id: 40, head_branch: QUEUE }];
   const judge = async (runs: Run[]) => {
     const read = await readCheckResults(api(runs, { suites, mergeGroupRuns: [] }), SHA);
     expect(read.ok).toBe(true);
     return evaluateRequiredChecks({ required, results: read.results ?? [], waivers: [], now: NOW });
   };
+  const sonar = (id: number, details: string, conclusion = "success"): Run => ({ id, suite: 40, ...SONAR, url: details, conclusion });
 
-  test("the main analysis alone satisfies the release", async () => {
-    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }])).ok).toBe(true);
+  test("the main analysis in the queue-branch suite satisfies the release", async () => {
+    expect((await judge([sonar(1, MAIN_URL)])).ok).toBe(true);
   });
 
   test("a queue-only PR-style analysis does not satisfy the release", async () => {
-    const v = await judge([{ id: 2, suite: 40, ...SONAR, url: PR_URL }]);
+    const v = await judge([sonar(2, PR_URL)]);
     expect(v.ok).toBe(false);
     expect(v.failures[0]).toMatch(/no result at this commit/);
   });
 
   test("main analysis plus the queue's PR analysis is one result, not an ambiguity", async () => {
-    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }, { id: 2, suite: 40, ...SONAR, url: PR_URL }])).ok).toBe(true);
+    expect((await judge([sonar(1, MAIN_URL), sonar(2, PR_URL)])).ok).toBe(true);
   });
 
   test("a red main analysis is not hidden by a green PR-style one", async () => {
-    const v = await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL, conclusion: "failure" }, { id: 2, suite: 40, ...SONAR, url: PR_URL }]);
-    expect(v.ok).toBe(false);
+    expect((await judge([sonar(1, MAIN_URL, "failure"), sonar(2, PR_URL)])).ok).toBe(false);
   });
 
-  test("a url naming both the branch and a pull request, or a main url on a non-main suite, is not the main analysis", async () => {
-    expect((await judge([{ id: 2, suite: 40, ...SONAR, url: `${MAIN_URL}&pullRequest=5` }])).ok).toBe(false);
-    expect((await judge([{ id: 3, suite: 40, ...SONAR, url: MAIN_URL }])).ok).toBe(false);
+  test.each([
+    ["an unrelated host", url("id=AutoflowDealer_Auto&branch=main", "https://sonarcloud.evil.example")],
+    ["a look-alike host", url("id=AutoflowDealer_Auto&branch=main", "https://evil.sonarcloud.io")],
+    ["a non-https scheme", url("id=AutoflowDealer_Auto&branch=main", "http://sonarcloud.io")],
+    ["a wrong project", url("id=someone_else&branch=main")],
+    ["a missing project", url("branch=main")],
+    ["duplicate branch parameters", url("id=AutoflowDealer_Auto&branch=feature&branch=main")],
+    ["a branch other than main", url("id=AutoflowDealer_Auto&branch=develop")],
+    ["a branch and a pull request together", url("id=AutoflowDealer_Auto&branch=main&pullRequest=5")],
+    ["no details url", ""],
+  ])("%s is not the main analysis", async (_label, details) => {
+    expect((await judge([sonar(3, details)])).ok).toBe(false);
   });
 
   test("two main-branch analyses are still ambiguous", async () => {
-    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }, { id: 4, suite: 50, ...SONAR, url: MAIN_URL }])).ok).toBe(false);
+    expect((await judge([sonar(1, MAIN_URL), sonar(4, MAIN_URL)])).ok).toBe(false);
   });
 });

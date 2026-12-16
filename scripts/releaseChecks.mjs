@@ -47,19 +47,23 @@ async function readCheckRuns(api, sha, filter) {
   throw new Error("Check-run pagination ended without a final page.");
 }
 
-const SONAR = { slug: "sonarqubecloud", name: "SonarCloud Code Analysis" };
+const SONAR = { slug: "sonarqubecloud", name: "SonarCloud Code Analysis", host: "sonarcloud.io", project: "AutoflowDealer_Auto" };
 const isSonarRun = (run) => run.app?.slug === SONAR.slug && run.name === SONAR.name;
 
 /**
- * Release evidence for Sonar is the trusted main-branch analysis. Live data (gh api on a main commit and on pull request
- * heads): the main analysis has details_url `...&branch=main` on a suite whose head_branch is `main`; a pull request
- * analysis has `...&pullRequest=<n>` on a suite of the PR branch, and external_id is empty on both. The merge queue adds a
- * PR-style analysis of the queue commit, which must neither satisfy the release nor make two Sonar results ambiguous.
+ * Release evidence for Sonar is the trusted main-branch analysis, identified from the check run alone. Live data (gh api):
+ * main's check run has details_url `https://sonarcloud.io/dashboard?id=<project>&branch=main`; a pull request analysis
+ * has `...&pullRequest=<n>`; external_id is empty on both. The suite's head_branch cannot be used: on a commit that landed
+ * through the merge queue GitHub puts every non-Actions app's checks in one suite on the queue branch. The merge queue's
+ * own PR-style analysis must neither satisfy the release nor make two Sonar results ambiguous. Every part of the URL is
+ * checked: https, host exactly sonarcloud.io, the project, exactly one `branch` equal to main, and no `pullRequest`.
  */
-function isMainBranchAnalysis(run, suiteBranch) {
+export function isMainBranchAnalysis(run) {
   try {
     const url = new URL(run.details_url);
-    return suiteBranch === "main" && url.searchParams.get("branch") === "main" && !url.searchParams.has("pullRequest");
+    const only = (name, value) => url.searchParams.getAll(name).length === 1 && url.searchParams.get(name) === value;
+    return url.protocol === "https:" && url.host === SONAR.host && only("id", SONAR.project) && only("branch", "main") &&
+      !url.searchParams.has("pullRequest");
   } catch {
     return false;
   }
@@ -92,7 +96,7 @@ async function readQueueSuiteIds(api, sha) {
   const ids = new Set(suites.items
     .filter((suite) => typeof suite.head_branch === "string" && suite.head_branch.startsWith("gh-readonly-queue/") && mergeGroupSuites.has(suite.id))
     .map((suite) => suite.id));
-  return { ok: true, ids, branches: new Map(suites.items.map((suite) => [suite.id, suite.head_branch])) };
+  return { ok: true, ids };
 }
 
 async function verifyReleaseCheckOrigin(api, sha, check) {
@@ -161,7 +165,7 @@ export async function readCheckResults(api, sha) {
       if (originError) return { ok: false, reason: originError, results: [] };
     }
     if (queueSuites.ids.has(run.check_suite?.id)) continue;
-    if (isSonarRun(run) && !isMainBranchAnalysis(run, queueSuites.branches.get(run.check_suite?.id))) continue;
+    if (isSonarRun(run) && !isMainBranchAnalysis(run)) continue;
     results.push({
       producer: run.app?.slug ?? "unknown",
       name: run.name,
