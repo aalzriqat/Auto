@@ -1,47 +1,47 @@
 # Merge queue readiness: every required gate on the exact merged tree
 
-Status: proposed (owner approved enabling the GitHub merge queue on `main`, 2026-12-16). Nothing here is applied: the ruleset below is applied by the owner after this PR is merged by the ordinary route.
+Status: proposed (owner approved enabling the GitHub merge queue on `main`, 2026-12-16). Nothing here is applied: the ruleset is applied by the owner after this PR is merged by the ordinary route.
 
 ## Problem
 
-A merge queue builds a temporary branch `gh-readonly-queue/main/pr-<N>-<sha>` and starts the `merge_group` event on it. GitHub starts no Actions workflow for a queued PR unless the workflow lists `merge_group`, and "the merge will fail because the required status check is never reported" (GitHub Docs, *Managing a merge queue*; *Events that trigger workflows: merge_group*). A rehearsal on a throwaway organisation repository confirmed that every required check must report on the queue's commit or the queue stalls. `main` has 13 required checks. Four things in this repository do not work on `merge_group` as they are:
-
-1. Tests, Accounting Cloud Rehearsal and Skill Evidence have no `merge_group` trigger.
-2. `skill-evidence` runs on `pull_request_target` and reads the PR body and comments. A merge group has no PR event.
-3. `SonarCloud Code Analysis` (app 12526) and `Analyze (javascript-typescript)` (CodeQL default setup) analyse pull requests. Neither product documents merge-group analysis; the SonarSource community threads on merge queues show no supported answer, and GitHub's code-scanning page says the `merge_group` trigger must be added to the workflow, which default setup does not let us edit.
-4. After a queue merge, `main`'s tip is the queue's own commit, so it carries the `merge_group` run and the push run of every check name. The release guard (`scripts/releaseGuard.ts`, read by `assertReleaseChecks.mjs` and `checkReleaseAuthority.mjs`) refuses any required identity that appears twice, which would refuse every release.
+A merge queue builds a temporary branch `gh-readonly-queue/main/pr-<N>-<sha>` and starts the `merge_group` event on it. GitHub starts no Actions workflow for a queued PR unless the workflow lists `merge_group`, and the queue then waits on every required check (GitHub Docs, *Managing a merge queue*; *Events that trigger workflows: merge_group*). A rehearsal on a throwaway organisation repository confirmed it. `main` has 13 required checks, and each needs a producer on the queue's commit that the queued PR's own files cannot replace: a `merge_group` run executes the YAML in the candidate tree, so a PR could rewrite a job to pass itself.
 
 ## Invariant
 
 Nothing merges to `main` unless every required gate passed on the exact merged tree, or on a proven-equal tree.
 
-## Options
+## Facts established
 
-- A. Required checks only on `pull_request` and no queue. This is today's state; the PR's merge ref is stale against `main` whenever another PR lands first, which is why branch protection needs `strict`.
-- B. Queue plus `merge_group` triggers on our workflows (exact tree), with externally produced checks dropped from the queue. Drops Sonar and CodeQL from the gate: rejected.
-- C. B plus a `merge_group` stand-in job per external check that proves the queued PR's head has the check green from the real app and that the group changes exactly the PR's files (path, status, blob sha). Chosen.
-- D. Move CodeQL to an advanced workflow with `merge_group` and run our own Sonar scan on the queue. Exact tree, but a large, secret-bearing change to protected controllers: follow-up, not day one.
+- The sha at the end of the branch name is the group's **base** sha, the first parent of its head commit (recorded pair from github/docs: `.../pr-43247-156b329...`, head `50057a8...`, parent `156b329...`; `scripts/skillEnforcement/mergeGroupPr.test.ts`). A `workflow_run` of a `merge_group` run carries `head_branch` = that branch and `head_sha` = the group's head, with an empty `pull_requests` list.
+- CodeQL default setup: the GitHub pages for default setup and merge protection do not state `merge_group` support. GitHub's advanced-setup guidance says to add `merge_group` to the workflow when a merge queue is used, which default setup does not let us edit. So default setup is treated as not reporting on the queue.
+- SonarQube Cloud documents pull request analysis (head commit of the source branch against the target) and nothing for `merge_group`. SonarSource staff call it unsupported and suggest passing the pull request key by hand (community threads on merge queues). Whether Sonar then posts its GitHub check on `sonar.scm.revision` is **not confirmed by its documentation**; the rollout below rehearses it.
+- REST *Repository rules*: `required_status_checks[].integration_id` is optional, and a check matched without it can be produced by any app, including a PR-editable Actions job. So every producer stays pinned.
 
 ## Decision
 
-1. `merge_group` (types `checks_requested`, branches `main`) is added to `test.yml` and `accounting-rehearsal.yml`. Every required job already runs on every event (no path filters), so each reports on the queue's commit. `scripts/ci/selectUnitTests.mjs` returns the full suite for every event except `pull_request`, so a merge group is never docs-only; the guardrails read their allowance from `origin/main`, never the candidate tree; `gitleaksScanRange.mjs` already scans a merge group's own `base_sha..head_sha`. All downstream `workflow_run` controllers (Sonar PR report, trusted accounting rehearsal, scenario completion) act only on `pull_request` or `push` runs, so a merge-group run starts no cloud rehearsal and publishes no scanner result.
-2. `skill-evidence.yml` also runs on `merge_group`. It checks out `main` (not the candidate tree), `scripts/skillEnforcement/mergeGroupPr.mjs` reads the PR number from `merge_group.head_ref` (and refuses a ref whose sha is not the event's `head_sha`), and the unchanged `checkPrSkillEvidence.mjs` re-judges that PR live from the API. The ruleset sets one PR per group, so the number in the ref is the only PR the group adds; earlier entries were judged in their own groups.
-3. `merge-queue-gates.yml` (merge_group only) holds two jobs named exactly `SonarCloud Code Analysis` and `Analyze (javascript-typescript)`. Each runs `scripts/ci/queueExternalCheck.mjs` from `main`: the queued PR must be open against `main`; its head must carry the named check from the expected app (`sonarqubecloud`, `github-actions`; verified on a live `main` commit), the newest such run green; and `compare base_sha...head_sha` must list the same files, statuses and blob shas as `pulls/N/files`. Unreadable, ambiguous, empty or over 3000-file results refuse. The rest of the group's tree is covered by the full Tests run on the queue's commit. A required check is matched by name and, optionally, `integration_id` (REST *Repository rules*: `integration_id` is optional). Sonar is therefore listed without an app id so the Actions job can satisfy it; the other twelve stay pinned to GitHub Actions (15368). The same trust boundary already exists for every `pull_request` job, because a PR runs its own copy of `test.yml`.
-4. Release guard: `releaseChecks.mjs` marks results whose check suite ran on a `gh-readonly-queue/*` branch; `evaluateRequiredChecks` sets such a result aside only when a non-queue result exists for the same producer and name. Two non-queue results (hand dispatch, the `osv-scanner` collision) still refuse; a red push result is never hidden by a green queue result.
-5. `scenario-runner.yml` is deliberately unchanged: its evidence (`hostedReplayCandidate`, the completion controller) is bound to `refs/pull/<N>/merge` and `pull_request` runs, and `local-scenarios` is not one of the 13. Queue-time scenario replays are a follow-up.
+1. **Triggers.** `merge_group` (`checks_requested`, branches `main`) is added to `test.yml` and `accounting-rehearsal.yml`; every required job there already runs on every event. `selectUnitTests.mjs` runs the full suite for any event but `pull_request`; the guardrails read `origin/main`; `gitleaksScanRange.mjs` scans a group's own range. Downstream `workflow_run` controllers act only on `pull_request` or `push` runs.
+2. **CodeQL.** New `codeql.yml` (advanced setup: push, pull_request, `merge_group`, weekly) with jobs named `Analyze (javascript-typescript)` and `Analyze (actions)`, so the real check reports on the queue commit under the same pinned app (GitHub Actions, 15368). **The owner must switch default setup off when this merges**, or each check is reported twice.
+3. **Sonar.** App 12526 stays pinned. `sonar-merge-queue.yml` is a `workflow_run` of the queue's `Tests` run (main's YAML, with secrets): it verifies the branch against the group's head commit (`mergeGroupPr.mjs`), checks the coverage stamp equals the head sha, validates the LCOV against the commit (`validateLcovSources.cjs`), and scans the commit as a PULL REQUEST analysis (`sonar.pullrequest.key=N`, `branch=<queue branch>`, `base=main`, `sonar.scm.revision=<head sha>`), then requires an OK gate for that analysis. SonarQube Cloud posts the check itself. No stand-in job, no forged status; the candidate is data only, as in `sonar-pr-report.yml`.
+4. **skill-evidence.** `skill-evidence.yml` is unchanged (`pull_request_target`). `skill-evidence-queue.yml` is a `workflow_run` (requested) of the queue's `Tests` run, running main's YAML and scripts: `mergeGroupPr.mjs` finds the PR and base, the unchanged `checkPrSkillEvidence.mjs` judges it live, and `postQueueCheck.mjs` creates a completed check run named `skill-evidence` on the group's head commit through the Checks API (REST *Create a check run*, `checks: write`). A failed or unparsable run posts `failure`. Residual exposure, equal to today's PR side: a PR can add its own Actions job named `skill-evidence`.
+5. **Release guard.** `readCheckResults` drops every result whose suite belongs to a `merge_group` workflow run on a `gh-readonly-queue/` branch (event and branch both), so the tip's release evidence is the push result only: a lone queue result counts for nothing, a hand-made `gh-readonly-queue/` branch (a `push` event) is not dropped, and two non-queue results still refuse as ambiguous.
+6. **Rejected:** a `merge_group` Actions job named like an external check (impersonable, and a file-set comparison does not prove tree equality; the compare API also caps files); leaving Sonar unpinned.
+7. `scenario-runner.yml` is unchanged: its evidence is bound to the `pull_request` merge ref and `local-scenarios` is not one of the 13.
 
 ## Evidence
 
-GitHub Docs: *Managing a merge queue* (merge_group trigger, `gh-readonly-queue/` branch, queue and PR checks coupled); *Events that trigger workflows* (`merge_group`: `checks_requested`, `GITHUB_SHA`/`GITHUB_REF` are the group's); REST *Repository rules* (`required_status_checks.integration_id` optional; `merge_queue` parameters). Tests: `scripts/skillEnforcement/mergeGroupPr.test.ts`, `scripts/ci/queueExternalCheck.test.ts`, `scripts/releaseMergeQueueResults.test.ts`, `scripts/mergeQueueWorkflows.test.ts`, each written to fail first.
+GitHub Docs: *Managing a merge queue*; *Events that trigger workflows* (`merge_group`); REST *Repository rules* and *Create a check run*; SonarQube Cloud *Pull request analysis*. Tests, each written first and run red: `mergeGroupPr.test.ts`, `postQueueCheck.test.ts`, `releaseMergeQueueResults.test.ts`, `mergeQueueWorkflows.test.ts`.
+
+## Ruleset
+
+`docs/adr/2026-12-16-merge-queue-ruleset.json`: all 13 checks pinned (GitHub Actions 15368; SonarQube Cloud 12526), strict policy off, one PR per group, ALLGREEN, squash, 180 minute timeout, no bypass actors.
 
 ## Rollout
 
-1. Merge this PR by the ordinary route (the scripts must exist on `main` before the queue uses them).
-2. Apply `docs/adr/2026-12-16-merge-queue-ruleset.json` as a repository ruleset (`POST /repos/AutoflowDealer/Auto/rulesets`) and then remove the classic protection of `main`, or leave it until the first queue merge is seen green (overlapping rules are cumulative).
-3. Queue a docs-only PR first. Expect: all 13 contexts report on the queue branch; the squash commit lands; the next release dispatch passes the guard.
+1. Merge this PR the ordinary route (the `workflow_run` workflows and scripts must be on `main` first), then switch CodeQL default setup off.
+2. Apply the ruleset; keep classic protection until one queue merge is seen green.
+3. Rehearse with a docs-only PR: all 13 contexts report on the queue branch, **in particular that SonarQube Cloud posts `SonarCloud Code Analysis` on the group's head commit** (unconfirmed above). If it does not, the queue stalls fail-closed, not open; disable the queue rather than weaken the ruleset.
+4. After the first queue merge, check the release guard at the new tip: Sonar's tip result (branch analysis by `sonar-main.yml` plus the queue's PR analysis) must read as one `sonarqubecloud` result.
 
-## Residual risk and follow-ups
+## Follow-ups
 
-- A PR can edit `merge-queue-gates.yml` or `test.yml`, which run from the queue's commit; this equals today's exposure for `test.yml`. Review stays the control.
-- A group's other files differ from the tree Sonar analysed whenever `main` moved; only the PR's own diff is proven equal. Follow-up: option D.
-- Other follow-ups: `local-scenarios` on the queue; `Analyze (actions)` (required by the release guard, not by the 13) is produced by the push run only.
+Queue-time `local-scenarios`; `Analyze (actions)` is required by the release guard but not by the 13; only the PR analysis key N is reused by Sonar for the group.

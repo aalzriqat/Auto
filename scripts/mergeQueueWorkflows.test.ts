@@ -1,9 +1,10 @@
 /**
  * Merge queue readiness (docs/adr/2026-12-16-merge-queue-readiness.md). GitHub starts no workflow for a queued PR unless
  * it lists the merge_group event, and the queue then waits on every required check ("Managing a merge queue"). These
- * tests pin that every required check has a merge_group producer and that the ruleset to apply names exactly those checks.
+ * tests pin that every required check has a producer on the queue's commit that the candidate tree cannot replace,
+ * and that the ruleset to apply names exactly those checks and pins every producer.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { decide } from "./ci/selectUnitTests.mjs";
@@ -11,15 +12,17 @@ import { resolveBaseRef } from "../quality/guardrails/check.mjs";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8").replace(/\r\n/g, "\n");
 const workflow = (name: string) => read(`.github/workflows/${name}`);
-const triggers = (text: string) => text.split("\njobs:")[0];
+const triggers = (text: string) => text.slice(text.indexOf("\non:"), text.indexOf("\njobs:"));
+const MERGE_GROUP = /\n {2}merge_group:\n {4}types: \[checks_requested\]\n {4}branches: \[ ?"main" ?\]/;
 
 const ruleset = JSON.parse(read("docs/adr/2026-12-16-merge-queue-ruleset.json"));
 const statusRule = ruleset.rules.find((rule: { type: string }) => rule.type === "required_status_checks");
-const contexts: string[] = statusRule.parameters.required_status_checks.map((c: { context: string }) => c.context);
+const checks: { context: string; integration_id?: number }[] = statusRule.parameters.required_status_checks;
+const contexts = checks.map((c) => c.context);
 
-describe("every workflow that produces a required check also runs on merge_group", () => {
-  test.each(["test.yml", "accounting-rehearsal.yml", "skill-evidence.yml", "merge-queue-gates.yml"])("%s", (file) => {
-    expect(triggers(workflow(file))).toMatch(/\n {2}merge_group:\n {4}types: \[checks_requested\]\n {4}branches: \[ ?"main" ?\]/);
+describe("workflows that produce required checks run on merge_group", () => {
+  test.each(["test.yml", "accounting-rehearsal.yml", "codeql.yml"])("%s", (file) => {
+    expect(triggers(workflow(file))).toMatch(MERGE_GROUP);
   });
 
   test("the required checks are exactly the thirteen of branch protection", () => {
@@ -30,37 +33,61 @@ describe("every workflow that produces a required check also runs on merge_group
     ]);
   });
 
-  test("each required context is a job name in a merge_group workflow", () => {
-    const test_ = workflow("test.yml");
-    const names: Record<string, string> = {
-      "Analyze (javascript-typescript)": workflow("merge-queue-gates.yml"),
-      "SonarCloud Code Analysis": workflow("merge-queue-gates.yml"),
-      rehearsal: workflow("accounting-rehearsal.yml"),
-      "skill-evidence": workflow("skill-evidence.yml"),
-    };
-    for (const context of contexts) {
-      const source = names[context] ?? test_;
-      const named = source.includes(`name: ${context}\n`) || new RegExp(`\\n  ${context}:\\n`).test(source);
-      expect(named, context).toBe(true);
-    }
+  test("CodeQL: an advanced workflow reports the real check on the queue commit (default setup has no merge_group)", () => {
+    const text = workflow("codeql.yml");
+    expect(text).toContain("name: Analyze (${{ matrix.language }})");
+    expect(text).toMatch(/language: \[[^\]]*javascript-typescript[^\]]*\]/);
+    expect(text).toMatch(/security-events: write/);
+    expect(triggers(text)).toMatch(/\n {2}push:\n/);
+    expect(triggers(text)).toMatch(/\n {2}pull_request:\n/);
   });
 });
 
-describe("the queue stand-ins and the judge cannot come from the candidate tree", () => {
-  test("skill-evidence checks out main and takes the PR number from the queue branch only on merge_group", () => {
-    const text = workflow("skill-evidence.yml");
-    expect(text).toMatch(/ref: main\n/);
-    expect(text).toMatch(/if: github\.event_name == 'merge_group'\n\s+run: node scripts\/skillEnforcement\/mergeGroupPr\.mjs/);
-    expect(text).toContain("PR_NUMBER: ${{ github.event.pull_request.number || env.PR_NUMBER }}");
+describe("the queue producers cannot be supplied by the candidate tree", () => {
+  test("skill-evidence.yml stays pull_request_target only: a merge_group run would execute the PR's own YAML", () => {
+    expect(triggers(workflow("skill-evidence.yml"))).not.toContain("merge_group");
   });
 
-  test("both stand-in jobs check out main, run the same verifier, and bind the app slug the live check reports", () => {
-    const text = workflow("merge-queue-gates.yml");
-    expect(text.match(/ref: main\n/g)).toHaveLength(2);
-    expect(text.match(/run: node scripts\/ci\/queueExternalCheck\.mjs/g)).toHaveLength(2);
-    expect(text).toMatch(/CHECK_NAME: SonarCloud Code Analysis\n\s+CHECK_APP: sonarqubecloud/);
-    expect(text).toMatch(/CHECK_NAME: Analyze \(javascript-typescript\)\n\s+CHECK_APP: github-actions/);
-    expect(text).not.toMatch(/\n {2}pull_request/);
+  test("the queue's skill-evidence is a workflow_run of main's YAML, posted via the Checks API from main's scripts", () => {
+    const text = workflow("skill-evidence-queue.yml");
+    expect(triggers(text)).toMatch(/workflow_run:\n {4}workflows: \["Tests"\]\n {4}types: \[requested\]/);
+    expect(triggers(text)).not.toMatch(/pull_request|merge_group|push:/);
+    expect(text).toContain("github.event.workflow_run.event == 'merge_group'");
+    expect(text).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+    expect(text).toContain("ref: ${{ github.workflow_sha }}");
+    expect(text).toMatch(/checks: write/);
+    expect(text).toContain("node scripts/skillEnforcement/mergeGroupPr.mjs");
+    expect(text).toContain("node scripts/skillEnforcement/checkPrSkillEvidence.mjs");
+    expect(text).toMatch(/CHECK_NAME: skill-evidence\n/);
+    expect(text).toContain("HEAD_SHA: ${{ github.event.workflow_run.head_sha }}");
+    expect(text).toContain("continue-on-error: true");
+    // the job itself must not be called skill-evidence: it would add a second check of that name
+    expect(text).not.toMatch(/\n {4}name: skill-evidence\n/);
+  });
+
+  test("Sonar: a trusted workflow_run scans the exact queue commit as a pull request analysis and Sonar posts its own check", () => {
+    const text = workflow("sonar-merge-queue.yml");
+    expect(triggers(text)).toMatch(/workflow_run:\n {4}workflows: \["Tests"\]\n {4}types: \[completed\]/);
+    expect(triggers(text)).not.toMatch(/pull_request|merge_group|push:/);
+    expect(text).toContain("github.event.workflow_run.event == 'merge_group'");
+    expect(text).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(text).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+    expect(text).toContain("ref: ${{ github.workflow_sha }}");
+    expect(text).toContain("-Dsonar.pullrequest.key=${{ env.PR_NUMBER }}");
+    expect(text).toContain("-Dsonar.pullrequest.branch=${{ github.event.workflow_run.head_branch }}");
+    expect(text).toContain("-Dsonar.pullrequest.base=main");
+    expect(text).toContain("-Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}");
+    expect(text).toContain("node trusted/scripts/validateLcovSources.cjs");
+    expect(text).toContain("node trusted/scripts/skillEnforcement/mergeGroupPr.mjs");
+    // the candidate is data only: never installed or executed
+    expect(text).not.toMatch(/pnpm install|npm (ci|install)|run: .*candidate\/scripts/);
+    // no status or check is forged for Sonar
+    expect(text).not.toMatch(/statuses\/|check-runs/);
+  });
+
+  test("no Actions job stands in for an external check, and the compare-based verifier is gone", () => {
+    expect(existsSync(resolve(process.cwd(), ".github/workflows/merge-queue-gates.yml"))).toBe(false);
+    expect(existsSync(resolve(process.cwd(), "scripts/ci/queueExternalCheck.mjs"))).toBe(false);
   });
 
   test("scenario-runner is untouched: its evidence is bound to the pull_request merge ref", () => {
@@ -69,11 +96,13 @@ describe("the queue stand-ins and the judge cannot come from the candidate tree"
 });
 
 describe("ruleset to apply later", () => {
-  test("pins GitHub Actions for every check but the external SonarCloud one, and keeps single-PR squash groups", () => {
-    const byContext = new Map(statusRule.parameters.required_status_checks.map((c: { context: string; integration_id?: number }) => [c.context, c.integration_id]));
-    for (const context of contexts) {
-      expect(byContext.get(context), context).toBe(context === "SonarCloud Code Analysis" ? undefined : 15368);
+  test("pins every producer: GitHub Actions 15368 for twelve checks, SonarQube Cloud 12526 for Sonar", () => {
+    for (const c of checks) {
+      expect(c.integration_id, c.context).toBe(c.context === "SonarCloud Code Analysis" ? 12526 : 15368);
     }
+  });
+
+  test("keeps single-PR squash groups, no strict policy, no bypass actors", () => {
     expect(statusRule.parameters.strict_required_status_checks_policy).toBe(false);
     const queue = ruleset.rules.find((rule: { type: string }) => rule.type === "merge_queue").parameters;
     expect(queue).toMatchObject({ max_entries_to_merge: 1, max_entries_to_build: 1, merge_method: "SQUASH", grouping_strategy: "ALLGREEN" });
@@ -84,8 +113,7 @@ describe("ruleset to apply later", () => {
 
 describe("full verification on a merge group", () => {
   test("the unit selector runs the full suite for merge_group", async () => {
-    const decision = await decide({ root: process.cwd(), event: "merge_group", repo: "o/r" });
-    expect(decision.mode).toBe("full");
+    expect((await decide({ root: process.cwd(), event: "merge_group", repo: "o/r" })).mode).toBe("full");
   });
 
   test("the guardrails take their allowance from origin/main on a merge group, never the candidate tree", () => {

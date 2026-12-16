@@ -1,0 +1,65 @@
+name: Skill Evidence (merge queue)
+
+# A merge_group run of skill-evidence.yml would execute the queued PR's own copy of that file, which could pass
+# itself. This workflow_run runs main's copy (GitHub runs workflow_run workflows from the default branch), judges the
+# queued PR with main's scripts, and posts the `skill-evidence` check run on the merge group's head commit through the
+# Checks API. The queue's Tests run triggers it when requested, so the check exists before the queue waits for it.
+# Residual exposure, equal to today's PR side: a PR can add its own Actions job named skill-evidence
+# (docs/adr/2026-12-16-merge-queue-readiness.md).
+on:
+  workflow_run:
+    workflows: ["Tests"]
+    types: [requested]
+
+permissions: {}
+
+concurrency:
+  group: skill-evidence-queue-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  judge-queued-pr:
+    name: judge-queued-pr
+    if: >-
+      github.event.workflow_run.event == 'merge_group' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/main/pr-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.21.1"
+
+      - name: Find the queued PR
+        id: queued
+        run: node scripts/skillEnforcement/mergeGroupPr.mjs
+
+      - name: Judge the queued PR's skill evidence
+        id: judge
+        continue-on-error: true
+        run: node scripts/skillEnforcement/checkPrSkillEvidence.mjs
+        env:
+          PR_NUMBER: ${{ env.PR_NUMBER }}
+
+      - name: Post the skill-evidence check on the merge group's head commit
+        if: always()
+        run: node scripts/skillEnforcement/postQueueCheck.mjs
+        env:
+          CHECK_NAME: skill-evidence
+          CONCLUSION: ${{ steps.queued.outcome == 'success' && steps.judge.outcome == 'success' && 'success' || 'failure' }}
+          SUMMARY: "Queued pull request ${{ env.PR_NUMBER }}: judge ${{ steps.judge.outcome }} (main's scripts). Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

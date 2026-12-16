@@ -47,22 +47,35 @@ async function readCheckRuns(api, sha, filter) {
   throw new Error("Check-run pagination ended without a final page.");
 }
 
+/** Every page of a list endpoint, or a refusal. `pick` returns the page's items from the response body. */
+async function readAllPages(api, path, query, pick, what) {
+  const items = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const response = await api(path, { ...query, per_page: PER_PAGE, page });
+    if (response.status !== 200) return { ok: false, reason: `Could not read ${what} for this commit (HTTP ${response.status}).` };
+    const batch = pick(response.body) ?? [];
+    items.push(...batch);
+    if (batch.length < PER_PAGE) return { ok: true, items };
+  }
+  return { ok: false, reason: `This commit has ${MAX_PAGES * PER_PAGE} or more ${what}, which is not a state this gate understands.` };
+}
+
 /**
- * Ids of this commit's check suites that ran on a merge-queue branch (`gh-readonly-queue/...`). After a queue merge
- * main's tip is the queue's commit, so its merge_group results sit beside the push results of the same check name.
+ * Ids of this commit's check suites that belong to a merge-queue run: a `merge_group` workflow run (the event is what a
+ * hand-made `gh-readonly-queue/` branch cannot fake, since a push to it is a `push` event) whose suite is on a
+ * `gh-readonly-queue/` branch. After a queue merge main's tip is the queue's commit, so these results sit beside the
+ * push results of the same check name; they are never release evidence (docs/adr/2026-12-16-merge-queue-readiness.md).
  */
 async function readQueueSuiteIds(api, sha) {
-  const ids = new Set();
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const response = await api(`/commits/${sha}/check-suites`, { per_page: PER_PAGE, page });
-    if (response.status !== 200) return { ok: false, reason: `Could not read check suites for this commit (HTTP ${response.status}).` };
-    const suites = response.body.check_suites ?? [];
-    for (const suite of suites) {
-      if (typeof suite.head_branch === "string" && suite.head_branch.startsWith("gh-readonly-queue/")) ids.add(suite.id);
-    }
-    if (suites.length < PER_PAGE) return { ok: true, ids };
-  }
-  return { ok: false, reason: `This commit has ${MAX_PAGES * PER_PAGE} or more check suites, which is not a state this gate understands.` };
+  const suites = await readAllPages(api, `/commits/${sha}/check-suites`, {}, (body) => body.check_suites, "check suites");
+  if (!suites.ok) return suites;
+  const runs = await readAllPages(api, "/actions/runs", { head_sha: sha, event: "merge_group" }, (body) => body.workflow_runs, "merge_group runs");
+  if (!runs.ok) return runs;
+  const mergeGroupSuites = new Set(runs.items.filter((run) => run.event === "merge_group").map((run) => run.check_suite_id));
+  const ids = new Set(suites.items
+    .filter((suite) => typeof suite.head_branch === "string" && suite.head_branch.startsWith("gh-readonly-queue/") && mergeGroupSuites.has(suite.id))
+    .map((suite) => suite.id));
+  return { ok: true, ids };
 }
 
 async function verifyReleaseCheckOrigin(api, sha, check) {
@@ -113,7 +126,6 @@ async function verifyReleaseCheckOrigin(api, sha, check) {
  */
 export async function readCheckResults(api, sha) {
   const results = [];
-  const queued = [];
   // Preserve the established "rerun failed jobs" policy for ordinary checks.
   // The new release verdict has a stronger rule: every same-SHA attempt counts.
   const latest = await readCheckRuns(api, sha, "latest");
@@ -131,28 +143,20 @@ export async function readCheckResults(api, sha) {
       const originError = await verifyReleaseCheckOrigin(api, sha, run);
       if (originError) return { ok: false, reason: originError, results: [] };
     }
+    if (queueSuites.ids.has(run.check_suite?.id)) continue;
     results.push({
       producer: run.app?.slug ?? "unknown",
       name: run.name,
       status: run.status,
       conclusion: run.conclusion ?? null,
     });
-    queued.push(queueSuites.ids.has(run.check_suite?.id));
   }
-  // After a merge-queue merge the tip carries the queue's merge_group run AND main's push run of the same check. The queue
-  // run is set aside only when a non-queue result exists for that producer and name, so it can neither add a duplicate
-  // nor hide a red push result. Two non-queue results (hand dispatch, the osv-scanner collision) still refuse as
-  // ambiguous in the guard (docs/adr/2026-12-16-merge-queue-readiness.md).
-  const identity = (result) => `${result.producer}\u0000${result.name}`;
-  const direct = new Set(results.filter((_, index) => !queued[index]).map(identity));
-  const settled = results.filter((result, index) => !(queued[index] && direct.has(identity(result))));
-
   const statuses = await api(`/commits/${sha}/status`, { per_page: PER_PAGE });
   if (statuses.status !== 200) {
     return { ok: false, reason: `Could not read commit statuses (HTTP ${statuses.status}).`, results: [] };
   }
   for (const status of statuses.body.statuses ?? []) {
-    settled.push({
+    results.push({
       producer: "commit-status",
       name: status.context,
       // A status has no queued/in-progress distinction; `pending` is its
@@ -162,5 +166,5 @@ export async function readCheckResults(api, sha) {
     });
   }
 
-  return { ok: true, reason: "", results: settled };
+  return { ok: true, reason: "", results };
 }
