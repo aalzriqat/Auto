@@ -45,10 +45,6 @@ describe("classifyPaths", () => {
     ]);
     expect(c.gate).toEqual(["AGENTS.md", ".github/workflows/deploy-production.yml"]);
   });
-  test("code that decides what a required check runs is gate code (scripts/ci)", () => {
-    const c = classifyPaths(["scripts/ci/gitleaksScanRange.mjs", "scripts/ci/selectUnitTests.mjs", "scripts/ci/restampReusedCoverage.mjs", "scripts/cinema.ts"]);
-    expect(c.gate).toEqual(["scripts/ci/gitleaksScanRange.mjs", "scripts/ci/selectUnitTests.mjs", "scripts/ci/restampReusedCoverage.mjs"]);
-  });
   test("every backend source file is sensitive by default, generated and non-source files are not", () => {
     const c = classifyPaths([
       "convex/claims.ts", "convex/customers.ts", "convex/branches.ts", "convex/dealerProductDeferrals.ts",

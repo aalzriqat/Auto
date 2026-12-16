@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { check } from "./checkPrSkillEvidence.mjs";
+import { classifyPaths } from "./policy.mjs";
 import { refresh } from "./refreshPrSkillEvidence.mjs";
 import { fillSigned, SEAT2_REVIEW_URL, SEAT2_UUID, SHA40 } from "./skillEvidenceFixtures";
 
@@ -85,5 +86,12 @@ describe("signed-report links across the repository transfer", () => {
     const result = await check({ REPO: repo, PR_NUMBER: "7", GH_TOKEN: "fixture" },
       fetchFor(repo, url("aalzriqat"), "https://github.com/aalzriqat/Auto/pull/7#issuecomment-999"), new Map());
     expect(result.exitCode).toBe(1);
+  });
+});
+
+describe("gate classification of the scripts that decide what a required check runs (SCRUM-753)", () => {
+  test("scripts/ci is gate code", () => {
+    const c = classifyPaths(["scripts/ci/gitleaksScanRange.mjs", "scripts/ci/selectUnitTests.mjs", "scripts/ci/restampReusedCoverage.mjs", "scripts/cinema.ts"]);
+    expect(c.gate).toEqual(["scripts/ci/gitleaksScanRange.mjs", "scripts/ci/selectUnitTests.mjs", "scripts/ci/restampReusedCoverage.mjs"]);
   });
 });

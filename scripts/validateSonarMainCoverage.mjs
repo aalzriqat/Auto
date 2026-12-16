@@ -24,6 +24,7 @@ import crypto from "node:crypto";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { assertRunRepository, assertRunningRepository, resolveExpectedRepo, sameRepository } from "./repoIdentity.mjs";
 
 const require = createRequire(import.meta.url);
 const { validateLcovSources } = require("./validateLcovSources.cjs");
@@ -144,10 +145,7 @@ function assertRunWorkflow(run, { expectedWorkflowId, expectedWorkflowName, expe
 }
 
 function assertRunOrigin(run, { repo, expectedEvent }) {
-  failIf(
-    !sameRepository(run.head_repository?.full_name, repo),
-    `Refusing producer run: repository '${run.head_repository?.full_name}' does not match expected '${repo}'.`
-  );
+  assertRunRepository(run.head_repository?.full_name, repo);
   failIf(run.head_branch !== "main", `Refusing producer run: branch must be 'main', got '${run.head_branch}'.`);
   failIf(
     Boolean(expectedEvent) && run.event !== expectedEvent,
@@ -360,9 +358,7 @@ export async function verifyProducerRun({
   fetchImpl = fetch,
 }) {
   failIf(!token || !repo || !runId || !expectedSha, "verifyProducerRun requires token, repo, runId, and expectedSha.");
-  // SCRUM-753: the running repository must be canonical and the argument must be it; an unset GITHUB_REPOSITORY refuses.
-  const running = resolveExpectedRepo(undefined);
-  failIf(!sameRepository(running, repo), `Refusing producer run: repository argument '${repo}' does not match the running repository '${running}'.`);
+  assertRunningRepository(repo); // SCRUM-753: canonical and equal to GITHUB_REPOSITORY
   const repositoryPath = repo.split("/").map(encodeURIComponent).join("/");
   const headers = {
     authorization: `Bearer ${token}`,
@@ -423,33 +419,6 @@ export async function verifyProducerRun({
 // Coverage artifact admission (files on disk)
 // ---------------------------------------------------------------------------
 
-/**
- * SCRUM-753: the repository is renamed by the transfer to the GitHub organization, so the pin accepts exactly the
- * current and the future canonical names. GitHub treats owner and repository names case-insensitively, so the
- * comparison is too. A fork or any third repository is refused.
- */
-export const CANONICAL_REPOSITORIES = Object.freeze(["aalzriqat/Auto", "AutoflowDealer/Auto"]);
-
-function sameRepository(a, b) {
-  return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
-}
-
-/**
- * The repository this run belongs to: the explicit option, else GITHUB_REPOSITORY (set by GitHub Actions; documented in
- * the default environment variables). It must be one of the canonical names; with neither set the validator refuses.
- */
-function resolveExpectedRepo(explicitRepo) {
-  const candidate = explicitRepo ?? process.env.GITHUB_REPOSITORY;
-  failIf(
-    typeof candidate !== "string" || candidate.trim() === "",
-    "Refusing coverage validation: no expected repository (GITHUB_REPOSITORY is not set and no expectedRepo was given)."
-  );
-  failIf(
-    !CANONICAL_REPOSITORIES.some((name) => sameRepository(name, candidate)),
-    `Refusing coverage validation: repository '${candidate}' is not a canonical AutoFlow repository.`
-  );
-  return candidate;
-}
 /** Checks the trusted producer context and returns its numeric identities. */
 function assertProducerContext(producerContext, normalizedExpectedSha, expectedRepo) {
   failIf(
