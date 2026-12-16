@@ -129,7 +129,7 @@ export default function GeneralSettingsPage() {
       });
       toast.success(t("GeneralSettingsSaved"));
     } catch (error) {
-      toast.error(getLocalizedErrorMessage(error, t as (key: string) => string));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -145,7 +145,7 @@ export default function GeneralSettingsPage() {
       await upsert({ orgId: activeOrgId, enabledPaymentTypes });
       toast.success(t("PaymentTypesSaved"));
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -165,7 +165,7 @@ export default function GeneralSettingsPage() {
       });
       toast.success(t("ApprovalSettingsSaved"));
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -178,7 +178,7 @@ export default function GeneralSettingsPage() {
       await upsert({ orgId: activeOrgId, primaryColor });
       toast.success(t("AppearanceSaved"));
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -200,7 +200,7 @@ export default function GeneralSettingsPage() {
       await upsert({ orgId: activeOrgId, logoStorageId: storageId });
       toast.success(t("LogoUploadedSuccess"));
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsUploadingLogo(false);
     }
