@@ -250,7 +250,7 @@ const CE = "CE_task-1";
 const ANALYSIS = "AN_new-2";
 
 const reportTaskTxt = (id: string) =>
-  `organization=aalzriqat\nprojectKey=aalzriqat_Auto\nserverUrl=https://sonarcloud.io\nceTaskId=${id}\nceTaskUrl=https://sonarcloud.io/api/ce/task?id=${id}\n`;
+  `organization=autoflowdealer\nprojectKey=AutoflowDealer_Auto\nserverUrl=https://sonarcloud.io\nceTaskId=${id}\nceTaskUrl=https://sonarcloud.io/api/ce/task?id=${id}\n`;
 
 function reportRun(o: {
   ce?: unknown[];
@@ -265,7 +265,7 @@ function reportRun(o: {
     { match: "/ce/task", seq: o.ce ?? [{ task: { status: "SUCCESS", analysisId: ANALYSIS } }] },
     { match: `qualitygates/project_status?analysisId=${ANALYSIS}`, body: { projectStatus: { status: o.newGate ?? "OK" } } },
     // The gate of the latest PROCESSED analysis for the PR: a prior, stale OK.
-    { match: `qualitygates/project_status?projectKey=aalzriqat_Auto&pullRequest=${PR}`, body: { projectStatus: { status: o.priorGate ?? "OK" } } },
+    { match: `qualitygates/project_status?projectKey=AutoflowDealer_Auto&pullRequest=${PR}`, body: { projectStatus: { status: o.priorGate ?? "OK" } } },
     { match: "issues/search", body: { total: 0, issues: [] } },
     { match: `/issues/${PR}/comments`, body: [] },
     { method: "POST", match: `/issues/${PR}/comments`, body: {} },
@@ -277,7 +277,7 @@ function reportRun(o: {
       REPOSITORY: "org/repo",
       PR_NUMBER: PR,
       HEAD_SHA: HEAD,
-      PROJECT_KEY: "aalzriqat_Auto",
+      PROJECT_KEY: "AutoflowDealer_Auto",
       COMMENT_MARKER: "<!-- autoflow-sonar-pr-report -->",
       TESTED_SHA: TESTED,
     },
@@ -346,7 +346,7 @@ describe.skipIf(!bash)("sonar-pr-report.yml `report` step behaviour", () => {
 
   it.each([
     ["absent report-task.txt", null],
-    ["file without ceTaskId", "organization=aalzriqat\nprojectKey=aalzriqat_Auto\n"],
+    ["file without ceTaskId", "organization=autoflowdealer\nprojectKey=AutoflowDealer_Auto\n"],
     ["empty ceTaskId", "ceTaskId=\n"],
     ["malformed ceTaskId", "ceTaskId=abc def;rm -rf\n"],
     ["ambiguous duplicate ceTaskId", "ceTaskId=one\nceTaskId=two\n"],
