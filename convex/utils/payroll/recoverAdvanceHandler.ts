@@ -4,6 +4,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { requireOwnedRow, requireTenantAuth } from "../tenancy";
 import { PERMISSIONS } from "../permissions";
 import { assertFiniteNumber, toMinorUnits } from "../money";
+import { assertValidAccountingDate } from "../accountingDate";
 import { normalizePaymentMethod, type PaymentMethod } from "../paymentMethods";
 import { runWithIdempotency } from "../idempotency";
 import { AppErrorCode, throwAppError } from "../errors";
@@ -18,6 +19,7 @@ export async function recoverAdvanceHandler(
   args: {
     orgId: Id<"organizations">;
     advanceId: Id<"employeeAdvances">;
+    date?: number;
     method?: PaymentMethod;
     bankAccountId?: Id<"bankAccounts">;
     amount?: number;
@@ -27,6 +29,14 @@ export async function recoverAdvanceHandler(
   try {
     const authCtx = await requireTenantAuth(ctx, args.orgId, [PERMISSIONS.MANAGE_PAYROLL]);
     const { user } = authCtx;
+    const now = Date.now();
+    if (args.date !== undefined) {
+      assertValidAccountingDate(args.date, "Repayment date");
+      if (args.date > now) {
+        throw new ConvexError("Repayment date cannot be in the future.");
+      }
+    }
+    const recoveryDate = args.date ?? now;
     const advance = await requireOwnedRow(ctx, args.orgId, "employeeAdvances", args.advanceId, "Advance not found.");
     if (advance.isDeleted) {
       throw new ConvexError("Advance not found.");
@@ -34,9 +44,15 @@ export async function recoverAdvanceHandler(
     // Separation of duties: a non-owner payroll admin must not clear the record
     // of their OWN debt — an independent actor has to record the repayment.
     assertNotSelfBeneficiary(authCtx, advance.userId, "record repayment of your own advance");
+    // A repayment cannot be dated before the advance it repays: the GL would
+    // credit Employee Advances on a date when nothing had been debited yet.
+    // Checked only for an explicit date, so the no-date path stays unchanged.
+    if (args.date !== undefined && args.date < advance.date) {
+      throw new ConvexError("A repayment cannot be dated before its advance. Nothing has changed.");
+    }
     const openingBasis = await openingAdvanceBasis(ctx, args.orgId, args.advanceId);
     if (openingBasis.kind === "INVALID") throw new ConvexError(openingBasis.reason);
-    if (openingBasis.kind === "OPENING" && !(Date.now() >= openingBasis.basisDate)) {
+    if (openingBasis.kind === "OPENING" && !(recoveryDate >= openingBasis.basisDate)) {
       throw new ConvexError("An advance repayment cannot precede its posted opening date. Nothing has changed.");
     }
 
@@ -141,6 +157,7 @@ export async function recoverAdvanceHandler(
           recoverMinor: requestedMinor,
           method,
           ...(args.bankAccountId ? { bankAccountId: args.bankAccountId } : {}),
+          ...(args.date !== undefined ? { date: args.date } : {}),
         }),
       },
       async () => {
@@ -184,13 +201,11 @@ export async function recoverAdvanceHandler(
           throwAppError(AppErrorCode.PAYROLL_BANK_NOT_APPLICABLE, "A cash or held-cheque repayment cannot name a bank account.");
         }
 
-        const now = Date.now();
-
         // Don't credit Employee Advances before the issuance that debited it has
         // actually posted — otherwise the asset goes negative (issuance queued in
         // a closed period, recovery posts now). Only enforced when the recovery
         // would post now; if it too would queue, it drains after the issuance.
-        if (openingBasis.kind === "ORDINARY" && await isPostableNow(ctx, args.orgId, now)) {
+        if (openingBasis.kind === "ORDINARY" && await isPostableNow(ctx, args.orgId, recoveryDate)) {
           await assertAdvanceIssuancePosted(ctx, args.orgId, args.advanceId);
         }
 
@@ -212,7 +227,7 @@ export async function recoverAdvanceHandler(
           method,
           bankAccountId: args.bankAccountId,
           source: "DIRECT",
-          recoveredAt: now,
+          recoveredAt: recoveryDate,
           recoveredBy: user._id,
           idempotencyKey: args.idempotencyKey,
         });
@@ -228,7 +243,7 @@ export async function recoverAdvanceHandler(
           paymentMethod: method,
           bankAccountId: args.bankAccountId,
           actorId: user._id,
-          occurredAt: now,
+          occurredAt: recoveryDate,
         });
 
         return recoveryId;
