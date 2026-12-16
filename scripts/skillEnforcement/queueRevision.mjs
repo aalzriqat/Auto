@@ -35,17 +35,17 @@ export function groupBuiltFromPrHead({ baseSha, prHeadSha, groupHeadSha, repo = 
   }
 }
 
-export function main(env = process.env, append = appendFileSync) {
+export function main(env = process.env, append = appendFileSync, git = defaultGit("."), err = console.error) {
   let prHeadSha;
   try {
-    prHeadSha = defaultGit(".")(["rev-parse", "--verify", `${env.PR_HEAD_REF ?? "refs/autoflow/pr-head"}^{commit}`]);
+    prHeadSha = git(["rev-parse", "--verify", `${env.PR_HEAD_REF ?? "refs/autoflow/pr-head"}^{commit}`]);
   } catch {
-    console.error("::error::The PR head was not fetched; refusing to pass.");
+    err("::error::The PR head was not fetched; refusing to pass.");
     return 1;
   }
-  const result = groupBuiltFromPrHead({ baseSha: env.BASE_SHA, prHeadSha, groupHeadSha: env.HEAD_SHA });
+  const result = groupBuiltFromPrHead({ baseSha: env.BASE_SHA, prHeadSha, groupHeadSha: env.HEAD_SHA, git });
   if (!result.ok) {
-    console.error(`::error::${result.reason}`);
+    err(`::error::${result.reason}`);
     return 1;
   }
   // The judge must read exactly this head (EXPECTED_HEAD_SHA in checkPrSkillEvidence.mjs).

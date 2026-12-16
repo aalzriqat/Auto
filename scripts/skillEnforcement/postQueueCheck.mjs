@@ -23,8 +23,29 @@ export async function postQueueCheck({ repo, token, headSha, name, conclusion, s
   return response.status === 201 ? { ok: true } : { ok: false, reason: `The Checks API refused the check run (HTTP ${response.status}).` };
 }
 
+/**
+ * Reads the check-run inputs from the environment, posts it, and returns the process exit code.
+ * @param {Record<string, string | undefined>} [env]
+ * @param {typeof postQueueCheck} [post]
+ * @param {(line: string) => void} [err]
+ * @returns {Promise<number>}
+ */
+export async function runCli(env = process.env, post = postQueueCheck, err = console.error) {
+  try {
+    const result = await post({
+      repo: env.REPO, token: env.GH_TOKEN, headSha: env.HEAD_SHA, name: env.CHECK_NAME, conclusion: env.CONCLUSION, summary: env.SUMMARY,
+    });
+    if (result.ok) {
+      return 0;
+    }
+    err(`::error::${result.reason}`);
+    return 1;
+  } catch (error) {
+    err(`::error::Posting the check run crashed: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const env = process.env;
-  postQueueCheck({ repo: env.REPO, token: env.GH_TOKEN, headSha: env.HEAD_SHA, name: env.CHECK_NAME, conclusion: env.CONCLUSION, summary: env.SUMMARY })
-    .then((r) => { if (!r.ok) console.error(`::error::${r.reason}`); process.exitCode = r.ok ? 0 : 1; });
+  process.exitCode = await runCli();
 }

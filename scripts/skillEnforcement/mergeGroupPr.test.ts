@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { main, parseQueueBranch } from "./mergeGroupPr.mjs";
+import { apiParent, main, parseQueueBranch, runCli } from "./mergeGroupPr.mjs";
 
 // A real merge-queue pair, recorded 2026-12 from github/docs (workflow runs with event merge_group, and the group
 // head commit's first parent): the sha at the end of the branch name is the group's BASE sha (the parent of the
@@ -64,5 +64,46 @@ describe("main (env HEAD_BRANCH, HEAD_SHA, REPO, GH_TOKEN, GITHUB_ENV)", () => {
   test("refuses a malformed branch or head sha", async () => {
     expect(await run({ HEAD_BRANCH: "main" }).done).toBe(1);
     expect(await run({ HEAD_SHA: "abc" }).done).toBe(1);
+  });
+});
+
+describe("apiParent (first parent of a commit through the REST API)", () => {
+  const env = { REPO: "o/r", GH_TOKEN: "t" };
+  const reply = (status: number, body: unknown) => (async () => ({ status, json: async () => body })) as unknown as typeof fetch;
+
+  test("returns the first parent sha of a 200 response", async () => {
+    expect(await apiParent(env, REAL_HEAD, reply(200, { parents: [{ sha: REAL_BASE }] }))).toBe(REAL_BASE);
+  });
+
+  test("asks the commits endpoint with the token", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const spy = (async (url: string, init: { headers: Record<string, string> }) => {
+      calls.push({ url, headers: init.headers });
+      return { status: 200, json: async () => ({ parents: [] }) };
+    }) as unknown as typeof fetch;
+    await apiParent(env, REAL_HEAD, spy);
+    expect(calls[0].url).toBe(`https://api.github.com/repos/o/r/commits/${REAL_HEAD}`);
+    expect(calls[0].headers.authorization).toBe("Bearer t");
+  });
+
+  test("a non-200 response, a commit without parents, and a thrown fetch all read as unknown", async () => {
+    expect(await apiParent(env, REAL_HEAD, reply(404, {}))).toBeUndefined();
+    expect(await apiParent(env, REAL_HEAD, reply(200, { parents: [] }))).toBeUndefined();
+    expect(await apiParent(env, REAL_HEAD, (async () => { throw new Error("network"); }) as unknown as typeof fetch)).toBeUndefined();
+  });
+});
+
+describe("runCli (the entry point never leaves a rejected promise)", () => {
+  test("passes the exit code of main through", async () => {
+    expect(await runCli(async () => 0, () => undefined)).toBe(0);
+    expect(await runCli(async () => 1, () => undefined)).toBe(1);
+  });
+
+  test("a crash is reported as an error annotation and exits 1", async () => {
+    const err: string[] = [];
+    expect(await runCli(async () => { throw new Error("boom"); }, (line: string) => err.push(line))).toBe(1);
+    expect(err).toEqual(["::error::Merge-group check crashed: boom"]);
+    expect(await runCli(async () => { throw "plain"; }, (line: string) => err.push(line))).toBe(1);
+    expect(err[1]).toBe("::error::Merge-group check crashed: plain");
   });
 });

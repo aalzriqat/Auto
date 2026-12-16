@@ -146,3 +146,10 @@ describe("the Sonar project comes from the trusted properties file", () => {
     expect(offenders).toEqual([]);
   });
 });
+describe("the Sonar queue poll refuses a status it does not know", () => {
+  test("the case over the task status keeps polling on in-flight states and fails loudly on anything else", () => {
+    const text = read(".github/workflows/sonar-merge-queue.yml").replace(/\r\n/g, "\n");
+    expect(text).toContain('PENDING | IN_PROGRESS | "") ;;');
+    expect(text).toMatch(/\*\) echo "::error::Sonar analysis task \$ce_task_id reported an unexpected status\."; exit 1 ;;/);
+  });
+});

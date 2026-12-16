@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { groupBuiltFromPrHead } from "./queueRevision.mjs";
+import { groupBuiltFromPrHead, main } from "./queueRevision.mjs";
 
 let repo = "";
 const git = (...args: string[]) =>
@@ -71,5 +71,37 @@ describe("groupBuiltFromPrHead", () => {
   test("a head that conflicts with the base, or an unknown object, is refused", () => {
     expect(run("0".repeat(40)).ok).toBe(false);
     expect(run("not-a-sha").ok).toBe(false);
+  });
+});
+
+describe("main (env BASE_SHA, HEAD_SHA, PR_HEAD_REF, GITHUB_ENV)", () => {
+  const exec = (args: string[]) => git(...args);
+  const call = (over: Record<string, string | undefined>) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = main(
+      { BASE_SHA: base, HEAD_SHA: groupHead, PR_HEAD_REF: "pr-amend", GITHUB_ENV: "env", ...over },
+      (_file: string, text: string) => out.push(text), exec, (line: string) => err.push(line),
+    );
+    return { code, out, err };
+  };
+
+  test("a head that built the group exports PROVEN_PR_HEAD", () => {
+    const r = call({ PR_HEAD_REF: "pr-amend" });
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual([`PROVEN_PR_HEAD=${sameTreeHead}\n`]);
+  });
+
+  test("a PR head that moved after enqueue exits 1 with an annotation and exports nothing", () => {
+    const r = call({ PR_HEAD_REF: "pr" });
+    expect(r.code).toBe(1);
+    expect(r.out).toEqual([]);
+    expect(r.err[0]).toMatch(/^::error::.*not the revision/);
+  });
+
+  test("an unfetched PR head ref exits 1", () => {
+    const r = call({ PR_HEAD_REF: "refs/autoflow/missing" });
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual(["::error::The PR head was not fetched; refusing to pass."]);
   });
 });

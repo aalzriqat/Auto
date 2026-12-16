@@ -466,6 +466,24 @@ async function getPages(fetchImpl, token, path, repo) {
   throw new Error(`${path} has more than 3000 entries; the check cannot read them all`);
 }
 
+/**
+ * Merge queue: PR files/commits follow the live branch (A -> B -> A), so read both from the immutable proven SHA.
+ * Returns undefined when the inventory is missing, malformed, 300 or more files, or the commit list is incomplete.
+ */
+async function readProvenInventory(read, pr, expectedHead) {
+  const range = await compare(read, pr.base.sha, expectedHead);
+  const commits = [...range.commits];
+  for (let page = 2; commits.length < range.total_commits && page <= 3; page++) {
+    commits.push(...(await compare(read, pr.base.sha, expectedHead, page)).commits);
+  }
+  let fileRows;
+  try {
+    fileRows = completeFiles(range.files);
+  } catch {
+    return undefined;
+  }
+  return commits.length === range.total_commits ? { fileRows, commits } : undefined;
+}
 /** Returns {exitCode, lines}. All I/O goes through the injected fetch. */
 export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" }, fetchImpl = fetch, scopes = GEMINI_NON_FINANCIAL_SCOPES, now = () => new Date()) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(REPO ?? "") || !/^\d+$/.test(PR_NUMBER ?? "") || !positiveInteger(PR_NUMBER) || !GH_TOKEN) {
@@ -482,22 +500,15 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" 
   let fileRows;
   let commits;
   if (EXPECTED_HEAD_SHA) {
-    // Merge queue: PR files/commits follow the live branch (A -> B -> A), so read both from the immutable proven SHA.
-    const range = await compare(read, pr.base.sha, EXPECTED_HEAD_SHA);
-    commits = [...range.commits];
-    for (let page = 2; commits.length < range.total_commits && page <= 3; page++) {
-      commits.push(...(await compare(read, pr.base.sha, EXPECTED_HEAD_SHA, page)).commits);
-    }
-    // A missing or malformed files field is never an empty inventory; completeFiles also refuses 300 or more.
-    fileRows = (() => { try { return completeFiles(range.files); } catch { return undefined; } })();
-    if (!fileRows || commits.length !== range.total_commits) {
+    const inventory = await readProvenInventory(read, pr, EXPECTED_HEAD_SHA);
+    if (!inventory) {
       return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: complete PR file inventory is unavailable."] };
     }
-    pr = { ...pr, changed_files: fileRows.length, commits: range.total_commits };
+    ({ fileRows, commits } = inventory);
+    pr = { ...pr, changed_files: fileRows.length, commits: commits.length };
   } else {
     fileRows = await getPages(fetchImpl, GH_TOKEN, `${base}/files`, REPO);
-  }
-  const names = new Set(fileRows.map((row) => row?.filename));
+  }  const names = new Set(fileRows.map((row) => row?.filename));
   if (fileRows.length !== pr.changed_files || names.size !== fileRows.length ||
       fileRows.some((row) => typeof row?.filename !== "string" || !row.filename ||
         (row.status === "renamed" && (typeof row.previous_filename !== "string" || !row.previous_filename)))) {
@@ -541,13 +552,9 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" 
   });
   // Merge queue only: the inventory above was read over several calls. Re-read the live head after all of them and
   // refuse unless it is still the revision proven to have built the group.
-  if (EXPECTED_HEAD_SHA) {
-    const live = await getJson(fetchImpl, GH_TOKEN, base, REPO);
-    if (live.head?.sha !== EXPECTED_HEAD_SHA) {
-      return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: PR head moved while it was being verified; it is no longer the revision proven to have built this merge group."] };
-    }
-  }
-  if (!result.required) {
+  if (EXPECTED_HEAD_SHA && (await getJson(fetchImpl, GH_TOKEN, base, REPO)).head?.sha !== EXPECTED_HEAD_SHA) {
+    return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: PR head moved while it was being verified; it is no longer the revision proven to have built this merge group."] };
+  }  if (!result.required) {
     return { exitCode: 0, headSha: pr.head.sha, lines: ["skill-evidence: no money, permission or gate paths touched; not required."] };
   }
   if (result.ok && verifiedReports.size > 0) {

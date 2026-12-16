@@ -130,6 +130,8 @@ jobs:
               case "$(jq -r '.task.status // empty' <<<"$ce_json")" in
                 SUCCESS) analysis_id="$(jq -r '.task.analysisId // empty' <<<"$ce_json")"; break ;;
                 FAILED | CANCELED) echo "::error::Sonar analysis task $ce_task_id did not succeed."; exit 1 ;;
+                PENDING | IN_PROGRESS | "") ;;
+                *) echo "::error::Sonar analysis task $ce_task_id reported an unexpected status."; exit 1 ;;
               esac
             fi
             [ "$attempt" -lt 60 ] || { echo "::error::Sonar analysis task $ce_task_id did not finish in time."; exit 1; }

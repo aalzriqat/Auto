@@ -145,27 +145,37 @@ async function verifyReleaseCheckOrigin(api, sha, check) {
  * job in this default-branch repository_dispatch workflow; a matching name
  * and GitHub Actions app slug alone are forgeable.
  */
-export async function readCheckResults(api, sha) {
-  const results = [];
+/** Latest and all-attempt check runs plus the merge-queue suite ids, or the first read failure. */
+async function readRunSources(api, sha) {
+  const latest = await readCheckRuns(api, sha, "latest");
+  if (!latest.ok) return { ok: false, reason: latest.reason };
+  const all = await readCheckRuns(api, sha, "all");
+  if (!all.ok) return { ok: false, reason: all.reason };
+  const queueSuites = await readQueueSuiteIds(api, sha);
+  if (!queueSuites.ok) return { ok: false, reason: queueSuites.reason };
   // Preserve the established "rerun failed jobs" policy for ordinary checks.
   // The new release verdict has a stronger rule: every same-SHA attempt counts.
-  const latest = await readCheckRuns(api, sha, "latest");
-  if (!latest.ok) return { ok: false, reason: latest.reason, results: [] };
-  const all = await readCheckRuns(api, sha, "all");
-  if (!all.ok) return { ok: false, reason: all.reason, results: [] };
-  const queueSuites = await readQueueSuiteIds(api, sha);
-  if (!queueSuites.ok) return { ok: false, reason: queueSuites.reason, results: [] };
   const runs = [
     ...latest.runs.filter((run) => run.name !== RELEASE_CHECK),
     ...all.runs.filter((run) => run.name === RELEASE_CHECK),
   ];
+  return { ok: true, runs, queueIds: queueSuites.ids };
+}
+
+/** Whether a run is left out of the results: a merge-queue suite, or a Sonar run that is not a main-branch analysis. */
+function isIgnoredRun(run, queueIds) {
+  return queueIds.has(run.check_suite?.id) || (isSonarRun(run) && !isMainBranchAnalysis(run));
+}
+
+/** Result rows for the runs that count, or the first release-check origin error. */
+async function runResults(api, sha, runs, queueIds) {
+  const results = [];
   for (const run of runs) {
     if (run.name === RELEASE_CHECK) {
       const originError = await verifyReleaseCheckOrigin(api, sha, run);
-      if (originError) return { ok: false, reason: originError, results: [] };
+      if (originError) return { reason: originError };
     }
-    if (queueSuites.ids.has(run.check_suite?.id)) continue;
-    if (isSonarRun(run) && !isMainBranchAnalysis(run)) continue;
+    if (isIgnoredRun(run, queueIds)) continue;
     results.push({
       producer: run.app?.slug ?? "unknown",
       name: run.name,
@@ -173,20 +183,27 @@ export async function readCheckResults(api, sha) {
       conclusion: run.conclusion ?? null,
     });
   }
+  return { results };
+}
+
+/** Commit-status rows; a status has no queued/in-progress distinction, so `pending` is carried through as the conclusion. */
+function statusResults(statuses) {
+  return (statuses ?? []).map((status) => ({
+    producer: "commit-status",
+    name: status.context,
+    status: "completed",
+    conclusion: status.state === "success" ? "success" : status.state,
+  }));
+}
+
+export async function readCheckResults(api, sha) {
+  const sources = await readRunSources(api, sha);
+  if (!sources.ok) return { ok: false, reason: sources.reason, results: [] };
+  const fromRuns = await runResults(api, sha, sources.runs, sources.queueIds);
+  if (fromRuns.reason) return { ok: false, reason: fromRuns.reason, results: [] };
   const statuses = await api(`/commits/${sha}/status`, { per_page: PER_PAGE });
   if (statuses.status !== 200) {
     return { ok: false, reason: `Could not read commit statuses (HTTP ${statuses.status}).`, results: [] };
   }
-  for (const status of statuses.body.statuses ?? []) {
-    results.push({
-      producer: "commit-status",
-      name: status.context,
-      // A status has no queued/in-progress distinction; `pending` is its
-      // in-flight state and is carried through as the conclusion.
-      status: "completed",
-      conclusion: status.state === "success" ? "success" : status.state,
-    });
-  }
-
-  return { ok: true, reason: "", results };
+  return { ok: true, reason: "", results: [...fromRuns.results, ...statusResults(statuses.body.statuses)] };
 }

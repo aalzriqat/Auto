@@ -13,7 +13,7 @@
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const QUEUE_BRANCH = /^(?:refs\/heads\/)?gh-readonly-queue\/main\/pr-([1-9][0-9]{0,8})-([0-9a-f]{40})$/;
+const QUEUE_BRANCH = /^(?:refs\/heads\/)?gh-readonly-queue\/main\/pr-([1-9]\d{0,8})-([0-9a-f]{40})$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
 /** @param {unknown} branch @returns {{ number: number, baseSha: string } | undefined} */
@@ -23,7 +23,7 @@ export function parseQueueBranch(branch) {
 }
 
 /** First parent of a commit through the REST API, or undefined when unreadable. */
-async function apiParent(env, sha, fetchImpl = fetch) {
+export async function apiParent(env, sha, fetchImpl = fetch) {
   try {
     const response = await fetchImpl(`https://api.github.com/repos/${env.REPO}/commits/${sha}`, {
       headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
@@ -55,4 +55,16 @@ export async function main(env = process.env, parentOf = (sha) => apiParent(env,
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main().then((code) => { process.exitCode = code; });
+/** Runs main and turns any unexpected rejection into a failing exit code instead of an unhandled promise. */
+export async function runCli(run = main, err = console.error) {
+  try {
+    return await run();
+  } catch (error) {
+    err(`::error::Merge-group check crashed: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = await runCli();
+}
