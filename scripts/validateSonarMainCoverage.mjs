@@ -145,7 +145,7 @@ function assertRunWorkflow(run, { expectedWorkflowId, expectedWorkflowName, expe
 
 function assertRunOrigin(run, { repo, expectedEvent }) {
   failIf(
-    run.head_repository?.full_name !== repo,
+    !sameRepository(run.head_repository?.full_name, repo),
     `Refusing producer run: repository '${run.head_repository?.full_name}' does not match expected '${repo}'.`
   );
   failIf(run.head_branch !== "main", `Refusing producer run: branch must be 'main', got '${run.head_branch}'.`);
@@ -360,6 +360,9 @@ export async function verifyProducerRun({
   fetchImpl = fetch,
 }) {
   failIf(!token || !repo || !runId || !expectedSha, "verifyProducerRun requires token, repo, runId, and expectedSha.");
+  // SCRUM-753: the running repository must be canonical and the argument must be it; an unset GITHUB_REPOSITORY refuses.
+  const running = resolveExpectedRepo(undefined);
+  failIf(!sameRepository(running, repo), `Refusing producer run: repository argument '${repo}' does not match the running repository '${running}'.`);
   const repositoryPath = repo.split("/").map(encodeURIComponent).join("/");
   const headers = {
     authorization: `Bearer ${token}`,

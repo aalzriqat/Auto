@@ -22,14 +22,15 @@ jobs:
     # Reuses the exact same-commit coverage report produced by Tests across its parallel coverage slices (the matrix in test.yml) + mobile + shared.
     # Native trusted-controller pattern: admission runs from trusted code before candidate checkout.
     # Fails closed on missing, failed, cancelled, stale, truncated, fork, or unverified producer coverage.
+    # SCRUM-753: both entry paths run only in a canonical repository (a fork's own main push must not reach checkout or download).
     if: |
-      (github.event_name == 'workflow_run' &&
+      (github.repository == 'aalzriqat/Auto' || github.repository == 'AutoflowDealer/Auto') &&
+      ((github.event_name == 'workflow_run' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
        github.event.workflow_run.event == 'push') ||
       (github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/main' &&
-       (github.repository == 'aalzriqat/Auto' || github.repository == 'AutoflowDealer/Auto'))
+       github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     # Two scans fit: SCRUM-1046 measured 12.6-14.5 min per scan, plus checkout, artifact and install.
     timeout-minutes: 60

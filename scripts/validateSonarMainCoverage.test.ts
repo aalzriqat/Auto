@@ -2044,17 +2044,58 @@ describe("validateSonarMainCoverage repository pin (SCRUM-753 transfer)", () => 
 
 describe("workflow repository gates (SCRUM-753)", () => {
   const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
-  it("sonar-main dispatch gate names both canonical repositories and no other", () => {
+  const CANONICAL = ["AutoflowDealer/Auto", "aalzriqat/Auto"];
+  const sonarCondition = () => {
     const yml = read(".github/workflows/sonar-main.yml");
-    expect(yml).toContain("github.repository == 'aalzriqat/Auto'");
-    expect(yml).toContain("github.repository == 'AutoflowDealer/Auto'");
+    const start = yml.indexOf("if: |", yml.indexOf("name: scan"));
+    return yml.slice(start + "if: |".length, yml.indexOf("runs-on:", start)).replace(/\r/g, "");
+  };
+  it("sonar-main gates BOTH the automatic and the dispatch path on exactly the two canonical repositories", () => {
+    const condition = sonarCondition();
+    const literals = [...condition.matchAll(/github\.repository\s*==\s*'([^']*)'/g)].map((m) => m[1]).sort();
+    expect(literals).toEqual([...CANONICAL].sort());
+    // The repository group is the outermost conjunct, so it guards workflow_run as well as workflow_dispatch.
+    const flat = condition.replace(/\s+/g, "");
+    expect(flat.startsWith("(github.repository=='aalzriqat/Auto'||github.repository=='AutoflowDealer/Auto')&&(")).toBe(true);
+    expect(flat.endsWith(")")).toBe(true);
   });
-  it("explorer benchmark admission accepts both canonical repositories case-insensitively", () => {
+  it("explorer benchmark admission accepts exactly the two canonical repositories, case-insensitively", () => {
     const yml = read(".github/workflows/explorer-shard-benchmark.yml");
-    expect(yml).toContain('"${GITHUB_REPOSITORY,,}" == "aalzriqat/auto"');
-    expect(yml).toContain('"${GITHUB_REPOSITORY,,}" == "autoflowdealer/auto"');
+    const names = [...yml.matchAll(/"\$\{GITHUB_REPOSITORY,,\}" == "([^"]*)"/g)].map((m) => m[1]).sort();
+    expect(names).toEqual(["aalzriqat/auto", "autoflowdealer/auto"]);
+    expect(yml).not.toMatch(/"\$GITHUB_REPOSITORY" == "/);
   });
-  it("secret-scan passes the gitleaks license secret", () => {
-    expect(read(".github/workflows/test.yml")).toContain("GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}");
+});
+
+describe("producer admission repository handling (SCRUM-753 review)", () => {
+  const call = (repo: string, fetchImpl = createMockFetch()) =>
+    verifyProducerRun({ token: "dummy", repo, runId: 12345, expectedSha: VALID_SHA, fetchImpl });
+
+  it("fails closed when GITHUB_REPOSITORY is unset", async () => {
+    vi.stubEnv("GITHUB_REPOSITORY", "");
+    await expect(call("aalzriqat/Auto")).rejects.toThrow(/no expected repository/);
+  });
+
+  it("refuses a fork running its own main (fork named in both the environment and the arguments)", async () => {
+    vi.stubEnv("GITHUB_REPOSITORY", "fork-user/Auto");
+    await expect(call("fork-user/Auto", createMockFetch({ run: { head_repository: { full_name: "fork-user/Auto" } } })))
+      .rejects.toThrow(/canonical/);
+  });
+
+  it("refuses an argument that differs from the running repository", async () => {
+    vi.stubEnv("GITHUB_REPOSITORY", "AutoflowDealer/Auto");
+    await expect(call("aalzriqat/Auto")).rejects.toThrow(/does not match the running repository/);
+  });
+
+  it("compares the producer run's head repository case-insensitively", async () => {
+    vi.stubEnv("GITHUB_REPOSITORY", "AutoflowDealer/Auto");
+    const res = await call("AutoflowDealer/Auto", createMockFetch({ run: { head_repository: { full_name: "autoflowdealer/auto" } } }));
+    expect(res.runId).toBe(12345);
+  });
+
+  it("still refuses a producer run from another repository", async () => {
+    vi.stubEnv("GITHUB_REPOSITORY", "AutoflowDealer/Auto");
+    await expect(call("AutoflowDealer/Auto", createMockFetch({ run: { head_repository: { full_name: "aalzriqat/Auto" } } })))
+      .rejects.toThrow(/does not match expected/);
   });
 });

@@ -774,10 +774,59 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
 
-    - name: Secret scan
-      uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+    # SCRUM-753: the open-source gitleaks CLI (MIT) replaces the gitleaks GitHub Action, whose license key is required for
+    # organization-owned repositories. Version 8.24.3 is the action's own default (its src/index.js:
+    # `process.env.GITLEAKS_VERSION || "8.24.3"`). The tarball is checked against the sha256 published in the release's
+    # gitleaks_8.24.3_checksums.txt before it is extracted; nothing is printed except gitleaks' own redacted findings.
+    - name: Install gitleaks (pinned release, checksum verified)
       env:
-        GITHUB_TOKEN: ${{ github.token }}
-        # SCRUM-753: required once the repository is owned by an organization (README: "required for organizations, not
-        # required for user accounts"); for a user-owned repository the action ignores it, so an unset secret is harmless today.
-        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        GITLEAKS_VERSION: 8.24.3
+        GITLEAKS_SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/gitleaks.tar.gz"
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          --output "$archive" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict -
+        mkdir "$RUNNER_TEMP/gitleaks-bin"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+
+    # Scan range, as the action built it (src/gitleaks.js Scan: `--log-opts=--no-merges --first-parent <base>^..<head>`
+    # for push and pull_request, `--log-opts=-1` for a single commit, no --log-opts, i.e. all history, for
+    # workflow_dispatch and schedule). Here the range is the PR's own commits (base..head) or the pushed commits
+    # (before..after); a merge group scans base_sha..head_sha. The repository's own gitleaks config and ignore files are
+    # read from the source root by gitleaks itself, as they were by the action; no ignore entry is added here.
+    - name: Secret scan
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        PUSH_AFTER: ${{ github.sha }}
+        GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
+      run: |
+        set -euo pipefail
+        args=(detect --source . --redact -v --exit-code=2)
+        sha_re='^[0-9a-f]{40}$'
+        usable() { [[ "$1" =~ $sha_re && "$2" =~ $sha_re && "$1" != 0000000000000000000000000000000000000000 ]] \
+          && git cat-file -e "$1^{commit}" && git cat-file -e "$2^{commit}"; }
+        case "$EVENT_NAME" in
+          pull_request|merge_group)
+            if [ "$EVENT_NAME" = pull_request ]; then base="$PR_BASE"; head="$PR_HEAD"; else base="$GROUP_BASE"; head="$GROUP_HEAD"; fi
+            if ! usable "$base" "$head"; then
+              echo "::error::Cannot determine the commit range to scan for $EVENT_NAME; refusing to pass."
+              exit 1
+            fi
+            args+=("--log-opts=--no-merges --first-parent ${base}..${head}")
+            ;;
+          push)
+            # A new branch or a before commit that is not available scans all history instead of nothing.
+            if usable "$PUSH_BEFORE" "$PUSH_AFTER"; then
+              args+=("--log-opts=--no-merges --first-parent ${PUSH_BEFORE}..${PUSH_AFTER}")
+            fi
+            ;;
+          *) ;;
+        esac
+        "$RUNNER_TEMP/gitleaks-bin/gitleaks" "${args[@]}"

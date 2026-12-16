@@ -15,9 +15,9 @@ const report = [`Local Claude session: ${SEAT2_UUID}`, "Local Claude model: clau
   `Local Claude SHA: ${sha}`, "Local Claude verdict: CERTIFY", "Signed: Some reviewer"].join("\n");
 
 /** A PR in `repo` whose body links the Seat 2 report with `bodyUrl`; the API answers with the repo's own current URLs. */
-function fetchFor(repo: string, bodyUrl: string) {
+function fetchFor(repo: string, bodyUrl: string, htmlUrl?: string) {
   const body = fillSigned({ "Seat 2 model": "claude-fable-5-2" }).replace(SEAT2_REVIEW_URL, bodyUrl);
-  const comment = { html_url: `https://github.com/${repo}/pull/7#issuecomment-124`, issue_url: `https://api.github.com/repos/${repo}/issues/7`,
+  const comment = { html_url: htmlUrl ?? `https://github.com/${repo}/pull/7#issuecomment-124`, issue_url: `https://api.github.com/repos/${repo}/issues/7`,
     author_association: "OWNER", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", body: report };
   const pr = { state: "open", body, head: { sha }, base: { ref: "main", sha: "b".repeat(40) }, commits: 1, changed_files: files.length };
   return (async (input: string, init?: RequestInit) => {
@@ -52,6 +52,10 @@ describe("signed-report links across the repository transfer", () => {
     ["a lookalike owner", "AutoflowDealer/Auto", url("aalzriqat-evil")],
     ["a canonical owner from a fork", "fork-user/Auto", url("aalzriqat")],
     ["a canonical owner from a fork of the new name", "fork-user/Auto", url("AutoflowDealer")],
+    ["the new owner on a non-canonical repository name", "aalzriqat/Other", url("AutoflowDealer", "Other")],
+    ["the old owner on a non-canonical repository name", "AutoflowDealer/Other", url("aalzriqat", "Other")],
+    ["an upper-case path segment", "AutoflowDealer/Auto", url("aalzriqat", "Auto", "PULL/7")],
+    ["an upper-case path segment on the exact owner", "aalzriqat/Auto", url("AutoflowDealer", "Auto", "Pull/7")],
   ])("refuses %s", async (_label, repo, bodyUrl) => {
     expect((await run(repo, bodyUrl)).exitCode).toBe(1);
   });
@@ -66,5 +70,20 @@ describe("signed-report links across the repository transfer", () => {
     const repo = "AutoflowDealer/Auto";
     expect(await refresh({ REPO: repo, PR_NUMBER: "7", COMMENT_ID: "124", GH_TOKEN: "fixture" }, fetchFor(repo, url("someone-else")), new Map()))
       .toEqual({ refreshed: false });
+  });
+
+
+  test("refresh ignores an upper-case path segment and a non-canonical repository alias", async () => {
+    const send = (repo: string, bodyUrl: string) =>
+      refresh({ REPO: repo, PR_NUMBER: "7", COMMENT_ID: "124", GH_TOKEN: "fixture" }, fetchFor(repo, bodyUrl), new Map());
+    expect(await send("AutoflowDealer/Auto", url("aalzriqat", "Auto", "PULL/7"))).toEqual({ refreshed: false });
+    expect(await send("aalzriqat/Other", url("AutoflowDealer", "Other"))).toEqual({ refreshed: false });
+  });
+
+  test("refuses a comment whose own html_url is not the linked comment (the API answer must equal the link)", async () => {
+    const repo = "aalzriqat/Auto";
+    const result = await check({ REPO: repo, PR_NUMBER: "7", GH_TOKEN: "fixture" },
+      fetchFor(repo, url("aalzriqat"), "https://github.com/aalzriqat/Auto/pull/7#issuecomment-999"), new Map());
+    expect(result.exitCode).toBe(1);
   });
 });
