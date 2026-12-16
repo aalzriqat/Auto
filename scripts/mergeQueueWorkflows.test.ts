@@ -38,6 +38,8 @@ describe("workflows that produce required checks run on merge_group", () => {
     expect(text).toContain("name: Analyze (${{ matrix.language }})");
     expect(text).toMatch(/language: \[[^\]]*javascript-typescript[^\]]*\]/);
     expect(text).toMatch(/security-events: write/);
+    // the live default setup runs the security-extended suite; the replacement must not downgrade it
+    expect(text).toMatch(/uses: github\/codeql-action\/init@[0-9a-f]{40} # v3\n\s+with:\n\s+languages: \$\{\{ matrix\.language \}\}\n\s+build-mode: none\n\s+queries: security-extended\n/);
     expect(triggers(text)).toMatch(/\n {2}push:\n/);
     expect(triggers(text)).toMatch(/\n {2}pull_request:\n/);
   });
@@ -56,6 +58,11 @@ describe("the queue producers cannot be supplied by the candidate tree", () => {
     expect(text).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
     expect(text).toContain("ref: ${{ github.workflow_sha }}");
     expect(text).toMatch(/checks: write/);
+    expect(text).toContain("github.event.workflow_run.path == '.github/workflows/test.yml'");
+    // success needs the revision proof as well as the judge: a PR head that moved after enqueue posts failure
+    expect(text).toContain("node scripts/skillEnforcement/queueRevision.mjs");
+    expect(text).toMatch(/id: revision\n\s+continue-on-error: true/);
+    expect(text).toContain("steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success'");
     expect(text).toContain("node scripts/skillEnforcement/mergeGroupPr.mjs");
     expect(text).toContain("node scripts/skillEnforcement/checkPrSkillEvidence.mjs");
     expect(text).toMatch(/CHECK_NAME: skill-evidence\n/);
@@ -71,6 +78,7 @@ describe("the queue producers cannot be supplied by the candidate tree", () => {
     expect(triggers(text)).not.toMatch(/pull_request|merge_group|push:/);
     expect(text).toContain("github.event.workflow_run.event == 'merge_group'");
     expect(text).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(text).toContain("github.event.workflow_run.path == '.github/workflows/test.yml'");
     expect(text).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
     expect(text).toContain("ref: ${{ github.workflow_sha }}");
     expect(text).toContain("-Dsonar.pullrequest.key=${{ env.PR_NUMBER }}");

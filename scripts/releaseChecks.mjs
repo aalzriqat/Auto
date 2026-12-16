@@ -47,6 +47,23 @@ async function readCheckRuns(api, sha, filter) {
   throw new Error("Check-run pagination ended without a final page.");
 }
 
+const SONAR = { slug: "sonarqubecloud", name: "SonarCloud Code Analysis" };
+const isSonarRun = (run) => run.app?.slug === SONAR.slug && run.name === SONAR.name;
+
+/**
+ * Release evidence for Sonar is the trusted main-branch analysis. Live data (gh api on a main commit and on pull request
+ * heads): the main analysis has details_url `...&branch=main` on a suite whose head_branch is `main`; a pull request
+ * analysis has `...&pullRequest=<n>` on a suite of the PR branch, and external_id is empty on both. The merge queue adds a
+ * PR-style analysis of the queue commit, which must neither satisfy the release nor make two Sonar results ambiguous.
+ */
+function isMainBranchAnalysis(run, suiteBranch) {
+  try {
+    const url = new URL(run.details_url);
+    return suiteBranch === "main" && url.searchParams.get("branch") === "main" && !url.searchParams.has("pullRequest");
+  } catch {
+    return false;
+  }
+}
 /** Every page of a list endpoint, or a refusal. `pick` returns the page's items from the response body. */
 async function readAllPages(api, path, query, pick, what) {
   const items = [];
@@ -75,7 +92,7 @@ async function readQueueSuiteIds(api, sha) {
   const ids = new Set(suites.items
     .filter((suite) => typeof suite.head_branch === "string" && suite.head_branch.startsWith("gh-readonly-queue/") && mergeGroupSuites.has(suite.id))
     .map((suite) => suite.id));
-  return { ok: true, ids };
+  return { ok: true, ids, branches: new Map(suites.items.map((suite) => [suite.id, suite.head_branch])) };
 }
 
 async function verifyReleaseCheckOrigin(api, sha, check) {
@@ -144,6 +161,7 @@ export async function readCheckResults(api, sha) {
       if (originError) return { ok: false, reason: originError, results: [] };
     }
     if (queueSuites.ids.has(run.check_suite?.id)) continue;
+    if (isSonarRun(run) && !isMainBranchAnalysis(run, queueSuites.branches.get(run.check_suite?.id))) continue;
     results.push({
       producer: run.app?.slug ?? "unknown",
       name: run.name,

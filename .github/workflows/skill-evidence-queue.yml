@@ -22,6 +22,7 @@ jobs:
     name: judge-queued-pr
     if: >-
       github.event.workflow_run.event == 'merge_group' &&
+      github.event.workflow_run.path == '.github/workflows/test.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/main/pr-')
     runs-on: ubuntu-latest
@@ -49,6 +50,16 @@ jobs:
         id: queued
         run: node scripts/skillEnforcement/mergeGroupPr.mjs
 
+      - name: Fetch the group and the PR head
+        id: objects
+        continue-on-error: true
+        run: git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" "+refs/pull/${PR_NUMBER}/head:refs/autoflow/pr-head"
+
+      - name: Prove the PR head built this merge group
+        id: revision
+        continue-on-error: true
+        run: node scripts/skillEnforcement/queueRevision.mjs
+
       - name: Judge the queued PR's skill evidence
         id: judge
         continue-on-error: true
@@ -61,5 +72,5 @@ jobs:
         run: node scripts/skillEnforcement/postQueueCheck.mjs
         env:
           CHECK_NAME: skill-evidence
-          CONCLUSION: ${{ steps.queued.outcome == 'success' && steps.judge.outcome == 'success' && 'success' || 'failure' }}
-          SUMMARY: "Queued pull request ${{ env.PR_NUMBER }}: judge ${{ steps.judge.outcome }} (main's scripts). Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          CONCLUSION: ${{ steps.queued.outcome == 'success' && steps.revision.outcome == 'success' && steps.judge.outcome == 'success' && 'success' || 'failure' }}
+          SUMMARY: "Queued pull request ${{ env.PR_NUMBER }}: revision ${{ steps.revision.outcome }}, judge ${{ steps.judge.outcome }} (main's scripts). Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

@@ -14,9 +14,9 @@ const SHA = "a".repeat(40);
 const QUEUE = `gh-readonly-queue/main/pr-5-${"b".repeat(40)}`;
 const REQUIRED = [{ producer: "github-actions", name: "rehearsal" }];
 
-type Run = { id: number; suite: number; conclusion?: string; slug?: string };
+type Run = { id: number; suite: number; conclusion?: string; slug?: string; name?: string; url?: string };
 const asRun = (r: Run) => ({
-  id: r.id, name: "rehearsal", app: { slug: r.slug ?? "github-actions" }, status: "completed",
+  id: r.id, name: r.name ?? "rehearsal", app: { slug: r.slug ?? "github-actions" }, details_url: r.url, status: "completed",
   conclusion: r.conclusion ?? "success", check_suite: { id: r.suite },
 });
 
@@ -76,5 +76,48 @@ describe("merge_group results are never release evidence", () => {
   test("unreadable suite or run lists fail closed", async () => {
     expect((await readCheckResults(api([{ id: 1, suite: 10 }], { suiteStatus: 500 }), SHA)).ok).toBe(false);
     expect((await readCheckResults(api([{ id: 1, suite: 10 }], { runsStatus: 500 }), SHA)).ok).toBe(false);
+  });
+});
+
+// Live data (gh api, 2026-12-16): the main-branch analysis check run has details_url `...&branch=main` and a suite whose
+// head_branch is `main`; a pull request analysis has `...&pullRequest=<n>` and a suite on the PR branch. external_id is empty.
+describe("the release binds Sonar to the main-branch analysis", () => {
+  const SONAR = { name: "SonarCloud Code Analysis", slug: "sonarqubecloud" };
+  const MAIN_URL = "https://sonarcloud.io/dashboard?id=AutoflowDealer_Auto&branch=main";
+  const PR_URL = "https://sonarcloud.io/dashboard?id=AutoflowDealer_Auto&pullRequest=5";
+  const required = [{ producer: "sonarqubecloud", name: "SonarCloud Code Analysis" }];
+  const suites = [{ id: 10, head_branch: "main" }, { id: 40, head_branch: QUEUE }, { id: 50, head_branch: "main" }];
+  const judge = async (runs: Run[]) => {
+    const read = await readCheckResults(api(runs, { suites, mergeGroupRuns: [] }), SHA);
+    expect(read.ok).toBe(true);
+    return evaluateRequiredChecks({ required, results: read.results ?? [], waivers: [], now: NOW });
+  };
+
+  test("the main analysis alone satisfies the release", async () => {
+    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }])).ok).toBe(true);
+  });
+
+  test("a queue-only PR-style analysis does not satisfy the release", async () => {
+    const v = await judge([{ id: 2, suite: 40, ...SONAR, url: PR_URL }]);
+    expect(v.ok).toBe(false);
+    expect(v.failures[0]).toMatch(/no result at this commit/);
+  });
+
+  test("main analysis plus the queue's PR analysis is one result, not an ambiguity", async () => {
+    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }, { id: 2, suite: 40, ...SONAR, url: PR_URL }])).ok).toBe(true);
+  });
+
+  test("a red main analysis is not hidden by a green PR-style one", async () => {
+    const v = await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL, conclusion: "failure" }, { id: 2, suite: 40, ...SONAR, url: PR_URL }]);
+    expect(v.ok).toBe(false);
+  });
+
+  test("a url naming both the branch and a pull request, or a main url on a non-main suite, is not the main analysis", async () => {
+    expect((await judge([{ id: 2, suite: 40, ...SONAR, url: `${MAIN_URL}&pullRequest=5` }])).ok).toBe(false);
+    expect((await judge([{ id: 3, suite: 40, ...SONAR, url: MAIN_URL }])).ok).toBe(false);
+  });
+
+  test("two main-branch analyses are still ambiguous", async () => {
+    expect((await judge([{ id: 1, suite: 10, ...SONAR, url: MAIN_URL }, { id: 4, suite: 50, ...SONAR, url: MAIN_URL }])).ok).toBe(false);
   });
 });
