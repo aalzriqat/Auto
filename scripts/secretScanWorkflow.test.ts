@@ -47,18 +47,12 @@ describe("secret-scan job (SCRUM-753)", () => {
     expect(job).not.toMatch(/--config|--gitleaks-ignore-path|--baseline-path|gitleaksignore/);
   });
 
-  it("scans the same ranges as the action: PR commits, pushed commits, merge group, everything otherwise", () => {
-    expect(job).toContain("--no-merges --first-parent");
-    expect(job).toContain("github.event.pull_request.base.sha");
-    expect(job).toContain("github.event.pull_request.head.sha");
-    expect(job).toContain("github.event.before");
-    expect(job).toContain("github.sha");
-    expect(job).toContain("github.event.merge_group.base_sha");
-    expect(job).toContain("github.event.merge_group.head_sha");
-    // Fail closed: an unusable range never silently scans nothing.
-    expect(job).toMatch(/pull_request\|merge_group\)[\s\S]*exit 1/);
-  });
-});
+  it("takes its range from the ported module and the event file, with no range logic or payload in the step", () => {
+    const scanStep = job.slice(job.indexOf("- name: Secret scan"));
+    expect(scanStep).toContain("node scripts/ci/gitleaksScanRange.mjs");
+    expect(scanStep).not.toMatch(/PUSH_COMMITS|toJSON|github\.event\.commits|--first-parent|git cat-file/);
+    expect(scanStep).not.toMatch(/^\s+env:/m);
+  });});
 
 // ---- Behaviour: the two step scripts are extracted from test.yml and executed under bash with stubs. ----
 type Step = { name?: string; run?: string; env?: Record<string, string> };
@@ -90,6 +84,8 @@ const tarSrc = path.join(work, "tarsrc");
 fs.mkdirSync(tarSrc);
 writeExec(tarSrc, "gitleaks", 'printf \'%s\\n\' "$@" > "$GL_ARGS"\nexit "${GL_EXIT:-0}"');
 const tarball = path.join(work, "gitleaks.tar.gz");
+fs.mkdirSync(path.join(repo, "scripts", "ci"), { recursive: true });
+fs.copyFileSync(path.join(__dirname, "ci", "gitleaksScanRange.mjs"), path.join(repo, "scripts", "ci", "gitleaksScanRange.mjs"));
 const made = sh("tar -czf ../gitleaks.tar.gz gitleaks", tarSrc);
 if (made.status !== 0) throw new Error(`could not build the stub tarball: ${made.stderr}`);
 const tarballSha = crypto.createHash("sha256").update(fs.readFileSync(tarball)).digest("hex");
@@ -113,11 +109,16 @@ function runSteps(over: { sha?: string; exit?: number; scan: Record<string, stri
   return { install, scan, args: read("gl.args")?.trim().split("\n"), curl: read("curl.log")?.trim(), shaArgs: read("sha.log")?.trim(),
     extracted: fs.existsSync(path.join(runner, "gitleaks-bin", "gitleaks")) };
 }
-const range = (base: string, head: string) => `--log-opts=--no-merges --first-parent ${base}..${head}`;
-const ZERO = "0".repeat(40);
-const pr = (base: string, head: string) => ({ EVENT_NAME: "pull_request", PR_BASE: base, PR_HEAD: head });
-const push = (before: string, after: string) => ({ EVENT_NAME: "push", PUSH_BEFORE: before, PUSH_AFTER: after });
 
+const ZERO = "0".repeat(40);
+// The event payload goes through a file named by GITHUB_EVENT_PATH, exactly as on the runner (never through the environment).
+let eventCounter = 0;
+function ev(eventName: string, event: unknown): Record<string, string> {
+  const file = path.join(work, `event-${++eventCounter}.json`);
+  fs.writeFileSync(file, JSON.stringify(event));
+  return { GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: fwd(file) };
+}
+const pr = (base: string, head: string) => ev("pull_request", { pull_request: { base: { sha: base }, head: { sha: head } } });
 describe("secret-scan step scripts run under bash with a stub gitleaks", () => {
   it("bash is available (a missing bash is a failure, never a skip)", () => {
     expect(sh("echo ok", work).stdout.trim()).toBe("ok");
@@ -148,77 +149,45 @@ describe("secret-scan step scripts run under bash with a stub gitleaks", () => {
     expect(runSteps({ scan: pr(c1, c3) }).args?.slice(0, 6)).toEqual(["detect", "--source", ".", "--redact", "-v", "--exit-code=2"]);
   });
 
-  it("a pull request scans exactly base..head, which is not empty", () => {
+  // The range logic itself is tested in scripts/ci/gitleaksScanRange.test.ts; here the step must pass exactly what the module prints.
+  it("passes exactly the module's --log-opts line to gitleaks, after the fixed detect arguments", () => {
     const r = runSteps({ scan: pr(c1, c3) });
-    expect(r.args).toContain(range(c1, c3));
-    expect(c1).not.toBe(c3);
+    expect(r.args).toEqual(["detect", "--source", ".", "--redact", "-v", "--exit-code=2", `--log-opts=--no-merges --first-parent ${c1}..${c3}`]);
   });
 
-  it("a merge group scans base_sha..head_sha", () => {
-    const r = runSteps({ scan: { EVENT_NAME: "merge_group", GROUP_BASE: c1, GROUP_HEAD: c2 } });
-    expect(r.args).toContain(range(c1, c2));
+  it("a push of one commit passes the module's -1 form", () => {
+    const r = runSteps({ scan: ev("push", { before: ZERO, after: c3, commits: [{ id: c3 }] }) });
+    expect(r.args?.slice(6)).toEqual([`--log-opts=-1 ${c3}`]);
   });
 
-  it.each([["missing", ""], ["not hex", "nothex"], ["all zeros", ZERO], ["not in history", "e".repeat(40)]])(
-    "a pull request with a %s base fails closed and never runs gitleaks", (_l, base) => {
-      const r = runSteps({ scan: pr(base, c3) });
-      expect(r.scan.status).toBe(1);
-      expect(r.args).toBeUndefined();
-    });
-
-  it("a push with a usable before scans before..after", () => {
-    expect(runSteps({ scan: push(c1, c3) }).args).toContain(range(c1, c3));
+  it("a refusal by the module fails the step and gitleaks never runs", () => {
+    const r = runSteps({ scan: pr(ZERO, c3) });
+    expect(r.scan.status).not.toBe(0);
+    expect(r.args).toBeUndefined();
   });
 
-  // With an unusable `before` the action's range comes from the payload's commit list (src/index.js 152-163; src/gitleaks.js 104-115):
-  // `--no-merges --first-parent <first>^..<last>`, `-1` when first == last, and exit 0 when the list is empty.
-  const commits = (...ids: string[]) => JSON.stringify(ids.map((id) => ({ id })));
-  const badBefore = [["missing", ""], ["all zeros", ZERO], ["not hex", "nothex"], ["not in history", "e".repeat(40)]];
-
-  it.each(badBefore)("a two-commit push with a %s before scans <first>^..<last>, so an added-then-removed secret is covered", (_l, before) => {
-    const r = runSteps({ scan: { ...push(before, c3), PUSH_COMMITS: commits(c2, c3) } });
-    expect(r.args).toContain(`--log-opts=--no-merges --first-parent ${c2}^..${c3}`);
-    expect(r.args?.filter((a) => a.startsWith("--log-opts"))).toHaveLength(1);
-    expect(runSteps({ exit: 2, scan: { ...push(before, c3), PUSH_COMMITS: commits(c2, c3) } }).scan.status).not.toBe(0);
-  });
-
-  it.each(badBefore)("a one-commit push with a %s before scans exactly that commit", (_l, before) => {
-    const r = runSteps({ scan: { ...push(before, c3), PUSH_COMMITS: commits(c3) } });
-    expect(r.scan.status).toBe(0);
-    expect(r.args).toContain(`--log-opts=-1 ${c3}`);
-  });
-
-  it("a merge-tip commit is selected itself, never an earlier non-merge ancestor", () => {
-    const m = sh("git checkout -q -b side HEAD~1 && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m s && git checkout -q - && " +
-      "git -c user.name=t -c user.email=t@t merge -q --no-ff side -m merge && git rev-parse HEAD", repo).stdout.trim().split("\n").pop() as string;
-    const r = runSteps({ scan: { ...push(ZERO, m), PUSH_COMMITS: commits(m) } });
-    expect(r.args).toContain(`--log-opts=-1 ${m}`);
-    expect(r.args?.join(" ")).not.toContain("--no-merges --first-parent -1");
-  });
-
-  it("an empty payload scans nothing and passes, as the action does", () => {
-    const r = runSteps({ scan: { ...push(ZERO, c3), PUSH_COMMITS: "[]" } });
+  it("a skip by the module passes the step without running gitleaks", () => {
+    const r = runSteps({ scan: ev("push", { before: ZERO, after: c3, commits: [] }) });
     expect(r.scan.status).toBe(0);
     expect(r.args).toBeUndefined();
   });
 
-  it.each([
-    ["not JSON", "nope"],
-    ["null", "null"],
-    ["an id that is not hex", JSON.stringify([{ id: "nothex" }])],
-    ["an id that is not in history", JSON.stringify([{ id: "e".repeat(40) }, { id: c3 }])],
-    ["a missing id", JSON.stringify([{}])],
-    ["a first commit without a parent", JSON.stringify([{ id: "@ROOT@" }, { id: c3 }])],
-  ])("a push with an unusable before and a payload with %s fails closed", (_l, payload) => {
-    const root = sh("git rev-list --max-parents=0 HEAD", repo).stdout.trim();
-    const r = runSteps({ scan: { ...push(ZERO, c3), PUSH_COMMITS: payload.replace("@ROOT@", root) } });
-    expect(r.scan.status).toBe(1);
-    expect(r.args).toBeUndefined();
+  it.each(["workflow_dispatch", "schedule"])("%s passes no --log-opts, so all history is scanned", (event) => {
+    const r = runSteps({ scan: ev(event, {}) });
+    expect(r.scan.status).toBe(0);
+    expect(r.args).toEqual(["detect", "--source", ".", "--redact", "-v", "--exit-code=2"]);
   });
 
-  it.each(["workflow_dispatch", "schedule"])("%s scans all history, as the action did", (event) => {
-    const r = runSteps({ scan: { EVENT_NAME: event } });
+  it("a push of 150 commits (the Codex E2BIG case) still starts, because nothing travels through the environment", () => {
+    const list = Array.from({ length: 150 }, (_v, i) => ({ id: i === 0 ? c2 : i === 149 ? c3 : i.toString(16).padStart(40, "e"), message: "x".repeat(1200) }));
+    const r = runSteps({ scan: ev("push", { before: ZERO, after: c3, commits: list }) });
     expect(r.scan.status).toBe(0);
-    expect(r.args?.some((a) => a.startsWith("--log-opts"))).toBe(false);
+    expect(r.args?.slice(6)).toEqual([`--log-opts=--no-merges --first-parent ${c2}^..${c3}`]);
+  });
+
+  it("an added-then-removed secret: the two-commit range is passed and a finding fails the step", () => {
+    const scan = ev("push", { before: ZERO, after: c3, commits: [{ id: c2 }, { id: c3 }] });
+    expect(runSteps({ scan }).args?.slice(6)).toEqual([`--log-opts=--no-merges --first-parent ${c2}^..${c3}`]);
+    expect(runSteps({ exit: 2, scan }).scan.status).not.toBe(0);
   });
 });

@@ -792,67 +792,18 @@ jobs:
         mkdir "$RUNNER_TEMP/gitleaks-bin"
         tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
 
-    # Scan range, as the action built it (src/gitleaks.js Scan: `--log-opts=--no-merges --first-parent <base>^..<head>`
-    # for push and pull_request, `--log-opts=-1` for a single commit, no --log-opts, i.e. all history, for
-    # workflow_dispatch and schedule; src/index.js 152-163 builds the push range from the payload commits). Here the range is the PR's own commits (base..head) or the pushed commits
-    # (before..after); a merge group scans base_sha..head_sha. The repository's own gitleaks config and ignore files are
-    # read from the source root by gitleaks itself, as they were by the action; no ignore entry is added here.
+    # SCRUM-753: the scan range is decided by scripts/ci/gitleaksScanRange.mjs, a port of the gitleaks GitHub Action at ff98106e
+    # (src/index.js, src/gitleaks.js) that reads the event file GitHub provides ($GITHUB_EVENT_PATH), as the action did.
+    # It prints `--log-opts=...`, `ALL` (whole history: workflow_dispatch and schedule) or `SKIP <reason>`, or exits 1.
+    # The repository's own gitleaks config and ignore files are read by gitleaks from the source root; none is added here.
     - name: Secret scan
-      env:
-        EVENT_NAME: ${{ github.event_name }}
-        PR_BASE: ${{ github.event.pull_request.base.sha }}
-        PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        PUSH_BEFORE: ${{ github.event.before }}
-        PUSH_AFTER: ${{ github.sha }}
-        PUSH_COMMITS: ${{ toJSON(github.event.commits) }}
-        GROUP_BASE: ${{ github.event.merge_group.base_sha }}
-        GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
       run: |
         set -euo pipefail
+        decision="$(node scripts/ci/gitleaksScanRange.mjs)"
         args=(detect --source . --redact -v --exit-code=2)
-        sha_re='^[0-9a-f]{40}$'
-        usable() { [[ "$1" =~ $sha_re && "$2" =~ $sha_re && "$1" != 0000000000000000000000000000000000000000 ]] \
-          && git cat-file -e "$1^{commit}" && git cat-file -e "$2^{commit}"; }
-        case "$EVENT_NAME" in
-          pull_request|merge_group)
-            if [ "$EVENT_NAME" = pull_request ]; then base="$PR_BASE"; head="$PR_HEAD"; else base="$GROUP_BASE"; head="$GROUP_HEAD"; fi
-            if ! usable "$base" "$head"; then
-              echo "::error::Cannot determine the commit range to scan for $EVENT_NAME; refusing to pass."
-              exit 1
-            fi
-            args+=("--log-opts=--no-merges --first-parent ${base}..${head}")
-            ;;
-          push)
-            # A usable `before` scans the pushed commits. Otherwise the range is built from the push payload's commit list,
-            # exactly as the action did (src/index.js 152-163, src/gitleaks.js 104-115): no commits -> nothing to scan, exit 0;
-            # one commit -> `-1` (that commit itself, merge or not); several ->
-            # `--no-merges --first-parent <first>^..<last>`. The action has no root-commit case: `<first>^` does not exist,
-            # git fails and the step failed with that unexpected exit code (src/index.js 201-203), so this fails closed too.
-            # Never all history on a push.
-            if usable "$PUSH_BEFORE" "$PUSH_AFTER"; then
-              args+=("--log-opts=--no-merges --first-parent ${PUSH_BEFORE}..${PUSH_AFTER}")
-            else
-              ids="$(node -e '
-                const commits = JSON.parse(process.env.PUSH_COMMITS);
-                if (!Array.isArray(commits)) process.exit(2);
-                console.log(commits.length === 0 ? "none" : `${commits[0].id} ${commits[commits.length - 1].id}`);
-              ')" || { echo "::error::The push payload has no readable commit list; refusing to pass."; exit 1; }
-              if [ "$ids" = none ]; then
-                echo "No commits to scan"
-                exit 0
-              fi
-              read -r first last <<< "$ids"
-              if ! usable "$first" "$last" || ! git rev-parse --verify --quiet "${first}^{commit}" > /dev/null \
-                || ! git rev-parse --verify --quiet "${first}^" > /dev/null; then
-                echo "::error::Cannot determine the pushed commit range to scan; refusing to pass."
-                exit 1
-              fi
-              if [ "$first" = "$last" ]; then
-                args+=("--log-opts=-1 ${last}")
-              else
-                args+=("--log-opts=--no-merges --first-parent ${first}^..${last}")
-              fi
-            fi
-            ;;          *) ;;
+        case "$decision" in
+          SKIP*) echo "$decision"; exit 0 ;;
+          ALL) ;;
+          *) args+=("$decision") ;;
         esac
         "$RUNNER_TEMP/gitleaks-bin/gitleaks" "${args[@]}"
