@@ -39,7 +39,6 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
       HEAD_REF: ${{ github.event.workflow_run.pull_requests[0].head.ref }}
       BASE_REF: ${{ github.event.workflow_run.pull_requests[0].base.ref }}
-      PROJECT_KEY: aalzriqat_Auto
       COMMENT_MARKER: "<!-- autoflow-sonar-pr-report -->"
 
     steps:
@@ -58,6 +57,18 @@ jobs:
           fetch-depth: 0
           path: trusted
           persist-credentials: true
+
+      # SCRUM-753: one source of truth for the SonarCloud identity. sonar-project.properties
+      # (immutable trusted checkout) feeds the scanner and the API queries below alike.
+      - name: Read Sonar project key from trusted properties
+        run: |
+          set -euo pipefail
+          project_key="$(tr -d '\r' < trusted/sonar-project.properties | sed -n 's/^sonar\.projectKey=//p')"
+          if ! [[ "$project_key" =~ ^[A-Za-z0-9_.:-]{1,255}$ ]]; then
+            echo "::error::trusted sonar-project.properties has no well-formed sonar.projectKey."
+            exit 1
+          fi
+          echo "PROJECT_KEY=$project_key" >> "$GITHUB_ENV"
 
       - name: Verify exact PR head and merge provenance
         id: provenance
@@ -222,8 +233,6 @@ jobs:
           projectBaseDir: candidate
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
-            -Dsonar.projectKey=aalzriqat_Auto
-            -Dsonar.organization=aalzriqat
             -Dsonar.pullrequest.key=${{ github.event.workflow_run.pull_requests[0].number }}
             -Dsonar.pullrequest.branch=${{ github.event.workflow_run.pull_requests[0].head.ref }}
             -Dsonar.pullrequest.base=${{ github.event.workflow_run.pull_requests[0].base.ref }}
