@@ -89,4 +89,14 @@ describe("EXPECTED_HEAD_SHA", () => {
     expect(result.exitCode).toBe(1);
     expect(result.lines.join("\n")).toMatch(/inventory is unavailable/);
   });
+
+  test.each([["missing", undefined], ["null", null], ["an object", { a: 1 }], ["a string", "x"]])(
+    "a compare response whose files field is %s is refused, not read as an empty inventory", async (_label, files) => {
+      const body = { ...compareBody([], 1), files } as Record<string, unknown>;
+      if (files === undefined) delete body.files;
+      const { fetchImpl } = fakeFetch(body);
+      const result = await check(env({ EXPECTED_HEAD_SHA: LIVE }), fetchImpl);
+      expect(result.exitCode).toBe(1);
+      expect(result.lines.join("\n")).toMatch(/inventory is unavailable/);
+    });
 });

@@ -482,16 +482,15 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" 
   let fileRows;
   let commits;
   if (EXPECTED_HEAD_SHA) {
-    // Merge queue: the PR files and commits endpoints follow the live branch, so a PR that goes A -> B -> A could show
-    // B's inventory under head A on both head reads. Read both from the immutable proven SHA instead (Compare API; its
-    // file list is capped at 300 on page 1 and a capped list is refused below).
+    // Merge queue: PR files/commits follow the live branch (A -> B -> A), so read both from the immutable proven SHA.
     const range = await compare(read, pr.base.sha, EXPECTED_HEAD_SHA);
     commits = [...range.commits];
     for (let page = 2; commits.length < range.total_commits && page <= 3; page++) {
       commits.push(...(await compare(read, pr.base.sha, EXPECTED_HEAD_SHA, page)).commits);
     }
-    fileRows = Array.isArray(range.files) ? range.files : [];
-    if (fileRows.length >= 300 || commits.length !== range.total_commits) {
+    // A missing or malformed files field is never an empty inventory; completeFiles also refuses 300 or more.
+    fileRows = (() => { try { return completeFiles(range.files); } catch { return undefined; } })();
+    if (!fileRows || commits.length !== range.total_commits) {
       return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: complete PR file inventory is unavailable."] };
     }
     pr = { ...pr, changed_files: fileRows.length, commits: range.total_commits };
