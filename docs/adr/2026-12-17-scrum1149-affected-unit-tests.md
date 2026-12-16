@@ -106,7 +106,7 @@ Of the 279 fs/process tests, a test-file-only literal scan shows 113 name bounde
 
 ### Rules (all fail toward `full`)
 
-1. Event other than `pull_request`: `full` (existing rule; also covers `merge_group` once PR 1019 lands, `push`, `schedule`).
+1. Event other than `pull_request`: `full` (existing rule; also covers `merge_group` (PR 1019, merged), `push`, `schedule`).
 2. Switch is not `on`: `full` (section 6).
 3. Any changed path matching this list forces `full`: `package.json` (any), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `vitest.config.*`, `vitest.setup.ts`, `tsconfig*.json`, `convex/tsconfig.json`, `convex/_generated/**`, `convex/convex.config.ts`, `convex/schema.ts`, `test-utils/**`, `scripts/coverageWorkload.json`, `scripts/runVitestCoverageShards.mjs`, `scripts/ci/**`, `.github/workflows/test.yml`, `quality/**`, `sonar-project.properties`, `eslint*.mjs`. The first nine mirror vitest's own `forceRerunTriggers` default (`**/package.json`, `**/vitest.config.*`, `**/vite.config.*`; [docs](https://vitest.dev/config/forcereruntriggers.html)) and extend it with this repository's harness. `convex/schema.ts` and `test-utils/**` would select 600+ tests anyway (measured above); naming them makes the decision explicit.
 4. Any status other than added, modified, deleted; any mode other than 100644; any path that is not printable ASCII; an unreadable or empty list; a graph that fails to build; a changed path that is not in the graph and not a documentation path from the existing docs-only list: all `full` (existing checks in `classifyChange`, kept).
@@ -137,7 +137,7 @@ Always-run list, defined precisely, computed from the records at plan time (neve
 
 Screen-domain backend records (29 files, 27 not already in A) are selected by the graph like any other test; the PR scenario runner still replays them.
 
-Runtime, model seconds (calibrated to CI): A 1,223 (1,233 with B); tier A ambient about 720; A plus B plus C about 1,900 to 2,100. See the table in "Measured numbers" for the local per-file measurement of this set (partial).
+Runtime, two measurements. Model seconds calibrated to CI (with coverage): A 1,223 (1,233 with B); tier A ambient about 720; A plus B plus C about 1,900 to 2,100. Local per-file measurement (PARTIAL: Windows laptop, no coverage, two vitest processes plus a third running at once, so absolute seconds are inflated by contention; vitest JSON reporter, commit 12495fa7c): A 229 files 1,044 s; A plus B plus C 486 files (484 measured) 2,124 s; tier A ambient alone 269 files 1,352 s, which is about twice what the workload model predicts for it (the model gives unnamed files 1.9 s), so the always-run set may cost more than the model says; the 9 measured heavy ambient files 632 s. The two files not measured were `convex/manualJournalMarkSites.scrum1057.test.ts` and `scripts/mobileQueryStringCompatibility.test.ts`; `census` and `clientPaths` were left to the CI numbers. 13 suites of this set failed locally on Windows (for example `scripts/appendMobileLcov.test.ts`, `scripts/releaseEntrypoints.test.ts`, `convex/scrum802OptOutCensus.test.ts`); their durations are included, the cause was not investigated (the repository memory notes local-only false failures on this PC), and CI passed all of them in run 49904584733.
 
 A finding that changes the design: `PR scenario runner` / `local-scenarios` already executes every active backend record at its bound file on every PR, serially: 1,036 s (17.3 min) in run 49904584920. The same 256 files therefore run THREE times per PR: unit pass, sonar pass, scenario runner. The always-run set is not extra work if the scenario runner's verdict is derived from the slice results (one execution, JSON reporter, `prRunner` joins records to results) instead of a fourth serial run. That is a follow-up to this ADR (it touches the scenario evidence chain, which is SCRUM-760 territory) and is listed in section 7 but not assumed in the projection.
 
@@ -200,12 +200,12 @@ Slice count: the work to balance is the file list that the plan selected, so the
 
 ## 6. Safety net and the switch
 
-- Full suite on `push` to main, `schedule` (nightly: add a cron), and `merge_group` (PR 1019 adds the trigger; the selector already returns `full` for any event other than `pull_request`, and a test pins it). The merge queue is also what actually bounds merge throughput: the ruleset in PR 1019 has `max_entries_to_build: 1`, so queue time per PR is the full suite time. At 80 PRs a day the full suite must be about 18 minutes at most (serial) or `max_entries_to_build` must rise ([merge queue docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue): build concurrency 1 to 100). Today's full suite is 31 min, which caps the queue at about 46 merges a day regardless of affected mode.
+- Full suite on `push` to main, `schedule` (nightly: add a cron), and `merge_group` (PR 1019 merged 2026-12-16 23:02 UTC, `test.yml` on main now has the `merge_group` trigger; whether the ruleset is applied was not verified; the selector already returns `full` for any event other than `pull_request`, and a test pins it). The merge queue is also what actually bounds merge throughput: the ruleset in PR 1019 has `max_entries_to_build: 1`, so queue time per PR is the full suite time. At 80 PRs a day the full suite must be about 18 minutes at most (serial) or `max_entries_to_build` must rise ([merge queue docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue): build concurrency 1 to 100). Today's full suite is 31 min, which caps the queue at about 46 merges a day regardless of affected mode.
 - The switch is the repository variable `AUTOFLOW_AFFECTED_UNIT_TESTS` (Settings, Actions variables; not editable from a PR), read by `unit-plan` as `vars.AUTOFLOW_AFFECTED_UNIT_TESTS`:
   - unset or `off`: mode `full` or `docs-only` exactly as today;
   - `shadow`: the selector computes the affected set and writes it to the job summary and the `unit-plan` artifact, but returns `full`. After the full run, a step compares failing test files against the set; every failing file that was not selected is a SELECTION MISS and fails a non-required check;
   - `on`: the selector may return `affected`.
-- Turn-on gate (all must hold, recorded in SCRUM-1149): PR 1019 merged and the ruleset applied and verified; at least 100 shadow PRs and zero selection misses (also run a mutation check: 20 random source edits, each selected set must contain the test that fails); `merge_group` runs have been green on the full suite for 3 days; owner approves.
+- Turn-on gate (all must hold, recorded in SCRUM-1149): the merge queue ruleset applied and verified; at least 100 shadow PRs and zero selection misses (also run a mutation check: 20 random source edits, each selected set must contain the test that fails); `merge_group` runs have been green on the full suite for 3 days; owner approves.
 - Kill switch: set the variable to `off`; no code change, effective for the next run. The selector also returns `full` if the variable has any other value.
 - Never `affected`: `merge_group`, `push`, `schedule`, `workflow_dispatch`, a PR from a fork, a PR whose changed set contains a rule 3 path, a PR with a label `full-ci`.
 
@@ -268,7 +268,11 @@ See the final report; the table is reproduced here from the measurements above.
 | Graph build | 3.7 s, 6,021 files | prototype |
 | Ambient tests | 282 (tier B 11) | prototype |
 | Always-run files | 229 (A), about 234 with B, about 500 with all ambient | scenario records |
-| Selected on PR 1027 / 1022 / 1025 | 27 / 2 / 1 static | prototype |
+| Selected on PR 1027 / 1022 / 1025 | 27 / 2 / 1 static; 529 / 517 / 518 with ambient and always-run (before tiering) | prototype |
+| Local per-file durations, 493 of 1,296 files (always-run candidates), no coverage, contended | sum 2,756 s; slowest `scripts/regression/localExecution.test.ts` 326 s, `convex/openingClosureReaders.scrum858.test.ts` 260 s, `scripts/contractSkew/cliExit.test.ts` 103 s, `scripts/preflight/sonarRules.test.ts` 99 s, `convex/websitesDoorPermissions.test.ts` 98 s; median file 1.3 s (PARTIAL) | vitest JSON reporter |
+| Always-run set (A + B + tier A ambient) | 486 files, 2,124 s local; model 1,900 to 2,100 s CI (PARTIAL) | as above |
+| Single-pass coverage experiment | merge-time include does not re-scope; 3 tests only (PARTIAL) | local |
+| Hung slice jobs | 22 slices from 5 runs, 3 hours or more in progress | gh api |
 | Recent 60 merged PRs, static selection | p50 264, p75 936, p90 1,053 | prototype |
 
 ## Prototype (not committed; kept in the working notes)
@@ -278,3 +282,18 @@ About 120 lines of Node: `git ls-files`; `ts.preProcessFile` for imports; regex 
 ## What this ADR does not claim
 
 See the report's list of unverified assumptions. In short: Node 22 behaviour of the vitest graph, queue behaviour of the Team plan, Sonar's treatment of files missing from lcov, the mutation-based soundness of the graph, and every projected time.
+
+## Unverified assumptions
+
+1. The vitest related/changed failure (heap out of memory) was measured on Node 26.4 on Windows, not on the CI's Node 22.21.1 on Linux. The conclusion for CI is likely, not shown.
+2. The graph is an over-approximation by design, but its soundness is not proven. Shadow mode with a mutation check (section 6) is the proof; no PR has been run through it.
+3. The convex function-reference edges use name patterns (`api.x.y`, `internal.x.y`, `"x:y"`). A reference built another way (computed, from a variable, from a database row) is only caught by the `computed-api-ref` flag, which found 4 tests; code that stores a function name in data was not searched.
+4. Per-file durations are local, partial (493 of 1,296 files, two or three vitest processes at once on a laptop, no coverage, 13 suites failing locally). The full per-file run (all 1,296 files, one worker) had not finished when this was written; its numbers are not in this ADR. CI wall time per file with coverage is known only for the 70 files named in `scripts/coverageWorkload.json` and for batch totals.
+5. The slice-count formula uses a 1.7 speed-up for the two-lane runner, computed as summed batch wall time against summed step time on one run. One run, not a distribution.
+6. Every projected wall time (stages 1 to 3 and the full-suite 8 minutes) is arithmetic on measured parts; none was run. The 0.5 minute queue assumes the Team plan removes the 3.4 minute wait seen on the Free plan; the Actions limits page says a reached limit cancels jobs unless stated otherwise, yet the run queued, so the cause of the wait is not known.
+7. Sonar's treatment of files missing from the lcov report was not found in the Sonar docs read (JS/TS coverage page, quality gate page). The overlay design avoids the question by keeping one record per file; it was not tested against a real Sonar analysis, and the trusted validator's acceptance of an overlaid file was only read, not run.
+8. The base commit's `coverage-report` is assumed to exist often enough. Today 33 of 40 main push runs succeeded; at 80 merges a day that rate drops unless `cancel-in-progress` changes. Not measured at that rate.
+9. That `convex dev --once --typecheck enable` and `pnpm typecheck:convex` do the same work was read in the Convex CLI source (`tsc --project convex`), not timed separately or tested by removing one.
+10. The 22 hung slice jobs were seen once on 2026-12-17 00:57 local. Cause (a hung worker, a GitHub incident, the runner) was not diagnosed and no run was cancelled.
+11. Whether the merge queue ruleset (`max_entries_to_build: 1`) has been applied was not checked; PR 1019 is merged and `test.yml` on main has the `merge_group` trigger.
+12. The "docs say dynamic imports are not followed, code follows `dynamicDeps`" statement is from reading vitest 4.1.9 `cli-api` code, not from a vitest issue or changelog.
