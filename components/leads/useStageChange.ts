@@ -5,7 +5,7 @@ import { useOrg } from "@/components/providers/OrgProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { toast } from "@/components/ui/sonner";
 import { usePermissions } from "@/hooks/use-permissions";
-import { PERMISSIONS } from "@/convex/utils/permissions";
+import { PERMISSIONS } from "@/lib/permissions";
 import { getCodedErrorMessage } from "@/lib/errors";
 import type { LeadStage } from "./LeadStage";
 

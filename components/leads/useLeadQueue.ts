@@ -14,7 +14,7 @@ import { useTableControls } from "@/hooks/useTableControls";
 import { useHighlightRow } from "@/hooks/useHighlightRow";
 import { useStoredViewPreference } from "@/hooks/useStoredViewPreference";
 import { usePermissions } from "@/hooks/use-permissions";
-import { PERMISSIONS } from "@/convex/utils/permissions";
+import { PERMISSIONS } from "@/lib/permissions";
 import { LEAD_STAGES } from "@/convex/constants";
 import { getCodedErrorMessage } from "@/lib/errors";
 import { interpolate } from "@/lib/i18n/interpolate";

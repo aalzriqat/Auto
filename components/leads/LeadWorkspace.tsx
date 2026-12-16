@@ -13,7 +13,6 @@ import {
   MessageCircle,
   Pencil,
   Phone,
-  User,
 } from "lucide-react";
 
 import { api } from "@/convex/_generated/api";
@@ -25,10 +24,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { buildWhatsAppDeepLink } from "@/lib/whatsappDeepLink";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { leadSource } from "./leadDisplay";
-import {
-  translateVehicleStatus,
-  translateWorkflowStatus,
-} from "@/lib/i18n/statusLabels";
+import { translateWorkflowStatus } from "@/lib/i18n/statusLabels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OverviewPanel, IconTile } from "@/components/ui/OverviewPanel";
@@ -48,6 +44,7 @@ import { formatMoneyDisplay } from "@/lib/moneyDisplay";
 import { LeadActivityTrail } from "@/components/leads/LeadActivityTrail";
 import { CustomerMessageList } from "@/components/leads/LeadCustomerMessages";
 import { LeadDialog } from "@/components/leads/LeadDialog";
+import { LeadContactPanel } from "./LeadContactPanel";
 
 interface LeadWorkspaceProps {
   leadId: Id<"leads">;
@@ -483,100 +480,7 @@ export function LeadWorkspace({ leadId }: Readonly<LeadWorkspaceProps>) {
               )}
             </OverviewPanel>
           )}
-          <OverviewPanel className="gap-4 divide-y p-4 sm:p-5">
-            <section className="pb-4 last:pb-0">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <User className="h-4 w-4" />
-                {t("Customer")}
-              </h2>
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">{t("Name")}</dt>
-                  <dd>
-                    {customer
-                      ? `${customer.firstName} ${customer.lastName}`
-                      : "—"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">
-                    {t("Phone")}
-                  </dt>
-                  <dd>
-                    <bdi dir="ltr">{customer?.phone || "—"}</bdi>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">
-                    {t("Email")}
-                  </dt>
-                  <dd>
-                    <bdi dir="ltr">{customer?.email || "—"}</bdi>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">
-                    {t("Address")}
-                  </dt>
-                  <dd>{customer?.address || "—"}</dd>
-                </div>
-              </dl>
-            </section>
-            <section className="pb-4 last:pb-0">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <Car className="h-4 w-4" />
-                {t("VehicleOfInterest")}
-              </h2>
-              {vehicle ? (
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      {t("Vehicle")}
-                    </dt>
-                    <dd>
-                      <bdi>
-                        {vehicle.year} {vehicle.make} {vehicle.model}
-                      </bdi>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      {t("VIN")}
-                    </dt>
-                    <dd className="text-xs">
-                      <bdi>{vehicle.vin || t("VinPending")}</bdi>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      {t("Price")}
-                    </dt>
-                    <dd>
-                      <bdi dir="ltr">
-                        {vehicle.sellingPrice == null
-                          ? "—"
-                          : formatMoneyDisplay(
-                              vehicle.sellingPrice,
-                              "JOD",
-                              locale,
-                            )}
-                      </bdi>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      {t("Status")}
-                    </dt>
-                    <dd>{translateVehicleStatus(vehicle.status, t)}</dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  {t("NoVehicleSelectedForLead")}
-                </p>
-              )}
-            </section>
-          </OverviewPanel>
+          <LeadContactPanel customer={customer} vehicle={vehicle} t={t} locale={locale} />
         </aside>
       </div>
       {canEdit && isEditOpen && (
