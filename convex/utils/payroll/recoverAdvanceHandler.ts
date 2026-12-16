@@ -5,6 +5,7 @@ import { requireOwnedRow, requireTenantAuth } from "../tenancy";
 import { PERMISSIONS } from "../permissions";
 import { assertFiniteNumber, toMinorUnits } from "../money";
 import { assertValidAccountingDate } from "../accountingDate";
+import { SCRUM1083_CLOSE_INSTANT } from "../scrum1083CloseEntryPayload";
 import { normalizePaymentMethod, type PaymentMethod } from "../paymentMethods";
 import { runWithIdempotency } from "../idempotency";
 import { AppErrorCode, throwAppError } from "../errors";
@@ -34,6 +35,11 @@ export async function recoverAdvanceHandler(
       assertValidAccountingDate(args.date, "Repayment date");
       if (args.date > now) {
         throw new ConvexError("Repayment date cannot be in the future.");
+      }
+      // The November 2026 close marks its own recoveries by recoveredAt === SCRUM1083_CLOSE_INSTANT
+      // (scrum1083CloseOccurrence.ts), so an ordinary repayment must never carry that exact instant.
+      if (args.date === SCRUM1083_CLOSE_INSTANT) {
+        throw new ConvexError("Choose a different time for this repayment date; this exact moment is reserved for the November 2026 close. Nothing has changed.");
       }
     }
     const recoveryDate = args.date ?? now;

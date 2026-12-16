@@ -23,7 +23,13 @@ Employee Advances balance and cash movements then disagreed with the dealer's re
   `isPostableNow` period check, and the OPENING-advance basis-date check. `updatedAt` stays
   at the wall clock.
 - It must pass `assertValidAccountingDate`. It must not be later than now, and it must not be
-  earlier than the advance's own `date`. All three refusals happen before any write.
+  earlier than the advance's own `date`. It also must not equal `SCRUM1083_CLOSE_INSTANT`
+  (2026-11-30T23:59:59.999Z). The November 2026 close marks its own recoveries by
+  `recoveredAt` at exactly that instant, and that classifier is permanent and reads only
+  persisted columns (`scrum1083CloseOccurrence.ts`). Before this change no caller could
+  supply `recoveredAt`; refusing the instant keeps that true, so an ordinary repayment can
+  never be misread as a close entry that cannot be reversed. This was a finding from both
+  review seats. All four refusals happen before any write.
 - If no open period covers the date, the post queues to pending through `postOrEnqueue`,
   exactly as `recordAdvance` does. A closed period is not refused here, because posting-period
   policy stays in the posting engine.

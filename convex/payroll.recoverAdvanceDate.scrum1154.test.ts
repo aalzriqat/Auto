@@ -264,6 +264,40 @@ describe("SCRUM-1154: payroll.recoverAdvance accepts repayment date", () => {
     expect(recoveries).toHaveLength(0);
   });
 
+  test("the November 2026 close instant is refused, so a repayment never reads as a close occurrence", async () => {
+    const t = convexTestWithComponents(schema, import.meta.glob("./**/*.ts"));
+    const { orgId, employeeId, asAdmin } = await seedPayrollOrgWithChart(t, "close_instant");
+    await openMonth(asAdmin, orgId, 2026, 10, 11); // November 2026
+    await openMonth(asAdmin, orgId, 2026, 11, 12); // December 2026
+
+    const advanceId = await asAdmin.mutation(api.payroll.recordAdvance, {
+      orgId,
+      userId: employeeId,
+      amount: 100,
+      date: Date.UTC(2026, 10, 5),
+      method: "CASH",
+      idempotencyKey: "adv-close-instant",
+    });
+
+    await expect(
+      asAdmin.mutation(api.payroll.recoverAdvance, {
+        orgId,
+        advanceId,
+        date: 1796083199999, // SCRUM1083_CLOSE_INSTANT, 2026-11-30T23:59:59.999Z
+        method: "CASH",
+        idempotencyKey: "rec-close-instant",
+      })
+    ).rejects.toThrow(/reserved for the November 2026 close/i);
+
+    const recoveries = await t.run((ctx) =>
+      ctx.db
+        .query("employeeAdvanceRecoveries")
+        .withIndex("by_advance", (q) => q.eq("advanceId", advanceId))
+        .collect()
+    );
+    expect(recoveries).toHaveLength(0);
+  });
+
   test("(d) no date posts at the current time, unchanged", async () => {
     const t = convexTestWithComponents(schema, import.meta.glob("./**/*.ts"));
     const { orgId, employeeId, asAdmin } = await seedPayrollOrgWithChart(t, "default_now");
