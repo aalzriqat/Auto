@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
 import convexPlugin from "@convex-dev/eslint-plugin";
+import { correctionConfig } from "./quality/eslint/correctionConfig.mjs";
 
 export default defineConfig([
   ...nextCoreWebVitals,
@@ -64,4 +65,8 @@ export default defineConfig([
     files: ["**/*.cjs"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
+  // SCRUM-1151: agent corrections as rules whose messages name the fix. Rules, files
+  // grandfathered when they landed, and the ADR: quality/eslint/ and
+  // docs/adr/2026-12-16-corrections-into-lint.md. Keep this last so no block above re-enables a grandfathered file.
+  ...correctionConfig,
 ]);
