@@ -23,16 +23,16 @@ import {
 } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Send, FileText, Phone, MessageCircle, Mail, Plus, ReceiptText } from "lucide-react";
+import { Phone, MessageCircle, Mail, Plus, ReceiptText } from "lucide-react";
 import { CustomerActivityTimeline, formatCustomerDateTime, type CustomerActivityItem } from "@/components/customers/CustomerActivityTimeline";
 import { CustomerFinancialsTab } from "@/components/customers/CustomerFinancialsTab";
 import { CustomerDepositsSection } from "@/components/customers/CustomerDepositsSection";
 import { SelectedOpeningDepositRefund } from "@/components/customers/OpeningDepositRefundDialog";
+import { CustomerQuoteCard } from "@/components/customers/CustomerQuoteCard";
 import { QuotePrintTemplate } from "@/components/sales/QuotePrintTemplate";
 import { useOrgSettings } from "@/hooks/useOrgSettings";
 import { toast } from "@/components/ui/sonner";
 import { downloadElementAsPdf } from "@/lib/htmlToPdf";
-import { QuoteDepositManager } from "@/components/deposits/QuoteDepositManager";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/convex/utils/permissions";
 import { getLocalizedErrorMessage as localizedMessage } from "@/lib/errors";
@@ -43,8 +43,6 @@ import { translateLeadStage, translateWorkflowStatus } from "@/lib/i18n/statusLa
 import {
   customerQuotePaymentType,
   customerQuoteTotalAmount,
-  isCashQuotePresentation,
-  isFinancedQuotePresentation,
 } from "@/components/customers/customerQuotePresentation";
 
 interface CustomerDetailsDialogProps {
@@ -132,6 +130,17 @@ export function CustomerDetailsDialog({
     }
   }
 
+  async function handleSubmitApplication(quote: { _id: Id<"quotes"> }) {
+    try {
+      await createApplication({
+        orgId: activeOrgId!,
+        quoteId: quote._id,
+      });
+      toast.success(t("ApplicationCreatedSuccess"));
+    } catch (error) {
+      toast.error(localizedMessage(error, t));
+    }
+  }
   const printingQuote = relations?.quotes?.find((q) => q._id === printingQuoteId);
   const activityItems = useMemo<CustomerActivityItem[]>(() => {
     if (!relations) return [];
@@ -344,123 +353,16 @@ export function CustomerDetailsDialog({
                 ) : (
                   <div className="space-y-4">
                     {relations.quotes.map((quote) => (
-                      <div key={quote._id} className="bg-card shadow-sm p-4 rounded-lg border text-sm flex flex-col space-y-3">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <span className="font-semibold text-base">{quote.vehicleDesc}</span>
-                            <p className="text-xs text-muted-foreground">{quote.companyName}</p>
-                          </div>
-                          <span className={`text-xs px-2 py-1 rounded-full font-medium ${quote.status === "ACCEPTED" ? "bg-green-100 text-green-800" :
-                            quote.status === "EXPIRED" ? "bg-red-100 text-red-800" :
-                              "bg-blue-100 text-blue-800"
-                            }`}>
-                            {translateWorkflowStatus(quote.status, t)}
-                          </span>
-                        </div>
-
-                        <div className={`grid grid-cols-2 ${isFinancedQuotePresentation(quote) ? "md:grid-cols-4" : ""} gap-4 bg-muted/50 p-3 rounded-md`}>
-                          <div>
-                            <p className="text-xs text-muted-foreground">{t("VehiclePrice")}</p>
-                            <p className="font-medium">{quote.vehiclePrice?.toLocaleString(localeCode)} {t("JOD")}</p>
-                          </div>
-                          {isFinancedQuotePresentation(quote) && (
-                            <div>
-                              <p className="text-xs text-muted-foreground">{t("DownPayment")}</p>
-                              <p className="font-medium">{quote.downPayment?.toLocaleString(localeCode)} {t("JOD")}</p>
-                            </div>
-                          )}
-                          {isFinancedQuotePresentation(quote) && (
-                            <div>
-                              <p className="text-xs text-muted-foreground">{t("Term")}</p>
-                              <p className="font-medium">{quote.termMonths} {t("Months")}</p>
-                            </div>
-                          )}
-                          {isFinancedQuotePresentation(quote) && (
-                            <div>
-                              <p className="text-xs text-muted-foreground">{t("ProfitRate")}</p>
-                              <p className="font-medium">{quote.profitRateApplied || 0}%</p>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className={`grid grid-cols-2 ${isFinancedQuotePresentation(quote) ? "md:grid-cols-3" : ""} gap-4 border-t pt-3`}>
-                          <div>
-                            <p className="text-xs text-muted-foreground">
-                              {isCashQuotePresentation(quote)
-                                ? t("VehiclePrice")
-                                : t("TotalAmountDueFinanced")}
-                            </p>
-                            <p className="font-medium">{customerQuoteTotalAmount(quote)?.toLocaleString(localeCode, { minimumFractionDigits: 2 }) ?? "—"} {customerQuoteTotalAmount(quote) !== undefined ? t("JOD") : ""}</p>
-                          </div>
-                          {isFinancedQuotePresentation(quote) && (
-                            <div>
-                              <p className="text-xs text-muted-foreground">{t("TotalProfit")}</p>
-                              <p className="font-medium text-orange-600">{quote.totalProfit?.toLocaleString(localeCode, { minimumFractionDigits: 2 })} {t("JOD")}</p>
-                            </div>
-                          )}
-                          {isFinancedQuotePresentation(quote) && (
-                            <div className="bg-primary/10 -m-2 p-2 rounded-md text-center">
-                              <p className="text-xs text-primary font-medium">{t("MonthlyInstallment")}</p>
-                              <p className="text-lg font-bold text-primary">{quote.monthlyInstallment?.toLocaleString(localeCode, { minimumFractionDigits: 2 })} <span className="text-xs font-normal">{t("JOD")}</span></p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* The عربون against this quote, for the life of the
-                            deal — not only in the wizard session that took it.
-                            A share released by a cancelled sale or a car
-                            leaving the deal has to be decided somewhere, and
-                            the deposits screen deliberately refuses to pay one
-                            out: it belongs to the car it was put against. */}
-                        {activeOrgId && canViewSales && (
-                          <div className="border-t pt-3">
-                            <QuoteDepositManager orgId={activeOrgId} quoteId={quote._id} />
-                          </div>
-                        )}
-
-                        <div className="flex justify-between items-center text-xs text-muted-foreground pt-2">
-                          <div className="flex flex-col gap-0.5">
-                            <p>{t("GeneratedOn")}: {formatCustomerDateTime(quote.createdAt, locale)}</p>
-                            {quote.createdByUserName && (
-                              <p>{t("GeneratedBy") || "Generated By"}: {quote.createdByUserName}</p>
-                            )}
-                          </div>
-                          <div className="flex gap-2">
-                            <Button
-                              variant="ghost"
-                            size="sm"
-                            className="h-8 gap-1 text-primary hover:text-primary/80"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDownloadQuote(quote);
-                            }}
-                          >
-                            <FileText className="w-4 h-4" />
-                            {t("DownloadPDF")}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              try {
-                                await createApplication({
-                                  orgId: activeOrgId!,
-                                  quoteId: quote._id,
-                                });
-                                toast.success(t("ApplicationCreatedSuccess"));
-                              } catch (error) {
-                                toast.error(localizedMessage(error, t));
-                              }
-                            }}
-                          >
-                            <Send className="w-4 h-4" />
-                            {t("SubmitApplication")}
-                          </Button>
-                          </div>
-                        </div>
-                      </div>
+                      <CustomerQuoteCard
+                        key={quote._id}
+                        quote={quote}
+                        orgId={activeOrgId}
+                        canViewSales={canViewSales}
+                        t={t}
+                        locale={locale}
+                        onDownload={handleDownloadQuote}
+                        onSubmitApplication={handleSubmitApplication}
+                      />
                     ))}
                   </div>
                 )}
