@@ -28,6 +28,7 @@ const completionShape = z.object({
     pull_request_target: z.object({ types: z.array(z.string()) }),
   }),
   permissions: z.record(z.string(), z.string()),
+  concurrency: z.object({ group: z.string(), "cancel-in-progress": z.boolean() }),
   jobs: z.object({
     resolve: job,
     verify: job.extend({
@@ -86,6 +87,11 @@ it("wakes the trusted collector on either producer and serializes publication pe
   expect(workflow.on.workflow_run.types).toEqual(["requested", "in_progress", "completed"]);
   expect(workflow.on.pull_request_target.types).toEqual(["opened", "reopened", "synchronize", "ready_for_review", "converted_to_draft"]);
   expect(workflow.permissions).toEqual({});
+  // SCRUM-1149: producer events of one run collapse (one running, newest pending); the final `completed`
+  // event is never cancelled by an earlier one because nothing is cancelled in progress.
+  expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+  expect(workflow.concurrency.group).toContain("github.event.workflow_run.id");
+  expect(workflow.concurrency.group).toContain("github.event.pull_request.head.sha");
   expect(workflow.jobs.resolve.permissions).toEqual({ contents: "read", actions: "read", checks: "read", "pull-requests": "read" });
   const verify = workflow.jobs.verify;
   expect(verify["timeout-minutes"]).toBeLessThanOrEqual(10);
