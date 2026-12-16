@@ -76,9 +76,7 @@ vi.mock("@/components/payments/PaymentMethodSelect", () => ({
     </>
   ),
 }));
-vi.mock(
-  "@/components/deposits/DepositReceiptBankPicker",
-  async (importOriginal) => ({
+vi.mock("@/components/deposits/DepositReceiptBankPicker", async (importOriginal) => ({
     ...(await importOriginal<
       typeof import("@/components/deposits/DepositReceiptBankPicker")
     >()),
