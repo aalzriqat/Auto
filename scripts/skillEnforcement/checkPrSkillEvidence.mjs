@@ -522,6 +522,14 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN, EXPECTED_HEAD_SHA = "" 
       },
     }),
   });
+  // Merge queue only: the inventory above was read over several calls. Re-read the live head after all of them and
+  // refuse unless it is still the revision proven to have built the group.
+  if (EXPECTED_HEAD_SHA) {
+    const live = await getJson(fetchImpl, GH_TOKEN, base, REPO);
+    if (live.head?.sha !== EXPECTED_HEAD_SHA) {
+      return { exitCode: 1, headSha: pr.head.sha, lines: ["skill-evidence: PR head moved while it was being verified; it is no longer the revision proven to have built this merge group."] };
+    }
+  }
   if (!result.required) {
     return { exitCode: 0, headSha: pr.head.sha, lines: ["skill-evidence: no money, permission or gate paths touched; not required."] };
   }

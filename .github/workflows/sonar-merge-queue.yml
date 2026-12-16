@@ -107,8 +107,6 @@ jobs:
           projectBaseDir: candidate
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
-            -Dsonar.projectKey=aalzriqat_Auto
-            -Dsonar.organization=aalzriqat
             -Dsonar.pullrequest.key=${{ env.PR_NUMBER }}
             -Dsonar.pullrequest.branch=${{ github.event.workflow_run.head_branch }}
             -Dsonar.pullrequest.base=main

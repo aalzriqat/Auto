@@ -4,7 +4,7 @@
  * tests pin that every required check has a producer on the queue's commit that the candidate tree cannot replace,
  * and that the ruleset to apply names exactly those checks and pins every producer.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { decide } from "./ci/selectUnitTests.mjs";
@@ -130,5 +130,21 @@ describe("full verification on a merge group", () => {
 
   test("the guardrails take their allowance from origin/main on a merge group, never the candidate tree", () => {
     expect(resolveBaseRef({ GITHUB_EVENT_NAME: "merge_group" }, undefined)).toBe("origin/main");
+  });
+});
+
+describe("the Sonar project comes from the trusted properties file", () => {
+  // sonar-main.yml and sonar-pr-report.yml carry the same override on main today; PR 1017 removes it there.
+  const PRE_EXISTING = new Set(["sonar-main.yml", "sonar-pr-report.yml"]);
+  test("the queue scan passes no projectKey or organization override", () => {
+    const text = read(".github/workflows/sonar-merge-queue.yml");
+    expect(text).toContain("cp trusted/sonar-project.properties candidate/sonar-project.properties");
+    expect(text).not.toMatch(/-Dsonar\.(projectKey|organization)\b/);
+  });
+  test("no other new Sonar workflow overrides them", () => {
+    const dir = resolve(process.cwd(), ".github/workflows");
+    const offenders = readdirSync(dir).filter((f) => /^sonar-.*\.yml$/.test(f) && !PRE_EXISTING.has(f) &&
+      /-Dsonar\.(projectKey|organization)\b/.test(readFileSync(resolve(dir, f), "utf8")));
+    expect(offenders).toEqual([]);
   });
 });

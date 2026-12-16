@@ -39,4 +39,21 @@ describe("EXPECTED_HEAD_SHA", () => {
       expect(urls.some((u) => u.includes("/files"))).toBe(true);
     }
   });
+
+  test("a head that moves after the inventory is read is refused, even when nothing is required", async () => {
+    const urls: string[] = [];
+    let prReads = 0;
+    const fetchImpl = (async (url: URL) => {
+      urls.push(url.pathname);
+      const isPr = url.pathname.endsWith("/pulls/7");
+      if (isPr) prReads += 1;
+      // first read: the proven head; every later read: the PR has moved
+      const body = isPr ? { ...PR, head: { ...PR.head, sha: prReads === 1 ? LIVE : "d".repeat(40) } } : [];
+      return { ok: true, status: 200, headers: new Headers(), json: async () => body };
+    }) as unknown as typeof fetch;
+    const result = await check(env({ EXPECTED_HEAD_SHA: LIVE }), fetchImpl);
+    expect(result.exitCode).toBe(1);
+    expect(result.lines.join("\n")).toMatch(/moved|changed/i);
+    expect(prReads).toBeGreaterThan(1);
+  });
 });
