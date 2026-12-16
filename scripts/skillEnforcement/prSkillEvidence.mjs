@@ -271,7 +271,11 @@ async function checkLocalSeat(t, otherSessionText, local, localReview, model) {
  * report, exact head, and a session that is a local UUID (a separate session) or an
  * AutoFlow Slack permalink. No model allowlist and no expiry; the models-differ rule runs before this.
  */
-async function checkSignedSeat2(t, rawSessionText, { local, head, review }) { // local: Seat 1's UUID, when Seat 1 is a local review
+// Two links name the same report when they resolve to the same comment (owner aliases after a repository transfer); `sameReport` is
+// supplied by evaluate() and defaults to string equality.
+const sameLink = (a, b) => a === b;
+
+async function checkSignedSeat2(t, rawSessionText, { local, head, review, sameReport = sameLink }) { // local: Seat 1's UUID, when Seat 1 is a local review
   const labels = ["Seat 2 model", "Seat 2 session", "Seat 2 effort", "Seat 2 review", "Seat 2 SHA"];
   if (t.includes("<!--") || labels.some((label) => [...t.matchAll(linePattern(label, "gim"))].length !== 1)) {
     return [`Seat 2 fields must each appear once and be visible. ${SEAT2_SIGNED_HELP}`];
@@ -297,7 +301,7 @@ async function checkSignedSeat2(t, rawSessionText, { local, head, review }) { //
   const sha = line(t, "Seat 2 SHA")?.match(/^[0-9a-f]{40}\b/i)?.[0].toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(head ?? "") || !sha) return ["Seat 2 must certify the full current PR head SHA (40 characters), or an earlier PR commit that carries to it."];
   const url = line(t, "Seat 2 review");
-  if (!url || url === line(t, "Seat 1 review") || !review) return ["Seat 1 and Seat 2 need two separate signed same-PR reports."];
+  if (!url || sameReport(url, line(t, "Seat 1 review")) || !review) return ["Seat 1 and Seat 2 need two separate signed same-PR reports."];
   return review({ url, session, sha, model: line(t, "Seat 2 model"), effort, kind: slack ? "slack" : "local" });
 }
 
@@ -337,7 +341,7 @@ function alternateSeat(t, seat) {
   };
 }
 
-async function checkAlternateSeats(t, commitText, head, alternateReview) {
+async function checkAlternateSeats(t, commitText, head, alternateReview, sameReport = sameLink) {
   const labels = ["Implementer session", "Seat 2 effort", ...["Seat 1", "Seat 2"].flatMap((seat) =>
     ["model", "session", "SHA", "review"].map((field) => `${seat} ${field}`))];
   if (t.includes("<!--") || labels.some((label) => [...t.matchAll(linePattern(label, "gim"))].length !== 1)) {
@@ -358,7 +362,7 @@ async function checkAlternateSeats(t, commitText, head, alternateReview) {
   }
   const rule = [...modelProblems(gemini.model, codex.model), ...effortProblems("Seat 2", codex.effort)];
   if (rule.length > 0) return rule;
-  if (!gemini.url || !codex.url || gemini.url === codex.url || !alternateReview) {
+  if (!gemini.url || !codex.url || sameReport(gemini.url, codex.url) || !alternateReview) {
     return ["Two separate signed same-PR reports are required for Gemini and Codex."];
   }
   return (await Promise.all([alternateReview({ ...gemini, implementer }), alternateReview({ ...codex, implementer })])).flat();
@@ -379,14 +383,15 @@ async function checkShas(t, isPrCommit) {
 /**
  * @param {{body:string, files:string[], isPrCommit?:(sha:string)=>Promise<boolean>, commitText?:string,
  * localReview?:(evidence:{url:string|undefined,session:string,sha:string|undefined,model:string|undefined})=>Promise<string[]>,
- * head?:string, geminiEligible?:boolean, now?:Date,
+ * head?:string, geminiEligible?:boolean, now?:Date, canonicalReviewUrl?:(url:string|undefined)=>string|undefined,
  * geminiSeat2Review?:(evidence:{url:string,session:string,sha:string,model:string|undefined,effort?:string,kind:"slack"|"local"})=>Promise<string[]>,
  * alternateReview?:(evidence:ReturnType<typeof alternateSeat> & {implementer:string})=>Promise<string[]>}} p
  * `commitText` is the PR commit messages, which carry the implementing session link.
  * @returns {Promise<{required:boolean, ok:boolean, problems:string[]}>}
  */
 export async function evaluate({ body, files, isPrCommit, commitText = "", localReview, head, geminiEligible, alternateReview,
-  geminiSeat2Review, now = new Date() }) {
+  geminiSeat2Review, canonicalReviewUrl, now = new Date() }) {
+  const sameReport = (a, b) => (canonicalReviewUrl?.(a) ?? a) === (canonicalReviewUrl?.(b) ?? b);
   const classes = classifyPaths(files);
   if (classes.sensitive.length === 0 && classes.gate.length === 0) return { required: false, ok: true, problems: [] };
   const sec = section(body ?? "");
@@ -394,9 +399,9 @@ export async function evaluate({ body, files, isPrCommit, commitText = "", local
   const wantsGemini = usesRegisteredGeminiSeat(sec.text);
   const reviewProblems = wantsGemini
     ? geminiEligible
-      ? await checkAlternateSeats(sec.text, commitText, head, alternateReview)
+      ? await checkAlternateSeats(sec.text, commitText, head, alternateReview, sameReport)
       : ["Gemini and Codex are not registered for this exact PR scope."]
-    : await checkSeats(sec.text, `${withoutSeat1Line(body)}\n${commitText}`, localReview, { head, now, review: geminiSeat2Review, rawSessionText: `${body}\n${commitText}` });
+    : await checkSeats(sec.text, `${withoutSeat1Line(body)}\n${commitText}`, localReview, { head, now, review: geminiSeat2Review, sameReport, rawSessionText: `${body}\n${commitText}` });
   const problems = [
     ...checkSkills(sec.text, classes),
     ...checkOutputs(sec.text, files, classes),

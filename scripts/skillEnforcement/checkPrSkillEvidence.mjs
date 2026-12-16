@@ -78,13 +78,31 @@ async function hasNonFinancialScope(pr, rows, registered, read) {
     after.get(row.filename)?.mode === "100644" && after.get(row.filename)?.sha === row.sha);
 }
 
+// SCRUM-753: the repository moves from aalzriqat/Auto to AutoflowDealer/Auto. A report linked before the transfer keeps the
+// old owner in the PR body while the API reports the current one. The alias applies only when the running repository is
+// one of these two full names, and only to the other one; owner and name compare case-insensitively (GitHub names do),
+// the URL path is exactly lower-case `/pull/<n>`. A fork or any other repository never gets an alias.
+const CANONICAL_REPOSITORIES = ["aalzriqat/auto", "autoflowdealer/auto"];
+const COMMENT_LINK = /^https:\/\/github\.com\/([^/#?]+\/[^/#?]+)\/pull\/([1-9]\d*)#issuecomment-(.*)$/;
+
+/** The current-repository form of a same-PR comment link, or undefined when the link is not an accepted form of it. */
+export function sameCommentUrl(url, repo, pr) {
+  if (typeof url !== "string" || typeof repo !== "string") return undefined;
+  const own = `https://github.com/${repo}/pull/${pr}#issuecomment-`;
+  if (url.startsWith(own)) return url;
+  if (!CANONICAL_REPOSITORIES.includes(repo.toLowerCase())) return undefined;
+  const match = COMMENT_LINK.exec(url);
+  if (!match || match[2] !== String(pr) || !CANONICAL_REPOSITORIES.includes(match[1].toLowerCase())) return undefined;
+  return own + match[3];
+}
 async function readSignedReport(url, { repo, pr, fetchImpl, token }) {
   // Resolve only a same-PR comment through the fixed GitHub API endpoint.
   const prefix = `https://github.com/${repo}/pull/${pr}#issuecomment-`;
-  const id = url?.startsWith(prefix) ? url.slice(prefix.length) : "";
+  const canonicalUrl = sameCommentUrl(url, repo, pr);
+  const id = canonicalUrl?.startsWith(prefix) ? canonicalUrl.slice(prefix.length) : "";
   if (!positiveInteger(id)) return { error: "Review must link to an issue comment on this PR." };
   const comment = await getJson(fetchImpl, token, `${repositoryPrefix(repo)}/issues/comments/${encodeURIComponent(id)}`, repo);
-  if (comment.html_url !== url || comment.issue_url !== `${API}/repos/${repo}/issues/${pr}`) {
+  if (comment.html_url !== canonicalUrl || comment.issue_url !== `${API}/repos/${repo}/issues/${pr}`) {
     return { error: "Review comment does not belong to this PR." };
   }
   if (!["OWNER", "MEMBER", "COLLABORATOR"].includes(comment.author_association)) {
@@ -481,6 +499,7 @@ export async function check({ REPO, PR_NUMBER, GH_TOKEN }, fetchImpl = fetch, sc
   const read = (path) => getJson(fetchImpl, GH_TOKEN, `${prefix}${path}`, REPO);
   const geminiEligible = await hasNonFinancialScope(pr, fileRows, registered, read);
   const result = await evaluate({ body: pr.body ?? "", files, isPrCommit, commitText,
+    canonicalReviewUrl: (url) => sameCommentUrl(url, REPO, PR_NUMBER),
     head: pr.head.sha, geminiEligible, now: now(),
     geminiSeat2Review: (evidence) => completeCommits
       ? verifySignedSeat2(evidence, context, verifiedReports, async (sha) => {

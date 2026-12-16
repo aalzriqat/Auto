@@ -24,6 +24,7 @@ import crypto from "node:crypto";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { assertRunRepository, assertRunningRepository, resolveExpectedRepo, sameRepository } from "./repoIdentity.mjs";
 
 const require = createRequire(import.meta.url);
 const { validateLcovSources } = require("./validateLcovSources.cjs");
@@ -144,10 +145,7 @@ function assertRunWorkflow(run, { expectedWorkflowId, expectedWorkflowName, expe
 }
 
 function assertRunOrigin(run, { repo, expectedEvent }) {
-  failIf(
-    run.head_repository?.full_name !== repo,
-    `Refusing producer run: repository '${run.head_repository?.full_name}' does not match expected '${repo}'.`
-  );
+  assertRunRepository(run.head_repository?.full_name, repo);
   failIf(run.head_branch !== "main", `Refusing producer run: branch must be 'main', got '${run.head_branch}'.`);
   failIf(
     Boolean(expectedEvent) && run.event !== expectedEvent,
@@ -360,6 +358,7 @@ export async function verifyProducerRun({
   fetchImpl = fetch,
 }) {
   failIf(!token || !repo || !runId || !expectedSha, "verifyProducerRun requires token, repo, runId, and expectedSha.");
+  assertRunningRepository(repo); // SCRUM-753: canonical and equal to GITHUB_REPOSITORY
   const repositoryPath = repo.split("/").map(encodeURIComponent).join("/");
   const headers = {
     authorization: `Bearer ${token}`,
@@ -446,7 +445,7 @@ function assertProducerContext(producerContext, normalizedExpectedSha, expectedR
     `Refusing coverage validation: producerContext workflowName must be 'Tests', got '${producerContext.workflowName}'.`
   );
   failIf(
-    producerContext.repository !== expectedRepo,
+    !sameRepository(producerContext.repository, expectedRepo),
     `Refusing coverage validation: producerContext repository '${producerContext.repository}' does not match expected '${expectedRepo}'.`
   );
   failIf(
@@ -538,7 +537,7 @@ function assertManifestOrigin(prov, normalizedExpectedSha, expectedRepo) {
     `Refusing coverage validation: provenance manifest ref '${prov.ref}' is not 'refs/heads/main'.`
   );
   failIf(
-    !prov.repository || prov.repository !== expectedRepo,
+    !prov.repository || !sameRepository(prov.repository, expectedRepo),
     `Refusing coverage validation: provenance repository '${prov.repository}' does not match expected '${expectedRepo}'.`
   );
 }
@@ -615,8 +614,9 @@ export function validateSonarMainCoverage({
   producerContext,
   minRecords = 1,
   minDaRecords = 1,
-  expectedRepo = "aalzriqat/Auto",
+  expectedRepo: explicitRepo,
 }) {
+  const expectedRepo = resolveExpectedRepo(explicitRepo);
   failIf(
     !expectedSha || !/^[0-9a-f]{40}$/i.test(expectedSha),
     `Refusing coverage validation: invalid expected SHA '${expectedSha}'.`

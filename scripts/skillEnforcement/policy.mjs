@@ -17,7 +17,7 @@ const NON_SOURCE_EXTENSIONS = [".md", ".txt", ".png", ".jpg", ".jpeg", ".gif", "
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 const GATE_EXACT = new Set(["AGENTS.md", "regression/rulings.json"]);
-const GATE_PREFIXES = [".github/", ".claude/", "scripts/skillEnforcement/", "scripts/intelligence/"];
+const GATE_PREFIXES = [".github/", ".claude/", "scripts/skillEnforcement/", "scripts/intelligence/", "scripts/ci/"];
 const GATE_SCRIPTS = ["assertRelease", "checkReleaseAuthority", "verifyZeroState", "rolloutProduction"];
 
 const CODE_EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".cjs"];

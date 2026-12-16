@@ -33,6 +33,21 @@ describe("Sonar coverage resource contract", () => {
     ]);
   });
 
+  test("SCRUM-753: the SonarCloud org/key live only in sonar-project.properties", () => {
+    const properties = source(path.join(ROOT, "sonar-project.properties"));
+    expect(properties.match(/^sonar\.projectKey=.*$/gm)).toEqual(["sonar.projectKey=AutoflowDealer_Auto"]);
+    expect(properties.match(/^sonar\.organization=.*$/gm)).toEqual(["sonar.organization=autoflowdealer"]);
+
+    for (const name of ["sonar-main.yml", "sonar-pr-report.yml"]) {
+      const workflow = source(path.join(ROOT, ".github", "workflows", name));
+      expect(workflow, name).not.toMatch(/sonar\.(projectKey|organization)=/);
+      expect(workflow, name).not.toMatch(/aalzriqat_Auto/);
+    }
+    const report = source(path.join(ROOT, ".github", "workflows", "sonar-pr-report.yml"));
+    expect(report).toContain("trusted/sonar-project.properties");
+    expect(report).toContain('>> "$GITHUB_ENV"');
+  });
+
   test("NEGATIVE CONTROL: an unverified coverage artifact cannot bypass validator step", () => {
     const misleadingWorkflow = `
       - name: Download coverage report from Tests
