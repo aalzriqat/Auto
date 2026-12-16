@@ -1,0 +1,145 @@
+name: Sonar Merge Queue
+
+# SonarQube Cloud analyses pull requests and the main branch, not merge groups (no merge_group guidance in its docs; its
+# staff point to passing the pull request key by hand for unsupported triggers). This workflow_run runs main's copy
+# (GitHub runs workflow_run workflows from the default branch, with secrets), follows the queue's Tests run, and scans the
+# exact merge-group commit as a PULL REQUEST analysis of the queued PR: key, queue branch, base main and
+# scm.revision = the group's head commit. SonarQube Cloud itself then posts the `SonarCloud Code Analysis` check
+# (app 12526, still pinned in the ruleset). No status or check is posted here, and the candidate tree is data only:
+# same trust pattern as sonar-pr-report.yml (docs/adr/2026-12-16-merge-queue-readiness.md).
+on:
+  workflow_run:
+    workflows: ["Tests"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sonar-merge-queue-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  scan-queue:
+    name: trusted-sonar-merge-queue
+    if: >-
+      github.event.workflow_run.event == 'merge_group' &&
+      github.event.workflow_run.path == '.github/workflows/test.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/main/pr-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Require Sonar credential
+        run: |
+          set -euo pipefail
+          if [ -z "${SONAR_TOKEN:-}" ]; then
+            echo "::error::SONAR_TOKEN is unavailable; trusted queue analysis cannot run."
+            exit 1
+          fi
+
+      - name: Checkout immutable trusted controller
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.21.1"
+
+      - name: Verify the queue branch names the parent of the group's head commit
+        run: node trusted/scripts/skillEnforcement/mergeGroupPr.mjs
+
+      - name: Checkout the exact merge-group commit as data only
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Download candidate-generated coverage as untrusted data
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/sonar-coverage
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Sanitize scanner inputs
+        run: |
+          set -euo pipefail
+          if find candidate "$RUNNER_TEMP/sonar-coverage" -type l -print -quit | grep -q .; then
+            echo "::error::Trusted Sonar refuses symlinks in candidate source or coverage."
+            exit 1
+          fi
+          coverage_sha="$(head -c 64 "$RUNNER_TEMP/sonar-coverage/tested-merge-sha.txt" | tr -d '[:space:]')"
+          # Tests ran on this exact commit (GITHUB_SHA of a merge_group run is the group's head), so the stamp must be it.
+          if [ "$coverage_sha" != "$HEAD_SHA" ]; then
+            echo "::error::Coverage was produced for $coverage_sha, not the merge group's head $HEAD_SHA; refusing."
+            exit 1
+          fi
+          LCOV="$RUNNER_TEMP/sonar-coverage/lcov.info"
+          if [ ! -f "$LCOV" ] || [ "$(wc -c < "$LCOV")" -gt 52428800 ]; then
+            echo "::error::lcov.info is missing or exceeds the 50 MiB trusted input limit."
+            exit 1
+          fi
+          node trusted/scripts/validateLcovSources.cjs "$LCOV" candidate
+          mkdir -p candidate/coverage
+          cp "$LCOV" candidate/coverage/lcov.info
+          cp trusted/sonar-project.properties candidate/sonar-project.properties
+
+      - name: Trusted SonarCloud scan of the merge group
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: candidate
+          args: >-
+            -Dsonar.host.url=https://sonarcloud.io
+            -Dsonar.pullrequest.key=${{ env.PR_NUMBER }}
+            -Dsonar.pullrequest.branch=${{ github.event.workflow_run.head_branch }}
+            -Dsonar.pullrequest.base=main
+            -Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}
+            -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
+            -Dsonar.scanner.socketTimeout=300
+            -Dsonar.scanner.responseTimeout=300
+
+      - name: Require this analysis to finish with an OK quality gate
+        run: |
+          set -euo pipefail
+          sonar_api="https://sonarcloud.io/api"
+          task_file="$RUNNER_TEMP/sonar-scannerwork/report-task.txt"
+          [ -f "$task_file" ] || { echo "::error::Sonar scanner did not write report-task.txt."; exit 1; }
+          ce_task_id="$(tr -d '\r' < "$task_file" | sed -n 's/^ceTaskId=//p')"
+          [[ "$ce_task_id" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::report-task.txt has no well-formed ceTaskId."; exit 1; }
+          analysis_id=""
+          for attempt in $(seq 1 60); do
+            if ce_json="$(curl --fail --silent --show-error --retry 2 --retry-all-errors \
+                --header "Authorization: Bearer $SONAR_TOKEN" --get "$sonar_api/ce/task" --data-urlencode "id=$ce_task_id")"; then
+              case "$(jq -r '.task.status // empty' <<<"$ce_json")" in
+                SUCCESS) analysis_id="$(jq -r '.task.analysisId // empty' <<<"$ce_json")"; break ;;
+                FAILED | CANCELED) echo "::error::Sonar analysis task $ce_task_id did not succeed."; exit 1 ;;
+                PENDING | IN_PROGRESS) ;;
+                *) echo "::error::Sonar analysis task $ce_task_id reported an unexpected status."; exit 1 ;;
+              esac
+            fi
+            [ "$attempt" -lt 60 ] || { echo "::error::Sonar analysis task $ce_task_id did not finish in time."; exit 1; }
+            sleep 5
+          done
+          [[ "$analysis_id" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::No usable analysisId."; exit 1; }
+          gate="$(curl --fail --silent --show-error --retry 2 --retry-all-errors \
+            --header "Authorization: Bearer $SONAR_TOKEN" --get "$sonar_api/qualitygates/project_status" \
+            --data-urlencode "analysisId=$analysis_id" | jq -r '.projectStatus.status // "UNKNOWN"')"
+          echo "Quality gate for merge group $HEAD_SHA (PR $PR_NUMBER): $gate" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$gate" = "OK" ]

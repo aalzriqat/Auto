@@ -5,6 +5,11 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  # Merge queue (docs/adr/2026-12-16-merge-queue-readiness.md): every required job must report on the queue's commit.
+  # The unit selector runs the FULL suite for any event but pull_request, so a merge group is never docs-only.
+  merge_group:
+    types: [checks_requested]
+    branches: [ "main" ]
 
 
 # Least-privilege default for every job here: this workflow only reads the

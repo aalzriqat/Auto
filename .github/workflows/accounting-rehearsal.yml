@@ -12,6 +12,11 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  # Merge queue: `rehearsal` is a required check and must report on the queue's commit. Downstream workflow_run
+  # controllers act only on pull_request runs, so this run starts no cloud rehearsal.
+  merge_group:
+    types: [checks_requested]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
