@@ -201,8 +201,6 @@ jobs:
           projectBaseDir: candidate
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
-            -Dsonar.projectKey=aalzriqat_Auto
-            -Dsonar.organization=aalzriqat
             -Dsonar.scm.revision=${{ steps.admission.outputs.target_sha }}
             -Dsonar.branch.name=main
             -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
@@ -239,8 +237,6 @@ jobs:
           projectBaseDir: candidate
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
-            -Dsonar.projectKey=aalzriqat_Auto
-            -Dsonar.organization=aalzriqat
             -Dsonar.scm.revision=${{ steps.admission.outputs.target_sha }}
             -Dsonar.branch.name=main
             -Dsonar.working.directory=${{ runner.temp }}/sonar-scannerwork
