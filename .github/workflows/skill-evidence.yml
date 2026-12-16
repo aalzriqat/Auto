@@ -8,6 +8,11 @@ on:
   pull_request_target:
     branches: [ "main" ]
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  # Merge queue: a merge group has no PR event. The job below finds the queued PR from the group's branch name
+  # (gh-readonly-queue/main/pr-<N>-<sha>) and re-runs the same judge on it, from main's copy of the scripts.
+  merge_group:
+    types: [checks_requested]
+    branches: [ "main" ]
 
 permissions:
   contents: read
@@ -31,15 +36,23 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          # pull_request_target already checks out the base branch. A merge group would check out the candidate tree,
+          # so name main explicitly: the judge must never come from the code under review.
+          ref: main
           persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22.21.1"
 
+      - name: Find the queued PR (merge queue)
+        if: github.event_name == 'merge_group'
+        run: node scripts/skillEnforcement/mergeGroupPr.mjs
+
       - name: Check PR skill evidence
         run: node scripts/skillEnforcement/checkPrSkillEvidence.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # A merge group has no pull_request payload; mergeGroupPr.mjs exported the queued PR number to env.
+          PR_NUMBER: ${{ github.event.pull_request.number || env.PR_NUMBER }}

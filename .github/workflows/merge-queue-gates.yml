@@ -1,0 +1,64 @@
+name: Merge Queue Gates
+
+# Merge-queue stand-ins (docs/adr/2026-12-16-merge-queue-readiness.md). A required check must report on the queue's
+# commit, but SonarQube Cloud and CodeQL default setup analyse pull requests only. Each job below carries the exact
+# name of the required check it covers and passes only when scripts/ci/queueExternalCheck.mjs proves that the queued
+# PR's head already has that check green from the real app AND the group changes exactly the PR's files.
+# These jobs run on merge_group only, never on pull requests, so they cannot answer for a PR.
+#
+# This file runs from the queue's commit, like every merge_group workflow. The script runs from main: the checkout
+# names main, so the queue's candidate tree never supplies the judge.
+on:
+  merge_group:
+    types: [checks_requested]
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: merge-queue-gates-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sonarcloud-code-analysis:
+    name: SonarCloud Code Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.21.1"
+      - name: Verify the queued PR's SonarCloud result and diff
+        run: node scripts/ci/queueExternalCheck.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHECK_NAME: SonarCloud Code Analysis
+          CHECK_APP: sonarqubecloud
+
+  codeql-analyze:
+    name: Analyze (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.21.1"
+      - name: Verify the queued PR's CodeQL result and diff
+        run: node scripts/ci/queueExternalCheck.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHECK_NAME: Analyze (javascript-typescript)
+          CHECK_APP: github-actions

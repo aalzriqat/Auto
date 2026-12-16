@@ -42,7 +42,9 @@ describe("accounting-rehearsal.yml produces the required `rehearsal` check at ma
     expect(workflow.on.push).toEqual({ branches: ["main"] });
     expect(workflow.on.pull_request).toEqual({ branches: ["main"] });
     expect(workflow.on).toHaveProperty("workflow_dispatch");
-    expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
+    // merge_group: the merge queue needs the required `rehearsal` check on its commit (docs/adr/2026-12-16-merge-queue-readiness.md).
+    expect(workflow.on.merge_group).toEqual({ types: ["checks_requested"], branches: ["main"] });
+    expect(Object.keys(workflow.on).sort()).toEqual(["merge_group", "pull_request", "push", "workflow_dispatch"]);
   });
 
   test("the job is named exactly `rehearsal`, the name the release guard requires", () => {
