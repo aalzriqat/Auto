@@ -134,16 +134,14 @@ describe("full verification on a merge group", () => {
 });
 
 describe("the Sonar project comes from the trusted properties file", () => {
-  // sonar-main.yml and sonar-pr-report.yml carry the same override on main today; PR 1017 removes it there.
-  const PRE_EXISTING = new Set(["sonar-main.yml", "sonar-pr-report.yml"]);
   test("the queue scan passes no projectKey or organization override", () => {
     const text = read(".github/workflows/sonar-merge-queue.yml");
     expect(text).toContain("cp trusted/sonar-project.properties candidate/sonar-project.properties");
     expect(text).not.toMatch(/-Dsonar\.(projectKey|organization)\b/);
   });
-  test("no other new Sonar workflow overrides them", () => {
+  test("no Sonar workflow overrides them", () => {
     const dir = resolve(process.cwd(), ".github/workflows");
-    const offenders = readdirSync(dir).filter((f) => /^sonar-.*\.yml$/.test(f) && !PRE_EXISTING.has(f) &&
+    const offenders = readdirSync(dir).filter((f) => /^sonar-.*\.yml$/.test(f) &&
       /-Dsonar\.(projectKey|organization)\b/.test(readFileSync(resolve(dir, f), "utf8")));
     expect(offenders).toEqual([]);
   });
