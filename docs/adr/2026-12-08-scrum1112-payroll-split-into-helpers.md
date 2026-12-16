@@ -22,7 +22,7 @@ Role policy. Unchanged. The auth and permission calls move whole with their hand
 
 Evidence.
 - **Body identity.** 26 items are identical at 75f287ba8 and at the head, once whitespace is ignored: 14 helpers, 9 inline registrations, and 3 handler bodies with their validators. The only differences are `export` keywords, the delegation wrappers and imports.
-- **Analyzers.** 79 analyzer tests give identical results and names before and after. They cover the permission matrix, idempotency scope, tenant writes and the economic-command census. Two local-body flags flip for `recoverAdvance`, which is now a one-line wrapper: `hasCommandIdentity` and `mintsAndPostsLocally`. The gates read the transitive form and the direct imported handler instead, so their results do not change.
+- **Analyzers.** 79 analyzer tests give identical results and names before and after. They cover the permission matrix, idempotency scope, tenant writes and the economic-command census. Two local-body flags flip for `recoverAdvance`, which is now a one-line wrapper: `hasCommandIdentity` and `mintsAndPostsLocally`. The local `sink` flag also moves, from the three wrappers (`createRun`, `approveRun`, `recoverAdvance`) to their handler symbols. The gates read the transitive form and the direct imported handler instead, so their results, forward and reverse, do not change.
 - **Mutation run.** Each mutant ran against 8 payroll test files and 3 analyzer test files, 278 tests in all:
   - inverting the recognized-amount refusal: caught (9 failed);
   - dropping the advance cap: caught (3 failed);

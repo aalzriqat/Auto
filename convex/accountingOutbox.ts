@@ -647,7 +647,7 @@ export const performAuthoritySettlement = internalMutation({
         // already gone). Per the owner ruling on SCRUM-302 R1 this terminalizes
         // with its own outcome rather than borrowing one that would assert
         // something never established — see the taxonomy note in
-        // `commitments.ts`. BLOCKED here means only "terminal, no automatic
+        // `utils/commitments/authorityOutcomes.ts`. BLOCKED here means only "terminal, no automatic
         // retry"; it does NOT summon a person to repair an organization that is
         // being deleted.
         await blockAuthorityWork(
