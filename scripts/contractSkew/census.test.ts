@@ -92,10 +92,18 @@ describe("the entry-point inventory is derived from the pinned convex package", 
 });
 
 describe("census reconciliation, by site identity", () => {
+  // Both SCRUM-711 cases type-check the real client tree reachable from a
+  // mounted screen (~50 s each locally, 3x under coverage). They share ONE
+  // program (SCRUM-1128) and carry an explicit budget: the first test pays for
+  // building it. Vitest per-test timeout: https://vitest.dev/api/#test-timeout
+  const REAL_PICKER = "components/sales/wizard/hooks/usePickerAvailability.ts";
+  const REAL_PANEL = "components/accounting/OpeningManagementSettlementPanel.tsx";
+  let realProgram: ReturnType<typeof createClientProgram> | undefined;
+  const realTreeProgram = () => (realProgram ??= createClientProgram([REAL_PICKER, REAL_PANEL], "tsconfig.json"));
+
   test("SCRUM-711: the mounted picker request map reconciles its real query and map sites", () => {
-    const picker = "components/sales/wizard/hooks/usePickerAvailability.ts";
-    const files = [picker];
-    const program = createClientProgram(files, "tsconfig.json");
+    const files = [REAL_PICKER];
+    const program = realTreeProgram();
     const extraction = extractClientCalls(files, "tsconfig.json", { program });
     const calls = extraction.calls.filter((call) => call.identifier === "vehicleAvailability:pickerAvailability");
     expect(calls).toHaveLength(1);
@@ -112,11 +120,11 @@ describe("census reconciliation, by site identity", () => {
     expect(census.unresolved).toEqual([]);
     expect(census.unaccounted).toEqual([]);
     expect(census.orphans).toEqual([]);
-  });
+  }, 600_000);
 
   test("SCRUM-711: both management decisions reconcile their actual invocation sites", () => {
-    const files = ["components/accounting/OpeningManagementSettlementPanel.tsx"];
-    const program = createClientProgram(files, "tsconfig.json");
+    const files = [REAL_PANEL];
+    const program = realTreeProgram();
     const extraction = extractClientCalls(files, "tsconfig.json", { program });
     for (const identifier of ["openingManagementSettlement:approve", "openingManagementSettlement:reject"]) {
       expect(extraction.calls.filter((call) => call.identifier === identifier)).toHaveLength(1);
@@ -125,8 +133,7 @@ describe("census reconciliation, by site identity", () => {
     expect(census.unresolved).toEqual([]);
     expect(census.unaccounted).toEqual([]);
     expect(census.orphans).toEqual([]);
-  });
-
+  }, 600_000);
   test("the two shipped forms reconcile to extractor transmission records", () => {
     const census = censusOf(["realForms"]);
     const map = at(census, "realForms", "return useQueries(queries)");
