@@ -774,7 +774,36 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
 
-    - name: Secret scan
-      uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+    # SCRUM-753: the open-source gitleaks CLI (MIT) replaces the gitleaks GitHub Action, whose license key is required for
+    # organization-owned repositories. Version 8.24.3 is the action's own default (its src/index.js:
+    # `process.env.GITLEAKS_VERSION || "8.24.3"`). The tarball is checked against the sha256 published in the release's
+    # gitleaks_8.24.3_checksums.txt before it is extracted; nothing is printed except gitleaks' own redacted findings.
+    - name: Install gitleaks (pinned release, checksum verified)
       env:
-        GITHUB_TOKEN: ${{ github.token }}
+        GITLEAKS_VERSION: 8.24.3
+        GITLEAKS_SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/gitleaks.tar.gz"
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          --output "$archive" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict -
+        mkdir "$RUNNER_TEMP/gitleaks-bin"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+
+    # SCRUM-753: the scan range is decided by scripts/ci/gitleaksScanRange.mjs, a port of the gitleaks GitHub Action at ff98106e
+    # (src/index.js, src/gitleaks.js) that reads the event file GitHub provides ($GITHUB_EVENT_PATH), as the action did.
+    # It prints `--log-opts=...`, `ALL` (whole history: workflow_dispatch and schedule) or `SKIP <reason>`, or exits 1.
+    # The repository's own gitleaks config and ignore files are read by gitleaks from the source root; none is added here.
+    - name: Secret scan
+      run: |
+        set -euo pipefail
+        decision="$(node scripts/ci/gitleaksScanRange.mjs)"
+        args=(detect --source . --redact -v --exit-code=2)
+        case "$decision" in
+          SKIP*) echo "$decision"; exit 0 ;;
+          ALL) ;;
+          *) args+=("$decision") ;;
+        esac
+        "$RUNNER_TEMP/gitleaks-bin/gitleaks" "${args[@]}"
