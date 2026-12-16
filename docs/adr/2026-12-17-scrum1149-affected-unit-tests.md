@@ -1,0 +1,280 @@
+# Affected-only unit tests on pull requests (a third plan mode) and the rest of the 30-minute Tests run
+
+Status: DRAFT for owner review. Phase 1 of SCRUM-1149 (measure and design). Nothing in `.github/workflows/` or `scripts/` changes in this commit. Every number below was measured on 2026-12-16/17 unless it says "model", "projection" or "unverified"; the last section lists what could not be verified.
+
+## Context
+
+Goal (owner, SCRUM-1151 step 2): a pull request's required checks finish in about 5 minutes. Measured today, PR run 49904584733 (a green run on head 16e09b738, 2026-12-16 21:05 UTC), `Tests` workflow wall time 30.75 min plus 3.1 min for the trusted Sonar PR report that starts when Tests ends:
+
+| Phase | Measured |
+| --- | --- |
+| Run created to first job started (runner queue; the Free-plan limit was 20 concurrent jobs then) | 3.4 min |
+| `unit-plan` | 0.2 min |
+| 12 `unit-and-integration` slices, test step only | 7.5 to 19.9 min (median about 10.7), slowest slice job 20.6 min |
+| `unit-and-integration` aggregator (blob merge, mobile coverage, upload) | 6.1 min (merge step 283 s) |
+| Trusted Sonar PR report, after Tests (`Trusted SonarCloud scan` 142 s) | 3.1 min |
+| In parallel, `PR scenario runner` / `local-scenarios` (advisory, not required) | 27.2 min (static visual 491 s, bound backend scenarios 1,036 s, serial) |
+
+Where the slice time goes (timings artifacts of the same run, 246 batch records):
+
+- `scripts/runVitestCoverageShards.mjs` runs every test file in the `unit` pass, then runs the `convex`, `scripts` and `quality` files a SECOND time in the `sonar` pass with a different coverage scope. In this run: unit pass 1,296 files, sonar pass 951 files. 73% of the files execute twice. Batch wall time summed: unit 7,799 s, sonar 7,246 s, so 48% of all test time is the second pass.
+- The 12 slices are badly balanced: test step 7.5 to 19.9 min against a planned load of about 1,160 s each, because 11 single-file batches take 100 to 790 s and the planner's estimate for the Sonar pass is 18% low (6,160 s planned, 7,246 s measured).
+- The aggregator needs 283 s because it runs two `vitest --merge-reports` over 246 blobs.
+
+## Decision (summary)
+
+1. Add `mode=affected` to `scripts/ci/selectUnitTests.mjs`, behind a three-state switch (off, shadow, on). The selector stays fail-safe: any doubt returns `full`.
+2. Selection is NOT `vitest related`. It is a purpose-built static graph (section 1 explains why vitest's own graph cannot be used here).
+3. Tests that can read the repository outside the import graph (282 files, "ambient") are handled by declared inputs, not guessed (section 2).
+4. An always-run set keeps every money, permission and tenancy scenario test on every PR (section 3).
+5. Sonar new-code coverage stays truthful by overlaying the affected run's lcov records onto the base commit's lcov (section 4).
+6. Rebalance by measured per-file time and split the files named in section 5; run the full suite once, not twice, only after the experiment in section 4.
+7. The full suite stays on push to main, nightly and `merge_group`. Affected mode ships off, then shadow, then on, and turns on only after the merge queue runs the full suite and shadow shows zero selection misses (section 6).
+8. The non-test contributors (section 7) get their own cuts.
+
+## 1. Selection method
+
+### Options compared
+
+| Option | What the official docs say | Verdict here |
+| --- | --- | --- |
+| `vitest related <files>` / `--changed [ref]` ([CLI](https://vitest.dev/guide/cli.html), [affected-tests recipe](https://vitest.dev/guide/recipes/affected-tests.html)) | "Run only tests that cover a list of source files"; follows static imports. `--changed` asks git for changed files and runs each test "when any file in its import graph is in the list". | Not usable, measured below. |
+| `--since-last-run` (same recipe) | Records the files each test loaded and reruns by modification time. The recipe warns that checkouts can set mtimes in the past and that unrecorded files are not seen. | Not usable in CI: every job starts from a fresh checkout; the record cache would have to be restored and its mtimes are not reliable. |
+| `coverage.changed` ([coverage config](https://vitest.dev/config/coverage.html)) | "Collect coverage only for files changed since a specified commit or branch." It filters the report, not the tests. | Not a selector. |
+| Hash-based `--shard` ([CLI](https://vitest.dev/guide/cli.html)) | Splits test files into equal parts by hash. | Already replaced by the repo's own cost-based batching (SCRUM-752). |
+| Own static graph (this ADR) | n/a | Chosen. |
+
+### Measurement: `vitest related` cannot compute this repository's graph
+
+Vitest 4.1.9 source (`cli-api`, `getTestDependencies`) follows `transformed.deps` AND `transformed.dynamicDeps`, although the CLI page says dynamic imports are not followed (docs and code disagree). 565 of the convex tests build their backend with `convexTest(schema, import.meta.glob("./**/*.*s"))`, and a glob expands to dynamic imports of every `convex/**` module. So every convex test depends on every convex module. Measured, vitest 4.1.9, Node 26.4.0, Windows, commit 12495fa7c:
+
+| Attempt | Result |
+| --- | --- |
+| `vitest list --filesOnly --changed <base>` on PR 1027 | killed: JavaScript heap out of memory at 4 GB after 34 s, again at 10 GB after 88 s |
+| Node API `getRelevantTestSpecifications`, related = `convex/payroll.ts`, all 1,296 tests | heap out of memory at 8 GB |
+| Same call restricted to two convex test files | heap out of memory at 8 GB after 65 s |
+| Same call restricted to `scripts/ci/*.test.ts` (no glob) | 3 of 5 files selected in 0.6 s |
+
+So the graph walk works for tests with static imports only and is unusable for the convex tests that are 53% of the suite. Local runtime was Node 26; CI uses 22.21.1 (unverified whether Node changes the result).
+
+### The graph this ADR uses (prototype, not committed; sketch in "Prototype")
+
+Edges, deliberately over-approximate:
+
+- static `import` / `export ... from` / `require` / literal `import()` (TypeScript `preProcessFile`), with the `@/` alias and relative resolution;
+- convex function references: `api.<module>.<fn>` and `internal.<module>.<fn>` map to `convex/<module>.ts` (every prefix that is a file), and `"module:fn"` strings. This replaces the glob edge, because a convex module only runs in a test when something references one of its functions (the scheduler, `runMutation` and crons all take references);
+- the convex-test glob itself is NOT an edge (it would select everything).
+
+The graph for the whole repository (6,021 files, 1,296 tests) builds in 3.7 s with no memory problem, and needs only `typescript` from the lockfile.
+
+A test is selected when its closure contains a changed file. A new or modified test file selects itself.
+
+### Measured on three recent PRs (graph at the PR head; model cost = `scripts/coverageWorkload.json`, which matched the unit pass's measured wall time within 1%: 7,725 s modelled, 7,799 s measured)
+
+| PR | Changed | Statically selected tests | Plus ambient (282) plus always-run | Model seconds (full unit pass: 5,145) |
+| --- | --- | --- | --- | --- |
+| 1027 `convex/payroll.ts` + handler + test + ADR + one baseline JSON | 5 files | 27 | 529 of 1,297 | 3,473 |
+| 1022 workflow + ADR + 2 tests | 4 files | 2 | 517 of 1,296 | 3,442 |
+| 1025 one test file | 1 file | 1 | 518 of 1,297 | 3,444 |
+
+Reading this honestly: the static selection is tiny (27, 2, 1) but the first naive safety rule (all ambient tests plus all bound scenario tests, every PR) costs 3,400 to 3,470 model seconds, 67% of the full unit pass. The cost is concentrated: 11 ambient files named in section 5 carry about 1,500 s. Section 2 replaces "ambient always runs" with declared triggers, which brings a typical PR to about 1,900 to 2,100 model seconds (about 40% of the full pass).
+
+How often does a PR select little? The 60 most recently merged PRs, graph at current main:
+
+| Statically selected tests | PRs |
+| --- | --- |
+| 0 to 100 | 29 (48%) |
+| 101 to 300 | 10 (17%) |
+| 301 to 599 | 0 |
+| 600 or more (a hub changed: `convex/schema.ts` 636 tests, `test-utils/convexTest.ts` 607, `convex/utils/tenancy.ts` 959) | 21 (35%) |
+
+Median 264, p75 936, p90 1,053 of 1,296. For a source file under `convex/` the median selection is 698 tests. Affected mode therefore helps about half of PRs a lot and a third not at all; the full-suite speed-up in sections 5 and 7 matters for the rest and for the merge queue.
+
+## 2. Blind spots and fail-safe rules
+
+The import graph misses anything that reaches the repository another way. Found systematically (static scan of every test and every file in its closure, `git ls-files`, commit 12495fa7c), not by guesswork:
+
+| Class | How found | Count |
+| --- | --- | --- |
+| Test (or a file in its closure) imports `fs`, `fs/promises`, `child_process`, `worker_threads`, `glob`, `fast-glob` | `ts.preProcessFile` import list, closure walk | 279 of 1,296 tests; 212 import them directly |
+| Non-literal `import(x)`, `new URL(.., import.meta.url)`, `?raw`, `createRequire`, `require.resolve` | regex on the closure | 3 more tests (282 total "ambient"); e.g. `components/sales/SaleDialogContractSkew.test.ts` imports `../convex/${modulePath}.ts` |
+| Computed convex references `api[...]` / `internal[...]` | regex | 4 tests |
+| `import.meta.glob` patterns other than the convex-test harness | `git grep` | about 15 call sites, including a `?raw` eager glob in `convex/supplierReceivablesReconciliation.scrum869.test.ts` |
+| Tests that name specific config files | `git grep` | 46 read `.github/workflows`, 30 `package.json` or the lockfile, 31 `vitest.config` or `tsconfig`, 21 `docs/` or `AGENTS.md` |
+
+Of the 279 fs/process tests, a test-file-only literal scan shows 113 name bounded repo paths, 144 walk directories or call git (unbounded), and 22 have no resolvable literal. The unbounded ones are the dangerous kind: `scripts/intelligence/supplierNavigationDoors.test.ts` pins `pnpm-lock.yaml`, `package.json` and its own source by hash; `scripts/contractSkew/census.test.ts` and `clientPaths.test.ts` walk the client tree.
+
+### Rules (all fail toward `full`)
+
+1. Event other than `pull_request`: `full` (existing rule; also covers `merge_group` once PR 1019 lands, `push`, `schedule`).
+2. Switch is not `on`: `full` (section 6).
+3. Any changed path matching this list forces `full`: `package.json` (any), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `vitest.config.*`, `vitest.setup.ts`, `tsconfig*.json`, `convex/tsconfig.json`, `convex/_generated/**`, `convex/convex.config.ts`, `convex/schema.ts`, `test-utils/**`, `scripts/coverageWorkload.json`, `scripts/runVitestCoverageShards.mjs`, `scripts/ci/**`, `.github/workflows/test.yml`, `quality/**`, `sonar-project.properties`, `eslint*.mjs`. The first nine mirror vitest's own `forceRerunTriggers` default (`**/package.json`, `**/vitest.config.*`, `**/vite.config.*`; [docs](https://vitest.dev/config/forcereruntriggers.html)) and extend it with this repository's harness. `convex/schema.ts` and `test-utils/**` would select 600+ tests anyway (measured above); naming them makes the decision explicit.
+4. Any status other than added, modified, deleted; any mode other than 100644; any path that is not printable ASCII; an unreadable or empty list; a graph that fails to build; a changed path that is not in the graph and not a documentation path from the existing docs-only list: all `full` (existing checks in `classifyChange`, kept).
+5. Ambient tests are never silently dropped. Each ambient test is exactly one of:
+   - tier A, always run: every ambient test the cost table shows under 40 model seconds (271 of 282; about 720 model seconds in total);
+   - tier B, run when a declared trigger matches: the 11 heavy ones. Triggers are written next to the test as a `ciInputs` entry in a committed manifest (`scripts/ci/ambientInputs.json`), for example the contract-skew group triggers on `app/**`, `components/**`, `hooks/**`, `lib/**`, `convex/**`, `scripts/contractSkew/**`. A test file that is ambient and not in the manifest is tier A. A new ambient test therefore costs time, never safety.
+6. A guard test (`scripts/ci/ambientCensus.test.ts`, phase 2) rebuilds the ambient list with the scan above and fails when a tier B entry is stale or a trigger glob matches nothing, so the manifest cannot rot.
+7. Run the selector from the base commit's tree, not the candidate's (the trusted Sonar workflow already does this). Today the selector in the PR's own merge tree decides what the PR must run; rule 3 puts `scripts/ci/**` and `test.yml` on the full list, and the queue's full run is the real backstop.
+
+## 3. Always-run set (SCRUM-760 owner rule: money and permission scenarios on EVERY PR)
+
+Where the library lives: `regression/scenarios/**/*.scenario.json`, 2,436 records. Each active backend record binds a test through `impl.file` / `impl.testName` (validator `scripts/regression/scenarioRecord.ts`, runner `scripts/regression/prRunner.mjs`). The SCRUM-486 matrix is `convex/scrum486Certification.test.ts` and the `matrixRow` field of each record.
+
+| Records | Count |
+| --- | --- |
+| money, backend, active | 1,206 |
+| permission, backend, active | 673 |
+| tenancy, backend, active | 61 |
+| screen, backend, active | 362 |
+| screen, browser, active | 109 (covered by the visual projects in `scenario-runner.yml`) |
+| retired | 25 |
+
+Always-run list, defined precisely, computed from the records at plan time (never hand-listed):
+
+- A. the distinct `impl.file` of every active record with `level=backend` and `domain` in money, permission, tenancy: 229 files;
+- B. the certification and authority suites: `convex/scrum486Certification.test.ts`, `convex/supplierSettlementCertification.test.ts`, `convex/openingExpenseToPrepaid.certification.scrum1054.test.ts`, `convex/openingPreSystemRecognition.certification.scrum997.test.ts`, `convex/openingPrepaidReclassification.certification.scrum961.test.ts`, `convex/unifiedDealFeeAuthority.test.ts`, `scripts/regression/scenarioRecord.test.ts`, `scripts/autoflowInvariantCatalog.test.ts` (5 of the 8 are already in A);
+- C. tier A ambient tests (section 2).
+
+Screen-domain backend records (29 files, 27 not already in A) are selected by the graph like any other test; the PR scenario runner still replays them.
+
+Runtime, model seconds (calibrated to CI): A 1,223 (1,233 with B); tier A ambient about 720; A plus B plus C about 1,900 to 2,100. See the table in "Measured numbers" for the local per-file measurement of this set (partial).
+
+A finding that changes the design: `PR scenario runner` / `local-scenarios` already executes every active backend record at its bound file on every PR, serially: 1,036 s (17.3 min) in run 49904584920. The same 256 files therefore run THREE times per PR: unit pass, sonar pass, scenario runner. The always-run set is not extra work if the scenario runner's verdict is derived from the slice results (one execution, JSON reporter, `prRunner` joins records to results) instead of a fourth serial run. That is a follow-up to this ADR (it touches the scenario evidence chain, which is SCRUM-760 territory) and is listed in section 7 but not assumed in the projection.
+
+## 4. Coverage and Sonar
+
+How it works today (read in `test.yml`, `runVitestCoverageShards.mjs`, `restampReusedCoverage.mjs`, `sonar-pr-report.yml`, `scripts/validateLcovSources.cjs`):
+
+- Slices upload V8 blobs; the aggregator merges unit then sonar with `vitest --merge-reports`, appends mobile and shared lcov, writes `coverage/lcov.info`, `tested-merge-sha.txt` and `coverage-provenance.json`, and uploads `coverage-report`.
+- Docs-only reuses the `coverage-report` of the base commit's successful push run on main (found by `findBaseCoverageRun`: exact base sha, push event, success, unexpired artifact), re-stamps it for this merge and falls back to `full` if it cannot find one.
+- The trusted Sonar PR report downloads `coverage-report` as untrusted data, checks `tested-merge-sha.txt`, and runs `validateLcovSources.cjs`: every `SF:` must be under `convex/`, `scripts/`, `quality/guardrails/`, `apps/mobile/src|app/` or `packages/shared/src/` and must be an existing regular file in the candidate checkout.
+- Sonar's `coverage.exclusions` already drop `app/**`, `components/**`, `lib/**`, `hooks/**`, so only convex, scripts, quality, mobile and shared coverage matters to the gate.
+- The Sonar quality gate condition is "new code test coverage is greater than or equal to 80.0%", and new code on a pull request is "whatever has changed relative to the target branch" ([Sonar quality gates](https://docs.sonarsource.com/sonarqube-cloud/standards/managing-quality-gates/introduction-to-quality-gates/)).
+
+Design for affected mode:
+
+1. A changed file's coverage is complete when every test that can execute it ran. By construction those are exactly the tests whose closure contains it, which the selector includes. So per-file records for CHANGED files from the affected run are truthful for new-code coverage, provided the graph is a sound over-approximation (verified in shadow mode, section 6).
+2. Unchanged files get partial coverage from a subset run, so they must not be taken from it. Overlay: start from the base commit's `coverage-report/lcov.info` (same artifact docs-only already uses), delete the `SF:` records of paths changed or deleted by the PR, add the affected run's records for changed and added paths. The result contains one record per file, passes `validateLcovSources.cjs` (deleted files removed, which that validator requires), and keeps overall coverage stable.
+3. Repository thresholds (90/85/75/90 on 17 files in `vitest.config.ts`) are NOT enforced in affected mode, because a subset cannot reproduce them; they stay enforced on `full`. The merge queue run enforces them before merge.
+4. `coverage-provenance.json` gets `mode: "affected"`, `selectedFiles`, `reusedFromSha`, `reusedFromRunId`, and the step summary says so (same pattern as docs-only).
+5. If no base `coverage-report` is found: `full`.
+6. Risk: `Tests` has `concurrency: cancel-in-progress: true` keyed on `github.ref`, so a push run on main is cancelled by the next push. Measured: of the last 40 main push runs 33 succeeded, 4 failed, 2 were cancelled, 1 was in progress. At 80 merges a day (one per 18 min) a 30-minute push run would be cancelled most of the time and base coverage would rarely exist. Fix: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`, plus take the nearest ancestor with a coverage artifact (stale base records for unchanged files only affect the displayed overall coverage, not the new-code gate; the overlay step drops any path that no longer exists).
+
+Single-pass experiment (does the second pass have to exist?). Measured locally, vitest 4.1.9, three tests (`convex/orgSettings*.test.ts`), one run with the union coverage scope, blob written, then merged twice:
+
+| Step | Result |
+| --- | --- |
+| Run once with `--coverage.include=convex/**/*.ts` plus two lib files, blob reporter | 30 s |
+| `--merge-reports` with the Sonar scope, thresholds 0 | lcov with 804 `SF:` records |
+| `--merge-reports` with the repository config (17-file include, thresholds on) | the same 804 records and the threshold errors for the whole scope: the include given at merge time did not narrow the report |
+
+So the scope is fixed when the blob is collected, and the repository's 17-file threshold cannot be derived from a union-scope blob by merging with a different include. A single pass needs a small own filter: take the union lcov, check the 17 files' thresholds from the lcov records (a 40-line script reading the same `DA`/`BRDA`/`FN` records), and hand the whole lcov to Sonar. That removes the second pass (about 48% of test time) but it replaces vitest's threshold check, so it needs its own test and an owner decision. This ADR keeps the two-pass runner for phase 2 and lists the single pass as phase 3 (measured gain, section 5). Measured on 3 tests only (partial).
+
+## 5. Slice balance
+
+Source: the `coverage-timings-*` artifacts of run 49904584733 (246 batch records, CI, with coverage), and a local no-coverage per-file run (see "Measured numbers"; partial).
+
+Facts:
+
+- Planned load per slice 1,140 to 1,173 s; measured test step 7.5 to 19.9 min; imbalance factor 2.6.
+- The planner's weights come from `scripts/coverageWorkload.json` (70 named files, 1.9 s default for the other 1,226). The unit estimate is accurate in total (7,725 vs 7,799 s), the sonar estimate 18% low (6,160 vs 7,246 s), and a single heavy file moves a whole slice.
+- Largest single files, CI wall seconds (unit pass / sonar pass), each its own process:
+
+| File | Unit | Sonar | Notes |
+| --- | --- | --- | --- |
+| `scripts/contractSkew/census.test.ts` | 445 | 787 | ambient; walks the client tree |
+| `scripts/contractSkew/clientPaths.test.ts` | 502 | 528 | ambient; runs exclusively (compiler traversal) |
+| `convex/openingClosureReaders.scrum858.test.ts` | 385 | 533 | money (bound scenarios, always-run); 52 scenarios |
+| `scripts/contractSkew/renewBaselineReviewed.test.ts` | 169 | 185 | ambient |
+| `scripts/regression/localExecution.test.ts` | 175 | 167 | ambient |
+| `scripts/contractSkew/cliExit.test.ts` | 125 | 115 | ambient |
+| `scripts/contractSkew/transmissionReachability.test.ts` | 103 | 125 | ambient |
+| `scripts/regression/pilotDoorInventory.test.ts` | 108 | 125 | ambient |
+| `scripts/contractSkew/clientCoverage.test.ts` | 93 | 98 | ambient |
+| `scripts/contractSkew/renderCurrentSpec.test.ts` | 64 | 84 | ambient |
+| `scripts/regression/prRunner.test.ts` | 74 | 58 | ambient |
+
+To fit an affected run into 4 minutes of wall time (about 185 s of test work per slice after about 55 s of setup), no file may exceed about 150 s and no batch about 180 s. Split these, in this order: `census` (3 to 5 files by tree), `clientPaths`, `openingClosureReaders.scrum858` (52 scenarios, split by describe block), `renewBaselineReviewed`, `localExecution`. Splitting must keep each `impl.testName` bound by a scenario record in a file that exists, so each split is its own scenario-record change. Splitting is phase 3.
+
+Slice count: the work to balance is the file list that the plan selected, so the plan decides. Rule: slices = ceil(model_seconds / (1.7 x 185)), clamped to 2..24, where 1.7 is the measured speed-up of the two-lane runner (runner-seconds per model second). Examples: always-run set only (2,000 model s): 7 slices; full suite after removing the second pass (5,145 model s): 17 slices; today's 12 slices cannot hold 4 minutes at either size, and the Team plan allows 60 concurrent jobs ([Actions limits](https://docs.github.com/en/actions/reference/limits): Free 20, Pro 40, Team 60, Enterprise 500). All slices read the same `unit-plan` artifact, so the plan, the batch composition and the merge's blob-set check stay deterministic.
+
+## 6. Safety net and the switch
+
+- Full suite on `push` to main, `schedule` (nightly: add a cron), and `merge_group` (PR 1019 adds the trigger; the selector already returns `full` for any event other than `pull_request`, and a test pins it). The merge queue is also what actually bounds merge throughput: the ruleset in PR 1019 has `max_entries_to_build: 1`, so queue time per PR is the full suite time. At 80 PRs a day the full suite must be about 18 minutes at most (serial) or `max_entries_to_build` must rise ([merge queue docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue): build concurrency 1 to 100). Today's full suite is 31 min, which caps the queue at about 46 merges a day regardless of affected mode.
+- The switch is the repository variable `AUTOFLOW_AFFECTED_UNIT_TESTS` (Settings, Actions variables; not editable from a PR), read by `unit-plan` as `vars.AUTOFLOW_AFFECTED_UNIT_TESTS`:
+  - unset or `off`: mode `full` or `docs-only` exactly as today;
+  - `shadow`: the selector computes the affected set and writes it to the job summary and the `unit-plan` artifact, but returns `full`. After the full run, a step compares failing test files against the set; every failing file that was not selected is a SELECTION MISS and fails a non-required check;
+  - `on`: the selector may return `affected`.
+- Turn-on gate (all must hold, recorded in SCRUM-1149): PR 1019 merged and the ruleset applied and verified; at least 100 shadow PRs and zero selection misses (also run a mutation check: 20 random source edits, each selected set must contain the test that fails); `merge_group` runs have been green on the full suite for 3 days; owner approves.
+- Kill switch: set the variable to `off`; no code change, effective for the next run. The selector also returns `full` if the variable has any other value.
+- Never `affected`: `merge_group`, `push`, `schedule`, `workflow_dispatch`, a PR from a fork, a PR whose changed set contains a rule 3 path, a PR with a label `full-ci`.
+
+## 7. Other contributors to the 30 minutes
+
+Run 49904584733, measured step durations (steps under 4 s omitted):
+
+| Item | Measured | Proposed cut | Expected |
+| --- | --- | --- | --- |
+| Queue before first job | 3.4 min | Team plan (60 concurrent jobs, owner 2026-12-16). The Free-plan page says 20; the Actions limits page says that reaching a limit cancels, not queues, "unless otherwise stated", but this run waited. Not verified why. | about 0.5 min (unverified) |
+| Job setup per job (checkout 4 to 13 s, pnpm action 2 s, Node plus pnpm cache restore 12 to 22 s, install 13 to 20 s) | about 55 s, pnpm store cache HIT (key `node-cache-Linux-x64-pnpm-...`, 537 MB) | keep the cache; do not install in `unit-plan` twice (see below); consider restoring `node_modules` instead of the store only if shown to beat 20 s | 0 |
+| `unit-plan` | 0.2 min, no install | the graph needs `typescript`: add setup plus install (about 35 s) or commit a dependency-free scanner | +0.6 min |
+| Slices | 7.5 to 19.9 min test step | sections 3 to 5 | 3 to 4 min |
+| Aggregator `Merge coverage from every slice` | 283 s (2 merges, 246 blobs) | affected: far fewer blobs; full: merge only the needed pass after phase 3, or concatenate per-slice lcov with a script | about 60 s |
+| Aggregator `Mobile coverage for Sonar` | 29 s | unchanged | |
+| Trusted Sonar PR report (after Tests) | 3.1 min; scan 142 s | start Sonar from the aggregator's artifact immediately (it already is), cut `Preprocessing` already done in SCRUM-1046; do not run in parallel with tests because the scan needs the lcov | 0 to 0.5 min |
+| `type-check` | 3.2 min: tsc 68 s, contract-skew type check 4 s, contract-skew node tests 39 s, baseline identity 33 s, evidence 4 s | run the three contract-skew steps as a separate job in parallel | about 1.3 min |
+| `convex-backend` | 6.8 min: `convex dev --once --typecheck enable` 197 s, then `pnpm typecheck:convex` 172 s | the Convex CLI's typecheck is `tsc --project convex` (read in `node_modules/convex/dist/esm/cli/lib/typecheck.js`), the same project as `typecheck:convex`; drop the second step or run it as a parallel job | about 3.9 min |
+| `production-build` | 3.8 min (build 182 s) | none now | |
+| `lint` | 2.5 min | none now | |
+| `rehearsal` (Accounting Cloud Rehearsal) | 1.1 min | none | |
+| `Analyze (javascript-typescript)` (CodeQL, required) | 5.7 min | none; it runs in parallel with Tests | |
+| `PR scenario runner` / `local-scenarios` (advisory) | 27.2 min, serial | derive its verdict from the slice results (section 3), shard the visual projects | 8 min or less |
+| Hung jobs | on 2026-12-17 00:57 local, 5 runs (a main push and 4 PR runs from 21:38 to 21:46 UTC the day before) still had 22 slice jobs `in_progress`, 3 hours or more | `timeout-minutes: 25` on slices; the job default is 360 | prevents a stuck check |
+| Main push cancellation | `cancel-in-progress` also cancels main push runs | see section 4 point 6 | |
+
+## Projected PR wall time
+
+A projection, not a measurement; each line is the measured component above changed by one proposed cut.
+
+| Stage | Typical affected PR, critical path | Full suite on `merge_group` |
+| --- | --- | --- |
+| Today (measured) | 30.8 min Tests plus 3.1 Sonar = 33.9 | same, 31 |
+| 1. Switch plus plan job (always-run set, 7 balanced slices of about 4 min, small merge) | 0.5 queue, 1.2 plan, 4.0 slices, 1.2 aggregate, 3.1 Sonar = about 10 min | |
+| 2. Add: dedupe the second pass, 17 slices, split the 5 big files, lcov concatenation instead of vitest merge, parallel contract-skew and convex jobs | about 7 to 8 min | about 8 min (slices about 4.5, aggregate 1, setup 1, queue 0.5) |
+| 3. Add: Sonar scan started from per-slice lcov while the last slices finish (design needed) | about 5 to 6 min | |
+| Docs-only or `.github`-only PR (already exists) | about 3 to 4 min | |
+
+So about 8 minutes is reachable with the work in this ADR and about 5 to 6 minutes needs the Sonar restructuring. A PR that changes a hub (35% of recent PRs) runs close to the full suite, so its time is the full-suite time (about 8 minutes at 17 slices), not 5.
+
+## Phases
+
+- Phase 2 (one PR each, in this order): (a) `timeout-minutes` and the push-run `cancel-in-progress` fix; (b) drop the duplicate `typecheck:convex` and parallelize contract-skew; (c) `affected` selector, `ambientInputs.json`, the ambient census guard and the switch in shadow, with tests written failing first; (d) plan artifact consumed by `runVitestCoverageShards.mjs` (`AUTOFLOW_UNIT_SELECTION`), slices computed from the plan; (e) lcov overlay and `coverage-provenance.json` fields.
+- Phase 3: split the five files; single-pass coverage with the own threshold check; scenario verdict from slice results; Sonar restructuring.
+- Money and permission rule (SCRUM-760): changing which tests run on a PR changes a gate. Each phase 2 PR carries an ADR, seats, and the standing rule that any red full run overrides the selector.
+
+## Measured numbers
+
+See the final report; the table is reproduced here from the measurements above.
+
+| Measurement | Value | Source |
+| --- | --- | --- |
+| Test files in census | 1,296 (1,297 with the authority suite) | `git ls-files` |
+| Tests in the sonar pass (re-run) | 951 of 1,296 | timings artifacts |
+| Unit / sonar batch wall time, summed | 7,799 s / 7,246 s | timings artifacts |
+| Slice test step, min to max | 7.5 to 19.9 min | job steps |
+| Aggregator | 6.1 min (merge 283 s, mobile 29 s) | job steps |
+| Sonar after Tests | 3.1 min | run 49910753458 |
+| Per-job setup | about 55 s, pnpm cache hit | job log |
+| Graph build | 3.7 s, 6,021 files | prototype |
+| Ambient tests | 282 (tier B 11) | prototype |
+| Always-run files | 229 (A), about 234 with B, about 500 with all ambient | scenario records |
+| Selected on PR 1027 / 1022 / 1025 | 27 / 2 / 1 static | prototype |
+| Recent 60 merged PRs, static selection | p50 264, p75 936, p90 1,053 | prototype |
+
+## Prototype (not committed; kept in the working notes)
+
+About 120 lines of Node: `git ls-files`; `ts.preProcessFile` for imports; regex for `api.x.y`, `internal.x.y` and `"x:y"` function references; a reverse map from file to tests by closure; flags for fs and process imports and opaque loaders. It reads the working tree and a list of changed paths and prints the selected tests. It becomes `scripts/ci/affectedGraph.mjs` in phase 2 with unit tests, a conformance test against a mutation set, and a ratchet like the existing census checks.
+
+## What this ADR does not claim
+
+See the report's list of unverified assumptions. In short: Node 22 behaviour of the vitest graph, queue behaviour of the Team plan, Sonar's treatment of files missing from lcov, the mutation-based soundness of the graph, and every projected time.
