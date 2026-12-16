@@ -19,7 +19,7 @@
  *
  * ## Liveness is read from the source, never from a claim
  *
- * `utils/commitments/liveBasis.ts` states the rule: claims stay ACTIVE forever, including on a
+ * `commitments.ts` states the rule: claims stay ACTIVE forever, including on a
  * terminal root, so `claim.status === "ACTIVE"` is not evidence that anything
  * still holds the car. Liveness comes from the deposit, the reservation or the
  * finance application — per VEHICLE, because a multi-vehicle deposit is live

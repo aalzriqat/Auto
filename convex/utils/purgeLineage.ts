@@ -149,7 +149,7 @@ function judge(unit: Unit, v: View): { problems: Problem[]; findings: LineageFin
     findings.push({ rootId: root._id, claimId: null, status: text(root.status), evidenceId: null, evidence: "none", reason });
   }
   // R2: a lineage with no CONSUMED root is a standalone released lineage. The writers that release a root leave its claims ACTIVE
-  // (`releaseRootIfNoLiveBasis` in utils/commitmentWriters.ts patches only the root), so ACTIVE and RELEASED are the two consistent claim states; a CONSUMED (or any other) claim
+  // (commitments.ts patches only the root), so ACTIVE and RELEASED are the two consistent claim states; a CONSUMED (or any other) claim
   // under a root that was never consumed is inconsistent data. What protects a real customer is the evidence rule, not the claim status.
   const standalone = !unit.roots.some((r) => r.status === "CONSUMED");
   for (const claim of unit.claims) {

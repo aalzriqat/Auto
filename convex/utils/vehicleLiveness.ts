@@ -80,7 +80,7 @@ export function assertVehicleNotDeleted(vehicle: Doc<"vehicles"> | null | undefi
 }
 
 /**
- * The acquisition authority's liveness check (see `acquireVehicle` in `commitments.ts` and `assertAcquirable` in `utils/commitments/actingRoot.ts`). With a `vehicle` the check runs on that
+ * The acquisition authority's liveness check (see `commitments.ts`). With a `vehicle` the check runs on that
  * document with no read; otherwise it reads once. A missing or foreign car is left to the caller's own
  * not-found behaviour (never reported as DELETED).
  */

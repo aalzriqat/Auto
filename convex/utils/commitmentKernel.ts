@@ -45,8 +45,8 @@
  * ## What this module deliberately does NOT own
  *
  * "Does another customer own this car" is NOT answered here. Ownership belongs
- * to the root/principal model (`resolveOwnership` in `utils/commitments/ownership.ts`,
- * `resolveActingRoot` in `utils/commitments/actingRoot.ts`) and adding a fourth deposit-shaped predicate for it would
+ * to the root/principal model — `resolveOwnership` / `resolveActingRoot` in
+ * `commitments.ts` — and adding a fourth deposit-shaped predicate for it would
  * re-scatter the question this kernel exists to centralize (owner ruling
  * c15785).
  *
