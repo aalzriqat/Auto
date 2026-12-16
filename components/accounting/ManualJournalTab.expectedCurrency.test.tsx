@@ -460,6 +460,7 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     expect(amountInput(0).disabled).toBe(true);
     fireEvent.click(screen.getByTestId("manual-journal-currency-drift-confirm"));
     await waitFor(() => expect(amountInput(0).disabled).toBe(false));
+    expect(amountInput(1).disabled).toBe(false);
     expect(driftNote()).toBeNull();
   });
 
@@ -494,6 +495,8 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     expect(driftNote()).toBeNull();
     expect(amountInput(0).disabled).toBe(false);
     expect(amountInput(0).value).toBe("12.50");
+    expect(amountInput(1).disabled).toBe(false);
+    expect(amountInput(1).value).toBe("12.50");
     await waitFor(() => expect(submitBtn().disabled).toBe(false));
     await submitCreate();
     await waitFor(() => expect(calls(CREATE)).toHaveLength(1));
@@ -548,6 +551,7 @@ describe("amounts keep the currency they were entered in (SCRUM-1146 seat findin
     expect(amountInput(0).disabled).toBe(false);
     expect(amountInput(1).disabled).toBe(false);
     expect(amountInput(0).value).toBe("");
+    expect(amountInput(1).value).toBe("");
   });
 
   test("with three lines every remove-line button is disabled while drifted", async () => {

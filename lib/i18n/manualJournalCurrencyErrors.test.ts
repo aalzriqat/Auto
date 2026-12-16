@@ -6,6 +6,7 @@ import {
   manualJournalCurrencyChangedMessage,
   manualJournalCurrencyNotAsEnteredMessage,
 } from "../../convex/utils/manualJournalSnapshot";
+import { MANUAL_JOURNAL_MIXED_CURRENCY_MESSAGE } from "../../convex/utils/manualJournalValidation";
 import { getDictionary } from "./dictionaries";
 import { interpolate } from "./interpolate";
 
@@ -18,6 +19,7 @@ describe("SCRUM-1142 manual journal currency refusals in English and Arabic", ()
     [ManualJournalCurrencyCode.UNRECORDED, MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE, {}],
     [ManualJournalCurrencyCode.NOT_AS_ENTERED, manualJournalCurrencyNotAsEnteredMessage("JOD", "USD"), { enteredCurrency: "JOD", currentCurrency: "USD" }],
     [ManualJournalCurrencyCode.ORG_LOCKED, ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE, {}],
+    [ManualJournalCurrencyCode.MIXED, MANUAL_JOURNAL_MIXED_CURRENCY_MESSAGE, {}],
   ];
 
   test.each(cases)("%s: English equals the thrown text, Arabic is Arabic and different, no placeholder is left unfilled", (code, thrown, values) => {
@@ -31,5 +33,10 @@ describe("SCRUM-1142 manual journal currency refusals in English and Arabic", ()
   test("the lock text does not send the owner to support", () => {
     expect(ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE).not.toMatch(/support/i);
     expect(ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE).toMatch(/reject/i);
+  });
+
+  test("the lock text no longer promises that approving the journal unlocks the currency (approval posts ledger rows, which lock it)", () => {
+    expect(ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE).not.toMatch(/approved or rejected/i);
+    expect(ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE).toMatch(/only rejecting/i);
   });
 });

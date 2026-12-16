@@ -267,6 +267,7 @@ export const createManualJournal = mutation({
     // must have been converted in it.
     const resolved = await resolveManualJournalCurrency(ctx, args.orgId, args.lines);
     const draftCurrency = canonicalCurrency(resolved.currency);
+    // Defensive guard, unreachable today: resolveManualJournalCurrency throws (scaleForCurrency) before it can return a code canonicalCurrency rejects; an equivalent mutant.
     if (draftCurrency === null) throw new ConvexError("This journal's currency is not supported, so it cannot be saved.");
     if (args.expectedCurrency !== undefined && canonicalCurrency(args.expectedCurrency) !== draftCurrency) {
       refuseCurrencyNotAsEntered(args.expectedCurrency.trim(), draftCurrency);

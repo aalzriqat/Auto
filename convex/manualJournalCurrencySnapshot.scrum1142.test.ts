@@ -55,6 +55,10 @@ async function setOrgCurrency(w: ManualJournalWorld, currency: string) {
   });
 }
 
+/** The stored organization currency, read back from the settings row. */
+const readOrgCurrency = (w: ManualJournalWorld) =>
+  w.t.run(async (ctx) => (await ctx.db.query("orgSettings").withIndex("by_org", (q) => q.eq("orgId", w.orgId)).unique())?.currency);
+
 async function restrict(w: ManualJournalWorld, index: 0 | 1, currencyRestriction: string | undefined) {
   await w.t.run((ctx) => ctx.db.patch(w.manualAccounts[index]._id, { currencyRestriction }));
 }
@@ -426,7 +430,10 @@ describe("SCRUM-1142 the organization currency is locked by a pending manual jou
     await w.t.run(async (ctx) => { await ctx.db.delete(w.legacyDraftId); });
     await create(w);
     await setOrgCurrency(w, "jod");
+    expect(await readOrgCurrency(w)).toBe("jod");
     await expect(change(w, "JOD")).resolves.toBeDefined();
+    // The record claims the stored currency is JOD afterwards: read it back, not just that the call resolved.
+    expect(await readOrgCurrency(w)).toBe("JOD");
     expect(await codeOf(change(w, "USD"))).toBe(LOCKED);
   });
 
@@ -439,7 +446,9 @@ describe("SCRUM-1142 the organization currency is locked by a pending manual jou
     expect(data?.code).toBe(LOCKED);
     expect(data?.message).toMatch(/waiting for approval/);
     expect(data?.message).toMatch(/saved in the currency they were entered in/);
-    expect(data?.message).toMatch(/refused until it is approved or rejected/);
+    expect(data?.message).not.toMatch(/approved or rejected/);
+    expect(data?.message).toMatch(/Approving it posts ledger entries/);
+    expect(data?.message).toMatch(/only rejecting it makes the change possible/);
     expect(data?.message).toMatch(/finance user other than the person who prepared it must reject it/);
     expect(data?.message).not.toMatch(/current currency/i);
   });

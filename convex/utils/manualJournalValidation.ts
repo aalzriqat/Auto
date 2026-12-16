@@ -6,6 +6,10 @@ import { SYSTEM_KEYS } from "./defaultChart";
 import { scaleForCurrency } from "./money";
 import { MANUAL_JOURNAL_MAX_LINES } from "./manualJournalPayload";
 
+/** SCRUM-1146: machine code and English text of the mixed-currency refusal; `ServerError_<code>` carries the same text and the Arabic. */
+export const MANUAL_JOURNAL_MIXED_CURRENCY_CODE = "MANUAL_JOURNAL_CURRENCY_MIXED";
+export const MANUAL_JOURNAL_MIXED_CURRENCY_MESSAGE = "All manual journal lines must use the same currency.";
+
 export type ManualJournalLine = {
   accountId: Id<"chartOfAccounts">;
   bankAccountId?: Id<"bankAccounts">;
@@ -88,7 +92,7 @@ export async function resolveManualJournalCurrency(
   const restrict = (currency: string | null | undefined): void => {
     if (!currency) return;
     if (journalCurrency !== null && journalCurrency !== currency) {
-      throw new ConvexError("All manual journal lines must use the same currency.");
+      throw new ConvexError({ code: MANUAL_JOURNAL_MIXED_CURRENCY_CODE, message: MANUAL_JOURNAL_MIXED_CURRENCY_MESSAGE });
     }
     journalCurrency = currency;
   };
