@@ -29,7 +29,7 @@ jobs:
        github.event.workflow_run.event == 'push') ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' &&
-       github.repository == 'aalzriqat/Auto')
+       (github.repository == 'aalzriqat/Auto' || github.repository == 'AutoflowDealer/Auto'))
     runs-on: ubuntu-latest
     # Two scans fit: SCRUM-1046 measured 12.6-14.5 min per scan, plus checkout, artifact and install.
     timeout-minutes: 60

@@ -420,6 +420,33 @@ export async function verifyProducerRun({
 // Coverage artifact admission (files on disk)
 // ---------------------------------------------------------------------------
 
+/**
+ * SCRUM-753: the repository is renamed by the transfer to the GitHub organization, so the pin accepts exactly the
+ * current and the future canonical names. GitHub treats owner and repository names case-insensitively, so the
+ * comparison is too. A fork or any third repository is refused.
+ */
+export const CANONICAL_REPOSITORIES = Object.freeze(["aalzriqat/Auto", "AutoflowDealer/Auto"]);
+
+function sameRepository(a, b) {
+  return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+}
+
+/**
+ * The repository this run belongs to: the explicit option, else GITHUB_REPOSITORY (set by GitHub Actions; documented in
+ * the default environment variables). It must be one of the canonical names; with neither set the validator refuses.
+ */
+function resolveExpectedRepo(explicitRepo) {
+  const candidate = explicitRepo ?? process.env.GITHUB_REPOSITORY;
+  failIf(
+    typeof candidate !== "string" || candidate.trim() === "",
+    "Refusing coverage validation: no expected repository (GITHUB_REPOSITORY is not set and no expectedRepo was given)."
+  );
+  failIf(
+    !CANONICAL_REPOSITORIES.some((name) => sameRepository(name, candidate)),
+    `Refusing coverage validation: repository '${candidate}' is not a canonical AutoFlow repository.`
+  );
+  return candidate;
+}
 /** Checks the trusted producer context and returns its numeric identities. */
 function assertProducerContext(producerContext, normalizedExpectedSha, expectedRepo) {
   failIf(
@@ -446,7 +473,7 @@ function assertProducerContext(producerContext, normalizedExpectedSha, expectedR
     `Refusing coverage validation: producerContext workflowName must be 'Tests', got '${producerContext.workflowName}'.`
   );
   failIf(
-    producerContext.repository !== expectedRepo,
+    !sameRepository(producerContext.repository, expectedRepo),
     `Refusing coverage validation: producerContext repository '${producerContext.repository}' does not match expected '${expectedRepo}'.`
   );
   failIf(
@@ -538,7 +565,7 @@ function assertManifestOrigin(prov, normalizedExpectedSha, expectedRepo) {
     `Refusing coverage validation: provenance manifest ref '${prov.ref}' is not 'refs/heads/main'.`
   );
   failIf(
-    !prov.repository || prov.repository !== expectedRepo,
+    !prov.repository || !sameRepository(prov.repository, expectedRepo),
     `Refusing coverage validation: provenance repository '${prov.repository}' does not match expected '${expectedRepo}'.`
   );
 }
@@ -615,8 +642,9 @@ export function validateSonarMainCoverage({
   producerContext,
   minRecords = 1,
   minDaRecords = 1,
-  expectedRepo = "aalzriqat/Auto",
+  expectedRepo: explicitRepo,
 }) {
+  const expectedRepo = resolveExpectedRepo(explicitRepo);
   failIf(
     !expectedSha || !/^[0-9a-f]{40}$/i.test(expectedSha),
     `Refusing coverage validation: invalid expected SHA '${expectedSha}'.`

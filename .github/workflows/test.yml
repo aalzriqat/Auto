@@ -778,3 +778,6 @@ jobs:
       uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
       env:
         GITHUB_TOKEN: ${{ github.token }}
+        # SCRUM-753: required once the repository is owned by an organization (README: "required for organizations, not
+        # required for user accounts"); for a user-owned repository the action ignores it, so an unset secret is harmless today.
+        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}

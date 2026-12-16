@@ -36,7 +36,8 @@ jobs:
           EXPLORER_SHARD_COUNT: ${{ inputs.shards }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REPOSITORY" == "aalzriqat/Auto" ]]
+          # SCRUM-753: the repository moves to the AutoflowDealer organization; these two names only, compared case-insensitively.
+          [[ "${GITHUB_REPOSITORY,,}" == "aalzriqat/auto" || "${GITHUB_REPOSITORY,,}" == "autoflowdealer/auto" ]]
           [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/main" ]]
           [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/explorer-shard-benchmark.yml@refs/heads/main" ]]
           [[ "$EXPECTED_REVISION" =~ ^[a-f0-9]{40}$ && "$EXPECTED_REVISION" == "$GITHUB_SHA" && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]

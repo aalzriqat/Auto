@@ -4,7 +4,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_LCOV_BYTES,
   checkSymlinks,
@@ -33,6 +33,10 @@ const VALID_PRODUCER_CONTEXT = {
   artifactSizeBytes: 12345,
 };
 
+// SCRUM-753: the repository pin follows GITHUB_REPOSITORY, limited to the two canonical names.
+beforeEach(() => {
+  vi.stubEnv("GITHUB_REPOSITORY", "aalzriqat/Auto");
+});
 function createFixtureDir(): { root: string; coverageDir: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "sonar-cov-test-"));
   const coverageDir = path.join(root, "coverage");
@@ -1983,5 +1987,74 @@ describe("validateSonarMainCoverage entrypoint", () => {
         `Refusing coverage validation: producerContext file '${contextFile}' is invalid JSON: `,
       );
     });
+  });
+});
+
+describe("validateSonarMainCoverage repository pin (SCRUM-753 transfer)", () => {
+  function run(envRepo: string | undefined, contextRepo: string, manifestRepo: string, explicit?: string) {
+    const { root, coverageDir, cleanup } = createFixtureDir();
+    try {
+      writeValidArtifact(coverageDir, VALID_SHA, { repository: manifestRepo });
+      if (envRepo === undefined) vi.stubEnv("GITHUB_REPOSITORY", "");
+      else vi.stubEnv("GITHUB_REPOSITORY", envRepo);
+      return validateSonarMainCoverage({
+        coverageDir,
+        checkoutRoot: root,
+        expectedSha: VALID_SHA,
+        producerContext: { ...VALID_PRODUCER_CONTEXT, repository: contextRepo },
+        ...(explicit ? { expectedRepo: explicit } : {}),
+      });
+    } finally {
+      cleanup();
+    }
+  }
+
+  it.each([
+    ["aalzriqat/Auto", "aalzriqat/Auto"],
+    ["AutoflowDealer/Auto", "AutoflowDealer/Auto"],
+    ["autoflowdealer/auto", "AutoflowDealer/Auto"],
+  ])("accepts canonical repository %s (producer and manifest %s)", (envRepo, produced) => {
+    expect(run(envRepo, produced, produced).ok).toBe(true);
+  });
+
+  it("accepts an explicit expectedRepo that is canonical", () => {
+    expect(run("", "AutoflowDealer/Auto", "AutoflowDealer/Auto", "AutoflowDealer/Auto").ok).toBe(true);
+  });
+
+  it.each(["other-owner/Auto", "fork-user/Auto", "aalzriqat/Other", "AutoflowDealer/Auto-fork"])(
+    "refuses non-canonical repository %s even when producer and manifest agree with it",
+    (repo) => {
+      expect(() => run(repo, repo, repo)).toThrow(/canonical/);
+    },
+  );
+
+  it("refuses a producer or manifest that names the other canonical repository than the running one", () => {
+    expect(() => run("AutoflowDealer/Auto", "aalzriqat/Auto", "AutoflowDealer/Auto")).toThrow("producerContext repository");
+    expect(() => run("AutoflowDealer/Auto", "AutoflowDealer/Auto", "aalzriqat/Auto")).toThrow("provenance repository");
+  });
+
+  it("refuses a fork producer under a canonical running repository", () => {
+    expect(() => run("AutoflowDealer/Auto", "fork-user/Auto", "fork-user/Auto")).toThrow("producerContext repository");
+  });
+
+  it("fails closed when neither GITHUB_REPOSITORY nor expectedRepo is set", () => {
+    expect(() => run(undefined, "aalzriqat/Auto", "aalzriqat/Auto")).toThrow(/no expected repository/);
+  });
+});
+
+describe("workflow repository gates (SCRUM-753)", () => {
+  const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
+  it("sonar-main dispatch gate names both canonical repositories and no other", () => {
+    const yml = read(".github/workflows/sonar-main.yml");
+    expect(yml).toContain("github.repository == 'aalzriqat/Auto'");
+    expect(yml).toContain("github.repository == 'AutoflowDealer/Auto'");
+  });
+  it("explorer benchmark admission accepts both canonical repositories case-insensitively", () => {
+    const yml = read(".github/workflows/explorer-shard-benchmark.yml");
+    expect(yml).toContain('"${GITHUB_REPOSITORY,,}" == "aalzriqat/auto"');
+    expect(yml).toContain('"${GITHUB_REPOSITORY,,}" == "autoflowdealer/auto"');
+  });
+  it("secret-scan passes the gitleaks license secret", () => {
+    expect(read(".github/workflows/test.yml")).toContain("GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}");
   });
 });

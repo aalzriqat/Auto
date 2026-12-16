@@ -78,13 +78,32 @@ async function hasNonFinancialScope(pr, rows, registered, read) {
     after.get(row.filename)?.mode === "100644" && after.get(row.filename)?.sha === row.sha);
 }
 
+// SCRUM-753: the repository moves between these two owners. Reports linked before the transfer keep the old owner in
+// the PR body, while the API reports the current one. Only the owner may differ, and only when the running repository
+// is itself one of the two canonical repositories, so a fork can never borrow a canonical link.
+const CANONICAL_OWNERS = ["aalzriqat", "autoflowdealer"];
+
+/** The current-repository form of a same-PR comment link, or undefined when the link is not an accepted form of it. */
+export function sameCommentUrl(url, repo, pr) {
+  if (typeof url !== "string") return undefined;
+  const [owner, name] = repo.split("/");
+  const own = `https://github.com/${repo}/pull/${pr}#issuecomment-`;
+  if (url.startsWith(own)) return url;
+  if (!CANONICAL_OWNERS.includes(owner.toLowerCase())) return undefined;
+  const lower = url.toLowerCase();
+  const accepted = CANONICAL_OWNERS.map((o) => `https://github.com/${o}/${name}/pull/${pr}#issuecomment-`.toLowerCase());
+  const match = accepted.find((prefix) => lower.startsWith(prefix));
+  return match ? own + url.slice(match.length) : undefined;
+}
+
 async function readSignedReport(url, { repo, pr, fetchImpl, token }) {
   // Resolve only a same-PR comment through the fixed GitHub API endpoint.
   const prefix = `https://github.com/${repo}/pull/${pr}#issuecomment-`;
-  const id = url?.startsWith(prefix) ? url.slice(prefix.length) : "";
+  const canonicalUrl = sameCommentUrl(url, repo, pr);
+  const id = canonicalUrl?.startsWith(prefix) ? canonicalUrl.slice(prefix.length) : "";
   if (!positiveInteger(id)) return { error: "Review must link to an issue comment on this PR." };
   const comment = await getJson(fetchImpl, token, `${repositoryPrefix(repo)}/issues/comments/${encodeURIComponent(id)}`, repo);
-  if (comment.html_url !== url || comment.issue_url !== `${API}/repos/${repo}/issues/${pr}`) {
+  if (comment.html_url !== canonicalUrl || comment.issue_url !== `${API}/repos/${repo}/issues/${pr}`) {
     return { error: "Review comment does not belong to this PR." };
   }
   if (!["OWNER", "MEMBER", "COLLABORATOR"].includes(comment.author_association)) {
