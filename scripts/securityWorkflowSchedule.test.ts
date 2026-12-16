@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
@@ -11,7 +12,7 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-const root = process.cwd();
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const security = parseYaml(
   readFileSync(path.join(root, ".github/workflows/security.yml"), "utf8"),
 ) as Workflow;
@@ -31,7 +32,8 @@ describe("security workflow keeps slow report-only scanners off pull requests", 
   });
 
   it("still runs on main, nightly and on demand", () => {
-    expect(security.on).toHaveProperty("schedule");
+    expect(security.on).toHaveProperty("pull_request");
+    expect(security.on.schedule).toEqual([{ cron: "23 2 * * *" }]);
     expect(security.on).toHaveProperty("workflow_dispatch");
     expect(security.on).toHaveProperty("push");
     expect(security.on.push).toMatchObject({ branches: ["main"] });
