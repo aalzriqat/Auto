@@ -177,7 +177,9 @@ export const CREDENTIAL_WORKFLOW_PINS: Record<string, string> = {
   // SCRUM-976: manual main-only timing for ordinary Explorer journeys. Each
   // shard owns a disposable loopback backend and emits only timing and census.
   "explorer-shard-benchmark.yml":
-    "15d950efb4958f65e0e64a2854a168b44b2d0b5b8d609f88ca6802b157d601b4",
+    // SCRUM-753: admission accepts the current and the future canonical repository name only (case-insensitive).
+    // Previous pin 15d950efb4958f65e0e64a2854a168b44b2d0b5b8d609f88ca6802b157d601b4.
+    "e681a5d347d32fe78ab7ba23a73fd866612bb252dad5f10a64aaf6dff22ce04b",
   // SCRUM-860: reviewed addition of the role frame census before preview
   // provisioning, with no step secrets. All credential steps, preview targeting,
   // cleanup and canonical-command/tamper controls remain pinned unchanged.

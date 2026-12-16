@@ -1,6 +1,6 @@
 /** Re-evaluate referenced local reports after edits/deletion, using main's code. */
 import { fileURLToPath } from "node:url";
-import { check, getJson, isRateLimit, positiveInteger, repositoryPrefix } from "./checkPrSkillEvidence.mjs";
+import { check, getJson, isRateLimit, positiveInteger, repositoryPrefix, sameCommentUrl } from "./checkPrSkillEvidence.mjs";
 import { localReviewUrls } from "./prSkillEvidence.mjs";
 
 async function writeCheck(fetchImpl, token, repo, method, suffix, body) {
@@ -37,7 +37,7 @@ export async function refresh({ REPO, PR_NUMBER, COMMENT_ID, GH_TOKEN }, fetchIm
   const prPath = `${repositoryPrefix(REPO)}/pulls/${encodeURIComponent(PR_NUMBER)}`;
   const pr = await retryInitialRead(() => getJson(fetchImpl, GH_TOKEN, prPath, REPO));
   const expected = `https://github.com/${REPO}/pull/${PR_NUMBER}#issuecomment-${COMMENT_ID}`;
-  if (pr.state !== "open" || !localReviewUrls(pr.body).includes(expected)) return { refreshed: false };
+  if (pr.state !== "open" || !localReviewUrls(pr.body).some((link) => sameCommentUrl(link, REPO, PR_NUMBER) === expected)) return { refreshed: false };
   const head = pr.head.sha;
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("Invalid PR head");
   const started = await writeCheck(fetchImpl, GH_TOKEN, REPO, "POST", "", {
