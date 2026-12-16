@@ -41,7 +41,7 @@ const BASELINE_CONSUMERS = new Map([
   ["jest-util@29.7.0", [2, "dependencies"]],
   ["micromatch@4.0.8", [2, "dependencies"]],
   ["tinyglobby@0.2.17", [4, "dependencies"]],
-  ["vite@8.1.6", [4, "dependencies"]],
+  ["vite@8.1.7", [4, "dependencies"]],
   ["vitest@4.1.9", [4, "dependencies"]],
 ]);
 const UPSTREAM = {
