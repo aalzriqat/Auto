@@ -170,16 +170,50 @@ describe("secret-scan step scripts run under bash with a stub gitleaks", () => {
     expect(runSteps({ scan: push(c1, c3) }).args).toContain(range(c1, c3));
   });
 
-  it.each([["missing", ""], ["all zeros", ZERO], ["not hex", "nothex"], ["not in history", "e".repeat(40)]])(
-    "a push with a %s before scans only the pushed commit, never all history", (_l, before) => {
-      const r = runSteps({ scan: push(before, c3) });
-      expect(r.scan.status).toBe(0);
-      expect(r.args).toContain(`--log-opts=--no-merges --first-parent -1 ${c3}`);
-      expect(r.args?.filter((a) => a.startsWith("--log-opts"))).toHaveLength(1);
-    });
+  // With an unusable `before` the action's range comes from the payload's commit list (src/index.js 152-163; src/gitleaks.js 104-115):
+  // `--no-merges --first-parent <first>^..<last>`, `-1` when first == last, and exit 0 when the list is empty.
+  const commits = (...ids: string[]) => JSON.stringify(ids.map((id) => ({ id })));
+  const badBefore = [["missing", ""], ["all zeros", ZERO], ["not hex", "nothex"], ["not in history", "e".repeat(40)]];
 
-  it("a push whose own commit is unusable fails closed", () => {
-    expect(runSteps({ scan: push(c1, "nothex") }).scan.status).toBe(1);
+  it.each(badBefore)("a two-commit push with a %s before scans <first>^..<last>, so an added-then-removed secret is covered", (_l, before) => {
+    const r = runSteps({ scan: { ...push(before, c3), PUSH_COMMITS: commits(c2, c3) } });
+    expect(r.args).toContain(`--log-opts=--no-merges --first-parent ${c2}^..${c3}`);
+    expect(r.args?.filter((a) => a.startsWith("--log-opts"))).toHaveLength(1);
+    expect(runSteps({ exit: 2, scan: { ...push(before, c3), PUSH_COMMITS: commits(c2, c3) } }).scan.status).not.toBe(0);
+  });
+
+  it.each(badBefore)("a one-commit push with a %s before scans exactly that commit", (_l, before) => {
+    const r = runSteps({ scan: { ...push(before, c3), PUSH_COMMITS: commits(c3) } });
+    expect(r.scan.status).toBe(0);
+    expect(r.args).toContain(`--log-opts=-1 ${c3}`);
+  });
+
+  it("a merge-tip commit is selected itself, never an earlier non-merge ancestor", () => {
+    const m = sh("git checkout -q -b side HEAD~1 && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m s && git checkout -q - && " +
+      "git -c user.name=t -c user.email=t@t merge -q --no-ff side -m merge && git rev-parse HEAD", repo).stdout.trim().split("\n").pop() as string;
+    const r = runSteps({ scan: { ...push(ZERO, m), PUSH_COMMITS: commits(m) } });
+    expect(r.args).toContain(`--log-opts=-1 ${m}`);
+    expect(r.args?.join(" ")).not.toContain("--no-merges --first-parent -1");
+  });
+
+  it("an empty payload scans nothing and passes, as the action does", () => {
+    const r = runSteps({ scan: { ...push(ZERO, c3), PUSH_COMMITS: "[]" } });
+    expect(r.scan.status).toBe(0);
+    expect(r.args).toBeUndefined();
+  });
+
+  it.each([
+    ["not JSON", "nope"],
+    ["null", "null"],
+    ["an id that is not hex", JSON.stringify([{ id: "nothex" }])],
+    ["an id that is not in history", JSON.stringify([{ id: "e".repeat(40) }, { id: c3 }])],
+    ["a missing id", JSON.stringify([{}])],
+    ["a first commit without a parent", JSON.stringify([{ id: "@ROOT@" }, { id: c3 }])],
+  ])("a push with an unusable before and a payload with %s fails closed", (_l, payload) => {
+    const root = sh("git rev-list --max-parents=0 HEAD", repo).stdout.trim();
+    const r = runSteps({ scan: { ...push(ZERO, c3), PUSH_COMMITS: payload.replace("@ROOT@", root) } });
+    expect(r.scan.status).toBe(1);
+    expect(r.args).toBeUndefined();
   });
 
   it.each(["workflow_dispatch", "schedule"])("%s scans all history, as the action did", (event) => {

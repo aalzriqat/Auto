@@ -804,6 +804,7 @@ jobs:
         PR_HEAD: ${{ github.event.pull_request.head.sha }}
         PUSH_BEFORE: ${{ github.event.before }}
         PUSH_AFTER: ${{ github.sha }}
+        PUSH_COMMITS: ${{ toJSON(github.event.commits) }}
         GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
       run: |
@@ -822,18 +823,36 @@ jobs:
             args+=("--log-opts=--no-merges --first-parent ${base}..${head}")
             ;;
           push)
-            # Never all history on a push. With a usable `before` the pushed commits are scanned; otherwise only the
-            # pushed commit, which is what the action did when its first and last commit were the same
-            # (src/gitleaks.js Scan: `--log-opts=-1`).
+            # A usable `before` scans the pushed commits. Otherwise the range is built from the push payload's commit list,
+            # exactly as the action did (src/index.js 152-163, src/gitleaks.js 104-115): no commits -> nothing to scan, exit 0;
+            # one commit -> `-1` (that commit itself, merge or not); several ->
+            # `--no-merges --first-parent <first>^..<last>`. The action has no root-commit case: `<first>^` does not exist,
+            # git fails and the step failed with that unexpected exit code (src/index.js 201-203), so this fails closed too.
+            # Never all history on a push.
             if usable "$PUSH_BEFORE" "$PUSH_AFTER"; then
               args+=("--log-opts=--no-merges --first-parent ${PUSH_BEFORE}..${PUSH_AFTER}")
-            elif [[ "$PUSH_AFTER" =~ $sha_re ]] && git cat-file -e "$PUSH_AFTER^{commit}"; then
-              args+=("--log-opts=--no-merges --first-parent -1 ${PUSH_AFTER}")
             else
-              echo "::error::Cannot determine the pushed commit to scan; refusing to pass."
-              exit 1
+              ids="$(node -e '
+                const commits = JSON.parse(process.env.PUSH_COMMITS);
+                if (!Array.isArray(commits)) process.exit(2);
+                console.log(commits.length === 0 ? "none" : `${commits[0].id} ${commits[commits.length - 1].id}`);
+              ')" || { echo "::error::The push payload has no readable commit list; refusing to pass."; exit 1; }
+              if [ "$ids" = none ]; then
+                echo "No commits to scan"
+                exit 0
+              fi
+              read -r first last <<< "$ids"
+              if ! usable "$first" "$last" || ! git rev-parse --verify --quiet "${first}^{commit}" > /dev/null \
+                || ! git rev-parse --verify --quiet "${first}^" > /dev/null; then
+                echo "::error::Cannot determine the pushed commit range to scan; refusing to pass."
+                exit 1
+              fi
+              if [ "$first" = "$last" ]; then
+                args+=("--log-opts=-1 ${last}")
+              else
+                args+=("--log-opts=--no-merges --first-parent ${first}^..${last}")
+              fi
             fi
-            ;;
-          *) ;;
+            ;;          *) ;;
         esac
         "$RUNNER_TEMP/gitleaks-bin/gitleaks" "${args[@]}"
