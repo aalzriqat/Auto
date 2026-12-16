@@ -90,7 +90,9 @@ it("wakes the trusted collector on either producer and serializes publication pe
   // SCRUM-1149: producer events of one run collapse (one running, newest pending); the final `completed`
   // event is never cancelled by an earlier one because nothing is cancelled in progress.
   expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
-  expect(workflow.concurrency.group).toContain("github.event.workflow_run.id");
+  expect(workflow.concurrency.group).toBe(
+    "scenario-completion-${{ github.event.workflow_run.id && format('{0}-a{1}', github.event.workflow_run.id, github.event.workflow_run.run_attempt) || format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) }}",
+  );
   expect(workflow.concurrency.group).toContain("github.event.pull_request.head.sha");
   expect(workflow.jobs.resolve.permissions).toEqual({ contents: "read", actions: "read", checks: "read", "pull-requests": "read" });
   const verify = workflow.jobs.verify;
