@@ -10,6 +10,9 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
+  # Slow report-only scanners run here instead of on every PR (ADR 2026-12-16).
+  schedule:
+    - cron: "23 2 * * *"
 
 permissions:
   contents: read
@@ -27,6 +30,8 @@ concurrency:
 jobs:
   # SAST — static analysis of application source for insecure patterns.
   semgrep:
+    # Not on pull requests: see docs/adr/2026-12-16-ci-check-cleanup.md.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     container:
       image: semgrep/semgrep:1.168.0
@@ -122,6 +127,8 @@ jobs:
   # hints) against a production build running locally in the runner. This
   # never touches a real deployment, so it's always scanning "a system we own".
   zap-baseline:
+    # Not on pull requests: see docs/adr/2026-12-16-ci-check-cleanup.md.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -184,6 +191,8 @@ jobs:
   # Community-template scan for known misconfigurations/exposed-service
   # patterns, against the same local build (never a real deployment).
   nuclei:
+    # Not on pull requests: see docs/adr/2026-12-16-ci-check-cleanup.md.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
