@@ -47,6 +47,58 @@ async function readCheckRuns(api, sha, filter) {
   throw new Error("Check-run pagination ended without a final page.");
 }
 
+const SONAR = { slug: "sonarqubecloud", name: "SonarCloud Code Analysis", host: "sonarcloud.io", project: "AutoflowDealer_Auto" };
+const isSonarRun = (run) => run.app?.slug === SONAR.slug && run.name === SONAR.name;
+
+/**
+ * Release evidence for Sonar is the trusted main-branch analysis, identified from the check run alone. Live data (gh api):
+ * main's check run has details_url `https://sonarcloud.io/dashboard?id=<project>&branch=main`; a pull request analysis
+ * has `...&pullRequest=<n>`; external_id is empty on both. The suite's head_branch cannot be used: on a commit that landed
+ * through the merge queue GitHub puts every non-Actions app's checks in one suite on the queue branch. The merge queue's
+ * own PR-style analysis must neither satisfy the release nor make two Sonar results ambiguous. Every part of the URL is
+ * checked: https, host exactly sonarcloud.io, the project, exactly one `branch` equal to main, and no `pullRequest`.
+ */
+export function isMainBranchAnalysis(run) {
+  try {
+    const url = new URL(run.details_url);
+    const only = (name, value) => url.searchParams.getAll(name).length === 1 && url.searchParams.get(name) === value;
+    return url.protocol === "https:" && url.host === SONAR.host && only("id", SONAR.project) && only("branch", "main") &&
+      !url.searchParams.has("pullRequest");
+  } catch {
+    return false;
+  }
+}
+/** Every page of a list endpoint, or a refusal. `pick` returns the page's items from the response body. */
+async function readAllPages(api, path, query, pick, what) {
+  const items = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const response = await api(path, { ...query, per_page: PER_PAGE, page });
+    if (response.status !== 200) return { ok: false, reason: `Could not read ${what} for this commit (HTTP ${response.status}).` };
+    const batch = pick(response.body) ?? [];
+    items.push(...batch);
+    if (batch.length < PER_PAGE) return { ok: true, items };
+  }
+  return { ok: false, reason: `This commit has ${MAX_PAGES * PER_PAGE} or more ${what}, which is not a state this gate understands.` };
+}
+
+/**
+ * Ids of this commit's check suites that belong to a merge-queue run: a `merge_group` workflow run (the event is what a
+ * hand-made `gh-readonly-queue/` branch cannot fake, since a push to it is a `push` event) whose suite is on a
+ * `gh-readonly-queue/` branch. After a queue merge main's tip is the queue's commit, so these results sit beside the
+ * push results of the same check name; they are never release evidence (docs/adr/2026-12-16-merge-queue-readiness.md).
+ */
+async function readQueueSuiteIds(api, sha) {
+  const suites = await readAllPages(api, `/commits/${sha}/check-suites`, {}, (body) => body.check_suites, "check suites");
+  if (!suites.ok) return suites;
+  const runs = await readAllPages(api, "/actions/runs", { head_sha: sha, event: "merge_group" }, (body) => body.workflow_runs, "merge_group runs");
+  if (!runs.ok) return runs;
+  const mergeGroupSuites = new Set(runs.items.filter((run) => run.event === "merge_group").map((run) => run.check_suite_id));
+  const ids = new Set(suites.items
+    .filter((suite) => typeof suite.head_branch === "string" && suite.head_branch.startsWith("gh-readonly-queue/") && mergeGroupSuites.has(suite.id))
+    .map((suite) => suite.id));
+  return { ok: true, ids };
+}
+
 async function verifyReleaseCheckOrigin(api, sha, check) {
   if (!Number.isSafeInteger(check.id) || check.id <= 0) {
     return "Release verdict has no GitHub Actions job identity.";
@@ -93,23 +145,37 @@ async function verifyReleaseCheckOrigin(api, sha, check) {
  * job in this default-branch repository_dispatch workflow; a matching name
  * and GitHub Actions app slug alone are forgeable.
  */
-export async function readCheckResults(api, sha) {
-  const results = [];
+/** Latest and all-attempt check runs plus the merge-queue suite ids, or the first read failure. */
+async function readRunSources(api, sha) {
+  const latest = await readCheckRuns(api, sha, "latest");
+  if (!latest.ok) return { ok: false, reason: latest.reason };
+  const all = await readCheckRuns(api, sha, "all");
+  if (!all.ok) return { ok: false, reason: all.reason };
+  const queueSuites = await readQueueSuiteIds(api, sha);
+  if (!queueSuites.ok) return { ok: false, reason: queueSuites.reason };
   // Preserve the established "rerun failed jobs" policy for ordinary checks.
   // The new release verdict has a stronger rule: every same-SHA attempt counts.
-  const latest = await readCheckRuns(api, sha, "latest");
-  if (!latest.ok) return { ok: false, reason: latest.reason, results: [] };
-  const all = await readCheckRuns(api, sha, "all");
-  if (!all.ok) return { ok: false, reason: all.reason, results: [] };
   const runs = [
     ...latest.runs.filter((run) => run.name !== RELEASE_CHECK),
     ...all.runs.filter((run) => run.name === RELEASE_CHECK),
   ];
+  return { ok: true, runs, queueIds: queueSuites.ids };
+}
+
+/** Whether a run is left out of the results: a merge-queue suite, or a Sonar run that is not a main-branch analysis. */
+function isIgnoredRun(run, queueIds) {
+  return queueIds.has(run.check_suite?.id) || (isSonarRun(run) && !isMainBranchAnalysis(run));
+}
+
+/** Result rows for the runs that count, or the first release-check origin error. */
+async function runResults(api, sha, runs, queueIds) {
+  const results = [];
   for (const run of runs) {
     if (run.name === RELEASE_CHECK) {
       const originError = await verifyReleaseCheckOrigin(api, sha, run);
-      if (originError) return { ok: false, reason: originError, results: [] };
+      if (originError) return { reason: originError };
     }
+    if (isIgnoredRun(run, queueIds)) continue;
     results.push({
       producer: run.app?.slug ?? "unknown",
       name: run.name,
@@ -117,21 +183,27 @@ export async function readCheckResults(api, sha) {
       conclusion: run.conclusion ?? null,
     });
   }
+  return { results };
+}
 
+/** Commit-status rows; a status has no queued/in-progress distinction, so `pending` is carried through as the conclusion. */
+function statusResults(statuses) {
+  return (statuses ?? []).map((status) => ({
+    producer: "commit-status",
+    name: status.context,
+    status: "completed",
+    conclusion: status.state === "success" ? "success" : status.state,
+  }));
+}
+
+export async function readCheckResults(api, sha) {
+  const sources = await readRunSources(api, sha);
+  if (!sources.ok) return { ok: false, reason: sources.reason, results: [] };
+  const fromRuns = await runResults(api, sha, sources.runs, sources.queueIds);
+  if (fromRuns.reason) return { ok: false, reason: fromRuns.reason, results: [] };
   const statuses = await api(`/commits/${sha}/status`, { per_page: PER_PAGE });
   if (statuses.status !== 200) {
     return { ok: false, reason: `Could not read commit statuses (HTTP ${statuses.status}).`, results: [] };
   }
-  for (const status of statuses.body.statuses ?? []) {
-    results.push({
-      producer: "commit-status",
-      name: status.context,
-      // A status has no queued/in-progress distinction; `pending` is its
-      // in-flight state and is carried through as the conclusion.
-      status: "completed",
-      conclusion: status.state === "success" ? "success" : status.state,
-    });
-  }
-
-  return { ok: true, reason: "", results };
+  return { ok: true, reason: "", results: [...fromRuns.results, ...statusResults(statuses.body.statuses)] };
 }
