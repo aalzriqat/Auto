@@ -80,8 +80,8 @@ describe("main (env BASE_SHA, HEAD_SHA, PR_HEAD_REF, GITHUB_ENV)", () => {
     const out: string[] = [];
     const err: string[] = [];
     const code = main(
-      { BASE_SHA: base, HEAD_SHA: groupHead, PR_HEAD_REF: "pr-amend", GITHUB_ENV: "env", ...over },
-      (_file: string, text: string) => out.push(text), exec, (line: string) => err.push(line),
+      { NODE_ENV: "test", BASE_SHA: base, HEAD_SHA: groupHead, PR_HEAD_REF: "pr-amend", GITHUB_ENV: "env", ...over },
+      (_file: unknown, text: unknown) => { out.push(String(text)); }, exec, (line: string) => err.push(line),
     );
     return { code, out, err };
   };
