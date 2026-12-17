@@ -12,6 +12,21 @@ on:
 
 permissions: {}
 
+# SCRUM-1149: one producer run fires `requested`, `in_progress` and `completed`,
+# and each started its own run. Every run re-reads the live state of both
+# producers, so the newest run subsumes the older ones. Group per producer run
+# attempt (run_attempt too: a late callback from an earlier attempt must not
+# replace the newer attempt's pending run), or per PR head for admission events.
+# GitHub keeps one running and the newest pending run per group ("any existing pending job or workflow in the same
+# concurrency group will be canceled"), so the last event, `completed`, is never
+# dropped. cancel-in-progress stays false: a running run may be mid-publication
+# (it revokes an earlier success before it publishes the new verdict), and
+# cancelling it would only leave the check pending until the next run.
+# https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
+concurrency:
+  group: scenario-completion-${{ github.event.workflow_run.id && format('{0}-a{1}', github.event.workflow_run.id, github.event.workflow_run.run_attempt) || format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) }}
+  cancel-in-progress: false
+
 jobs:
   resolve:
     name: Resolve current scenario evidence
