@@ -6,7 +6,8 @@
  * The map mechanics themselves are in scripts/ci/coverageMaps.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -123,11 +124,24 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
       AUTOFLOW_COVERAGE_PHASE: "merge",
       AUTOFLOW_COVERAGE_SLICE_COUNT: String(sliceCount),
     });
-    async function runEverySlice(mode: string, env: Record<string, string>, sliceCount: number) {
+    // Runs every slice in both modes, then lays the maps out as the downloaded
+    // artifacts are: one `coverage-maps-<n>` directory per slice, never flattened.
+    async function runEverySlice(_mode: string, env: Record<string, string>, sliceCount: number) {
       for (let slice = 1; slice <= sliceCount; slice += 1) {
-        await callsFor(mode, { ...env, AUTOFLOW_COVERAGE_PHASE: "run", AUTOFLOW_COVERAGE_SLICE: `${slice}/${sliceCount}` });
+        for (const mode of ["unit", "sonar"]) {
+          await callsFor(mode, { ...env, AUTOFLOW_COVERAGE_PHASE: "run", AUTOFLOW_COVERAGE_SLICE: `${slice}/${sliceCount}` });
+        }
       }
+      for (let slice = 1; slice <= sliceCount; slice += 1) {
+        for (const mode of ["unit", "sonar"]) {
+          const target = path.join(mapDirectory(), `coverage-maps-${slice}`, mode);
+          mkdirSync(target, { recursive: true });
+          renameSync(path.join(mapDirectory(), mode, `slice-${slice}.json`), path.join(target, `slice-${slice}.json`));
+        }
+      }
+      for (const mode of ["unit", "sonar"]) rmSync(path.join(mapDirectory(), mode), { recursive: true, force: true });
     }
+    const sliceFile = (slice: number, mode: string) => path.join(mapDirectory(), `coverage-maps-${slice}`, mode, `slice-${slice}.json`);
     const mapDirectory = () => path.join(process.cwd(), TEST_MAP_DIR);
 
     test("merge requires the slice count of the plan", async () => {
@@ -144,7 +158,7 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
 
     test("merge refuses a missing slice-map directory without running anything", async () => {
       await expect(run("sonar", { ...sonarRoot(), ...mergeEnv(2) })).rejects.toThrow(
-        /incomplete for sonar merge \(expected 2, found 0\)[\s\S]*Missing: slice-1\.json, slice-2\.json/,
+        /incomplete or polluted \(expected 10 entries, found 0\)[\s\S]*Missing: coverage-maps-1\//,
       );
       expect(childBoundary.calls).toHaveLength(0);
     });
@@ -152,33 +166,33 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
     test("merge refuses a set missing one slice's map and names it", async () => {
       const env = sonarRoot();
       await runEverySlice("sonar", env, 3);
-      rmSync(path.join(mapDirectory(), "sonar", "slice-2.json"));
+      rmSync(sliceFile(2, "sonar"));
       childBoundary.calls.length = 0;
-      await expect(run("sonar", { ...env, ...mergeEnv(3) })).rejects.toThrow("Missing: slice-2.json. Unexpected: none.");
+      await expect(run("sonar", { ...env, ...mergeEnv(3) })).rejects.toThrow("Missing: coverage-maps-2/sonar/slice-2.json. Unexpected: none.");
       expect(childBoundary.calls).toHaveLength(0);
     });
 
     test("merge refuses a stray file in the slice-map directory, of any extension", async () => {
       const env = sonarRoot();
       await runEverySlice("sonar", env, 2);
-      writeFileSync(path.join(mapDirectory(), "sonar", "stray.blob"), "{}");
+      writeFileSync(path.join(mapDirectory(), "stray.blob"), "{}");
       await expect(run("sonar", { ...env, ...mergeEnv(2) })).rejects.toThrow("Missing: none. Unexpected: stray.blob.");
     });
 
     test("merge refuses a slice map that does not hold the work units the plan gave that slice", async () => {
       const env = sonarRoot();
       await runEverySlice("sonar", env, 2);
-      const file = path.join(mapDirectory(), "sonar", "slice-1.json");
+      const file = sliceFile(1, "sonar");
       const map = JSON.parse(readFileSync(file, "utf8"));
       map.units = map.units.slice(1);
       writeFileSync(file, JSON.stringify(map));
-      await expect(run("sonar", { ...env, ...mergeEnv(2) })).rejects.toThrow(/sonar\/slice-1\.json: the slice map does not match the plan/);
+      await expect(run("sonar", { ...env, ...mergeEnv(2) })).rejects.toThrow(/coverage-maps-1\/sonar\/slice-1\.json: the slice map does not match the plan/);
     });
 
     test("merge refuses a slice count that differs from the one the slices ran with", async () => {
       const env = sonarRoot();
       await runEverySlice("sonar", env, 2);
-      await expect(run("sonar", { ...env, ...mergeEnv(3) })).rejects.toThrow(/Missing: slice-3\.json/);
+      await expect(run("sonar", { ...env, ...mergeEnv(3) })).rejects.toThrow(/Missing: coverage-maps-3\//);
     });
 
     test.each(["unit", "sonar"])(
@@ -191,13 +205,13 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
           AUTOFLOW_COVERAGE_MERGE_REPORTERS: "lcov,json-summary,text-summary",
         };
         await runEverySlice(mode, env, 3);
-        const before = readdirSync(path.join(mapDirectory(), mode)).sort();
-        expect(before).toEqual(["slice-1.json", "slice-2.json", "slice-3.json"]);
+        const before = readdirSync(mapDirectory()).sort();
+        expect(before).toEqual(["coverage-maps-1", "coverage-maps-2", "coverage-maps-3"]);
 
         childBoundary.calls.length = 0;
         await run(mode, { ...env, ...mergeEnv(3) });
         expect(childBoundary.calls).toHaveLength(0);
-        expect(readdirSync(path.join(mapDirectory(), mode)).sort()).toEqual(before);
+        expect(readdirSync(mapDirectory()).sort()).toEqual(before);
         const reports = readdirSync(path.join(process.cwd(), TEST_COVERAGE_DIR)).sort();
         expect(reports).toEqual(["coverage-summary.json", "lcov-report", "lcov.info"]);
         expect(stdout.join("")).toContain(`Coverage slice maps complete for ${mode} merge: 3 slices,`);
@@ -241,10 +255,11 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
       async function mergeWithCoverage(mode: string, hits: number) {
         const env = { VITEST_COVERAGE_BATCH_SIZE: "2", VITEST_SONAR_BATCH_SIZE: "2", AUTOFLOW_COVERAGE_DISCOVERY_ROOT: fakeDiscoveryRoot(3, "convex") };
         await runEverySlice(mode, env, 2);
-        const file = path.join(mapDirectory(), mode, "slice-1.json");
+        const file = sliceFile(1, mode);
         const map = JSON.parse(readFileSync(file, "utf8"));
         map.coverage = oneFile(hits);
         map.files = 1;
+        map.sha256 = createHash("sha256").update(JSON.stringify(map.coverage)).digest("hex");
         writeFileSync(file, JSON.stringify(map));
         return run(mode, { ...env, ...mergeEnv(2), AUTOFLOW_COVERAGE_MERGE_REPORTERS: "text-summary" });
       }
@@ -255,7 +270,7 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
         for (const [key, limit] of [["lines", 90], ["functions", 85], ["branches", 75], ["statements", 90]] as const) {
           // `functions` and `branches` have nothing to measure here: istanbul reports 100% for an empty total.
           if (key === "lines" || key === "statements") {
-            expect(message).toContain(`ERROR: Coverage for ${key} (0%) does not meet global threshold (${limit}%)`);
+            expect(message).toContain(`ERROR: Coverage for ${key} (50%) does not meet global threshold (${limit}%)`);
           }
         }
       });

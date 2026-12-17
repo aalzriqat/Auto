@@ -281,7 +281,9 @@ jobs:
       with:
         pattern: coverage-maps-*
         path: coverage-maps
-        merge-multiple: true
+        # No merge-multiple: each artifact lands in its own coverage-maps-<n>
+        # directory, so one cannot overwrite another and the merge can require
+        # exactly coverage-maps-1 .. coverage-maps-24 and nothing else.
 
     # Each merge first refuses an incomplete, extra or mismatched slice-map set,
     # then merges the maps: unit with the repository thresholds, then Sonar with

@@ -116,7 +116,8 @@ describe("parallel coverage workflow (SCRUM-359)", () => {
     const download = step(aggregator, "Download coverage maps");
     expect(download.with?.pattern).toBe("coverage-maps-*");
     expect(download.with?.path).toBe("coverage-maps");
-    expect(download.with?.["merge-multiple"]).toBe(true);
+    // H3: flattening would let an extra artifact overwrite a slice map unseen.
+    expect(download.with?.["merge-multiple"]).toBeUndefined();
     expect(download.if).toBe("env.PLAN_MODE != 'docs-only'");
     // Both sides name the same directory; the raw blobs are never uploaded.
     expect(sliceEnv?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");
