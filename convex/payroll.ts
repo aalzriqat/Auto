@@ -237,6 +237,7 @@ export const recoverAdvance = mutation({
   args: {
     orgId: v.id("organizations"),
     advanceId: v.id("employeeAdvances"),
+    date: v.optional(v.number()),
     method: v.optional(paymentMethodValidator),
     bankAccountId: v.optional(v.id("bankAccounts")),
     amount: v.optional(v.number()),
