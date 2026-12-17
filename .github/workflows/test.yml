@@ -84,10 +84,10 @@ jobs:
   # merges the slices' coverage maps and fails closed on a failed, cancelled,
   # skipped or missing slice, and on a missing, extra or corrupt slice map.
   #
-  # SCRUM-1149: each slice merges its own blobs into ONE istanbul map before it
+  # SCRUM-1149: each slice writes its blobs' per-file shapes and hit vectors before it
   # uploads (scripts/ci/coverageMaps.mjs), so the aggregator no longer parses
   # 2.3 GB of blobs through a second Vitest run (283 s on the baseline run). The
-  # merge is the same istanbul-lib-coverage `merge` Vitest runs; the equivalence
+  # aggregator replays the same istanbul-lib-coverage `merge` Vitest runs, blob by blob; the equivalence
   # on a real run is in docs/adr/2026-12-17-scrum1149-lcov-aggregate.md.
   #
   # SCRUM-1149: 24 slices, up from 12 (SCRUM-1025: 8 before that). The organization

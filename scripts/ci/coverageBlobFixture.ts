@@ -10,7 +10,7 @@ const vitestVersion = (): string =>
   JSON.parse(readFileSync(path.resolve(process.cwd(), "node_modules", "vitest", "package.json"), "utf8")).version;
 
 /** The `flatted` encoding of the blob reporter: every object, array and string becomes an index string. */
-function flatten(root: unknown): string {
+export function flatten(root: unknown): string {
   const flat: unknown[] = [];
   const known = new Map<unknown, string>();
   const add = (value: unknown): string => {
@@ -67,3 +67,10 @@ export function fileCoverage(file: string, hits: number[], fn = hits[0] ?? 0, br
 }
 
 export const mapOf = (...files: Json[]): Json => Object.fromEntries(files.map((file) => [file.path as string, file]));
+
+/** A blob report around `coverage`: a cyclic task graph the decoder must never walk, and the installed version unless overridden. */
+export function blobText(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[] } = {}): string {
+  const task: Record<string, unknown> = { id: "t", name: "task" };
+  task.file = task;
+  return flatten([over.version ?? vitestVersion(), [task], over.errors ?? [], coverage, 1234.5, { project: { external: [] } }]);
+}

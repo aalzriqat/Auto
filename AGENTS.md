@@ -527,7 +527,7 @@ the release, and the right response is to re-run the job and read the result, no
 to loosen the required list. `unit-and-integration` is an aggregator over 24
 `unit-and-integration slice N/24` jobs (SCRUM-359; 24 since SCRUM-1149): after a flaky slice use
 "Re-run failed jobs", because re-running only the aggregator repeats the
-slice's failure. Slice coverage maps (one merged istanbul map per slice, SCRUM-1149) are kept for one day, so after 24 hours
+slice's failure. Slice coverage maps (per-file shapes and per-blob hit vectors, SCRUM-1149) are kept for one day, so after 24 hours
 use "Re-run all jobs". A pull request that changes only allow-listed documentation
 (a `docs-only` run, SCRUM-1025) runs no unit test: the slices skip their steps and
 report success, and the aggregator re-uses the base commit's coverage report. Any

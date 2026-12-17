@@ -22,8 +22,8 @@ if (mode !== "unit" && mode !== "sonar") {
 // CI parallelism (SCRUM-359). "all" is the original single-process pipeline.
 // "run" executes only this slice's share of the SAME work units (authority
 // control, unit batches or Sonar shards) and writes blobs without merging.
-// "merge" runs no tests (SCRUM-1149): each slice has already merged its own blobs
-// into one istanbul map (scripts/ci/coverageMaps.mjs), and the merge refuses
+// "merge" runs no tests (SCRUM-1149): each slice has already written its blobs' shapes and hit vectors
+// (scripts/ci/coverageMaps.mjs), and the merge refuses
 // unless exactly the slice maps of the plan are present, then merges those maps,
 // enforces the unit thresholds and writes the reports. Batch composition is always computed from the full sorted census, so
 // slicing changes which machine runs a batch, never what the batch contains.
@@ -63,7 +63,7 @@ const blobDir = path.resolve(
   root,
   process.env.AUTOFLOW_COVERAGE_BLOB_DIR ?? ".vitest-reports",
 );
-// SCRUM-1149: where each slice leaves its merged istanbul map, and where the
+// SCRUM-1149: where each slice leaves its slice map, and where the
 // aggregator reads them from.
 const mapDir = path.resolve(root, process.env.AUTOFLOW_COVERAGE_MAP_DIR ?? "coverage-maps");
 const coverageDir = path.resolve(
@@ -554,8 +554,8 @@ const mergeArgs = [
 const configuredMergeReporters = ["text", "lcov", "html", "json-summary"];
 
 if (phase === "run") {
-  // SCRUM-1149: merge this slice's blobs into one istanbul map, here, in parallel
-  // with the other slices; the aggregator merges only the 24 maps. The blobs stay
+  // SCRUM-1149: decode this slice's blobs into a slice map, here, in parallel
+  // with the other slices; the aggregator replays the merge from the 24 maps. The blobs stay
   // on this runner and are not uploaded.
   const mine = modeUnits.filter((unit) => plan.owner.get(unit) === sliceIndex);
   const written = writeSliceMap({

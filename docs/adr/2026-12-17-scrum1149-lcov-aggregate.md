@@ -1,4 +1,4 @@
-# SCRUM-1149: the aggregator merges one coverage map per slice
+# SCRUM-1149: the aggregator replays the coverage merge from per-slice shapes and hit vectors
 
 Status: accepted for review, 2026-12-17. Stacked on PR 1029 (head 8aa223bd9).
 
@@ -47,61 +47,98 @@ volume, not the merge (measured locally: parse 138 s, merge 22 s).
 
 ## Design
 
-1. Each slice, after its own runs, decodes its blobs and merges them into ONE istanbul map,
-   written as `coverage-maps/<mode>/slice-<n>.json` (`scripts/ci/coverageMaps.mjs`,
-   called from `scripts/runVitestCoverageShards.mjs` in phase `run`). It runs in parallel
-   on 24 runners. Blobs stay on the runner. The artifact is now `coverage-maps-<n>`
-   (was `coverage-blobs-<n>`).
-2. The aggregator (phase `merge`, `AUTOFLOW_COVERAGE_SLICE_COUNT=24`) downloads the
-   artifacts WITHOUT `merge-multiple`, so each stays in its own `coverage-maps-<n>/`
-   directory, and requires exactly the directories `coverage-maps-1..24`, each holding
-   exactly `unit/slice-<n>.json` and `sonar/slice-<n>.json`; any extra directory, duplicate,
-   stray or non-regular file anywhere under the download root fails (a flattened download
-   would let an extra artifact overwrite a slice unseen). It recomputes the plan; each map
-   declares schema 2, mode, its own number, the slice count, exactly the work units the plan
-   gave that slice, one record per unit (`testFiles`, `coverageFiles >= 1`, SHA-256 of its
-   decoded coverage), the file count and a SHA-256 of its own coverage; the aggregator
-   verifies the count and hash against the map it reads and that the map holds at least as
-   many files as any one unit contributed, so a kept header over emptied coverage fails. A
-   unit that ran tests but contributed no coverage file is refused on the slice side, never
-   silent. Then it merges in slice order, writes the reporters with
-   `istanbul-reports` (`lcov`, `json-summary`, `text-summary`, as before), and in unit mode
-   applies the thresholds read from `vitest.config.ts` (Vitest's global check, same
-   messages, exit 1). `readThresholds` accepts only the four numeric globals; `100`,
-   `perFile`, `autoUpdate`, glob entries, duplicates or any other key throw, because Vitest
-   would enforce them and this check does not implement them.
-3. `istanbul-lib-coverage`, `-lib-report` and `istanbul-reports` are resolved from the real
-   path of `@vitest/coverage-v8`, so they are the versions Vitest runs with. No dependency
-   added, no lockfile change. If resolution fails the step fails.
-4. The blob is `flatted` JSON (bundled inside Vitest, not importable). The decoder is
-   strict: the report must have exactly six positions of the right types; every reference
-   reachable anywhere in the graph (the task graph is walked for references only) must
-   resolve; it refuses another Vitest version or a process that recorded unhandled errors;
-   and every coverage entry must be a well-formed istanbul FileCoverage (`path` equal to its
-   key, `statementMap`/`s`, `fnMap`/`f`, `branchMap`/`b` with equal key sets, finite hit
-   counts, branch vectors as number arrays, the locations the merge keys on). Negative hit
-   counts are accepted: real v8 blobs contain them (found while validating all 259 real
-   blobs). All 259 real blobs decode.
-   Branch merge: istanbul sums a branch vector over its LEFT operand's length, so branch
-   vectors of different lengths merge differently depending on grouping and order
-   (`[0,0]` then `[0]`, `[0,1]` gives 1 covered branch flat and 0 in two levels). `mergeInto`
-   pads the left vector to the longer length first, at both levels, and prints a
-   `::warning` naming the file. For consistent shapes, which is all real data so far, the
-   output is identical to `--merge-reports`; for mismatched shapes the result is the
-   order-independent element-wise superset, whereas Vitest's own result there depends on
-   blob order. Phase `all` (local
-   `pnpm test:coverage`) still uses `vitest --merge-reports`, unchanged.
+Why not sum per slice (refuted, kept as the record). The first version merged each slice's
+blobs into one istanbul map and merged the slice maps; a review round then proposed adding
+same-shape blobs early and replaying one group per shape. Both are wrong, because
+`FileCoverage.merge` has no fixed base (istanbul-lib-coverage 3.2.2, `lib/file-coverage.js`):
+`mergeProp` (lines 133-177) keeps every item of the right operand that the left one lacks
+(lines 159-166), with the hits of its nearest containing range taken from the accumulated
+left map, and every later blob is matched against that grown map (lines 145-157,
+`findNearestContainer` 60-112). So `((A1 + B2) + A3)` differs from `((A1 + A3) + B2)` when
+shapes differ. Reproduced with istanbul: random statement shapes from nested ranges,
+fixed seed, 20000 cases of 2 to 7 blobs: summing blobs of identical shape first and then
+merging one group per shape differs from the flat merge in 1329 (6.6%); for example five
+blobs with shapes A, B, A', B, B give statement hits `[5,4,7,9,7,0,3,2]` flat and
+`[5,4,7,9,7,0,3,0]` grouped. The same holds for any two-level scheme: a slice map merged
+on a slice-local base diverges (Codex's three-range case `(1,4,1) (2,5,0) (3,3,0)`
+gives `DA:3,1` grouped and `DA:3,0` flat).
 
-Rejected: the slices writing lcov and the aggregator concatenating. Concatenated lcov
-would repeat a file's `SF` record per slice (how Sonar treats duplicates was not checked),
-and the unit thresholds and `coverage-summary.json` need the merged map anyway.
+Measured shapes on the real run 49944462365 (259 blobs, strict decoder, canonical JSON hash
+of each map per file across all blobs that contain the file):
+
+| Mode | Blobs | Files | Files with a differing map | `statementMap` | `fnMap` | `branchMap` |
+| --- | --- | --- | --- | --- | --- | --- |
+| unit | 181 | 17 | 0 | 0 | 0 | 0 |
+| sonar | 78 | 1042 | 81 | 81 | 0 | 0 |
+
+The 81 differ in a few statement columns by one (27 statements, 3 of them for the first
+example), so the exactness problem is real on this data, not hypothetical.
+
+Exact design:
+
+1. Each slice, after its own runs, decodes its blobs and writes, per file, the distinct
+   shapes (`statementMap`, `fnMap`, `branchMap`, keyed by the SHA-256 of their JSON) and
+   one record per blob, `{ k: blob file name, h: shape hash, s, f, b }`, the hit vectors
+   in the shape's key order. Nothing is merged on the slice
+   (`scripts/ci/coverageMaps.mjs`, `scripts/runVitestCoverageShards.mjs`, phase `run`). It
+   runs in parallel on 24 runners. Blobs stay on the runner. The artifact is now
+   `coverage-maps-<n>`.
+2. The aggregator (phase `merge`, `AUTOFLOW_COVERAGE_SLICE_COUNT=24`), per file, orders the
+   records by blob name and merges exactly like `vitest --merge-reports`: if every record
+   has one shape, the element-wise sum (what each istanbul merge does for equal shapes,
+   with `addHits` semantics), followed, for two or more blobs, by a merge with an all-zero
+   copy so the result is renumbered and duplicate locations collapse as a real merge does;
+   otherwise istanbul's own `merge` replayed blob by blob. Files are independent in
+   `CoverageMap.merge`, so each file is replayed on its own. 961 of 1042 sonar files and
+   every unit file take the sum path.
+3. Order. `readBlobs` (vitest 4.1.9, `dist/chunks/index.UpGiHP7g.js:2067-2085`) maps
+   `readdir(blobsDirectory)` through `Promise.all`; nothing sorts, and `mergeReports`
+   folds the coverages in that order. The old CI flattened every `coverage-blobs-<n>`
+   artifact with `merge-multiple` into one directory (blob names are unique across slices,
+   the plan guarantees it), so the order is the readdir order of that directory. On Linux
+   libuv's scandir sorts by `strcmp`; that is the byte order of the names, which the key
+   `k` reproduces for the ASCII names the runner writes. I did not re-verify the libuv
+   ordering on a Linux host; local Windows runs, where NTFS lists sorted, gave the byte
+   identical results below. If the old order were filesystem-dependent, the new one is the
+   defined name order, and it is deterministic.
+4. Fail-closed. The artifacts are downloaded WITHOUT `merge-multiple`; the aggregator
+   requires exactly the directories `coverage-maps-1..24`, each holding exactly
+   `unit/slice-<n>.json` and `sonar/slice-<n>.json`; any extra directory, duplicate, stray or
+   non-regular file anywhere fails. Each slice map declares schema 3, mode, its own number,
+   the slice count, exactly the work units the plan gave that slice, one record per unit
+   (`testFiles`, `coverageFiles >= 1` and a SHA-256 of that unit's records), the file and
+   record counts and a SHA-256 of its data. The aggregator verifies counts and hashes
+   against what it reads: each shape against its hash, each vector against its shape, and
+   each unit's file count and hash against the records that name it, so a header kept over
+   emptied data fails, and so does a repaired header over removed records. A unit that ran
+   tests but contributed no coverage file is refused on the slice. Every hit must be a
+   safe integer, at the blob, in the map and in every sum; otherwise the merge fails.
+5. The decoder is strict: exactly six report positions of the right types; every reference
+   reachable in the graph resolves; another Vitest version or a recorded error is refused;
+   every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and
+   hit vectors with equal keys, the locations the merge keys on; `meta`, which v8-to-istanbul
+   writes and no merge or report reads, is allowed and no other extra property). Negative
+   hit counts are accepted: real blobs contain them. All 259 real blobs decode.
+6. `readThresholds` accepts only the four numeric globals (`100`, `perFile`, `autoUpdate`,
+   glob entries or any other key throw). `istanbul-lib-coverage`, `-lib-report` and
+   `istanbul-reports` are resolved from the real path of `@vitest/coverage-v8`. No
+   dependency added. Phase `all` (local `pnpm test:coverage`) still uses
+   `vitest --merge-reports`, unchanged.
+
+The branch-vector padding of the previous revision is removed: with a per-blob replay the
+flat semantics are reproduced exactly, including for branch vectors of different lengths,
+and the measurement shows `branchMap` never differs.
+
+Rejected: the slices writing lcov and the aggregator concatenating (duplicate `SF` records;
+thresholds and `coverage-summary.json` need the merged map anyway); summing same-shape
+blobs on the slice (refuted above).
 
 ## Equivalence on real data
 
 Run 49944462365 (Tests, PR, head 8aa223bd9, success): its 24 `coverage-blobs-*` artifacts
 were downloaded. Old: the unchanged runner at that head, `--merge-reports`. New: each
 slice's blobs through `writeSliceMap` (what the slices now do), then the new `merge` phase
-with the plan check at 24 slices, reporters `lcov,json-summary,text-summary`.
+through the runner with the plan check at 24 slices (shape and record based, schema 3).
 
 | Mode | Work units | lcov.info | coverage-summary.json |
 | --- | --- | --- | --- |
@@ -120,20 +157,36 @@ Also in the suite (`scripts/ci/coverageThresholdsAndEquivalence.test.ts`): real 
 spec files to two blobs; Vitest's own `--merge-reports` and the slice-map merge give
 byte-identical `lcov.info` and `coverage-summary.json`, on every CI run.
 
+Strongest evidence: the 78 real sonar blobs were assigned to 24 slices at random, 20 times
+(seeded; each slice written by `writeSliceMap`, merged by `mergeSliceMaps`, 22 to 24 non-empty
+slices per partition). Each of the 20 partitions gives `lcov.info` and `coverage-summary.json`
+byte-identical to the flat `--merge-reports` of the original run, including the 81 files
+whose statement maps differ (`E:\tmp\aggr-real\partition.mjs`, seeds from 7). Property tests
+in the suite (`scripts/ci/coverageExactMerge.test.ts`): the 20000-case generator that refuted
+the grouped design, per-file merge from records in random order equal to istanbul's flat
+merge (0 differences; the refuted design differs in the same generator, as a control); 150
+seeded end-to-end cases with random partitions (JSON equal, `lcov.info` and
+`coverage-summary.json` byte-equal for every 15th); Codex's three-range case for all eight
+assignments to two slices. The two-level control diverges for some of them.
+
 ## Time
 
-Local, same data: old sonar merge 129 s (CI baseline step 283 s); new 9 s (unit 0.4 s)
-including the HTML site. Slice side adds 0.8 to 1 s per decoded blob, at most about 6 s
-for the heaviest slice (measured from the real blobs), in parallel. Slice maps are about
-22 MB of JSON each (compresses well in the artifact), 24 of them, instead of 2.3 GB of
-blobs. Expected CI aggregator merge step: under 30 s, plus the artifact download.
-Not measured on a hosted runner.
+Local, same data: old sonar merge 129 s (CI baseline step 283 s); new 15.7 s for sonar
+and 0.8 s for unit, including reading 24 slice maps and writing the HTML site. Slice side
+adds about 1 s per decoded blob, a few seconds per slice, in parallel (writing all 24 sonar
+slice maps locally took 110 s serially). Slice maps: 18 to 20 MB of JSON per sonar slice
+(414 MB for all 48 files), against 22 MB each (about 490 MB) in the first design and 2.3 GB
+of blobs before; they compress well in the artifact. Expected CI aggregator merge step:
+under 30 s, plus the artifact download. Not measured on a hosted runner.
 
 ## Failure safety
 
-Tests (`scripts/ci/coverageMaps.test.ts`, `scripts/runVitestCoverageShards.test.ts`):
-missing, extra, truncated, wrong-mode, wrong-slice, wrong-count, wrong-unit-list,
-wrong-file-count slice maps; a header kept over emptied coverage; a malformed blob (dangling
+Tests (`scripts/ci/coverageMaps.test.ts`, `scripts/ci/coverageMergePhase.test.ts`,
+`scripts/runVitestCoverageShards.test.ts`): missing, extra, truncated, wrong-mode,
+wrong-slice, wrong-count, wrong-unit-list slice maps; a header kept over emptied data;
+a unit record with an altered count, hash or removed records; a changed hit count; a shape
+that does not match its hash; a vector that does not fit its shape; a sum or a blob hit
+count that is not a safe integer; a malformed blob (dangling
 reference, wrong report length, malformed file entries) ; an extra artifact directory, a
 duplicate `slice-1.json`, a stray root file and a flattened layout; every thresholds key
 other than the four globals; a work unit in two slices; a blob missing from or stray in a
@@ -159,4 +212,7 @@ Revert this change: `test.yml` returns to uploading `coverage-blobs-*` and mergi
 ## Not verified
 
 A hosted-runner run of the new workflow (expected time above is from local data); the
-artifact compression ratio.
+artifact compression ratio; the Linux readdir order of the old merge directory (libuv
+`scandir` sorting by `strcmp`), which was taken from libuv's documented behavior and the
+Windows result, not run on Linux here. If it were not sorted, the old CI order was not
+deterministic and the defined blob-name order is the only reproducible choice.

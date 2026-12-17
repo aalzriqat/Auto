@@ -1,30 +1,19 @@
 /**
- * SCRUM-1149: the aggregator merges one istanbul map per slice instead of
- * running `vitest --merge-reports` over every raw blob. These tests pin the two
- * claims that make that safe:
- *
- *   1. EXACT: the map merge gives the same coverage as Vitest's own merge. The
- *      last describe runs the real Vitest on a tiny fixture, merges its blobs
- *      both ways and compares lcov.info and coverage-summary.json byte for byte.
- *   2. FAIL-CLOSED: a missing, extra, corrupt, foreign or mismatched input
- *      throws; nothing is ever skipped into a smaller, greener report.
+ * SCRUM-1149: the aggregator merges per-slice maps instead of running
+ * `vitest --merge-reports` over every raw blob. This file pins the decoder, the
+ * slice writer and the fail-closed checks of the aggregator; the exactness proof
+ * against istanbul's own merge is in coverageExactMerge.test.ts and against real
+ * Vitest in coverageThresholdsAndEquivalence.test.ts.
  *
  * Fixtures live in temp directories only.
  */
 import { afterEach, describe, expect, test } from "vitest";
-import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileCoverage, mapOf, type Json } from "./coverageBlobFixture";
-import {
-  installedVitestVersion,
-  loadIstanbul,
-  mergeInto,
-  mergeSliceMaps,
-  readBlobCoverage,
-  writeSliceMap,
-} from "./coverageMaps.mjs";
+import { blobText as blob, fileCoverage, mapOf, type Json } from "./coverageBlobFixture";
+import { encodeSliceMap, installedVitestVersion, mergeSliceMaps, readBlobCoverage, unitStreamHash, writeSliceMap } from "./coverageMaps.mjs";
+import { createHash } from "node:crypto";
 
 const ROOT = process.cwd();
 const VERSION = installedVitestVersion(ROOT);
@@ -39,43 +28,6 @@ function temp(prefix: string, parent = os.tmpdir()): string {
 afterEach(() => {
   for (const directory of scratch.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
-
-// ---------------------------------------------------------------------------
-// Fixtures: istanbul file coverage and a `flatted`-format blob around it.
-// ---------------------------------------------------------------------------
-
-/** The `flatted` encoding Vitest's blob reporter uses: every object, array and string becomes an index string. */
-function flatten(root: unknown): string {
-  const flat: unknown[] = [];
-  const known = new Map<unknown, string>();
-  const add = (value: unknown): string => {
-    const existing = known.get(value);
-    if (existing !== undefined) return existing;
-    const index = String(flat.length);
-    flat.push(null);
-    known.set(value, index);
-    if (typeof value === "string") {
-      flat[Number(index)] = value;
-      return index;
-    }
-    const copy: Record<string, unknown> | unknown[] = Array.isArray(value) ? [] : {};
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      (copy as Record<string, unknown>)[key] = (child !== null && typeof child === "object") || typeof child === "string" ? add(child) : child;
-    }
-    flat[Number(index)] = copy;
-    return index;
-  };
-  add(root);
-  return JSON.stringify(flat);
-}
-
-function blob(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[] } = {}): string {
-  // The test-task graph of a real blob is cyclic; the decoder must never walk it.
-  const task: Record<string, unknown> = { id: "t", name: "task" };
-  task.file = task;
-  return flatten([over.version ?? VERSION, [task], over.errors ?? [], coverage, 1234.5, { project: { external: [] } }]);
-}
-
 // ---------------------------------------------------------------------------
 // readBlobCoverage
 // ---------------------------------------------------------------------------
@@ -157,7 +109,7 @@ describe("writeSliceMap", () => {
   const write = (blobDir: string, expectedBlobs: string[], mapDir: string) =>
     writeSliceMap({ root: ROOT, mode: "unit", slice: 2, sliceCount: 4, blobDir, expectedBlobs, mapDir });
 
-  test("merges the slice's blobs into one map, summing hits, and records each unit with its file count and content hash", () => {
+  test("keeps every blob's hit vectors per file (nothing is merged here) and records each unit with its file count and hash", () => {
     const blobDir = blobDirectory({
       "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [1, 0], 1, [1, 0]))),
       "unit-batch-2.json": blob(mapOf(fileCoverage("/r/a.ts", [2, 5], 0, [0, 3]), fileCoverage("/r/b.ts", [0]))),
@@ -167,23 +119,36 @@ describe("writeSliceMap", () => {
 
     expect(result).toMatchObject({ units: 2, files: 2 });
     const written = JSON.parse(readFileSync(path.join(mapDir, "unit", "slice-2.json"), "utf8"));
-    expect(written).toMatchObject({ schema: 2, mode: "unit", slice: 2, sliceCount: 4, files: 2, units: ["unit-batch-1.json", "unit-batch-2.json"] });
+    expect(written).toMatchObject({ schema: 3, mode: "unit", slice: 2, sliceCount: 4, fileCount: 2, records: 3, units: ["unit-batch-1.json", "unit-batch-2.json"] });
     expect(written.unitRecords).toEqual([
       { blob: "unit-batch-1.json", testFiles: 1, coverageFiles: 1, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
       { blob: "unit-batch-2.json", testFiles: 1, coverageFiles: 2, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
     ]);
     expect(written.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(written.coverage["/r/a.ts"].s).toEqual({ "0": 3, "1": 5 });
-    expect(written.coverage["/r/a.ts"].f).toEqual({ "0": 1 });
-    expect(written.coverage["/r/a.ts"].b).toEqual({ "0": [1, 3] });
-    expect(written.coverage["/r/b.ts"].s).toEqual({ "0": 0 });
+    const a = written.data["/r/a.ts"];
+    expect(Object.keys(a.shapes)).toHaveLength(1);
+    expect(a.blobs).toEqual([
+      { k: "unit-batch-1.json", h: Object.keys(a.shapes)[0], s: [1, 0], f: [1], b: [[1, 0]] },
+      { k: "unit-batch-2.json", h: Object.keys(a.shapes)[0], s: [2, 5], f: [0], b: [[0, 3]] },
+    ]);
+  });
+
+  test("a file whose shape differs between blobs keeps both shapes", () => {
+    const blobDir = blobDirectory({
+      "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [1]))),
+      "unit-batch-2.json": blob(mapOf(fileCoverage("/r/a.ts", [1, 1]))),
+    });
+    const mapDir = temp("coverage-maps-");
+    write(blobDir, ["unit-batch-1.json", "unit-batch-2.json"], mapDir);
+    const written = JSON.parse(readFileSync(path.join(mapDir, "unit", "slice-2.json"), "utf8"));
+    expect(Object.keys(written.data["/r/a.ts"].shapes)).toHaveLength(2);
   });
 
   test("a slice that owns no work unit in this mode still writes a (empty) map", () => {
     const mapDir = temp("coverage-maps-");
     const result = write(blobDirectory({}), [], mapDir);
     expect(result).toMatchObject({ units: 0, files: 0 });
-    expect(JSON.parse(readFileSync(path.join(mapDir, "unit", "slice-2.json"), "utf8"))).toMatchObject({ units: [], unitRecords: [], files: 0, coverage: {} });
+    expect(JSON.parse(readFileSync(path.join(mapDir, "unit", "slice-2.json"), "utf8"))).toMatchObject({ units: [], unitRecords: [], fileCount: 0, records: 0, data: {} });
   });
 
   test("a unit that ran tests but contributed no coverage file is refused, never silently merged", () => {
@@ -191,6 +156,11 @@ describe("writeSliceMap", () => {
     expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(
       /unit-batch-1\.json: the process ran 1 test file\(s\) and contributed no coverage file/,
     );
+  });
+
+  test("a hit count that is not a safe integer is refused at the blob", () => {
+    const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [2 ** 53]))) });
+    expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/a hit count is not a number/);
   });
 
   test.each([
@@ -209,81 +179,7 @@ describe("writeSliceMap", () => {
 });
 
 // ---------------------------------------------------------------------------
-// mergeInto: shape-safe, order-independent
-// ---------------------------------------------------------------------------
-
-describe("mergeInto", () => {
-  const { libCoverage } = loadIstanbul(ROOT);
-  const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-  // Codex's case: one branch whose hit vector is two long in one blob and one long in another.
-  const parts = {
-    a: mapOf(fileCoverage("/r/a.ts", [1], 0, [0, 0])),
-    b: mapOf(fileCoverage("/r/a.ts", [1], 0, [0])),
-    c: mapOf(fileCoverage("/r/a.ts", [1], 0, [0, 1])),
-  };
-  const permutations = (items: string[]): string[][] =>
-    items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
-  /** Every ordered split of an order into two consecutive groups (one group is the flat merge). */
-  const splits = (order: string[]) => [0, 1, 2, 3].map((at) => [order.slice(0, at), order.slice(at)].filter((group) => group.length > 0));
-
-  function twoLevel(groups: string[][], merge: (map: ReturnType<typeof libCoverage.createCoverageMap>, other: Json) => void) {
-    const final = libCoverage.createCoverageMap({});
-    for (const group of groups) {
-      const level = libCoverage.createCoverageMap({});
-      for (const name of group) merge(level, copy(parts[name as keyof typeof parts]));
-      merge(final, copy(level.toJSON() as Json));
-    }
-    return (final.toJSON() as Record<string, { b: Record<string, number[]> }>)["/r/a.ts"].b;
-  }
-  const quiet = (map: ReturnType<typeof libCoverage.createCoverageMap>, other: Json) => mergeInto(map, other as never, () => undefined);
-
-  test("CONTROL: istanbul alone is grouping dependent on this data (the defect being fixed)", () => {
-    const raw = (map: ReturnType<typeof libCoverage.createCoverageMap>, other: Json) => map.merge(other as never);
-    expect(twoLevel([["a", "b", "c"]], raw)["0"]).toEqual([0, 1]);
-    expect(twoLevel([["a"], ["b", "c"]], raw)["0"]).toEqual([0, 0]);
-  });
-
-  test("every order and every grouping of a, b and c gives the branch vector [0, 1] (BRH 1)", () => {
-    for (const order of permutations(["a", "b", "c"])) {
-      for (const groups of splits(order)) {
-        const vector = twoLevel(groups, quiet)["0"];
-        expect(vector, `${JSON.stringify(groups)}`).toEqual([0, 1]);
-      }
-    }
-  });
-
-  test("the lcov of the merged map reports one covered branch, as the flat merge does", () => {
-    const map = libCoverage.createCoverageMap({});
-    for (const name of ["a", "b", "c"]) quiet(map, copy(parts[name as keyof typeof parts]));
-    expect(map.getCoverageSummary().branches).toMatchObject({ total: 2, covered: 1 });
-  });
-
-  test("shapes that differ raise a ::warning naming the file; shapes that agree raise none", () => {
-    const warnings: string[] = [];
-    const map = libCoverage.createCoverageMap({});
-    mergeInto(map, copy(parts.a) as never, (line) => warnings.push(line));
-    mergeInto(map, copy(parts.a) as never, (line) => warnings.push(line));
-    expect(warnings).toEqual([]);
-    mergeInto(map, copy(parts.b) as never, (line) => warnings.push(line));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/^::warning::.*\/r\/a\.ts/);
-  });
-
-  test("hits of consistently shaped data add up exactly as in istanbul", () => {
-    const one = mapOf(fileCoverage("/r/a.ts", [1, 2], 3, [4, 5]));
-    const two = mapOf(fileCoverage("/r/a.ts", [10, 20], 30, [40, 50]));
-    const ours = libCoverage.createCoverageMap({});
-    const theirs = libCoverage.createCoverageMap({});
-    for (const part of [one, two]) {
-      mergeInto(ours, copy(part) as never, () => undefined);
-      theirs.merge(copy(part) as never);
-    }
-    expect(JSON.stringify(ours)).toBe(JSON.stringify(theirs));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// mergeSliceMaps
+// mergeSliceMaps: the fail-closed checks of the aggregator
 // ---------------------------------------------------------------------------
 
 describe("mergeSliceMaps", () => {
@@ -293,50 +189,53 @@ describe("mergeSliceMaps", () => {
     [3, []],
   ]);
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-  const slicesOf = () => ({
-    1: mapOf(fileCoverage("/r/a.ts", [1, 0], 1, [1, 0])),
-    2: mapOf(fileCoverage("/r/a.ts", [2, 5], 0, [0, 3]), fileCoverage("/r/b.ts", [4])),
-    3: {},
-  });
+  const SHAPE = { statementMap: { "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } } }, fnMap: {}, branchMap: {} };
+  const HASH = sha(JSON.stringify(SHAPE));
+  /** Files each slice holds: every unit of the slice has one record per file. */
+  const filesOf: Record<number, string[]> = { 1: ["/r/a.ts"], 2: ["/r/a.ts", "/r/b.ts"], 3: [] };
+
+  /** A consistent envelope for `slice`; header, counts and hashes are derived from the data it holds. */
+  function envelopeOf(slice: number, hits = 1) {
+    const units = [...(unitsBySlice.get(slice) ?? [])].sort();
+    const files = units.length === 0 ? [] : filesOf[slice];
+    const data: Record<string, { shapes: Record<string, unknown>; blobs: Json[] }> = {};
+    for (const file of files) data[file] = { shapes: { [HASH]: SHAPE }, blobs: units.map((k) => ({ k, h: HASH, s: [hits], f: [], b: [] })) };
+    const unitRecords = units.map((blobName) => ({
+      blob: blobName,
+      testFiles: 1,
+      coverageFiles: files.length,
+      sha256: unitStreamHash(files.map((file) => [file, HASH, [hits], [], []])),
+    }));
+    return { mode: "unit", slice, sliceCount: 3, units, unitRecords, data };
+  }
   const sliceFile = (mapDir: string, slice: number, mode = "unit") => path.join(mapDir, `coverage-maps-${slice}`, mode, `slice-${slice}.json`);
 
-  /** A valid envelope for `slice`; the header is derived from the coverage it holds. */
-  function envelopeOf(slice: number, coverage: Json): Json {
-    const units = [...(unitsBySlice.get(slice) ?? [])].sort();
-    const files = Object.keys(coverage).length;
-    return {
-      schema: 2,
-      mode: "unit",
-      slice,
-      sliceCount: 3,
-      units,
-      unitRecords: units.map((blob) => ({ blob, testFiles: 1, coverageFiles: files, sha256: sha(blob) })),
-      files,
-      sha256: sha(JSON.stringify(coverage)),
-      coverage,
-    };
-  }
-
   /** The download tree of a complete run: one directory per artifact, never flattened. */
-  function completeSet(mutate?: (envelopes: Record<number, Json>) => void): string {
+  function completeSet(mutate?: (envelopes: Record<number, ReturnType<typeof envelopeOf>>) => void): string {
     const mapDir = temp("coverage-maps-");
-    const envelopes: Record<number, Json> = {};
-    for (const slice of [1, 2, 3]) envelopes[slice] = envelopeOf(slice, (slicesOf() as Record<number, Json>)[slice]);
+    const envelopes: Record<number, ReturnType<typeof envelopeOf>> = { 1: envelopeOf(1), 2: envelopeOf(2), 3: envelopeOf(3) };
     mutate?.(envelopes);
     for (const slice of [1, 2, 3]) {
       for (const mode of ["unit", "sonar"]) {
         mkdirSync(path.dirname(sliceFile(mapDir, slice, mode)), { recursive: true });
-        writeFileSync(sliceFile(mapDir, slice, mode), JSON.stringify(mode === "unit" ? envelopes[slice] : { ...envelopes[slice], mode }));
+        writeFileSync(sliceFile(mapDir, slice, mode), encodeSliceMap({ ...envelopes[slice], mode }));
       }
     }
     return mapDir;
   }
+  /** Edits the parsed JSON of one slice map on disk (no re-hashing: the header must catch it). */
   const edit = (mapDir: string, slice: number, change: (envelope: Json) => void) => {
     const file = sliceFile(mapDir, slice);
     const envelope = JSON.parse(readFileSync(file, "utf8"));
     change(envelope);
     writeFileSync(file, JSON.stringify(envelope));
   };
+  /** Edits, then repairs the content hash so that only the structural checks can catch it. */
+  const editAndRehash = (mapDir: string, slice: number, change: (data: Record<string, Json>) => void) =>
+    edit(mapDir, slice, (envelope) => {
+      change(envelope.data as Record<string, Json>);
+      envelope.sha256 = sha(JSON.stringify(envelope.data));
+    });
   const merge = (mapDir: string, sliceCount = 3) => mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount, mapDir, unitsBySlice });
   const silently = <T,>(action: () => T): T => {
     const write = process.stdout.write;
@@ -348,35 +247,12 @@ describe("mergeSliceMaps", () => {
     }
   };
 
-  test("merges every slice map in order: hits add up per statement, function and branch", () => {
+  test("consistent shapes: hits add up per statement, in every file", () => {
     const merged = silently(() => merge(completeSet())).toJSON() as Record<string, Json>;
     expect(Object.keys(merged).sort()).toEqual(["/r/a.ts", "/r/b.ts"]);
-    expect(merged["/r/a.ts"].s).toEqual({ "0": 3, "1": 5 });
-    expect(merged["/r/a.ts"].f).toEqual({ "0": 1 });
-    expect(merged["/r/a.ts"].b).toEqual({ "0": [1, 3] });
-  });
-
-  test("merging in two levels equals merging flat", () => {
-    const { libCoverage } = loadIstanbul(ROOT);
-    const parts = [
-      mapOf(fileCoverage("/r/a.ts", [1, 0, 7], 2, [1, 0])),
-      mapOf(fileCoverage("/r/a.ts", [0, 4, 0], 0, [0, 9]), fileCoverage("/r/b.ts", [1, 1])),
-      mapOf(fileCoverage("/r/b.ts", [0, 3]), fileCoverage("/r/c.ts", [0])),
-      mapOf(fileCoverage("/r/a.ts", [5, 5, 5], 5, [5, 5])),
-    ];
-    // `merge` keeps the first copy of a file it has not seen and then adds into it,
-    // so every merge gets its own deep copy of the inputs.
-    const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
-    const flat = libCoverage.createCoverageMap({});
-    for (const part of parts) flat.merge(copy(part));
-    const first = libCoverage.createCoverageMap({});
-    const second = libCoverage.createCoverageMap({});
-    for (const part of parts.slice(0, 2)) mergeInto(first, copy(part), () => undefined);
-    for (const part of parts.slice(2)) mergeInto(second, copy(part), () => undefined);
-    const twoLevel = libCoverage.createCoverageMap({});
-    mergeInto(twoLevel, copy(first), () => undefined);
-    mergeInto(twoLevel, copy(second), () => undefined);
-    expect(JSON.stringify(twoLevel)).toBe(JSON.stringify(flat));
+    // /r/a.ts: slice 1 has two units, slice 2 has one: three records of 1 hit.
+    expect(merged["/r/a.ts"].s).toEqual({ "0": 3 });
+    expect(merged["/r/b.ts"].s).toEqual({ "0": 1 });
   });
 
   test("refuses a missing slice map and names it, never merging the rest", () => {
@@ -435,7 +311,7 @@ describe("mergeSliceMaps", () => {
   });
 
   test.each<[string, (envelope: Json) => void]>([
-    ["another schema", (envelope) => void (envelope.schema = 1)],
+    ["another schema", (envelope) => void (envelope.schema = 2)],
     ["another mode", (envelope) => void (envelope.mode = "sonar")],
     ["another slice number", (envelope) => void (envelope.slice = 3)],
     ["another slice count", (envelope) => void (envelope.sliceCount = 4)],
@@ -445,8 +321,8 @@ describe("mergeSliceMaps", () => {
     ["a unit record for another blob", (envelope) => void (((envelope.unitRecords as Json[])[0]).blob = "x.json")],
     ["a unit record that contributed no coverage file", (envelope) => void (((envelope.unitRecords as Json[])[0]).coverageFiles = 0)],
     ["a unit record with no hash", (envelope) => void delete (envelope.unitRecords as Json[])[0].sha256],
-    ["no coverage", (envelope) => void delete envelope.coverage],
-    ["an array as coverage", (envelope) => void (envelope.coverage = [])],
+    ["no data", (envelope) => void delete envelope.data],
+    ["an array as data", (envelope) => void (envelope.data = [])],
   ])("refuses a slice map declaring %s", (_label, change) => {
     const mapDir = completeSet();
     edit(mapDir, 1, change);
@@ -459,38 +335,69 @@ describe("mergeSliceMaps", () => {
     expect(() => merge(mapDir)).toThrow(/coverage-maps-2\/unit\/slice-2\.json: the slice map does not match the plan/);
   });
 
-  test("H1: a header kept while the coverage was emptied is refused", () => {
+  test("H1: a header kept while the data was emptied is refused", () => {
     const mapDir = completeSet();
-    edit(mapDir, 1, (envelope) => void (envelope.coverage = {}));
+    edit(mapDir, 1, (envelope) => void (envelope.data = {}));
     expect(() => merge(mapDir)).toThrow(/disagrees with its own header[\s\S]*partial or altered/);
   });
 
-  test("H1: emptied coverage with a consistent file count and hash is still refused while units contributed files", () => {
+  test("H1: emptied data with a consistent header is still refused, because the units recorded their files", () => {
     const mapDir = completeSet();
     edit(mapDir, 1, (envelope) => {
-      envelope.coverage = {};
-      envelope.files = 0;
+      envelope.data = {};
+      envelope.fileCount = 0;
+      envelope.records = 0;
       envelope.sha256 = sha(JSON.stringify({}));
     });
-    expect(() => merge(mapDir)).toThrow(/a unit contributed 1/);
+    expect(() => merge(mapDir)).toThrow(/unit unified-deal-authority\.json disagrees with its own record \(0 files read, 1 recorded/);
   });
 
-  test("H1: a file count that disagrees with the map, or a changed hit count, is refused", () => {
-    const counted = completeSet();
-    edit(counted, 2, (envelope) => void (envelope.files = 5));
-    expect(() => merge(counted)).toThrow(/disagrees with its own header/);
-    const altered = completeSet();
-    edit(altered, 2, (envelope) => void (((envelope.coverage as Record<string, Json>)["/r/a.ts"].s as Record<string, number>)["0"] = 99));
-    expect(() => merge(altered)).toThrow(/content hash differs/);
-  });
-
-  test("H1: a well-hashed slice map holding a malformed file entry is refused", () => {
+  test("H1: one unit's records removed from a file, header repaired, is refused by that unit's own hash", () => {
     const mapDir = completeSet();
     edit(mapDir, 2, (envelope) => {
-      const coverage = envelope.coverage as Record<string, Json>;
-      delete coverage["/r/b.ts"].b;
-      envelope.sha256 = sha(JSON.stringify(coverage));
+      const data = envelope.data as Record<string, { blobs: Json[] }>;
+      data["/r/b.ts"].blobs = [];
+      delete data["/r/b.ts"];
+      envelope.fileCount = 1;
+      envelope.records = 1;
+      envelope.sha256 = sha(JSON.stringify(data));
     });
-    expect(() => merge(mapDir)).toThrow(/coverage entry "\/r\/b\.ts" is malformed/);
+    expect(() => merge(mapDir)).toThrow(/unit unit-batch-2\.json disagrees with its own record \(1 files read, 2 recorded/);
+  });
+
+  test("H1: a unit record whose file count was altered, with its hash untouched, is refused", () => {
+    const mapDir = completeSet();
+    edit(mapDir, 2, (envelope) => void (((envelope.unitRecords as Json[])[0]).coverageFiles = 5));
+    expect(() => merge(mapDir)).toThrow(/unit unit-batch-2\.json disagrees with its own record \(2 files read, 5 recorded/);
+  });
+
+  test("H1: a changed hit count is refused by the content hash, and by the unit hash once the content hash is repaired", () => {
+    const hash = completeSet();
+    edit(hash, 2, (envelope) => void (((envelope.data as Record<string, { blobs: { s: number[] }[] }>)["/r/a.ts"].blobs[0].s[0]) = 99));
+    expect(() => merge(hash)).toThrow(/content hash differs/);
+    const repaired = completeSet();
+    editAndRehash(repaired, 2, (data) => void (((data["/r/a.ts"] as unknown as { blobs: { s: number[] }[] }).blobs[0].s[0]) = 99));
+    expect(() => merge(repaired)).toThrow(/unit unit-batch-2\.json disagrees with its own record/);
+  });
+
+  test("H1: a shape that does not match its hash, and a hit vector that does not fit its shape, are refused", () => {
+    const shape = completeSet();
+    editAndRehash(shape, 2, (data) => void (((data["/r/b.ts"] as unknown as { shapes: Record<string, { fnMap: Json }> }).shapes[HASH].fnMap) = { "9": {} }));
+    expect(() => merge(shape)).toThrow(/a shape does not match its hash/);
+    const vector = completeSet();
+    editAndRehash(vector, 2, (data) => void (((data["/r/b.ts"] as unknown as { blobs: { s: number[] }[] }).blobs[0].s) = [1, 2]));
+    expect(() => merge(vector)).toThrow(/a hit vector does not fit its shape/);
+  });
+
+  test("a record naming a unit of another slice is refused", () => {
+    const mapDir = completeSet();
+    editAndRehash(mapDir, 2, (data) => void (((data["/r/b.ts"] as unknown as { blobs: { k: string }[] }).blobs[0].k) = "unit-batch-1.json"));
+    expect(() => merge(mapDir)).toThrow(/a record names a shape or a unit that does not exist/);
+  });
+
+  test("an unsafe hit count in a slice map is refused", () => {
+    const mapDir = completeSet();
+    editAndRehash(mapDir, 2, (data) => void (((data["/r/b.ts"] as unknown as { blobs: { s: number[] }[] }).blobs[0].s) = [2 ** 53]));
+    expect(() => merge(mapDir)).toThrow(/not a safe integer/);
   });
 });

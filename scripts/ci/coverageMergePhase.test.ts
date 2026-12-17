@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { encodeSliceMap, unitStreamHash } from "./coverageMaps.mjs";
 
 const childBoundary = vi.hoisted(() => ({
   calls: [] as Array<{ file: string; args: string[] }>,
@@ -241,26 +242,19 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
     });
 
     describe("the unit merge restores the repository thresholds, the Sonar merge keeps zero thresholds", () => {
-      const oneFile = (hits: number) => ({
-        "/runner/work/Auto/Auto/lib/a.ts": {
-          path: "/runner/work/Auto/Auto/lib/a.ts",
-          statementMap: { "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } } },
-          fnMap: {},
-          branchMap: {},
-          s: { "0": hits },
-          f: {},
-          b: {},
-        },
-      });
+      const covered = "/runner/work/Auto/Auto/lib/a.ts";
+      const shape = { statementMap: { "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } } }, fnMap: {}, branchMap: {} };
+      const hash = createHash("sha256").update(JSON.stringify(shape)).digest("hex");
       async function mergeWithCoverage(mode: string, hits: number) {
         const env = { VITEST_COVERAGE_BATCH_SIZE: "2", VITEST_SONAR_BATCH_SIZE: "2", AUTOFLOW_COVERAGE_DISCOVERY_ROOT: fakeDiscoveryRoot(3, "convex") };
         await runEverySlice(mode, env, 2);
+        // Slice 1 now reports one file with `hits` hits for each of its work units, with a header that agrees.
         const file = sliceFile(1, mode);
         const map = JSON.parse(readFileSync(file, "utf8"));
-        map.coverage = oneFile(hits);
-        map.files = 1;
-        map.sha256 = createHash("sha256").update(JSON.stringify(map.coverage)).digest("hex");
-        writeFileSync(file, JSON.stringify(map));
+        const units = map.units as string[];
+        const data = { [covered]: { shapes: { [hash]: shape }, blobs: units.map((k) => ({ k, h: hash, s: [hits], f: [], b: [] })) } };
+        const unitRecords = units.map((blob) => ({ blob, testFiles: 1, coverageFiles: 1, sha256: unitStreamHash([[covered, hash, [hits], [], []]]) }));
+        writeFileSync(file, encodeSliceMap({ mode, slice: 1, sliceCount: 2, units, unitRecords, data }));
         return run(mode, { ...env, ...mergeEnv(2), AUTOFLOW_COVERAGE_MERGE_REPORTERS: "text-summary" });
       }
 
