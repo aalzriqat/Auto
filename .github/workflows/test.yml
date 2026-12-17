@@ -90,7 +90,10 @@ jobs:
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: unit-plan
-        path: unit-plan.json
+        # The shadow report is its own file: the required plan (unit-plan.json) is written once and never rewritten.
+        path: |
+          unit-plan.json
+          unit-plan.affected.json
         if-no-files-found: warn
         retention-days: 14
 
@@ -131,7 +134,7 @@ jobs:
         name: unit-plan
 
     - name: Compare the failing test files with the affected selection
-      run: node scripts/ci/shadowMissCheck.mjs --plan unit-plan.json
+      run: node scripts/ci/shadowMissCheck.mjs --plan unit-plan.affected.json
       env:
         GH_TOKEN: ${{ github.token }}
 

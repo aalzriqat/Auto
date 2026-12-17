@@ -9,16 +9,28 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+// `afterRequired`: the plan write and the first append (the required outputs) succeed, EVERY later write throws ENOSPC.
+const state = vi.hoisted(() => ({ afterRequired: false, planWrites: 0, appends: 0 }));
+
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const real = actual.appendFileSync as (...args: unknown[]) => void;
+  const realWrite = actual.writeFileSync as (...args: unknown[]) => void;
+  const enospc = () => new Error("ENOSPC: no space left on device");
   const appendFileSync = (file: unknown, data: unknown, ...rest: unknown[]) => {
     if (String(file).endsWith("failing-output.txt")) {
-      (actual.appendFileSync as (...args: unknown[]) => void)(file, String(data).slice(0, 12));
-      throw new Error("ENOSPC: no space left on device");
+      real(file, String(data).slice(0, 12));
+      throw enospc();
     }
-    return (actual.appendFileSync as (...args: unknown[]) => void)(file, data, ...rest);
+    if (state.afterRequired && ++state.appends > 1) throw enospc();
+    return real(file, data, ...rest);
   };
-  return { ...actual, default: { ...actual, appendFileSync }, appendFileSync };
+  const writeFileSync = (file: unknown, data: unknown, ...rest: unknown[]) => {
+    if (state.afterRequired && String(file).includes("plan") && ++state.planWrites > 1) throw enospc();
+    if (state.afterRequired && state.planWrites >= 1 && !String(file).includes("plan")) throw enospc();
+    return realWrite(file, data, ...rest);
+  };
+  return { ...actual, default: { ...actual, appendFileSync, writeFileSync }, appendFileSync, writeFileSync };
 });
 
 const { main } = await import("./selectUnitTests.mjs");
@@ -73,5 +85,41 @@ describe("a failed write of the required outputs exits non-zero for every switch
     }
     // One partial block at most: the failure is never followed by a second append.
     expect(fs.readFileSync(output, "utf8").split("mode=").length - 1).toBe(1);
+  });
+});
+
+describe("everything after the required outputs is best effort", () => {
+  const run = async (variable: string | undefined) => {
+    state.afterRequired = true;
+    state.planWrites = 0;
+    state.appends = 0;
+    const root = mergeRepo();
+    const eventFile = path.join(root, "event.json");
+    fs.writeFileSync(eventFile, JSON.stringify({ pull_request: { head: { repo: { full_name: "o/r", fork: false } }, base: { repo: { full_name: "o/r" } }, labels: [] } }));
+    const output = path.join(root, "gh-output.txt");
+    const summary = path.join(root, "gh-summary.md");
+    const log = console.log;
+    const logs: string[] = [];
+    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    try {
+      await main(["--event", "pull_request", "--out", "plan.json"], { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "", AUTOFLOW_AFFECTED_UNIT_TESTS: variable }, root);
+    } finally {
+      console.log = log;
+      state.afterRequired = false;
+    }
+    return { plan: fs.readFileSync(path.join(root, "plan.json"), "utf8"), output: fs.readFileSync(output, "utf8"), logs: logs.join("\n"), affectedExists: fs.existsSync(path.join(root, "plan.affected.json")) };
+  };
+
+  test("ENOSPC on every write after the required ones: exit 0, the same plan and outputs for every switch value", async () => {
+    const off = await run(undefined);
+    for (const variable of ["", "off", "shadow", "on"]) {
+      const result = await run(variable);
+      expect(JSON.parse(result.plan)).toEqual(JSON.parse(off.plan));
+      expect(result.output.replace(/affected_switch=\w+/, "affected_switch=off")).toBe(off.output);
+      expect(result.plan).not.toContain("affected");
+    }
+    const shadow = await run("shadow");
+    expect(shadow.affectedExists).toBe(false);
+    expect(shadow.logs).toContain("::warning title=Affected shadow::report file not written");
   });
 });

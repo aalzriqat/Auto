@@ -43,7 +43,7 @@ describe("unit-plan reads the switch", () => {
     expect(minutes).toBe(2);
     expect(minutes).toBeLessThan(plan["timeout-minutes"] ?? 0);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
-    expect(upload.with).toMatchObject({ name: "unit-plan", path: "unit-plan.json" });
+    expect(upload.with).toMatchObject({ name: "unit-plan", path: "unit-plan.json\nunit-plan.affected.json\n" });
   });
 
   test("the shadow work in the selector step is bounded far below the job timeout", async () => {
@@ -95,7 +95,7 @@ describe("affected-shadow-check", () => {
 
   test("downloads the unit-plan artifact and runs the check script on it", () => {
     expect(step(check, "Download the unit plan").with).toMatchObject({ name: "unit-plan" });
-    expect(step(check, "Compare the failing test files with the affected selection").run).toBe("node scripts/ci/shadowMissCheck.mjs --plan unit-plan.json");
+    expect(step(check, "Compare the failing test files with the affected selection").run).toBe("node scripts/ci/shadowMissCheck.mjs --plan unit-plan.affected.json");
   });
 
   test("is NOT something another job needs, so it can never gate a required check by accident", () => {

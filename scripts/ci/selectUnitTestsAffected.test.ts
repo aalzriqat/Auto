@@ -152,11 +152,13 @@ describe("shadow code can never change a required plan", () => {
     const eventFile = path.join(cwd, "event.json");
     fs.writeFileSync(eventFile, JSON.stringify(payload()));
     fs.rmSync(outputFile, { force: true });
+    fs.rmSync(path.join(cwd, "plan.affected.json"), { force: true });
     const env = { ...process.env, GITHUB_OUTPUT: outputFile, GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "", ...extraEnv } as Record<string, string | undefined>;
     delete env.AUTOFLOW_AFFECTED_UNIT_TESTS;
     if (variable !== undefined) env.AUTOFLOW_AFFECTED_UNIT_TESTS = variable;
     const result = execFileSync(process.execPath, [script, "--event", "pull_request", "--out", "plan.json"], { cwd, env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 40_000 });
-    return { stdout: result, plan: fs.readFileSync(path.join(cwd, "plan.json"), "utf8"), output: fs.readFileSync(outputFile, "utf8") };
+    const affectedPath = path.join(cwd, "plan.affected.json");
+    return { stdout: result, plan: fs.readFileSync(path.join(cwd, "plan.json"), "utf8"), output: fs.readFileSync(outputFile, "utf8"), affectedFile: fs.existsSync(affectedPath) ? fs.readFileSync(affectedPath, "utf8") : null };
   };
 
   test.each([undefined, "", "off", "garbage"])("a syntax error in affectedGraph.mjs changes nothing with the switch %j", (variable) => {
@@ -166,7 +168,7 @@ describe("shadow code can never change a required plan", () => {
     expect(broken.plan).toBe(healthy.plan);
     expect(broken.output).toBe(healthy.output);
     expect(broken.stdout).toBe(healthy.stdout);
-    expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
+    expect(broken.affectedFile).toBeNull();
   });
 
   // The parent awaits no shadow module: it has no dynamic import at all, and its only repo imports are the two origin/main already had.
@@ -185,7 +187,7 @@ describe("shadow code can never change a required plan", () => {
     const off = runCli(copyOf(false), cwd, undefined);
     for (const variable of [undefined, "off", "shadow"]) {
       const broken = runCli(copyOf({ throwIn: file }), cwd, variable);
-      expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
+      expect(broken.affectedFile).toBeNull();
       expect(broken.plan).toBe(off.plan);
       expect(broken.output).toBe(variable === "shadow" ? off.output.replace("affected_switch=off", "affected_switch=shadow") : off.output);
     }
@@ -196,7 +198,7 @@ describe("shadow code can never change a required plan", () => {
     const off = runCli(copyOf(false), cwd, undefined);
     const broken = runCli(copyOf(true), cwd, "shadow");
     const plan = JSON.parse(broken.plan);
-    expect(plan).not.toHaveProperty("affected");
+    expect(broken.affectedFile).toBeNull();
     expect(plan).toEqual(JSON.parse(off.plan));
     expect(broken.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
     expect(broken.stdout).toContain("::warning title=Affected shadow::skipped");
@@ -220,7 +222,7 @@ describe("shadow code can never change a required plan", () => {
     const started = Date.now();
     const hanging = runCli(copyOf(kind), cwd, "shadow", { AUTOFLOW_AFFECTED_CHILD_TIMEOUT_MS: "1500" });
     expect(Date.now() - started).toBeLessThan(15_000);
-    expect(JSON.parse(hanging.plan)).not.toHaveProperty("affected");
+    expect(hanging.affectedFile).toBeNull();
     expect(JSON.parse(hanging.plan)).toEqual(JSON.parse(off.plan));
     expect(hanging.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
     expect(hanging.stdout).toContain("::warning title=Affected shadow::skipped: shadow child");
@@ -243,7 +245,7 @@ describe("shadow code can never change a required plan", () => {
     ].join("\n");
     const result = runCli(copyOf({ child }), cwd, "shadow");
     expect(result.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
-    expect(JSON.parse(result.plan).affected.reason).toBe("env:");
+    expect(JSON.parse(result.affectedFile ?? "{}").affected.reason).toBe("env:");
   });
 
   test.each<[string, string]>([
@@ -267,7 +269,7 @@ describe("shadow code can never change a required plan", () => {
     const cwd = mergeRepo(CHANGE);
     const off = runCli(copyOf(false), cwd, undefined);
     const result = runCli(copyOf({ child }), cwd, "shadow");
-    expect(JSON.parse(result.plan)).not.toHaveProperty("affected");
+    expect(result.affectedFile).toBeNull();
     expect(JSON.parse(result.plan)).toEqual(JSON.parse(off.plan));
     expect(result.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
     expect(result.stdout).toContain("::warning title=Affected shadow::skipped");
@@ -276,7 +278,7 @@ describe("shadow code can never change a required plan", () => {
   test("a well-formed answer inside the bounds is accepted and rebuilt from the allowed fields", () => {
     const cwd = mergeRepo(CHANGE);
     const child = answer({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: 3, parts: { static: 1 }, unlistedAmbient: [] }, "## summary\n");
-    const plan = JSON.parse(runCli(copyOf({ child }), cwd, "shadow").plan);
+    const plan = JSON.parse(runCli(copyOf({ child }), cwd, "shadow").affectedFile ?? "{}");
     expect(plan.affected).toEqual({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: 3, parts: { static: 1 }, unlistedAmbient: [] });
   });
   test("the time budget turns a slow computation into a full report, not a failure", async () => {
@@ -322,6 +324,7 @@ describe("main writes the outputs the workflow reads", () => {
         output: fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "",
         summary: fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : "",
         plan: JSON.parse(fs.readFileSync(path.join(root, "unit-plan.json"), "utf8")),
+        affectedFile: fs.existsSync(path.join(root, "unit-plan.affected.json")) ? JSON.parse(fs.readFileSync(path.join(root, "unit-plan.affected.json"), "utf8")) : null,
         logs: logs.join("\n"),
       };
     } finally {
@@ -334,7 +337,9 @@ describe("main writes the outputs the workflow reads", () => {
     expect(result.output).toContain("mode=full\n");
     expect(result.output).toContain("affected_switch=shadow\n");
     expect(result.summary).toContain("Would run **2 of 3** test files");
-    expect(result.plan.affected.selected).toEqual(["convex/money.test.ts", "lib/a.test.ts"]);
+    expect(result.affectedFile?.affected.selected).toEqual(["convex/money.test.ts", "lib/a.test.ts"]);
+    // The required plan is never rewritten with the report.
+    expect("affected" in result.plan).toBe(false);
     expect(result.logs).toContain("affected shadow (shadow): selected, 2 of 3 test files");
   });
 
@@ -343,6 +348,7 @@ describe("main writes the outputs the workflow reads", () => {
     expect(result.output).toContain("affected_switch=off\n");
     expect(result.summary).toBe("");
     expect("affected" in result.plan).toBe(false);
+    expect(result.affectedFile).toBeNull();
   });
 
   test("an unknown value is off", async () => {

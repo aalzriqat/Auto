@@ -79,6 +79,11 @@ function childTimeoutMs() {
   return Number.isInteger(override) && override > 0 && override < SHADOW_CHILD_TIMEOUT_MS ? override : SHADOW_CHILD_TIMEOUT_MS;
 }
 
+/** `unit-plan.json` -> `unit-plan.affected.json`: where the shadow report goes, so the required plan is never rewritten. */
+export function affectedPlanPath(planPath) {
+  return planPath.replace(/(\.json)?$/, ".affected.json");
+}
+
 /** A failure to write the REQUIRED plan or outputs: never swallowed, whatever the switch, exactly like origin/main. */
 class RequiredWriteError extends Error {
   /** @param {unknown} cause */
@@ -262,15 +267,14 @@ export async function main(args, env, cwd) {
     writeRequired(decision);
     return decision;
   }
-  // The report is attached to the plan file best effort: if that cannot be written the plan stays as it was.
+  // REQUIRED (propagates): the plan file and $GITHUB_OUTPUT, written once in writeRequired. Everything below is BEST
+  // EFFORT: the shadow report goes to its OWN file, never over the required plan, so no failure here can change it.
   const { affected, ...required } = decision;
   writeRequired(required);
   try {
-    writeFileSync(path.resolve(cwd, out), `${JSON.stringify(decision, null, 2)}\n`);
+    writeFileSync(affectedPlanPath(path.resolve(cwd, out)), `${JSON.stringify(decision, null, 2)}\n`);
   } catch (error) {
-    console.log(`::warning title=Affected shadow::report not added to the plan: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);
-    // The failed write may have damaged the plan file: restoring the REQUIRED plan is a required write and propagates.
-    writeFileSync(path.resolve(cwd, out), `${JSON.stringify(required, null, 2)}\n`);
+    console.log(`::warning title=Affected shadow::report file not written: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);
     return required;
   }
   await reportAffected(affected, affectedSwitch, env);
