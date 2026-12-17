@@ -116,8 +116,15 @@ Exact design:
    9007199254740990, 3, -9007199254740990 ends at 3 but rounds on the way): the single-shape
    sum checks each addition, the replay checks every counter after each istanbul merge step;
    the first unsafe value refuses the merge.
-   Inputs that `vitest --merge-reports` also accepts (a blob with an empty file entry, zero
-   test files) are outside the invariant and are not refused.
+   Unit completeness. Every planned unit (blob) must record at least one test file and
+   contribute at least one file entry with a non-empty `statementMap`, with hit vectors of
+   matching length. Measured over the 259 real blobs: 0 units with zero test files, 0 units
+   without a non-empty statement map (649 individual empty file entries exist and stay
+   allowed, as `--merge-reports` accepts them). The slice writer refuses a unit failing
+   either test, and `readSliceMap` re-derives it per unit from the records it reads (a unit
+   record with `testFiles` below 1, or a unit none of whose records points to a shape with
+   statements), so a header and hashes repaired over an emptied unit still fail. A blob with
+   an individual empty file entry is outside the guard and is not refused.
 5. The decoder is strict: exactly six report positions of the right types; every reference
    reachable in the graph resolves; another Vitest version or a recorded error is refused;
    every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and

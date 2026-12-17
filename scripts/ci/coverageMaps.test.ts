@@ -167,6 +167,23 @@ describe("writeSliceMap", () => {
     expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/does not have one hit per branch location/);
   });
 
+  test("Codex (a): a unit that kept its test files but whose coverage maps and counters were all cleared is refused", () => {
+    const cleared = { path: "/r/a.ts", statementMap: {}, fnMap: {}, branchMap: {}, s: {}, f: {}, b: {} };
+    const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(cleared, { ...cleared, path: "/r/b.ts" })) });
+    expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/no coverage file has any statement/);
+  });
+
+  test("Codex (b): a planned unit with zero test files and a non-empty map is refused", () => {
+    const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [1])), { testFiles: 0 }) });
+    expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/the process recorded no test file/);
+  });
+
+  test("individual empty file entries stay allowed when the unit measured something", () => {
+    const empty = { path: "/r/empty.ts", statementMap: {}, fnMap: {}, branchMap: {}, s: {}, f: {}, b: {} };
+    const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [1]), empty)) });
+    expect(write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toMatchObject({ units: 1, files: 2 });
+  });
+
   test("a hit count that is not a safe integer is refused at the blob", () => {
     const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(fileCoverage("/r/a.ts", [2 ** 53]))) });
     expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/a hit count is not a number/);
@@ -358,7 +375,7 @@ describe("mergeSliceMaps", () => {
       envelope.records = 0;
       envelope.sha256 = sha(JSON.stringify({}));
     });
-    expect(() => merge(mapDir)).toThrow(/unit unified-deal-authority\.json disagrees with its own record \(0 files read, 1 recorded/);
+    expect(() => merge(mapDir)).toThrow(/unit unified-deal-authority\.json has no file entry with any statement/);
   });
 
   test("H1: one unit's records removed from a file, header repaired, is refused by that unit's own hash", () => {
@@ -415,6 +432,29 @@ describe("mergeSliceMaps", () => {
       entry.blobs[0].b = [[]];
     });
     expect(() => merge(mapDir)).toThrow(/a hit vector does not fit its shape \(one hit per location\)/);
+  });
+
+  test("Codex (a) at the aggregator: every record of a unit points to an empty shape, header and unit hash repaired", () => {
+    const mapDir = completeSet();
+    const emptyShape = { statementMap: {}, fnMap: {}, branchMap: {} };
+    const emptyHash = sha(JSON.stringify(emptyShape));
+    edit(mapDir, 2, (envelope) => {
+      const data = envelope.data as Record<string, { shapes: Record<string, unknown>; blobs: Json[] }>;
+      for (const entry of Object.values(data)) {
+        entry.shapes = { [emptyHash]: emptyShape };
+        entry.blobs = entry.blobs.map((record) => ({ k: record.k, h: emptyHash, s: [], f: [], b: [] }));
+      }
+      envelope.sha256 = sha(JSON.stringify(data));
+      const stream = Object.keys(data).map((file) => [file, emptyHash, [], [], []]);
+      for (const record of envelope.unitRecords as Json[]) record.sha256 = unitStreamHash(stream);
+    });
+    expect(() => merge(mapDir)).toThrow(/unit unit-batch-2\.json has no file entry with any statement/);
+  });
+
+  test("Codex (b) at the aggregator: a unit record with zero test files, header repaired", () => {
+    const mapDir = completeSet();
+    edit(mapDir, 2, (envelope) => void (((envelope.unitRecords as Json[])[0]).testFiles = 0));
+    expect(() => merge(mapDir)).toThrow(/the slice map does not match the plan/);
   });
 
   test("an unsafe hit count in a slice map is refused", () => {

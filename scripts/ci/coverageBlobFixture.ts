@@ -69,8 +69,8 @@ export function fileCoverage(file: string, hits: number[], fn = hits[0] ?? 0, br
 export const mapOf = (...files: Json[]): Json => Object.fromEntries(files.map((file) => [file.path as string, file]));
 
 /** A blob report around `coverage`: a cyclic task graph the decoder must never walk, and the installed version unless overridden. */
-export function blobText(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[] } = {}): string {
+export function blobText(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[]; testFiles?: number } = {}): string {
   const task: Record<string, unknown> = { id: "t", name: "task" };
   task.file = task;
-  return flatten([over.version ?? vitestVersion(), [task], over.errors ?? [], coverage, 1234.5, { project: { external: [] } }]);
+  return flatten([over.version ?? vitestVersion(), over.testFiles === 0 ? [] : [task], over.errors ?? [], coverage, 1234.5, { project: { external: [] } }]);
 }

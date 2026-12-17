@@ -256,6 +256,12 @@ export function writeSliceMap({ root, mode, slice, sliceCount, blobDir, expected
     if (paths.length === 0) {
       throw new Error(`${name}: the process ran ${testFiles} test file(s) and contributed no coverage file; refusing a silent empty unit.`);
     }
+    // A unit that ran tests must have measured statements: one file entry with a non-empty statementMap.
+    // Individual empty file entries are fine (649 in the real blobs; --merge-reports accepts them).
+    if (testFiles < 1) throw new Error(`${name}: the process recorded no test file; refusing a unit that measured nothing it ran.`);
+    if (!paths.some((file) => Object.keys(coverage[file].statementMap).length > 0)) {
+      throw new Error(`${name}: no coverage file has any statement; refusing a unit whose coverage was cleared.`);
+    }
     const stream = [];
     for (const file of paths) {
       const record = fileRecord(coverage[file]);
@@ -398,7 +404,7 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
     JSON.stringify(records.map((record) => record?.blob)) === JSON.stringify(expectedUnits) &&
     records.every(
       (record) =>
-        Number.isInteger(record.testFiles) && record.testFiles >= 0 && Number.isInteger(record.coverageFiles) && record.coverageFiles >= 1 && /^[0-9a-f]{64}$/.test(record.sha256),
+        Number.isInteger(record.testFiles) && record.testFiles >= 1 && Number.isInteger(record.coverageFiles) && record.coverageFiles >= 1 && /^[0-9a-f]{64}$/.test(record.sha256),
     );
   const header = [
     envelope?.schema === SLICE_MAP_SCHEMA,
@@ -425,6 +431,7 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
     );
   }
   const streams = new Map(expectedUnits.map((blob) => [blob, []]));
+  const measured = new Set(); // units with at least one file entry that has statements
   const bad = (file, what) => {
     throw new Error(`${name}: coverage entry ${JSON.stringify(file)} is malformed (${what}).`);
   };
@@ -460,9 +467,13 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
         Array.isArray(record.b) && record.b.length === size[2].length && record.b.every((vector, index) => Array.isArray(vector) && vector.length === size[2][index] && vector.every(safe));
       if (!vectorsOk) bad(file, "a hit vector does not fit its shape (one hit per location) or holds a value that is not a safe integer");
       stream.push([file, record.h, record.s, record.f, record.b]);
+      if (size[0] > 0) measured.add(record.k);
     }
   }
   for (const record of records) {
+    if (!measured.has(record.blob)) {
+      throw new Error(`${name}: unit ${record.blob} has no file entry with any statement; the unit was emptied.`);
+    }
     const stream = streams.get(record.blob);
     if (stream.length !== record.coverageFiles || unitStreamHash(stream) !== record.sha256) {
       throw new Error(
