@@ -2,7 +2,7 @@
  * SCRUM-831 Gate B bridge: renders the MOUNTED Approvals page to markup for the
  * static visual gate (`playwright/visual/refund-approval-queue.visual.spec.ts`).
  *
- * Real page, real `RetainedCreditRefundApprovalQueue`, real dictionaries, and the
+ * Real page, real approvals inbox (rows and Review dialog), real dictionaries, and the
  * permission sets of the SHIPPED default MANAGER and ACCOUNTANT templates; only
  * Convex, Clerk and the provider shells are stubbed.
  *
@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 import { DEFAULT_ROLE_TEMPLATES, PERMISSIONS } from "@/convex/utils/permissions";
 
@@ -71,11 +71,15 @@ vi.mock("convex/react", async () => {
 
 import ApprovalsPage from "@/app/(dashboard)/[orgId]/approvals/page";
 
+
 const ENABLED = process.env.REFUND_APPROVAL_VISUAL_FIXTURE === "1";
 const DIR = process.env.REFUND_APPROVAL_VISUAL_FIXTURE_DIR ?? "";
 const QUEUE = "retainedCreditRefunds:listRetainedCreditRefundApprovalQueue";
-/** SCRUM-968: the unpaid-balance inbox the page now also mounts for `approve:requests`; held empty here. */
+/** SCRUM-968: the unpaid-balance queue the inbox also reads for `approve:requests`; held empty here. */
 const CASH_BALANCE_QUEUE = "cashBalanceViews:listCashBalancePendingApprovals";
+const COST_QUEUE = "cashDealCloseout:listPendingNoCostConfirmations";
+const PROFIT_QUEUE = "approvals:listPendingApprovals";
+const DEPOSIT_QUEUE = "depositRequests:listPending";
 
 const permissionsOf = (role: string): Set<string> =>
   new Set(DEFAULT_ROLE_TEMPLATES.find((template) => template.name === role)!.permissions);
@@ -97,6 +101,9 @@ const paged = (
   status,
   loadMore: () => undefined,
 });
+const exhausted = (results: ReadonlyArray<Record<string, unknown>> = []) => ({
+  results, status: "Exhausted", loadMore: () => undefined,
+});
 const ROWS = [
   request({}),
   request({
@@ -110,6 +117,14 @@ function write(name: string): void {
   writeFileSync(resolve(DIR, `${name}-${stubs.locale}.html`), document.body.innerHTML);
 }
 
+/** Every queue the inbox reads, quiet except the ones a state sets; keeps the page out of its loading state. */
+function quietQueues(): void {
+  stubs.queryResults.set(PROFIT_QUEUE, []);
+  stubs.queryResults.set(DEPOSIT_QUEUE, []);
+  stubs.queryResults.set(CASH_BALANCE_QUEUE, exhausted());
+  stubs.queryResults.set(COST_QUEUE, exhausted());
+}
+
 afterEach(() => {
   cleanup();
   stubs.queryResults.clear();
@@ -120,21 +135,48 @@ describe.skipIf(!ENABLED)("refund approval queue visual fixtures (SCRUM-831)", (
     stubs.locale = locale;
     mkdirSync(DIR, { recursive: true });
     const shot = (name: string) => { write(name); cleanup(); };
+    /** Decisions live in the Review dialog: open it for one row, then capture the dialog. */
+    const review = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+    const quietly = (draw: () => void) => {
+      const original = console.error;
+      console.error = () => undefined;
+      try { draw(); } finally { console.error = original; }
+    };
 
-    // The pilot: payout reported dark. Approve is shown disabled beside its reason.
+    // The pilot: payout reported dark. The row says so; its Approve is disabled beside the reason.
     stubs.permissions = permissionsOf("MANAGER");
     expect(stubs.permissions.has("view:finance")).toBe(false);
-    stubs.queryResults.set("approvals:listPendingApprovals", []);
-    stubs.queryResults.set(CASH_BALANCE_QUEUE, { results: [], status: "Exhausted", loadMore: () => undefined });
+    quietQueues();
     stubs.queryResults.set(QUEUE, paged(ROWS, false));
     render(<ApprovalsPage />);
-    expect(screen.getByTestId("refund-approval-paused")).toBeTruthy();
+    expect(screen.getAllByTestId("refund-approval-row")).toHaveLength(2);
+    expect(screen.getAllByText(dictionaries[locale].RefundApprovalPaused).length).toBeGreaterThan(0);
     shot("manager-pilot");
 
-    // Payout open: approve and reject both live; the requester's own row offers neither.
+    render(<ApprovalsPage />);
+    review("review-refund-r1");
+    expect((screen.getByTestId("decision-APPROVED") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("decision-REJECTED") as HTMLButtonElement).disabled).toBe(false);
+    shot("manager-pilot-review");
+
+    // The requester's own row offers no decision, only the reason a different approver must decide.
+    render(<ApprovalsPage />);
+    review("review-refund-r2");
+    expect(screen.queryByTestId("decision-APPROVED")).toBeNull();
+    expect(screen.queryByTestId("decision-REJECTED")).toBeNull();
+    shot("manager-own-review");
+
+    // Payout open: the list is only a queue; approve and reject are live inside the review.
     stubs.queryResults.set(QUEUE, paged(ROWS, true));
     render(<ApprovalsPage />);
+    expect(screen.queryByText(dictionaries[locale].RefundApprovalPaused)).toBeNull();
     shot("manager-open");
+
+    render(<ApprovalsPage />);
+    review("review-refund-r1");
+    expect((screen.getByTestId("decision-APPROVED") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId("decision-REJECTED") as HTMLButtonElement).disabled).toBe(false);
+    shot("manager-open-review");
 
     // A queue longer than one page: Load more offered, then busy while the next page loads.
     stubs.queryResults.set(QUEUE, paged(ROWS, true, "CanLoadMore"));
@@ -147,71 +189,60 @@ describe.skipIf(!ENABLED)("refund approval queue visual fixtures (SCRUM-831)", (
 
     stubs.queryResults.set(QUEUE, paged([], true));
     render(<ApprovalsPage />);
+    expect(screen.getByText(dictionaries[locale].NoPendingApprovals)).toBeTruthy();
     shot("manager-empty");
 
     stubs.queryResults.delete(QUEUE);
     render(<ApprovalsPage />);
-    expect(screen.getByTestId("refund-approval-loading")).toBeTruthy();
+    expect(screen.getByTestId("inbox-loading")).toBeTruthy();
     shot("manager-loading");
 
     stubs.queryResults.set(QUEUE, () => { throw new Error("backend refused (server English)"); });
-    const original = console.error;
-    console.error = () => undefined;
-    try {
-      render(<ApprovalsPage />);
-    } finally {
-      console.error = original;
-    }
+    quietly(() => render(<ApprovalsPage />));
+    expect(screen.getByText(dictionaries[locale].RetainedCreditRefundsLoadFailed)).toBeTruthy();
+    expect(screen.queryByText(dictionaries[locale].NoPendingApprovals)).toBeNull();
     shot("manager-failed");
 
     // SCRUM-455: the mounted page must expose cash confirmations to a custom
     // approval-only role without adding any sales or finance read permission.
     stubs.permissions = new Set([PERMISSIONS.APPROVE_REQUESTS]);
     stubs.queried.clear();
+    quietQueues();
     stubs.queryResults.set(QUEUE, paged([], false));
-    stubs.queryResults.set("cashDealCloseout:listPendingNoCostConfirmations", {
-      results: [{ applicationId: "cash1", dealReference: "D-001042", confirmVersion: 7 }],
-      status: "Exhausted", loadMore: () => undefined,
-    });
+    stubs.queryResults.set(COST_QUEUE, exhausted([
+      { applicationId: "cash1", dealReference: "D-001042", confirmVersion: 7 },
+    ]));
     render(<ApprovalsPage />);
+    review("review-cost-cash1");
     expect(screen.getByRole("button", { name: dictionaries[locale].CashNoCostConfirm })).toBeTruthy();
     expect([...stubs.queried].filter((name) => ![
-      "memberships:getMyMembership", "approvals:listPendingApprovals",
-      "retainedCreditRefunds:listRetainedCreditRefundApprovalQueue",
-      "cashDealCloseout:listPendingNoCostConfirmations",
-      CASH_BALANCE_QUEUE,
+      "memberships:getMyMembership", PROFIT_QUEUE, QUEUE, COST_QUEUE, CASH_BALANCE_QUEUE,
     ].includes(name))).toEqual([]);
     shot("cash-no-cost-approval-only");
 
     // A genuine unavailable read stays visible, with no raw error or false empty
     // verdict. Remount after correction models the page reload's UI lifecycle,
     // not a native Convex retry.
-    const cashQueue = "cashDealCloseout:listPendingNoCostConfirmations";
-    const pendingCash = stubs.queryResults.get(cashQueue);
-    stubs.queryResults.set(cashQueue, () => { throw new Error("PRIVATE_CASH_QUERY_DETAIL"); });
-    const beforeCashError = console.error;
-    console.error = () => undefined;
-    try {
-      render(<ApprovalsPage />);
-    } finally {
-      console.error = beforeCashError;
-    }
+    const pendingCash = stubs.queryResults.get(COST_QUEUE);
+    stubs.queryResults.set(COST_QUEUE, () => { throw new Error("PRIVATE_CASH_QUERY_DETAIL"); });
+    quietly(() => render(<ApprovalsPage />));
     expect(screen.getByText(dictionaries[locale].CashNoCostQueueLoadFailed)).toBeTruthy();
     expect(screen.queryByText("PRIVATE_CASH_QUERY_DETAIL")).toBeNull();
     expect(screen.queryByText(dictionaries[locale].CashNoCostQueueEmpty)).toBeNull();
-    expect(screen.getByTestId("refund-approval-empty")).toBeTruthy();
+    expect(screen.queryByText(dictionaries[locale].NoPendingApprovals)).toBeNull();
     shot("cash-no-cost-failed");
-    stubs.queryResults.set(cashQueue, pendingCash);
+    stubs.queryResults.set(COST_QUEUE, pendingCash);
     render(<ApprovalsPage />);
+    review("review-cost-cash1");
     expect(screen.getByRole("button", { name: dictionaries[locale].CashNoCostConfirm })).toBeTruthy();
     expect(screen.queryByText(dictionaries[locale].CashNoCostQueueLoadFailed)).toBeNull();
     cleanup();
 
-    // The default ACCOUNTANT holds no approve:requests: the queue is not offered at all.
+    // The default ACCOUNTANT holds no approve:requests: no queue, row or decision is offered at all.
     stubs.permissions = permissionsOf("ACCOUNTANT");
     stubs.queryResults.set(QUEUE, paged(ROWS, true));
     render(<ApprovalsPage />);
-    expect(screen.queryByTestId("refund-approval-queue")).toBeNull();
+    expect(screen.queryAllByTestId("refund-approval-row")).toHaveLength(0);
     shot("accountant");
   });
 });

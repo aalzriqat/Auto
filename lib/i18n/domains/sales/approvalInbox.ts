@@ -1,0 +1,141 @@
+import { defineBilingualMessages } from "../../defineBilingualMessages";
+export const inboxMessages = defineBilingualMessages({
+  InboxRequestedPrice: ["Requested price", "السعر المطلوب"],
+  InboxTerms: ["Terms", "الشروط"],
+  InboxReviewFailed: ["Couldn’t load the review.", "تعذر تحميل المراجعة."],
+  Inboxprofit: ["Price exception", "استثناء سعر"],
+  Inboxdeposit: ["Deposit", "عربون"],
+  Inboxrefund: ["Credit refund", "ردّ رصيد"],
+  Inboxbalance: ["Unpaid balance", "رصيد متبقٍ"],
+  Inboxcost: ["No-cost confirmation", "تأكيد عدم وجود مصاريف"],
+  InboxReview: ["Review", "مراجعة"],
+  InboxDecisions: ["All decisions", "كل القرارات"],
+  InboxHistory: ["Decided in this session", "قرارات هذه الجلسة"],
+  InboxScope: [
+    "Only decisions you made here since opening this page. Leaving or refreshing clears this list.",
+    "تظهر هنا قراراتك منذ فتح هذه الصفحة فقط. تُمسح القائمة عند المغادرة أو التحديث.",
+  ],
+  InboxWaiting: ["Waiting 24h+", "منذ ٢٤ ساعة فأكثر"],
+  InboxToday: ["Last 24 hours", "آخر ٢٤ ساعة"],
+  InboxUndated: ["No request date", "تاريخ الطلب غير متاح"],
+  InboxRequester: ["Requested by", "مقدم الطلب"],
+  InboxSent: ["Requested", "تاريخ الطلب"],
+  InboxMissing: ["Not recorded", "غير مسجّل"],
+  InboxAll: ["All types", "كل الأنواع"],
+  InboxShortSearch: [
+    "Search name, vehicle or VIN",
+    "ابحث بالاسم أو المركبة أو رقم الهيكل",
+  ],
+  InboxSearch: [
+    "Search name, vehicle, VIN or reason",
+    "ابحث بالاسم أو المركبة أو رقم الهيكل أو السبب",
+  ],
+  InboxOld: ["Oldest first", "الأقدم أولاً"],
+  InboxNew: ["Newest first", "الأحدث أولاً"],
+  InboxType: ["Request type", "نوع الطلب"],
+  InboxSort: ["Request order", "ترتيب الطلبات"],
+  InboxAllPending: ["All pending", "كل المعلّقة"],
+  InboxBadge: [
+    "The navigation badge counts price exceptions only.",
+    "يقتصر عدّاد التنقّل على استثناءات الأسعار.",
+  ],
+  InboxPending: ["Pending", "قيد الانتظار"],
+  InboxApproved: ["Approved", "تمت الموافقة"],
+  InboxRejected: ["Rejected", "مرفوضة"],
+  InboxQueue: ["Review queue", "طلبات المراجعة"],
+  InboxPartial: [
+    "Counts and order cover loaded requests only.",
+    "الأعداد والترتيب للطلبات المحمّلة فقط.",
+  ],
+  InboxClear: ["Clear filters", "مسح الفلاتر"],
+  InboxCaughtUp: [
+    "You’re all caught up. New requests will appear here.",
+    "راجعت كل الطلبات. ستظهر الطلبات الجديدة هنا.",
+  ],
+  InboxNone: ["No matching requests", "لا توجد طلبات مطابقة"],
+  InboxNoHistory: [
+    "No decisions in this session",
+    "لا توجد قرارات في هذه الجلسة",
+  ],
+  InboxLoadFailed: [
+    "Couldn’t load price exceptions.",
+    "تعذر تحميل استثناءات الأسعار.",
+  ],
+  InboxDepositFailed: ["Couldn’t load deposits.", "تعذر تحميل طلبات العربون."],
+  InboxSaveFailed: [
+    "Couldn’t confirm the decision. Check the request before retrying.",
+    "تعذر تأكيد القرار. تحقّق من الطلب قبل إعادة المحاولة.",
+  ],
+  InboxUnavailable: [
+    "This request is unavailable for approval.",
+    "لا يمكن اعتماد هذا الطلب.",
+  ],
+  InboxUplift: ["Requested uplift", "الزيادة المطلوبة"],
+  InboxMin: ["Minimum uplift", "الحد الأدنى للزيادة"],
+  InboxRefundEffect: [
+    "After approval, Accounting records the payout separately.",
+    "بعد الموافقة، يُسجّل قسم المحاسبة الصرف بشكل منفصل.",
+  ],
+  InboxBalanceEffect: [
+    "Approval allows handover before the balance is paid.",
+    "تسمح الموافقة بالتسليم قبل سداد الرصيد.",
+  ],
+  InboxNote: ["Request note", "ملاحظة الطلب"],
+  InboxDecisionNote: ["Decision note", "ملاحظة القرار"],
+  InboxReason: ["Reason for rejection (required)", "سبب الرفض (مطلوب)"],
+  InboxOptional: ["Decision note (optional)", "ملاحظة القرار (اختيارية)"],
+  InboxConfirm: ["Confirm approval", "تأكيد الموافقة"],
+  InboxDecline: ["Confirm rejection", "تأكيد الرفض"],
+  InboxBack: ["Back", "رجوع"],
+  InboxApproveprofit: [
+    "Authorize this sale price against the recorded list price. The sale still needs to be completed.",
+    "اعتماد سعر البيع مقابل سعر القائمة المسجّل. لا يزال إتمام البيع مطلوباً.",
+  ],
+  InboxLegacy: [
+    "The original price pair is unavailable. Only the recorded uplift terms are shown.",
+    "سعرا البيع والقائمة غير متاحين. تظهر شروط الزيادة المسجلة فقط.",
+  ],
+  InboxRejectprofit: [
+    "Decline this exception. The salesperson must change the price or request approval again.",
+    "رفض الاستثناء. على المندوب تعديل السعر أو طلب الموافقة مجدداً.",
+  ],
+  InboxApprovedeposit: [
+    "Record this amount as a held deposit only after receiving the money.",
+    "سجّل المبلغ كعربون محتجز فقط بعد استلامه فعلياً.",
+  ],
+  InboxRejectdeposit: [
+    "Decline the request without recording a deposit. The requester can see your reason.",
+    "رفض الطلب دون تسجيل عربون. يمكن لمقدم الطلب الاطلاع على السبب.",
+  ],
+  InboxApproverefund: [
+    "Authorize this refund. Accounting records the payout separately.",
+    "الموافقة على ردّ الرصيد. يسجّل قسم المحاسبة الصرف بشكل منفصل.",
+  ],
+  InboxRejectrefund: [
+    "Decline the payout request. The credit stays with the customer.",
+    "رفض طلب الصرف. يبقى الرصيد للعميل.",
+  ],
+  InboxApprovebalance: [
+    "Allow handover with the outstanding balance due on the promised date.",
+    "السماح بالتسليم مع بقاء الرصيد مستحقاً في الموعد المتفق عليه.",
+  ],
+  InboxRejectbalance: [
+    "Decline handover on these payment terms. A reason is required.",
+    "رفض التسليم بشروط الدفع هذه. يجب ذكر السبب.",
+  ],
+  InboxApprovecost: [
+    "Confirm that the dealership has no costs on this cash deal. Check the deal reference first.",
+    "تأكيد عدم تحمّل المعرض أي مصاريف في هذه الصفقة النقدية. تحقّق من رقم الصفقة أولاً.",
+  ],
+  InboxDecision: ["Decision", "القرار"],
+  InboxReadOnly: ["For information", "للاطلاع"],
+  InboxNoReason: [
+    "Only your decision is saved here. No note will be sent.",
+    "يُحفظ قرارك فقط هنا دون إرسال ملاحظة.",
+  ],
+  InboxTime: ["Local decision time", "وقت القرار المحلي"],
+  InboxCap: [
+    "Only the first 200 pending deposits are returned.",
+    "تظهر أول ٢٠٠ دفعة عربون معلقة فقط.",
+  ],
+});

@@ -1,3 +1,4 @@
+import { inboxMessages } from "./approvalInbox";
 import { defineBilingualMessages } from "../../defineBilingualMessages";
 
 const salesOperationsMessages = defineBilingualMessages({
@@ -188,11 +189,13 @@ const workOrderMessages = defineBilingualMessages({
 });
 
 export const salesOperationsEn = {
+  ...inboxMessages.en,
   ...salesOperationsMessages.en,
   ...workOrderMessages.en,
 };
 
 export const salesOperationsAr = {
+  ...inboxMessages.ar,
   ...salesOperationsMessages.ar,
   NewWorkOrder: "أمر شغل جديد",
   ...workOrderMessages.ar,

@@ -9,7 +9,14 @@
  *   labelled in the currency it was raised in.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, renderHook, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { Id } from "../../convex/_generated/dataModel";
 
 const stubs = vi.hoisted(() => ({
@@ -134,7 +141,16 @@ describe("the approval card's currency", () => {
 
     expect(screen.getByText("10,150 JOD")).toBeTruthy();
     expect(screen.getByText("10,000 JOD")).toBeTruthy();
-    expect(screen.getByText("150 JOD")).toBeTruthy();
     expect(screen.queryByText("10150 USD")).toBeNull();
+
+    // The inbox row shows the prices; the requested profit and the minimum
+    // moved into the Review dialog by design. They must carry the same currency.
+    fireEvent.click(screen.getByTestId("review-profit-req1"));
+    const review = within(screen.getByRole("dialog"));
+    expect(review.getByText("150 JOD")).toBeTruthy();
+    expect(review.getByText("500 JOD")).toBeTruthy();
+    expect(review.getByText("10,150 JOD")).toBeTruthy();
+    expect(screen.queryByText("150 USD")).toBeNull();
+    expect(screen.queryByText("500 USD")).toBeNull();
   });
 });

@@ -6,8 +6,8 @@ import { test, expect } from "@playwright/test";
 import { newContainedContext } from "../containedContext";
 
 /**
- * SCRUM-831: the manager's customer-credit refund approval queue on the Approvals
- * page, painted. EN and AR x 390px and 1280px, under the permission sets of the
+ * SCRUM-831: the manager's customer-credit refund approvals on the Approvals inbox
+ * (queue rows and the Review dialog that holds the decision), painted. EN and AR x 390px and 1280px, under the permission sets of the
  * shipped default MANAGER and ACCOUNTANT role templates.
  *
  * jsdom proves the wiring; it cannot prove the rows fit a phone, that the paused
@@ -37,24 +37,21 @@ const VIEWPORTS = [
   { name: "1280", width: 1280, height: 900 },
 ] as const;
 
-/** Hand-written literals (lib/i18n/domains/sales.ts, common.ts): independent of the render. */
+/** Hand-written literals (lib/i18n/domains/sales/*, common.ts): independent of the render. */
 const LITERAL = {
-  cashTitle: { en: "Pending no-cost confirmations", ar: "تأكيدات عدم تحمّل المصاريف المعلّقة" },
+  kind: { en: "Credit refund", ar: "ردّ رصيد" },
+  cashKind: { en: "No-cost confirmation", ar: "تأكيد عدم وجود مصاريف" },
   cashDeclaration: {
-    en: "Declaration of no dealership costs awaiting independent approval.",
-    ar: "تصريح عدم تحمّل المعرض مصاريف بانتظار اعتماد مستقل.",
+    en: "Confirm that the dealership has no costs on this cash deal. Check the deal reference first.",
+    ar: "تأكيد عدم تحمّل المعرض أي مصاريف في هذه الصفقة النقدية. تحقّق من رقم الصفقة أولاً.",
   },
   cashReference: { en: "D-001042", ar: "D-001042" },
   cashLoadFailed: {
     en: "Confirmations could not be loaded. After the deal records are corrected, reload this page.",
     ar: "تعذّر تحميل التأكيدات. أعد تحميل هذه الصفحة بعد تصحيح سجلات الصفقة.",
   },
-  title: { en: "Customer credit refunds awaiting approval", ar: "طلبات ردّ رصيد العملاء بانتظار الموافقة" },
-  loading: { en: "Loading refund requests…", ar: "جارٍ تحميل طلبات الردّ…" },
-  empty: {
-    en: "No customer credit refunds are waiting for your approval.",
-    ar: "لا توجد طلبات ردّ أرصدة بانتظار موافقتك.",
-  },
+  loading: { en: "Loading...", ar: "جاري التحميل..." },
+  empty: { en: "No pending approvals", ar: "لا توجد موافقات معلقة" },
   own: {
     en: "You requested this refund, so a different approver must decide it.",
     ar: "أنت من قدّم طلب الردّ هذا، لذلك يجب أن يبتّ فيه موافق آخر.",
@@ -63,8 +60,6 @@ const LITERAL = {
     en: "Approving is paused: paying customer credit out is not available during the pilot. The credit stays on the customer's account. You can still reject a request.",
     ar: "الموافقة متوقفة: دفع أرصدة العملاء غير متاح خلال المرحلة التجريبية. يبقى الرصيد في حساب العميل. ما زال بإمكانك رفض الطلب.",
   },
-  loadMore: { en: "Load more requests", ar: "تحميل المزيد من الطلبات" },
-  loadingMore: { en: "Loading more requests…", ar: "جارٍ تحميل المزيد من الطلبات…" },
   loadFailed: {
     en: "Customer credit refunds could not be loaded. Reload the page to try again.",
     ar: "تعذّر تحميل طلبات ردّ رصيد العملاء. أعد تحميل الصفحة للمحاولة مجدداً.",
@@ -81,16 +76,23 @@ const BUTTON = {
   confirmCash: { en: "Confirm no dealership costs", ar: "تأكيد عدم تحمّل المعرض مصاريف" },
   approve: { en: "Approve", ar: "موافقة" },
   reject: { en: "Reject", ar: "رفض" },
-  execute: { en: "Record payout", ar: "تسجيل الدفع" },
-  cancel: { en: "Cancel request", ar: "إلغاء الطلب" },
-  loadMore: { en: "Load more requests", ar: "تحميل المزيد من الطلبات" },
-  loadingMore: { en: "Loading more requests…", ar: "جارٍ تحميل المزيد من الطلبات…" },
+  /** The Review button's accessible name carries the requester it opens. */
+  reviewLayla: { en: "Review · Layla Haddad", ar: "مراجعة · Layla Haddad" },
+  reviewOmar: { en: "Review · Omar Nasser", ar: "مراجعة · Omar Nasser" },
+  reviewCash: { en: "Review · D-001042", ar: "مراجعة · D-001042" },
+  loadMore: { en: "Load More · Credit refund", ar: "تحميل المزيد · ردّ رصيد" },
+  loadingMore: { en: "Loading... · Credit refund", ar: "جاري التحميل... · ردّ رصيد" },
 } as const;
 type Button = keyof typeof BUTTON;
 
 /** "disabled" | "enabled" per button; "absent" = must not render at all. */
 type ButtonState = "disabled" | "enabled" | "absent";
 
+/**
+ * The redesigned inbox is a queue of rows; every decision (Approve, Reject, Confirm) is made inside the
+ * row's Review dialog. List states therefore assert the Review buttons and that NO decision button sits in
+ * the list; review states assert the decision buttons of the opened dialog.
+ */
 const STATES: ReadonlyArray<{
   name: string;
   shows: readonly Literal[];
@@ -99,59 +101,78 @@ const STATES: ReadonlyArray<{
 }> = [
   {
     name: "cash-no-cost-approval-only",
-    shows: ["cashTitle", "cashDeclaration", "cashReference"],
-    buttons: { confirmCash: "enabled", approve: "absent", reject: "absent", execute: "absent" },
+    shows: ["cashKind", "cashDeclaration", "cashReference"],
+    buttons: { confirmCash: "enabled", approve: "absent", reject: "absent" },
   },
   {
     name: "cash-no-cost-failed",
     shows: ["cashLoadFailed"],
-    absent: ["cashTitle", "cashReference"],
-    buttons: { confirmCash: "absent", approve: "absent", reject: "absent" },
+    absent: ["cashReference", "empty"],
+    buttons: { confirmCash: "absent", reviewCash: "absent", approve: "absent", reject: "absent" },
   },
   {
     name: "manager-pilot",
-    shows: ["title", "paused", "own", "customer", "reason"],
-    buttons: { approve: "disabled", reject: "enabled", execute: "absent", cancel: "absent" },
+    shows: ["kind", "paused", "own", "customer", "reason"],
+    buttons: { reviewLayla: "enabled", reviewOmar: "enabled", approve: "absent", reject: "absent" },
+  },
+  {
+    name: "manager-pilot-review",
+    shows: ["kind", "paused", "customer", "reason"],
+    buttons: { approve: "disabled", reject: "enabled" },
+  },
+  {
+    name: "manager-own-review",
+    shows: ["kind", "own"],
+    buttons: { approve: "absent", reject: "absent" },
   },
   {
     name: "manager-open",
-    shows: ["title", "own", "customer", "reason"],
+    shows: ["kind", "own", "customer", "reason"],
     absent: ["paused"],
-    buttons: { approve: "enabled", reject: "enabled", execute: "absent", cancel: "absent", loadMore: "absent" },
+    buttons: { reviewLayla: "enabled", approve: "absent", reject: "absent", loadMore: "absent" },
+  },
+  {
+    name: "manager-open-review",
+    shows: ["kind", "customer", "reason"],
+    buttons: { approve: "enabled", reject: "enabled" },
   },
   {
     name: "manager-more",
-    shows: ["title", "customer", "reason"],
-    absent: ["empty", "loadingMore"],
-    buttons: { approve: "enabled", reject: "enabled", loadMore: "enabled", loadingMore: "absent" },
+    shows: ["kind", "customer", "reason"],
+    absent: ["empty"],
+    buttons: { reviewLayla: "enabled", loadMore: "enabled", loadingMore: "absent" },
   },
   {
     name: "manager-loading-more",
-    shows: ["title", "customer", "loadingMore"],
-    absent: ["empty", "loadMore"],
-    buttons: { approve: "enabled", loadMore: "absent", loadingMore: "disabled" },
+    shows: ["kind", "customer"],
+    absent: ["empty"],
+    buttons: { reviewLayla: "enabled", loadMore: "absent", loadingMore: "disabled" },
   },
   {
     name: "manager-empty",
-    shows: ["title", "empty"],
-    absent: ["paused", "own"],
-    buttons: { approve: "absent", reject: "absent", loadMore: "absent" },
+    shows: ["empty"],
+    absent: ["paused", "own", "customer"],
+    buttons: { reviewLayla: "absent", approve: "absent", reject: "absent", loadMore: "absent" },
   },
-  { name: "manager-loading", shows: ["loading"], absent: ["title", "empty"], buttons: { approve: "absent" } },
+  {
+    name: "manager-loading",
+    shows: ["loading"],
+    absent: ["empty", "customer"],
+    buttons: { reviewLayla: "absent", approve: "absent" },
+  },
   {
     name: "manager-failed",
     shows: ["loadFailed"],
-    absent: ["title", "empty"],
-    buttons: { approve: "absent" },
+    absent: ["empty", "customer"],
+    buttons: { reviewLayla: "absent", approve: "absent" },
   },
   {
     name: "accountant",
     shows: [],
-    absent: ["title", "empty", "loading", "loadFailed", "customer"],
-    buttons: { approve: "absent", reject: "absent", execute: "absent" },
+    absent: ["kind", "empty", "loading", "loadFailed", "customer", "paused", "own"],
+    buttons: { reviewLayla: "absent", approve: "absent", reject: "absent" },
   },
 ];
-
 let css = "";
 
 test.beforeAll(async () => {
@@ -205,9 +226,9 @@ for (const locale of LOCALES) {
           expect(await page.evaluate(() => getComputedStyle(document.body).direction)).toBe(dir);
 
           for (const key of state.shows) {
-            // The reason shares its paragraph with a "Reason:" label, so it matches as a substring.
+            // The reason and the cash declaration share a paragraph with a bold lead-in, so they match as substrings.
             await expect(
-              page.getByText(LITERAL[key][locale], { exact: key !== "reason" }).first(), `${key} paints`,
+              page.getByText(LITERAL[key][locale], { exact: key !== "reason" && key !== "cashDeclaration" }).first(), `${key} paints`,
             ).toBeVisible();
           }
           for (const key of state.absent ?? []) {
