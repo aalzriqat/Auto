@@ -477,7 +477,11 @@ const unitReportsArg = (unit) =>
 async function runBatchPool(batches, total, label) {
   // Limit V8 worker contention during compiler traversal and dependency fixture I/O.
   const exclusiveFiles = new Set([
-    "scripts/contractSkew/clientPaths.test.ts",
+    // SCRUM-1149: clientPaths.test.ts was split by describe block; the three parts that build a
+    // program over the real project graph keep the original exclusivity.
+    "scripts/contractSkew/clientPaths.nativeOpening.test.ts",
+    "scripts/contractSkew/clientPaths.requestMap.test.ts",
+    "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
     "scripts/security/verifyPicomatchBackport.test.ts",
   ]);
   const exclusiveBatches = batches.filter(({ unit }) => unit.files.some((file) => exclusiveFiles.has(file)));
