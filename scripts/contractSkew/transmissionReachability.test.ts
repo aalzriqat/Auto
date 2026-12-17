@@ -105,7 +105,7 @@ const exactLiveSpec = functionSpec({
 });
 
 // Every case drives the real TypeChecker; under coverage several take 3-3.5 s,
-// too close to the 5 s default (SCRUM-752).
+// too close to the 5 s default (SCRUM-752). The SCRUM-178 case below type-checks\n// the real web pages and the real mobile screens (two full programs, ~80 s\n// locally, 3x under coverage on a loaded runner; it hit 180 s on PR 1017), so it\n// carries an explicit 600 s budget like the whole-tree census test. Vitest\n// per-test timeout: https://vitest.dev/api/#test-timeout (SCRUM-1128).
 describe("transmission reachability through the real TypeChecker and comparator", { timeout: 60_000 }, () => {
   test("SCRUM-178: the exact live false-BREAKING shapes exclude non-running alternatives", () => {
     const webFiles = [
@@ -140,7 +140,7 @@ describe("transmission reachability through the real TypeChecker and comparator"
         `${identifier} should retain honest ID uncertainty`,
       ).toBe(true);
     }
-  }, 180_000);
+  }, 600_000);
 
   test("a singular [id] route is string-only evidence, while catch-all routes remain arrays", () => {
     const routeFiles = [
