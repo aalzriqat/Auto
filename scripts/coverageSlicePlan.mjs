@@ -12,6 +12,12 @@ export const EXCLUSIVE_FILES = new Set([
   "scripts/contractSkew/clientPaths.requestMap.test.ts",
   "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
   "scripts/supplierMasterGuards.test.ts",
+  // These two write fixtures into the REAL repo tree while they run (pilotConfigParity plants hooks/reviewBarrel.ts,
+  // lib/reviewBarrel.ts, lib/reviewLocal.ts and rewrites lib/pilotCapabilities.ts; supplierSettlementCensus plants
+  // hooks/useSupplierReversal.ts). Any whole-tree scanner beside them in the pool can see the plant (merge queue run
+  // 50004939170, slice 3/24: pilotCapabilityManifest saw hooks/reviewBarrel.ts), so they run alone.
+  "test-utils/pilotConfigParity.test.ts",
+  "scripts/supplierSettlementCensus.test.ts",
   "scripts/security/verifyPicomatchBackport.test.ts",
 ]);
 

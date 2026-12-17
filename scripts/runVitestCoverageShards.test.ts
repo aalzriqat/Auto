@@ -780,7 +780,7 @@ describe("runVitestCoverageShards", () => {
     // SCRUM-1149: the split clientPaths parts that type-check the real project stay exclusive, planned in path order.
     const clientPathProofs = ["scripts/contractSkew/clientPaths.nativeOpening.test.ts", "scripts/contractSkew/clientPaths.requestMap.test.ts",
       "scripts/contractSkew/clientPaths.requestMapEval.test.ts"];
-    const exclusiveProofs = [...clientPathProofs, "scripts/supplierMasterGuards.test.ts", "scripts/security/verifyPicomatchBackport.test.ts"]; // supplierMasterGuards: whole-tree child scan, 60 s timeout (run 49976730086)
+    const exclusiveProofs = [...clientPathProofs, "scripts/supplierMasterGuards.test.ts", "test-utils/pilotConfigParity.test.ts", "scripts/supplierSettlementCensus.test.ts", "scripts/security/verifyPicomatchBackport.test.ts"]; // supplierMasterGuards: whole-tree child scan, 60 s timeout (run 49976730086)
     const serialSuccesses = Array.from({ length: 1 + exclusiveProofs.length }, () => coveredPass);
     const reportsDirOf = (call: (typeof childBoundary.calls)[number]) =>
       rawArgs(call).find((arg) => arg.startsWith("--coverage.reportsDirectory="))!;
@@ -832,7 +832,7 @@ describe("runVitestCoverageShards", () => {
 
     test.each(["unit", "sonar"])("the %s proof suites emit their normal covered blobs before the pool starts", async (mode) => {
       await run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" });
-      for (const proof of exclusiveProofs) {
+      for (const proof of exclusiveProofs.filter((file) => mode === "unit" || /convex|scripts|quality/.test(file))) { // Sonar's census has no test-utils
         const proofCalls = tested().filter((call) => batchTestFiles(call).includes(proof));
         expect(proofCalls).toHaveLength(1);
         const [covered] = proofCalls;

@@ -5,10 +5,10 @@
  * their sum, which the cost model cannot see. The pricing tests stay green when a small weight refresh moves two of
  * them onto one slice; this test checks the placement itself, for the committed weights and for perturbed ones.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { assignSlices, isExclusiveUnit, unitsFor } from "./coverageSlicePlan.mjs";
+import { assignSlices, EXCLUSIVE_FILES, isExclusiveUnit, unitsFor } from "./coverageSlicePlan.mjs";
 
 type Workload = {
   defaultFileSeconds: number;
@@ -23,9 +23,9 @@ const AUTHORITY = "convex/unifiedDealFeeAuthority.test.ts";
 const SLICES = 24;
 
 /** The census is the committed workload's files plus unlisted suites at the default cost, as in CI. */
-function plan(workload: Workload, sliceCount = SLICES) {
+function plan(workload: Workload, sliceCount = SLICES, extra: string[] = []) {
   const filler = Array.from({ length: 1800 }, (_, i) => `filler/f${String(i).padStart(4, "0")}.test.ts`);
-  const files = [...new Set([...Object.keys(workload.files), ...filler])].sort();
+  const files = [...new Set([...Object.keys(workload.files), ...filler, ...extra])].sort();
   const units: Unit[] = (["unit", "sonar"] as const).flatMap((mode) =>
     unitsFor({ mode, files, batchSize: mode === "unit" ? 8 : 16, workload, authorityTest: AUTHORITY, authorityBlob: "a.json" }),
   );
@@ -88,6 +88,23 @@ describe("coverage slice plan: exclusive units", () => {
       expect(holders, `${mode}: exactly one unit holds the file`).toHaveLength(1);
       expect(isExclusiveUnit(holders[0]), `${mode}: the unit is exclusive`).toBe(true);
       expect(holders[0].files, `${mode}: the unit holds only that file`).toEqual([guards]);
+    }
+  });
+
+  // Suites that write fixtures into the REAL repo tree while they run. A whole-tree scanner in the same pool can see the
+  // plant (merge queue run 50004939170, slice 3/24: lib/pilotCapabilityManifest.test.ts saw hooks/reviewBarrel.ts from
+  // test-utils/pilotConfigParity.test.ts). Add any new suite of this kind here and to EXCLUSIVE_FILES.
+  const REAL_TREE_WRITERS = ["test-utils/pilotConfigParity.test.ts", "scripts/supplierSettlementCensus.test.ts"];
+
+  test.each(REAL_TREE_WRITERS)("%s writes into the real tree, so it never shares a pool with a scanner", (writer) => {
+    expect(existsSync(path.join(process.cwd(), writer)), "a renamed suite must be renamed here and in EXCLUSIVE_FILES").toBe(true);
+    // The suite itself must be listed: a batch can be exclusive only because another listed file shares it.
+    expect(EXCLUSIVE_FILES.has(writer), `${writer} is in EXCLUSIVE_FILES`).toBe(true);
+    const result = plan(COMMITTED, SLICES, REAL_TREE_WRITERS);
+    for (const mode of ["unit", "sonar"] as const) {
+      const holders = result.units.filter((unit) => unit.mode === mode && unit.files.includes(writer));
+      expect(holders, `${mode}: exactly one unit holds ${writer}`).toHaveLength(1);
+      expect(isExclusiveUnit(holders[0]), `${mode}: ${writer} is exclusive`).toBe(true);
     }
   });
 
