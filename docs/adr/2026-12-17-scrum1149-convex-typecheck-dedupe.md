@@ -18,7 +18,8 @@ Convex 1.48.0 (`package.json`), TypeScript 6.0.3, no `convex.json` (so the CLI's
    - 118900-118905: `runTsc(ctx, typescriptCompiler, ["--project", functionsDir2], ...)`, with `functionsDir2` the `convex/` directory;
    - 118947-118953: the compiler is `node_modules/typescript/bin/tsc` (a `@typescript/native` alias is tried first, absent here);
    - 118960-118963: it spawns `node <tsc> --project convex --listFiles`;
-   - `dist/esm/cli/lib/typecheck.js:169-170`: exit status 0 is success; lines 175-193 and 40-58: any other status is `typecheckFailed`, which ends in `ctx.crash({ exitCode: 1 })`, so `convex dev --once --typecheck enable` exits 1.
+   - `dist/esm/cli/lib/typecheck.js:169-170` (bundle 118992-118993): exit status 0 is success. Any other status is `typecheckFailed`; the handler prints the tsc errors and calls `runOnError`, which returns `success` after printing (bundle 118870-118874 and 119003-119014; ESM `typecheck.js` 47-53 and 181-192), so in 1.48.0 `typecheckFailed` does not itself reach `ctx.crash`. The exit 1 seen on a type error comes from a later step of `dev --once`, not from this function.
+   - Gap: `typecheck.js:172` (bundle 118995) returns success when tsc's stdout starts with `error TS18003` (No inputs were found), even under `--typecheck enable`. See the guard below.
    - `dist/esm/cli/lib/components.js:430-437`: the push calls `typeCheckFunctionsInMode(ctx, options.typecheck, rootComponent.path)`. `--typecheck-components` (lines 438-447) defaults to false (`dist/esm/cli/dev.js:27-29`), so component sources are checked by neither step.
 2. What the script runs. `package.json:15`: `"typecheck:convex": "tsc -p convex/tsconfig.json --noEmit"`.
 3. Same project, same flags. `--project convex` resolves to `convex/tsconfig.json`. `convex/tsconfig.json` already sets `"noEmit": true`, `strict`, `skipLibCheck`, `allowJs`, `isolatedModules`, `include: ["./**/*", "../test-utils/**/*"]`, `exclude: ["./_generated"]`. `tsc --showConfig` output for `-p convex/tsconfig.json --noEmit` and for `--project convex` is byte-identical (identical SHA-256). The only argument difference is `--listFiles`, which only prints.
@@ -27,11 +28,15 @@ Convex 1.48.0 (`package.json`), TypeScript 6.0.3, no `convex.json` (so the CLI's
 6. Same verdict on an injected error. Throwaway edit appended to `convex/convex.config.ts` (`export const __scrum1149Injected: number = 'not a number';`), reverted afterwards with `git checkout -- convex/convex.config.ts`:
    - `tsc -p convex/tsconfig.json --noEmit` (the script): exit 2, `convex/convex.config.ts(44,14): error TS2322: Type 'string' is not assignable to type 'number'.`
    - `tsc --project convex --listFiles` (the CLI's exact argument vector): exit 2, same single error.
-   The CLI treats any non-zero exit as failure (point 1), so `convex dev --once --typecheck enable` would fail on it.
+   The CLI executed in the same way: both Seat 1 and Seat 2 ran the real `convex dev --once --typecheck enable` against an anonymous local backend and saw it exit 1 on this TS2322 error (reproduced by the reviewers, not by this author).
 
 ## Limit of the evidence
 
-The Convex CLI itself was not executed: `convex dev --once` needs a deployment (CI uses `CONVEX_AGENT_MODE=anonymous`, a throwaway local backend), and the unbundled `dist/esm` files cannot be imported outside the bundle (`fetch-retry` is a dev-only dependency). The CLI's behaviour is therefore established by reading the shipped `cli.bundle.cjs` and by running the exact `tsc` argument vector it builds. The first `convex dev --once --typecheck disable || true` bootstrap run does not type-check, and is unchanged. The real check is the `convex-backend` job on the PR: it must still go green, and its duration should drop by about 172 s.
+This author did not execute the Convex CLI: it needs a deployment and the unbundled `dist/esm` files cannot be imported on their own (`fetch-retry` is a dev-only dependency), so the author read the shipped `cli.bundle.cjs` and ran the exact `tsc` argument vector it builds. Both review seats did execute the real CLI against an anonymous local backend (exit 1 on TS2322). The first `convex dev --once --typecheck disable || true` bootstrap run does not type-check, and is unchanged. The real check is the `convex-backend` job on the PR: it must go green and its duration should drop by about 172 s.
+
+## The TS18003 gap and the guard
+
+The removed `pnpm typecheck:convex` exits 2 on `error TS18003`; the CLI treats that as success (`typecheck.js:172`, bundle 118995). Codex reproduced it by setting `include` to `["./never-matches/**/*.ts"]`: the required job would have gone green with nothing type-checked. A new step after `convex dev --once` runs `tsc -p convex/tsconfig.json --listFilesOnly` (parses and resolves, no type-check; about 7 s) and fails if tsc exits non-zero (including TS18003), if `convex/schema.ts` is missing from the list, or if no `convex/*.test.ts` is listed (node_modules paths excluded). Red/green, run locally: real tsconfig gives exit 0; with `include` set to `["./never-matches/**/*.ts"]` tsc prints `error TS18003: No inputs were found ...` and the guard exits 1; the edit was reverted (`git status` clean for `convex/tsconfig.json`).
 
 ## Decision
 
