@@ -13,7 +13,7 @@
  * Nothing here reads the file system or the environment, so it is unit tested
  * with plain objects. `affectedPlan.mjs` does the reading.
  */
-import { isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
+import { compareCodeUnits, isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
 import { isDocsOnlyPath } from "./unitTestSelection.mjs";
 
 export { AFFECTED_SWITCH_VARIABLE, parseAffectedSwitch } from "./unitTestSelection.mjs";
@@ -110,7 +110,7 @@ export function alwaysRunScenarioFiles(records) {
     files.add(file);
   }
   if (files.size === 0) return { ok: false, reason: "no active money, permission or tenancy scenario binds a test file" };
-  return { ok: true, files: [...files].sort() };
+  return { ok: true, files: [...files].sort(compareCodeUnits) };
 }
 
 /**
@@ -226,7 +226,7 @@ export function selectAffected({ graph, changed, config, scenarioFiles }) {
     ok: true,
     tests: [...selected].sort(),
     total: census.size,
-    unlistedAmbient: unlisted.sort(),
+    unlistedAmbient: unlisted.toSorted(compareCodeUnits),
     parts: {
       static: statically.size,
       scenarioFiles: scenarioFiles.length,

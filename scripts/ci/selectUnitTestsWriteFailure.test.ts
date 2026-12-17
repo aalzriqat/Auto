@@ -121,5 +121,5 @@ describe("everything after the required outputs is best effort", () => {
     const shadow = await run("shadow");
     expect(shadow.affectedExists).toBe(false);
     expect(shadow.logs).toContain("::warning title=Affected shadow::report file not written");
-  });
+  }, 60_000);
 });

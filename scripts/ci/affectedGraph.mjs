@@ -26,6 +26,9 @@ const IN_NODE_MODULES = /(?:^|\/)node_modules\//;
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const RESOLVE_SUFFIXES = ["", ".ts", ".tsx", ".mjs", ".js", ".cjs", ".json", "/index.ts", "/index.tsx", "/index.js"];
 
+/** The default `sort()` order (UTF-16 code units) as an explicit comparator: not `localeCompare`, which would reorder. */
+export const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Vitest's own include and exclude (vitest.config.ts): `**\/*.test.ts(x)` outside apps/, packages/, .claude/. */
 export function isCensusTest(file) {
   return /\.test\.tsx?$/.test(file) && !EXCLUDED_ROOTS.test(file) && !IN_NODE_MODULES.test(file);
@@ -229,7 +232,7 @@ export function buildGraph(files, { deadline = Number.POSITIVE_INFINITY } = {}) 
     if (harness && /\.fetch\(/.test(source)) out.add("convex/http.ts");
   }
 
-  const tests = [...fileSet].filter(isCensusTest).sort();
+  const tests = [...fileSet].filter(isCensusTest).sort(compareCodeUnits);
   /** @type {Map<string, Set<string>>} */
   const reverse = new Map();
   /** @type {Map<string, string[]>} */

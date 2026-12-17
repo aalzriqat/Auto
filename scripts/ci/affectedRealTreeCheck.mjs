@@ -46,7 +46,7 @@ export const REAL_TREE_MUTATIONS = [
  */
 export async function runChecks({ root, mutations = REAL_TREE_MUTATIONS }) {
   // Loaded here, never at the top: the parent process (which only spawns the child) must not run any graph code.
-  const { buildGraph, isCensusTest } = await import("./affectedGraph.mjs");
+  const { buildGraph, compareCodeUnits, isCensusTest } = await import("./affectedGraph.mjs");
   const { AMBIENT_INPUTS_FILE, loadRepoFiles, loadScenarioRecords } = await import("./affectedPlan.mjs");
   const { alwaysRunScenarioFiles, censusProblems, selectAffected } = await import("./affectedSelection.mjs");
   const errors = [];
@@ -66,7 +66,7 @@ export async function runChecks({ root, mutations = REAL_TREE_MUTATIONS }) {
     if (!census.has(file)) errors.push(`always-run file ${file} is not a test file in this tree`);
   }
   // The first ordinary library file stands in for "an unrelated change".
-  const probe = [...graph.fileSet].sort().find((file) => /^lib\/[^/]+\.ts$/.test(file) && !isCensusTest(file));
+  const probe = [...graph.fileSet].sort(compareCodeUnits).find((file) => /^lib\/[^/]+\.ts$/.test(file) && !isCensusTest(file));
   const unrelated = probe ? select("M", probe) : null;
   if (!unrelated) {
     warnings.push("no lib/*.ts file to probe the always-run set with");

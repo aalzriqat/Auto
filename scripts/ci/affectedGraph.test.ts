@@ -3,7 +3,8 @@
  * Synthetic repositories only (the real tree is covered by scripts/ci/affectedRealTreeCheck.mjs, run by the non-required shadow job).
  */
 import { describe, expect, test } from "vitest";
-import { buildGraph, isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
+import { buildGraph, compareCodeUnits, isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
+import { alwaysRunScenarioFiles, selectAffected } from "./affectedSelection.mjs";
 
 const repo = (files: Record<string, string>) => buildGraph(Object.entries(files).map(([path, source]) => ({ path, source })));
 const testsOf = (graph: ReturnType<typeof repo>, file: string) => [...(graph.reverse.get(file) ?? [])].sort();
@@ -258,5 +259,39 @@ describe("ambient tests: those that can reach the repository outside their impor
       "convex/payroll.ts": "export {};",
     });
     expect(graph.ambient.has("convex/a.test.ts")).toBe(false);
+  });
+});
+
+// Sonar S2871: every sort has an explicit comparator, and it must keep the default order EXACTLY (not localeCompare).
+describe("compareCodeUnits keeps the default sort order", () => {
+  const SAMPLE = ["b", "B", "a", "A", "é", "E", "ä", "Z", "z", "10", "9", "2", "_", "~", "-", "lib/a.test.ts", "lib/B.test.ts", "lib/é.test.ts", "lib/Z.test.ts", "😀", "\uFF21", "ß", "ǅ", ""];
+  test("the comparator orders a mixed-case, non-ASCII sample exactly like sort()", () => {
+    expect([...SAMPLE].sort(compareCodeUnits)).toEqual([...SAMPLE].sort());
+    expect([...SAMPLE].reverse().sort(compareCodeUnits)).toEqual([...SAMPLE].sort());
+    expect(["a", "B"].sort(compareCodeUnits)).toEqual(["B", "a"]);
+    expect(["a", "B"].sort((x, y) => x.localeCompare(y))).toEqual(["a", "B"]);
+  });
+
+  test("buildGraph lists census tests in default order", () => {
+    const names = ["lib/é.test.ts", "lib/b.test.ts", "lib/B.test.ts", "lib/Z.test.ts", "lib/a.test.ts"];
+    const graph = buildGraph(names.map((path) => ({ path, source: "export {};" })));
+    expect(graph.tests).toEqual([...names].sort());
+  });
+
+  test("alwaysRunScenarioFiles lists files in default order", () => {
+    const files = ["convex/é.test.ts", "convex/b.test.ts", "convex/B.test.ts", "convex/a.test.ts"];
+    const records = files.map((file, i) => ({ id: `s${i}`, domain: "money", level: "backend", status: "active", impl: { file, testName: "t" } }));
+    expect(alwaysRunScenarioFiles(records)).toEqual({ ok: true, files: [...files].sort() });
+  });
+
+  test("selectAffected lists tests and unlisted ambient tests in default order", () => {
+    const fsSource = 'import { existsSync } from "node:fs";\nexport const ok = existsSync("x");\n';
+    const names = ["lib/é.test.ts", "lib/b.test.ts", "lib/B.test.ts", "lib/a.test.ts"];
+    const graph = buildGraph([{ path: "lib/x.ts", source: "export {};" }, ...names.map((path) => ({ path, source: fsSource }))]);
+    const config = { version: 1, alwaysRun: [], groups: {}, tierA: [] };
+    const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/x.ts" }], config, scenarioFiles: [] });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.unlistedAmbient).toEqual([...names].sort());
+    expect(result.tests).toEqual([...names].sort());
   });
 });
