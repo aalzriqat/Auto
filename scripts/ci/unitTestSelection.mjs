@@ -11,7 +11,7 @@
  */
 
 /** @typedef {{ status?: string, path: string, oldMode?: string, newMode?: string }} ChangedFile  git raw-diff status letter, path and the two file modes */
-/** @typedef {{ switch: string, effective: string, status: "selected" | "full" | "ineligible", reason: string, selected?: string[], total?: number, parts?: Record<string, number> }} AffectedReport  what the affected run would be (SCRUM-1149 shadow; informational) */
+/** @typedef {{ switch: string, effective: string, status: "selected" | "full" | "ineligible", reason: string, selected?: string[], total?: number, parts?: Record<string, number>, unlistedAmbient?: string[] }} AffectedReport  what the affected run would be (SCRUM-1149 shadow; informational) */
 /** @typedef {{ mode: "full" | "docs-only", reason: string, baseRunId?: string | null, baseSha?: string, affected?: AffectedReport }} Decision */
 
 /**
@@ -113,4 +113,18 @@ export function parseRawDiff(text) {
     out.push({ status: match[3], path: fields[index + 1], oldMode: match[1], newMode: match[2] });
   }
   return out;
+}
+/** SCRUM-1149: repository variable read by the `unit-plan` job (`vars.AUTOFLOW_AFFECTED_UNIT_TESTS`, passed through `env`). */
+export const AFFECTED_SWITCH_VARIABLE = "AUTOFLOW_AFFECTED_UNIT_TESTS";
+
+/**
+ * SCRUM-1149: `off` for unset, empty, `off` and ANY other value (a typo must never turn a gate on). `on` is
+ * accepted but behaves as `shadow` until phases 2(d) and 2(e). Lives here, in the module every run loads, so
+ * the switch can be read even when the shadow code cannot be.
+ * @param {unknown} value
+ * @returns {"off" | "shadow" | "on"}
+ */
+export function parseAffectedSwitch(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return text === "shadow" || text === "on" ? text : "off";
 }

@@ -80,17 +80,17 @@ describe("main", () => {
   afterEach(() => {
     for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
-  const run = async (affected: unknown, jobs: Job[], logs: Record<number, string>) => {
+  const run = async (affected: unknown, jobs: Job[], logs: Record<number, string>, io: { getJson?: (p: string) => Promise<unknown>; summaryIsDirectory?: boolean } = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shadow-"));
     dirs.push(dir);
     fs.writeFileSync(path.join(dir, "unit-plan.json"), JSON.stringify({ mode: "full", affected }));
-    const summary = path.join(dir, "summary.md");
+    const summary = io.summaryIsDirectory ? dir : path.join(dir, "summary.md");
     const lines: string[] = [];
     const log = console.log;
     console.log = (...args: unknown[]) => void lines.push(args.join(" "));
     try {
-      const code = await main(["--plan", "unit-plan.json"], { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "1", GITHUB_STEP_SUMMARY: summary }, dir, api(jobs, logs));
-      return { code, out: lines.join("\n"), summary: fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : "" };
+      const code = await main(["--plan", "unit-plan.json"], { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "1", GITHUB_STEP_SUMMARY: summary }, dir, { ...api(jobs, logs), ...(io.getJson ? { getJson: io.getJson as never } : {}) });
+      return { code, out: lines.join("\n"), summary: !io.summaryIsDirectory && fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : "" };
     } finally {
       console.log = log;
     }
@@ -108,6 +108,35 @@ describe("main", () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain("::error title=SELECTION MISS::convex/b.test.ts");
     expect(result.summary).toContain("**SELECTION MISS.**");
+  });
+
+  test("an API error (a 503 on the jobs list) is NO DATA: exit 0, a warning, never a crash and never a miss", async () => {
+    const result = await run(selected, [], {}, { getJson: async () => { throw new Error("GitHub GET repos/o/r/actions/runs/7/attempts/1/jobs answered 503"); } });
+    expect(result.code).toBe(0);
+    expect(result.summary).toContain("No data: GitHub GET repos/o/r/actions/runs/7/attempts/1/jobs answered 503");
+    expect(result.out).toContain("::warning title=Shadow check::no data");
+    expect(result.out).not.toContain("SELECTION MISS");
+  });
+
+  test("zero slice jobs in the attempt (a retry of other jobs) is NO DATA, not zero misses", async () => {
+    const result = await run(selected, [{ id: 5, name: "lint", conclusion: "failure" }], {});
+    expect(result.code).toBe(0);
+    expect(result.summary).toContain("No data");
+    expect(result.summary).toContain("Zero misses is NOT claimed");
+    expect(result.summary).not.toContain("0 outside");
+  });
+
+  test("an unreadable plan file is NO DATA, not a crash", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shadow-"));
+    dirs.push(dir);
+    expect(await main(["--plan", "missing.json"], { GITHUB_REPOSITORY: "o/r" }, dir, api([], {}))).toBe(0);
+  });
+
+  test("an unwritable job summary does not hide a miss", async () => {
+    const result = await run(selected, [slice(1, "failure")], { 1: " FAIL  convex/b.test.ts > t" }, { summaryIsDirectory: true });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("::error title=SELECTION MISS::convex/b.test.ts");
+    expect(result.out).toContain("::warning title=Shadow check::job summary not written");
   });
 
   test("a green full run passes", async () => {

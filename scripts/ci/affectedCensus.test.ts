@@ -27,26 +27,52 @@ beforeAll(() => {
   scenarioFiles = scenarios.files;
 }, 120_000);
 
-describe("ambient census guard", () => {
-  test("scripts/ci/ambientInputs.json names exactly the tests that can read the repository outside their imports", () => {
-    // A failure here means: a test now reads files or runs a process, or stopped doing so. Add it to tierA
-    // (it then runs on every pull request) or to a group with reviewed triggers; remove entries that no longer read.
-    expect(censusProblems({ graph, config })).toEqual([]);
+// The manifest is an OPTIMISATION, never a gate (owner principle: with the switch off nothing new may fail a required
+// check). A new fs-reading test that nobody listed is always-run; a stale entry costs speed. Both are reported in the
+// shadow summary (`unlistedAmbient`), not asserted here.
+describe("ambientInputs.json is an optimisation: an unlisted ambient test fails SAFE", () => {
+  test("with NO manifest at all, every ambient test is still selected for an unrelated change", () => {
+    const empty = { ...config, tierA: [], groups: Object.fromEntries(Object.entries(config.groups).map(([name, g]) => [name, { ...g, tests: [] }])) };
+    const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config: empty, scenarioFiles });
+    if (!result.ok) throw new Error(result.reason);
+    const selected = new Set(result.tests);
+    expect([...graph.ambient.keys()].filter((t) => !selected.has(t))).toEqual([]);
+    expect(result.unlistedAmbient.length).toBe(graph.ambient.size);
   });
 
-  test("the guard is not vacuous: the repository has hundreds of ambient tests and three reviewed groups", () => {
-    expect(graph.ambient.size).toBeGreaterThan(200);
-    expect(Object.keys(config.groups)).toEqual(["contract-skew", "regression-runner", "pilot-door-inventory"]);
-  });
-
-  test("removing any one entry from the manifest is caught", () => {
+  test("removing any one entry from the manifest keeps its test selected and reports it", () => {
     for (const file of [config.tierA[0], config.groups["contract-skew"].tests[0]]) {
       const without = {
         ...config,
         tierA: config.tierA.filter((f: string) => f !== file),
         groups: Object.fromEntries(Object.entries(config.groups).map(([name, g]) => [name, { ...g, tests: g.tests.filter((f: string) => f !== file) }])),
       };
-      expect(censusProblems({ graph, config: without }).join("\n"), file).toContain(`${file} reads the repository outside its imports`);
+      const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config: without, scenarioFiles });
+      if (!result.ok) throw new Error(result.reason);
+      expect(result.tests, file).toContain(file);
+      expect(result.unlistedAmbient, file).toEqual([file]);
+    }
+  });
+
+  test("the repository has hundreds of ambient tests and three reviewed groups", () => {
+    expect(graph.ambient.size).toBeGreaterThan(200);
+    expect(Object.keys(config.groups)).toEqual(["contract-skew", "regression-runner", "pilot-door-inventory"]);
+  });
+
+  test("the manifest as committed lists everything today (so the shadow summary reports nothing unlisted)", () => {
+    const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config, scenarioFiles });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.unlistedAmbient).toEqual([]);
+    // censusProblems stays available for a maintainer; it is not a gate.
+    expect(Array.isArray(censusProblems({ graph, config }))).toBe(true);
+  });
+
+  test("the pilot-door group is triggered by the three documents the test reads", () => {
+    for (const doc of ["docs/pilot/blocked-server-side-doors.inventory.json", "docs/pilot/blocked-server-side-doors.md", "docs/architecture/scrum486-certification-oracle.md"]) {
+      expect(graph.fileSet.has(doc), doc).toBe(true);
+      const result = selectAffected({ graph, changed: [{ status: "M", path: doc }], config, scenarioFiles });
+      if (!result.ok) throw new Error(`${doc}: ${result.reason}`);
+      expect(result.tests, doc).toContain("scripts/regression/pilotDoorInventory.test.ts");
     }
   });
 });

@@ -39,10 +39,12 @@ const LOCAL_SPECIFIER = /(["'`])((?:\.{1,2}\/|@\/)[^"'`\\\n$]*)\1/g;
 const CONVEX_REFERENCE = /\b(?:api|internal|anyApi)\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g;
 const CONVEX_STRING_REFERENCE = /(["'`])([A-Za-z0-9_/]+):([A-Za-z0-9_]+)\1/g;
 const GLOB_CALL = /import\.meta\.glob\(([^)]*)\)/g;
-const FS_MODULE = /(?:from\s*|\bimport\s*\(?\s*|\brequire\(\s*)["'](?:node:)?(?:fs|fs\/promises|child_process|worker_threads|module|glob|fast-glob|tinyglobby)["']/;
+// Whitespace and comments may sit between the tokens of an import: `import /* c */ (x)`.
+const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+const FS_MODULE = new RegExp(String.raw`(?:from${GAP}|\bimport${GAP}(?:\(${GAP})?|\brequire${GAP}\(${GAP})["'](?:node:)?(?:fs|fs\/promises|child_process|worker_threads|module|glob|fast-glob|tinyglobby)["']`);
 const OPAQUE_LOADER = [
-  /\bimport\(\s*(?:`[^`]*\$\{|[^"'`\s)])/, // import(x), import(`./${x}`)
-  /\brequire\(\s*[^"'`\s)]/,
+  new RegExp(String.raw`\bimport${GAP}\(${GAP}(?:\x60[^\x60]*\$\{|[^"\x27\x60\s)/])`), // import(x), import(`./${x}`), import(/* c */ x)
+  new RegExp(String.raw`\brequire${GAP}\(${GAP}[^"\x27\x60\s)/]`),
   /new\s+URL\([^)]*import\.meta\.url/,
   /\?raw["'`]/,
   /\bcreateRequire\b|\brequire\.resolve\b/,
@@ -90,8 +92,12 @@ function convexTargets(reference) {
 
 /**
  * @param {{ path: string, source: string }[]} files every tracked file; `source` is "" for a file that is not code
+ * @param {{ deadline?: number }} [options] wall-clock bound (ms since epoch); exceeding it throws, and the caller reports full
  */
-export function buildGraph(files) {
+export function buildGraph(files, { deadline = Number.POSITIVE_INFINITY } = {}) {
+  const checkDeadline = () => {
+    if (Date.now() > deadline) throw new Error("affected graph exceeded its time budget");
+  };
   const fileSet = new Set(files.map((f) => f.path).filter((p) => !isOutsideGraph(p)));
   /** @type {Map<string, Set<string>>} */
   const edges = new Map();
@@ -103,6 +109,7 @@ export function buildGraph(files) {
   };
 
   for (const { path: file, source } of files) {
+    checkDeadline();
     if (isOutsideGraph(file)) continue;
     const out = new Set();
     edges.set(file, out);
@@ -139,6 +146,7 @@ export function buildGraph(files) {
   /** @type {Map<string, string[]>} */
   const ambient = new Map();
   for (const test of tests) {
+    checkDeadline();
     const seen = new Set([test]);
     const stack = [test];
     const why = [];

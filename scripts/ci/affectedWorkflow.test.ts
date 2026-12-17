@@ -33,7 +33,10 @@ describe("unit-plan reads the switch", () => {
   test("it exposes the parsed switch as a job output and uploads the plan file as an artifact named unit-plan", () => {
     expect(plan.outputs?.affected_switch).toBe("${{ steps.select.outputs.affected_switch }}");
     const upload = step(plan, "Upload the unit plan");
-    expect(upload.if).toBe("always()");
+    // Shadow and on only, and best effort: with the variable unset the step is skipped, and an artifact-service
+    // failure can never fail unit-plan (every slice and the required unit-and-integration check wait for it).
+    expect(upload.if).toBe("always() && (steps.select.outputs.affected_switch == 'shadow' || steps.select.outputs.affected_switch == 'on')");
+    expect((upload as Step & { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "unit-plan", path: "unit-plan.json" });
   });
@@ -87,7 +90,20 @@ describe("affected-shadow-check", () => {
     }
   });
 
-  test("does not continue-on-error: a SELECTION MISS must show red", () => {
-    expect((check as unknown as Record<string, unknown>)["continue-on-error"]).toBeUndefined();
+  test("has job-level continue-on-error: a failed shadow check must not fail the Tests workflow", () => {
+    // GitHub: jobs.<job_id>.continue-on-error "Prevents a workflow run from failing when a job fails". The workflow
+    // conclusion gates sonar-pr-report.yml, so without this a miss would stop the required Sonar check from posting.
+    expect((check as unknown as Record<string, unknown>)["continue-on-error"]).toBe(true);
+    const sonar = fs.readFileSync(path.join(WORKFLOWS, "sonar-pr-report.yml"), "utf8");
+    expect(sonar).toContain("github.event.workflow_run.conclusion == 'success'");
+  });
+
+  test("the job is only checkout, Node, the plan download and the check", () => {
+    expect(check.steps.map((s) => s.name ?? s.uses)).toEqual([
+      expect.stringMatching(/^actions\/checkout@/),
+      "Use Node.js",
+      "Download the unit plan",
+      "Compare the failing test files with the affected selection",
+    ]);
   });
 });

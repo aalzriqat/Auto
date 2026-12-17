@@ -14,6 +14,7 @@ import {
   globToRegExp,
   parseAffectedSwitch,
   selectAffected,
+  UNDERSTOOD_EXTENSION,
 } from "./affectedSelection.mjs";
 
 // Built from parts: unitTestSelection.test.ts forbids any test source from naming an allow-listed docs path.
@@ -32,6 +33,9 @@ const SOURCES: Record<string, string> = {
   "scripts/heavy.test.ts": 'import fs from "node:fs"; fs.readdirSync(".");',
   "scripts/newcomer.test.ts": 'import fs from "node:fs"; fs.readdirSync(".");',
   "middleware.ts": "export {};",
+  "lib/data.xyz": "",
+  "lib/Makefile": "",
+  "lib/__snapshots__/a.snap": "",
   "docs/note.md": "",
   "public/logo.svg": "",
 };
@@ -129,10 +133,23 @@ describe("paths that always run the full suite", () => {
     "quality/guardrails/check.mjs",
     "sonar-project.properties",
     "eslint.config.mjs",
+    // everything under .github/, not only test.yml (a seat reproduced security.yml selecting a reduced set)
+    ".github/workflows/security.yml",
+    ".github/workflows/sonar-pr-report.yml",
+    ".github/CODEOWNERS",
+    ".github/actions/setup/action.yml",
+    // root configuration files
+    "postcss.config.mjs",
+    "next.config.ts",
+    "tailwind.config.ts",
+    "tsconfig.build.json",
+    ".gitignore",
+    ".prettierrc",
+    "Makefile",
   ])("%s", (file) => {
     expect(forcesFullSuite(file)).toBe(true);
   });
-  test.each(["lib/a.ts", "convex/payroll.ts", ".github/workflows/security.yml", "docs/x.md", "scripts/other.mjs", "convex/schemaHelpers.ts"])("%s does not", (file) => {
+  test.each(["lib/a.ts", "convex/payroll.ts", "docs/x.md", "scripts/other.mjs", "convex/schemaHelpers.ts", "middleware.ts", "README.md"])("%s does not", (file) => {
     expect(forcesFullSuite(file)).toBe(false);
   });
   test("selectAffected refuses the whole change when one path is on the list", () => {
@@ -208,6 +225,14 @@ describe("selectAffected: ambient tests", () => {
     expect(tests).toContain("scripts/reader.test.ts");
     expect(tests).toContain("scripts/newcomer.test.ts");
   });
+  test("an ambient test missing from the manifest is selected and REPORTED, never dropped and never an error", () => {
+    const result = select(["lib/unrelated.ts"]);
+    expect(result).toMatchObject({ ok: true, unlistedAmbient: ["scripts/newcomer.test.ts"] });
+    if (result.ok) expect(result.tests).toContain("scripts/newcomer.test.ts");
+    const withEmptyManifest = select(["lib/unrelated.ts"], { config: { ...CONFIG, tierA: [], groups: { heavy: { ...CONFIG.groups.heavy, tests: [] } } } });
+    if (!withEmptyManifest.ok) throw new Error(withEmptyManifest.reason);
+    for (const ambient of ["scripts/reader.test.ts", "scripts/heavy.test.ts", "scripts/newcomer.test.ts"]) expect(withEmptyManifest.tests).toContain(ambient);
+  });
   test("a group runs only when a trigger matches a changed path", () => {
     expect(picked(["public/logo.svg"])).not.toContain("scripts/heavy.test.ts");
     expect(picked(["lib/a.ts"])).toContain("scripts/heavy.test.ts");
@@ -221,6 +246,18 @@ describe("selectAffected: ambient tests", () => {
     };
     expect(run("middleware.ts")).toContain("scripts/heavy.test.ts");
     expect(run("public/logo.svg")).not.toContain("scripts/heavy.test.ts");
+  });
+});
+
+describe("selectAffected: a tracked file with an extension the selection does not understand is full", () => {
+  // Why a seat saw one reduced: every tracked file is a graph node, so "in the graph" was never evidence of
+  // "understood". The extension allow-list is the explicit rule.
+  test.each(["lib/data.xyz", "lib/Makefile", "lib/__snapshots__/a.snap"])("%s", (file) => {
+    expect(graph.fileSet.has(file)).toBe(true);
+    expect(select([file])).toEqual({ ok: false, reason: `${file} has an extension the selection does not understand` });
+  });
+  test.each(["lib/a.ts", "lib/x.json", "public/logo.svg", "docs/note.md", "lib/s.css", "scripts/a.mjs"])("%s is understood", (file) => {
+    expect(UNDERSTOOD_EXTENSION.test(file)).toBe(true);
   });
 });
 

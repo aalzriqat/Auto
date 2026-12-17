@@ -77,8 +77,11 @@ jobs:
         # run the full suite. `on` behaves as `shadow` until the reduced run exists (phases 2(d) and 2(e)).
         AUTOFLOW_AFFECTED_UNIT_TESTS: ${{ vars.AUTOFLOW_AFFECTED_UNIT_TESTS }}
 
+    # Only for shadow and on, and best effort: an artifact-service failure must never fail unit-plan, which
+    # every slice and the required unit-and-integration check wait for. With the variable unset this step is skipped.
     - name: Upload the unit plan
-      if: always()
+      if: always() && (steps.select.outputs.affected_switch == 'shadow' || steps.select.outputs.affected_switch == 'on')
+      continue-on-error: true
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: unit-plan
@@ -87,11 +90,16 @@ jobs:
         retention-days: 14
 
   # SCRUM-1149 shadow check. NOT a required check, and nothing requires it. After the full
-  # run it lists the failing test files of the slices and fails visibly (SELECTION MISS) when
-  # one of them is outside the set the affected selection would have run. It only runs when
-  # the switch is `shadow` or `on`, so with the variable unset this job is skipped.
+  # run it lists the failing test files of the slices and reports a SELECTION MISS (red job,
+  # ::error:: annotation, job summary) when one of them is outside the set the affected
+  # selection would have run. It only runs when the switch is `shadow` or `on`, so with the
+  # variable unset this job is skipped. `continue-on-error: true` ("Prevents a workflow run from
+  # failing when a job fails", workflow syntax reference): a failed shadow check must never make the
+  # Tests workflow conclude failure, because sonar-pr-report.yml only scans a workflow_run whose
+  # conclusion is success, so the required SonarCloud check would never post.
   affected-shadow-check:
     name: affected-shadow-check
+    continue-on-error: true
     needs: [unit-plan, unit-and-integration-slice]
     if: >-
       always() && github.event_name == 'pull_request'

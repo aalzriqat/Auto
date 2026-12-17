@@ -127,6 +127,81 @@ describe("shadow computes the affected set and still returns full", () => {
   });
 });
 
+// A copy of the selector with a broken affectedGraph.mjs: the selector must not even load it with the switch off,
+// and with the switch on it must degrade to "no report", never to a failed plan.
+describe("shadow code can never change a required plan", () => {
+  const SCRIPTS = path.resolve(__dirname, "..");
+  const copyOf = (broken: boolean) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "selector-copy-"));
+    roots.push(dir);
+    fs.mkdirSync(path.join(dir, "scripts", "ci"), { recursive: true });
+    fs.copyFileSync(path.join(SCRIPTS, "trustedGit.mjs"), path.join(dir, "scripts", "trustedGit.mjs"));
+    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs"]) {
+      fs.copyFileSync(path.join(SCRIPTS, "ci", name), path.join(dir, "scripts", "ci", name));
+    }
+    if (broken) fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedGraph.mjs"), "export const broken = ;\n");
+    return path.join(dir, "scripts", "ci", "selectUnitTests.mjs");
+  };
+  const runCli = (script: string, cwd: string, variable: string | undefined) => {
+    const outputFile = path.join(cwd, "gh-output.txt");
+    const eventFile = path.join(cwd, "event.json");
+    fs.writeFileSync(eventFile, JSON.stringify(payload()));
+    fs.rmSync(outputFile, { force: true });
+    const env = { ...process.env, GITHUB_OUTPUT: outputFile, GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "" } as Record<string, string | undefined>;
+    delete env.AUTOFLOW_AFFECTED_UNIT_TESTS;
+    if (variable !== undefined) env.AUTOFLOW_AFFECTED_UNIT_TESTS = variable;
+    const result = execFileSync(process.execPath, [script, "--event", "pull_request", "--out", "plan.json"], { cwd, env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+    return { stdout: result, plan: fs.readFileSync(path.join(cwd, "plan.json"), "utf8"), output: fs.readFileSync(outputFile, "utf8") };
+  };
+
+  test.each([undefined, "", "off", "garbage"])("a syntax error in affectedGraph.mjs changes nothing with the switch %j", (variable) => {
+    const cwd = mergeRepo(CHANGE);
+    const healthy = runCli(copyOf(false), cwd, variable);
+    const broken = runCli(copyOf(true), cwd, variable);
+    expect(broken.plan).toBe(healthy.plan);
+    expect(broken.output).toBe(healthy.output);
+    expect(broken.stdout).toBe(healthy.stdout);
+    expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
+  });
+
+  test("with the switch on, a broken shadow module yields no report and the same required plan", () => {
+    const cwd = mergeRepo(CHANGE);
+    const off = runCli(copyOf(false), cwd, undefined);
+    const broken = runCli(copyOf(true), cwd, "shadow");
+    const plan = JSON.parse(broken.plan);
+    expect(plan).not.toHaveProperty("affected");
+    expect(plan).toEqual(JSON.parse(off.plan));
+    expect(broken.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
+    expect(broken.stdout).toContain("::warning title=Affected shadow::skipped");
+  });
+
+  test("the time budget turns a slow computation into a full report, not a failure", async () => {
+    const { computeAffectedReport } = await import("./affectedPlan.mjs");
+    const root = mergeRepo(CHANGE);
+    const report = computeAffectedReport({ root, event: "pull_request", payload: payload(), switchValue: "shadow", changed: [{ status: "M", path: "lib/a.ts" }], budgetMs: -1 });
+    expect(report).toMatchObject({ status: "full", reason: expect.stringContaining("time budget") });
+  });
+
+  test("an unwritable job summary (a directory) cannot stand between the plan and its required outputs", async () => {
+    const root = mergeRepo(CHANGE);
+    const output = path.join(root, "gh-output.txt");
+    const eventFile = path.join(root, "event.json");
+    fs.writeFileSync(eventFile, JSON.stringify(payload()));
+    const logs: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    try {
+      const decision = await main(["--event", "pull_request", "--out", "unit-plan.json"], { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: root, GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: "o/r", AUTOFLOW_AFFECTED_UNIT_TESTS: "shadow" }, root);
+      expect(decision.mode).toBe("full");
+    } finally {
+      console.log = log;
+    }
+    expect(fs.readFileSync(output, "utf8")).toContain("mode=full\n");
+    expect(fs.readFileSync(output, "utf8")).toContain("affected_switch=shadow\n");
+    expect(logs.join("\n")).toContain("::warning title=Affected shadow::job summary not written");
+  });
+});
+
 describe("main writes the outputs the workflow reads", () => {
   const exec = async (root: string, variable: string | undefined) => {
     const out = path.join(root, "gh-output.txt");

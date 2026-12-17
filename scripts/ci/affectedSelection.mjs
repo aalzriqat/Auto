@@ -16,21 +16,10 @@
 import { isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
 import { isDocsOnlyPath } from "./unitTestSelection.mjs";
 
-/** Repository variable read by the `unit-plan` job (`vars.AUTOFLOW_AFFECTED_UNIT_TESTS`, passed through `env`). */
-export const AFFECTED_SWITCH_VARIABLE = "AUTOFLOW_AFFECTED_UNIT_TESTS";
+export { AFFECTED_SWITCH_VARIABLE, parseAffectedSwitch } from "./unitTestSelection.mjs";
+
 /** Pull request label that always runs the full suite. */
 export const FULL_CI_LABEL = "full-ci";
-
-/**
- * `off` for unset, empty, `off` and ANY other value (a typo must never turn a
- * gate on). `on` is accepted but behaves as `shadow` until phases 2(d) and 2(e).
- * @param {unknown} value
- * @returns {"off" | "shadow" | "on"}
- */
-export function parseAffectedSwitch(value) {
-  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return text === "shadow" || text === "on" ? text : "off";
-}
 
 /**
  * Never affected for merge_group, push, schedule, workflow_dispatch, a fork PR or the full-ci label.
@@ -73,11 +62,12 @@ export const FORCE_FULL_PATHS = [
   /^scripts\/coverageWorkload\.json$/,
   /^scripts\/runVitestCoverageShards\.mjs$/,
   /^scripts\/ci\//,
-  /^\.github\/workflows\/test\.yml$/,
-  /^\.github\/actions\//,
+  /^\.github\//, // every workflow, action and repository setting: tests read them, and CI itself is what runs the tests
   /^quality\//,
   /^sonar-project\.properties$/,
   /^eslint[^/]*\.m?[jt]s$/,
+  /^[^/]+\.config\.[^/]+$/, // postcss.config.mjs, next.config.ts, tailwind.config.ts, ...
+  /^(?!.*\.(?:tsx?|md)$)[^/]+$/, // any other file at the repository root: only root .ts/.tsx source and .md are understood
 ];
 
 /** @param {string} file */
@@ -179,8 +169,14 @@ export function censusProblems({ graph, config }) {
 }
 
 /**
+ * Extensions whose readers are known: code the graph follows, JSON the tests import, and prose or assets only
+ * the always-run ambient tests can read. Any other extension (or none) is not understood: full.
+ */
+export const UNDERSTOOD_EXTENSION = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|mdx?|txt|ya?ml|css|svg|png|jpe?g|gif|webp|ico|pdf|csv|html)$/;
+
+/**
  * @typedef {{ status: string, path: string }} Change
- * @typedef {{ ok: true, tests: string[], total: number, parts: Record<string, number> } | { ok: false, reason: string }} Selection
+ * @typedef {{ ok: true, tests: string[], total: number, parts: Record<string, number>, unlistedAmbient: string[] } | { ok: false, reason: string }} Selection
  */
 
 /**
@@ -209,6 +205,7 @@ export function selectAffected({ graph, changed, config, scenarioFiles }) {
     if (forcesFullSuite(file)) return { ok: false, reason: `${file} is a path that always runs the full suite` };
     if (isDocsOnlyPath(file)) continue;
     if (isOutsideGraph(file)) return { ok: false, reason: `${file} is outside the unit-test graph (apps/, packages/, .claude/)` };
+    if (!UNDERSTOOD_EXTENSION.test(file)) return { ok: false, reason: `${file} has an extension the selection does not understand` };
     // A file that exists after the change must be in the graph; a deleted one only matters to its importers.
     if (status !== "D" && !graph.fileSet.has(file)) return { ok: false, reason: `${file} is not in the graph` };
     for (const test of graph.reverse.get(file) ?? []) statically.add(test);
@@ -229,6 +226,7 @@ export function selectAffected({ graph, changed, config, scenarioFiles }) {
     ok: true,
     tests: [...selected].sort(),
     total: census.size,
+    unlistedAmbient: unlisted.sort(),
     parts: {
       static: statically.size,
       scenarioFiles: scenarioFiles.length,

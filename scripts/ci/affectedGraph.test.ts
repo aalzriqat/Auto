@@ -27,6 +27,15 @@ describe("isCensusTest and isOutsideGraph follow vitest's include and exclude", 
   });
 });
 
+describe("time budget", () => {
+  test("a deadline in the past makes the graph build throw instead of running on", () => {
+    expect(() => buildGraph([{ path: "lib/a.ts", source: "export {};" }], { deadline: Date.now() - 1 })).toThrow("affected graph exceeded its time budget");
+  });
+  test("no deadline, or a far one, builds normally", () => {
+    expect(buildGraph([{ path: "lib/a.test.ts", source: "export {};" }], { deadline: Date.now() + 60_000 }).tests).toEqual(["lib/a.test.ts"]);
+  });
+});
+
 describe("import edges", () => {
   test("a relative import, an @/ alias, a .js specifier for a .ts file and a directory index all resolve", () => {
     const graph = repo({
@@ -136,6 +145,14 @@ describe("ambient tests: those that can reach the repository outside their impor
     ['import { execFileSync } from "node:child_process";', "fs-or-process"],
     ['import glob from "fast-glob";', "fs-or-process"],
     ["const m = await import(modulePath);", "opaque-loader"],
+    // comments between the tokens of an import must not hide it
+    ["const m = await import /* hidden */ (modulePath);", "opaque-loader"],
+    ["const m = await import(/* webpackIgnore: true */ modulePath);", "opaque-loader"],
+    ["const m = await import(\n  // note\n  modulePath);", "opaque-loader"],
+    ["const m = await import(/* c */ `./mods/${name}.ts`);", "opaque-loader"],
+    ["const m = require /* c */ (modulePath);", "opaque-loader"],
+    ['import fs from /* c */ "node:fs";', "fs-or-process"],
+    ['const fs = require /* c */ ("fs");', "fs-or-process"],
     ["const m = await import(`./mods/${name}.ts`);", "opaque-loader"],
     ['import text from "./x.txt?raw";', "opaque-loader"],
     ['const u = new URL("./data.json", import.meta.url);', "opaque-loader"],
@@ -145,12 +162,13 @@ describe("ambient tests: those that can reach the repository outside their impor
     ["await t.query(api[moduleName].list, {});", "computed-convex-reference"],
     ['import { api as generated } from "../convex/_generated/api";', "computed-convex-reference"],
     ["const refs = api;", "computed-convex-reference"],
-  ])("%s", (source, reason) => {
+  ])("%j", (source, reason) => {
     expect(ambientReason(source)).toBe(reason);
   });
 
   test.each([
     ['convexTest(schema, import.meta.glob("./**/*.*s"));'],
+    ['const m = await import(/* a literal behind a comment */ "./x");'],
     ['import type { api as ApiRef } from "../convex/_generated/api";'],
     ["// reads fs: import fs from \"node:fs\"\nexport {};"],
     [" * import(x) in a doc comment\nexport {};"],

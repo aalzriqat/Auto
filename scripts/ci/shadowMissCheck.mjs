@@ -95,11 +95,28 @@ async function githubGet(requestPath, env, accept) {
  * @returns {Promise<number>} the exit code
  */
 export async function main(args, env, cwd, io = {}) {
-  const planPath = args[args.indexOf("--plan") + 1];
   const summary = (text) => {
     console.log(text);
-    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+    try {
+      if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+    } catch (error) {
+      console.log(`::warning title=Shadow check::job summary not written: ${describe(error)}`);
+    }
   };
+  try {
+    return await check(args, env, cwd, io, summary);
+  } catch (error) {
+    // The check is advisory: an unreadable plan or an API error (a 503 on the jobs list) is "no data", never a miss and never a crash.
+    summary(`## Affected shadow check\n\nNo data: ${describe(error)}. This says nothing about whether the selection missed a failure.`);
+    console.log(`::warning title=Shadow check::no data: ${describe(error)}`);
+    return 0;
+  }
+}
+
+const describe = (error) => String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 300);
+
+async function check(args, env, cwd, io, summary) {
+  const planPath = args[args.indexOf("--plan") + 1];
   const plan = JSON.parse(readFileSync(path.resolve(cwd, planPath), "utf8"));
   const affected = plan?.affected;
   if (affected?.status !== "selected" || !Array.isArray(affected.selected)) {
@@ -115,6 +132,12 @@ export async function main(args, env, cwd, io = {}) {
     getJson,
     getText,
   });
+  if (sliceCount === 0) {
+    // A re-run of only some jobs, or an attempt without slice jobs: nothing was observed, so nothing can be said.
+    summary("## Affected shadow check\n\nNo data: this run attempt has no unit-and-integration slice jobs to read. Zero misses is NOT claimed.");
+    console.log("::warning title=Shadow check::no data: no slice jobs in this run attempt");
+    return 0;
+  }
   const { misses, covered } = compareFailures({ failing, selected: affected.selected });
   const lines = [
     "## Affected shadow check",
@@ -126,6 +149,7 @@ export async function main(args, env, cwd, io = {}) {
   if (misses.length > 0) lines.push("", "**SELECTION MISS.** These failed in the full run and the affected selection would not have run them:", ...misses.map((f) => `- \`${f}\``));
   summary(lines.join("\n"));
   for (const item of unattributed) console.log(`::warning title=Shadow check::${item}: failing test files could not be read`);
+  // Visible, not blocking: the job has continue-on-error, so the red job and these annotations do not fail the Tests workflow.
   for (const file of misses) console.log(`::error title=SELECTION MISS::${file} failed in the full run but is not in the affected selection`);
   return misses.length > 0 ? 1 : 0;
 }

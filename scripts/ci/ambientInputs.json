@@ -56,7 +56,10 @@
         "convex/**",
         "scripts/**",
         "regression/**",
-        "playwright/**"
+        "playwright/**",
+        "docs/pilot/blocked-server-side-doors.inventory.json",
+        "docs/pilot/blocked-server-side-doors.md",
+        "docs/architecture/scrum486-certification-oracle.md"
       ],
       "tests": [
         "scripts/regression/pilotDoorInventory.test.ts"
@@ -127,6 +130,7 @@
     "convex/supplierReceivablesReconciliation.scrum869.test.ts",
     "convex/unifiedDealFeeAuthority.test.ts",
     "convex/unwindRehearsalPublic.test.ts",
+    "convex/vehicleCostOracles.scrum886.test.ts",
     "convex/websitesDoorAllowlist.test.ts",
     "convex/websitesDoorCensus.test.ts",
     "convex/websitesDoorDbOps.test.ts",
