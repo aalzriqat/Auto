@@ -178,6 +178,7 @@
     "scripts/ci/reusedCoverage.test.ts",
     "scripts/ci/selectUnitTests.test.ts",
     "scripts/ci/selectUnitTestsAffected.test.ts",
+    "scripts/ci/selectUnitTestsWriteFailure.test.ts",
     "scripts/ci/shadowMissCheck.test.ts",
     "scripts/ci/unitTestSelection.test.ts",
     "scripts/clientIdentityLifetime.test.ts",

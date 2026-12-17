@@ -13,7 +13,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
-import { AFFECTED_SWITCH_VARIABLE, classifyChange, parseAffectedSwitch, parseRawDiff } from "./unitTestSelection.mjs";
+import { AFFECTED_SWITCH_VARIABLE, classifyChange, parseAffectedSwitch, parseChildAnswer, parseRawDiff } from "./unitTestSelection.mjs";
 
 /** @typedef {import("./unitTestSelection.mjs").Decision} Decision */
 /** @typedef {{ id: number, head_sha: string, head_branch: string, conclusion: string }} WorkflowRun */
@@ -79,6 +79,14 @@ function childTimeoutMs() {
   return Number.isInteger(override) && override > 0 && override < SHADOW_CHILD_TIMEOUT_MS ? override : SHADOW_CHILD_TIMEOUT_MS;
 }
 
+/** A failure to write the REQUIRED plan or outputs: never swallowed, whatever the switch, exactly like origin/main. */
+class RequiredWriteError extends Error {
+  /** @param {unknown} cause */
+  constructor(cause) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** The only variables the shadow child inherits: no GITHUB_*, no tokens, nothing it could use to touch the job's own files. */
 const CHILD_ENV_KEYS = ["PATH", "Path", "HOME", "USERPROFILE", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"];
 
@@ -94,9 +102,9 @@ export function childEnvironment(env) {
  * Runs the shadow computation in a CHILD PROCESS and returns its report, or throws. A timer in this process cannot
  * interrupt synchronous work (a regex, a loop); a killed child can. Nothing of the shadow code is imported here.
  * @param {object} input JSON-serialisable input of computeAffectedReport
- * @returns {Promise<{ report: NonNullable<Decision["affected"]>, summary: string }>}
+ * @returns {{ report: NonNullable<Decision["affected"]>, summary: string }}
  */
-async function runShadowChild(input) {
+function runShadowChild(input) {
   const result = spawnSync(process.execPath, [path.join(import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)), "affectedShadowChild.mjs")], {
     input: JSON.stringify(input),
     encoding: "utf8",
@@ -110,9 +118,8 @@ async function runShadowChild(input) {
   if (result.error) throw new Error(`shadow child failed: ${result.error.message}`);
   if (result.signal) throw new Error(`shadow child ended by ${result.signal}`);
   if (result.status !== 0) throw new Error(`shadow child exited ${result.status}`);
-  // Strict allow-list: a fresh object from known fields only; anything else is "no report". Loaded only here, so a
-  // load-time error in the schema module can never touch a run with the switch off.
-  const { parseChildAnswer } = await import("./affectedReportSchema.mjs");
+  // Strict allow-list: a fresh object from known fields only; anything else is "no report". The validator lives in
+  // unitTestSelection.mjs (no imports): this process awaits nothing but the synchronous, timeout-bounded spawn.
   return parseChildAnswer(JSON.parse(result.stdout));
 }
 
@@ -129,9 +136,13 @@ async function withAffected(decision, affectedInput, context) {
   const switchValue = parseAffectedSwitch(affectedInput.affectedSwitch);
   if (switchValue === "off" || decision.mode !== "full") return decision;
   // The required plan and outputs are written BEFORE any shadow work, so nothing the child does can stand between them.
-  affectedInput.beforeShadow?.(decision);
   try {
-    const { report, summary } = await runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
+    affectedInput.beforeShadow?.(decision);
+  } catch (error) {
+    throw new RequiredWriteError(error);
+  }
+  try {
+    const { report, summary } = runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
     SUMMARIES.set(report, summary);
     return { ...decision, affected: report };
   } catch (error) {
@@ -242,6 +253,9 @@ export async function main(args, env, cwd) {
       beforeShadow: writeRequired,
     });
   } catch (error) {
+    // Only an undecidable change is mode=full. A failed write of the required plan or outputs is not one: it
+    // propagates (exit 1) exactly as on origin/main, with the switch at any value.
+    if (error instanceof RequiredWriteError) throw error.cause;
     decision = { mode: "full", reason: `selection failed: ${error instanceof Error ? error.message : String(error)}` };
   }
   if (!decision.affected) {
@@ -255,11 +269,8 @@ export async function main(args, env, cwd) {
     writeFileSync(path.resolve(cwd, out), `${JSON.stringify(decision, null, 2)}\n`);
   } catch (error) {
     console.log(`::warning title=Affected shadow::report not added to the plan: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);
-    try {
-      writeFileSync(path.resolve(cwd, out), `${JSON.stringify(required, null, 2)}\n`);
-    } catch {
-      // The required plan was written before the shadow work; a failure here cannot make it worse.
-    }
+    // The failed write may have damaged the plan file: restoring the REQUIRED plan is a required write and propagates.
+    writeFileSync(path.resolve(cwd, out), `${JSON.stringify(required, null, 2)}\n`);
     return required;
   }
   await reportAffected(affected, affectedSwitch, env);

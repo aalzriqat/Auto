@@ -136,7 +136,7 @@ describe("shadow code can never change a required plan", () => {
     roots.push(dir);
     fs.mkdirSync(path.join(dir, "scripts", "ci"), { recursive: true });
     fs.copyFileSync(path.join(SCRIPTS, "trustedGit.mjs"), path.join(dir, "scripts", "trustedGit.mjs"));
-    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs", "affectedShadowChild.mjs", "affectedReportSchema.mjs"]) {
+    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs", "affectedShadowChild.mjs"]) {
       fs.copyFileSync(path.join(SCRIPTS, "ci", name), path.join(dir, "scripts", "ci", name));
     }
     const graphFile = path.join(dir, "scripts", "ci", "affectedGraph.mjs");
@@ -169,8 +169,18 @@ describe("shadow code can never change a required plan", () => {
     expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
   });
 
-  // EVERY module this PR added is shadow code: a load-time error in any of them must change nothing for the planner.
-  test.each(["affectedGraph.mjs", "affectedSelection.mjs", "affectedPlan.mjs", "affectedShadowChild.mjs", "affectedReportSchema.mjs"])("a top-level throw in %s changes nothing, with the switch unset, off or shadow", (file) => {
+  // The parent awaits no shadow module: it has no dynamic import at all, and its only repo imports are the two origin/main already had.
+  test("the parent selectUnitTests.mjs has no dynamic import and statically imports only built-ins, trustedGit and unitTestSelection", () => {
+    const source = fs.readFileSync(path.join(path.resolve(__dirname), "selectUnitTests.mjs"), "utf8");
+    expect(source.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/\bimport\s*\(/);
+    const specifiers = [...source.matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
+    expect(specifiers.filter((s) => !s.startsWith("node:")).sort()).toEqual(["../trustedGit.mjs", "./unitTestSelection.mjs"]);
+    const selection = fs.readFileSync(path.join(path.resolve(__dirname), "unitTestSelection.mjs"), "utf8");
+    expect(selection).not.toMatch(/^import /m);
+  });
+
+  // EVERY shadow module this PR added: a load-time error in any of them must change nothing for the planner.
+  test.each(["affectedGraph.mjs", "affectedSelection.mjs", "affectedPlan.mjs", "affectedShadowChild.mjs"])("a top-level throw in %s changes nothing, with the switch unset, off or shadow", (file) => {
     const cwd = mergeRepo(CHANGE);
     const off = runCli(copyOf(false), cwd, undefined);
     for (const variable of [undefined, "off", "shadow"]) {
