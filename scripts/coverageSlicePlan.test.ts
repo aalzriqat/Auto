@@ -78,6 +78,19 @@ describe("coverage slice plan: exclusive units", () => {
     expect(result.units.filter((unit) => unit.authority).map((unit) => result.owner.get(unit))).toEqual([1, 1]);
   });
 
+  test("supplierMasterGuards runs its whole-tree child scan alone, in both modes (Tests run 49976730086, slice 7/24)", () => {
+    // Its child scan has a fixed 60 s timeout. Beside renewBaselineReviewed on a Sonar coverage run it timed out
+    // twice, so a unit that holds it must be exclusive (run before the pool, never paired) and hold nothing else.
+    const guards = "scripts/supplierMasterGuards.test.ts";
+    const result = plan(COMMITTED);
+    for (const mode of ["unit", "sonar"] as const) {
+      const holders = result.units.filter((unit) => unit.mode === mode && unit.files.includes(guards));
+      expect(holders, `${mode}: exactly one unit holds the file`).toHaveLength(1);
+      expect(isExclusiveUnit(holders[0]), `${mode}: the unit is exclusive`).toBe(true);
+      expect(holders[0].files, `${mode}: the unit holds only that file`).toEqual([guards]);
+    }
+  });
+
   test("a one-second refresh that swaps two client-path weights does not stack them (Codex M2)", () => {
     const files = { ...COMMITTED.files };
     files["scripts/contractSkew/clientPaths.nativeOpening.test.ts"] -= 1;

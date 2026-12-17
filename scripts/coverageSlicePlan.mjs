@@ -5,10 +5,13 @@
 // these files runs alone on its runner (see runBatchPool in runVitestCoverageShards.mjs).
 // clientPaths.test.ts was split by describe block; the three parts that build a program over the real project
 // graph keep the original exclusivity.
+// supplierMasterGuards.test.ts runs a whole-tree scan in a child process under a fixed 60 s timeout; beside
+// another heavy suite on a coverage run it exceeded that (Tests run 49976730086, slice 7/24, Sonar batch 22).
 export const EXCLUSIVE_FILES = new Set([
   "scripts/contractSkew/clientPaths.nativeOpening.test.ts",
   "scripts/contractSkew/clientPaths.requestMap.test.ts",
   "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
+  "scripts/supplierMasterGuards.test.ts",
   "scripts/security/verifyPicomatchBackport.test.ts",
 ]);
 
