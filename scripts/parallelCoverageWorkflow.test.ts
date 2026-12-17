@@ -125,13 +125,33 @@ describe("shorter PR checks (SCRUM-1025)", () => {
   const plan = workflow.jobs["unit-plan"];
   const docsOnlyGuard = "env.PLAN_MODE != 'docs-only'";
 
-  test("the slice count is 12 and every required slice name still reports", () => {
-    expect(slices.strategy?.matrix?.slice).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    expect(slices.name).toBe("unit-and-integration slice ${{ matrix.slice }}/12");
+  test("the slice count is 24 and every required slice name still reports", () => {
+    expect(slices.strategy?.matrix?.slice).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(slices.name).toBe("unit-and-integration slice ${{ matrix.slice }}/24");
+    expect(step(slices, "Run unit + integration tests with coverage").env?.AUTOFLOW_COVERAGE_SLICE).toBe("${{ matrix.slice }}/24");
     expect(slices["fail-fast" as never]).toBeUndefined();
     expect(slices.strategy?.["fail-fast"]).toBe(false);
   });
 
+  // SCRUM-1149: a stuck slice held a run `in_progress` for 3 hours or more under the
+  // 360-minute job default. The slowest measured slice test step is 19.9 min, and
+  // balanced slices are expected to take well under 15, so 25 minutes stops a hang
+  // without cutting a healthy slice. GitHub: `jobs.<job_id>.timeout-minutes`.
+  test("a slice cannot hang for the 360-minute default", () => {
+    expect((slices as { "timeout-minutes"?: number })["timeout-minutes"]).toBe(25);
+  });
+
+  // GitHub: `concurrency.cancel-in-progress` accepts an expression. Only a pull
+  // request run is made stale by a newer commit. A push to main or a merge-queue
+  // run that is cancelled leaves no coverage report for the base commit, and the
+  // docs-only path re-uses that report.
+  test("only pull request runs are cancelled by a newer run, never a main push or a merge group", () => {
+    const concurrency = (workflow as unknown as { concurrency: { group: string; "cancel-in-progress": string } }).concurrency;
+    expect(concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}");
+    // GitHub replaces a pending run of a shared group even without cancel-in-progress,
+    // so a push or merge group (no pull_request number) takes its own run_id group.
+    expect(concurrency.group).toBe("tests-${{ github.event.pull_request.number || github.run_id }}");
+  });
   test("a slice runs even when the plan failed and its first step fails it", () => {
     expect(slices.needs).toBe("unit-plan");
     expect(slices.if).toBe("always()");

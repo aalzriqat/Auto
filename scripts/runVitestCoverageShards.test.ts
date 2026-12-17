@@ -632,7 +632,7 @@ describe("runVitestCoverageShards", () => {
       [{ AUTOFLOW_COVERAGE_PHASE: "run" }, "AUTOFLOW_COVERAGE_SLICE is required with"],
       [{ AUTOFLOW_COVERAGE_SLICE: "1/4" }, "AUTOFLOW_COVERAGE_SLICE is required with"],
       [{ AUTOFLOW_COVERAGE_PHASE: "merge", AUTOFLOW_COVERAGE_SLICE: "1/4" }, "AUTOFLOW_COVERAGE_SLICE is required with"],
-      ...["0/4", "5/4", "1/1", "1/17", "a/b", "2", " 1/4"].map(
+      ...["0/4", "5/4", "1/1", "1/25", "a/b", "2", " 1/4"].map(
         (spec): [Record<string, string>, string] => [
           { AUTOFLOW_COVERAGE_PHASE: "run", AUTOFLOW_COVERAGE_SLICE: spec },
           "AUTOFLOW_COVERAGE_SLICE must be",
@@ -643,7 +643,6 @@ describe("runVitestCoverageShards", () => {
       await expect(run("unit", env)).rejects.toThrow(message);
       expect(childBoundary.calls).toHaveLength(0);
     });
-
     const sonarRoot = () => ({
       AUTOFLOW_COVERAGE_DISCOVERY_ROOT: fakeDiscoveryRoot(4, "convex"),
       VITEST_SONAR_BATCH_SIZE: "2",
