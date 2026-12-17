@@ -224,7 +224,7 @@ export function selectAffected({ graph, changed, config, scenarioFiles }) {
   const selected = new Set([...statically, ...scenarioFiles, ...config.alwaysRun, ...ambientA, ...groupTests].filter((t) => census.has(t)));
   return {
     ok: true,
-    tests: [...selected].sort(),
+    tests: [...selected].sort(compareCodeUnits),
     total: census.size,
     unlistedAmbient: unlisted.toSorted(compareCodeUnits),
     parts: {

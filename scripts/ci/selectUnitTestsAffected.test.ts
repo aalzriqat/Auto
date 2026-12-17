@@ -176,7 +176,7 @@ describe("shadow code can never change a required plan", () => {
     const source = fs.readFileSync(path.join(path.resolve(__dirname), "selectUnitTests.mjs"), "utf8");
     expect(source.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/\bimport\s*\(/);
     const specifiers = [...source.matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
-    expect(specifiers.filter((s) => !s.startsWith("node:")).sort()).toEqual(["../trustedGit.mjs", "./unitTestSelection.mjs"]);
+    expect(specifiers.filter((s) => !s.startsWith("node:")).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["../trustedGit.mjs", "./unitTestSelection.mjs"]);
     const selection = fs.readFileSync(path.join(path.resolve(__dirname), "unitTestSelection.mjs"), "utf8");
     expect(selection).not.toMatch(/^import /m);
   });

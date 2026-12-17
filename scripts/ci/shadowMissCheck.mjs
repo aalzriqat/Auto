@@ -18,6 +18,9 @@ import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+/** The default `sort()` order (UTF-16 code units) as an explicit comparator. Local on purpose: this check loads no graph code. */
+const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 const SLICE_JOB = /^unit-and-integration slice \d+\/\d+$/;
 // The log is colourised: ESC [ ... m. Built from the character code so no control character sits in a regex literal.
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
@@ -36,7 +39,7 @@ export function parseFailingTestFiles(log) {
     const match = FAIL_LINE.exec(line);
     if (match) files.add(match[1].replace(/\\/g, "/").replace(/^\.\//, ""));
   }
-  return [...files].sort();
+  return [...files].sort(compareCodeUnits);
 }
 
 /**
@@ -73,7 +76,7 @@ export async function collectFailures({ repo, runId, attempt, getJson, getText }
     if (files.length === 0) unattributed.push(`${job.name} (${job.conclusion})`);
     for (const file of files) failing.add(file);
   }
-  return { sliceCount: slices.length, failedSlices: failedSlices.length, failing: [...failing].sort(), unattributed };
+  return { sliceCount: slices.length, failedSlices: failedSlices.length, failing: [...failing].sort(compareCodeUnits), unattributed };
 }
 
 /** @param {string} requestPath @param {Record<string, string | undefined>} env */

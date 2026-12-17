@@ -65,13 +65,21 @@ describe("collectFailures", () => {
     expect(result.unattributed).toEqual(["unit-and-integration slice 1/12 (cancelled)", "unit-and-integration slice 2/12 (failure)"]);
   });
 
+  // Sonar S2871: the explicit comparator keeps the default (code-unit) order: digits, upper case, `_`, then lower case.
+  test("the failing files come back in code-unit order, whatever the log order", async () => {
+    const log = [" FAIL  convex/b.test.ts > t", " FAIL  convex/_x.test.ts > t", " FAIL  convex/B.test.ts > t", " FAIL  convex/Z.test.ts > t", " FAIL  convex/a.test.ts > t", " FAIL  convex/9.test.ts > t"].join("\n");
+    const expected = ["convex/9.test.ts", "convex/B.test.ts", "convex/Z.test.ts", "convex/_x.test.ts", "convex/a.test.ts", "convex/b.test.ts"];
+    expect(parseFailingTestFiles(log)).toEqual(expected);
+    const result = await collectFailures({ repo: "o/r", runId: "1", attempt: "1", ...api([slice(1, "failure"), slice(2, "failure")], { 1: log, 2: " FAIL  convex/A.test.ts > t\n FAIL  convex/c.test.ts > t" }) });
+    expect(result.failing).toEqual(["convex/9.test.ts", "convex/A.test.ts", "convex/B.test.ts", "convex/Z.test.ts", "convex/_x.test.ts", "convex/a.test.ts", "convex/b.test.ts", "convex/c.test.ts"]);
+  });
   test("follows pagination", async () => {
     const jobs: Job[] = Array.from({ length: 130 }, (_, i) => ({ id: i + 1, name: i < 100 ? `other ${i}` : `unit-and-integration slice ${i - 99}/12`, conclusion: "failure" }));
     const logs = Object.fromEntries(jobs.map((j) => [j.id, ` FAIL  convex/job${j.id}.test.ts > t`]));
     const result = await collectFailures({ repo: "o/r", runId: "1", attempt: "1", ...api(jobs, logs) });
     const slices = jobs.filter((j) => j.name.startsWith("unit-and-integration slice"));
     expect(result.sliceCount).toBe(slices.length);
-    expect(result.failing).toEqual(slices.map((j) => `convex/job${j.id}.test.ts`).sort());
+    expect(result.failing).toEqual(slices.map((j) => `convex/job${j.id}.test.ts`).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
   });
 });
 
