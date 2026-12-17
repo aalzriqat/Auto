@@ -52,7 +52,8 @@ const isPlainObject = (value) => value !== null && typeof value === "object" && 
 // A hit count is a safe integer (a sum past 2^53 rounds differently by grouping). It is NOT required to be non-negative: real v8 blobs contain
 // negative branch counts (v8-to-istanbul range subtraction), and the merge must carry them as vitest does.
 const isCount = (value) => Number.isSafeInteger(value);
-const sameKeys = (a, b) => JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort());
+const compareKeys = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sameKeys = (a, b) => JSON.stringify(Object.keys(a).sort(compareKeys)) === JSON.stringify(Object.keys(b).sort(compareKeys));
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
 /**
@@ -176,7 +177,6 @@ export function readBlobCoverage(text, { file }) {
   return { coverage, testFiles: testFilePaths.length, testFilePaths };
 }
 
-const compareKeys = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const sliceMapPath = (dir, mode, slice) => path.join(dir, mode, `slice-${slice}.json`);
 
@@ -233,11 +233,11 @@ export const unitStreamHash = (stream, testFilePaths) => sha256(JSON.stringify({
 export function writeSliceMap({ mode, slice, sliceCount, blobDir, expectedBlobs, mapDir, run }) {
   let present = [];
   try {
-    present = readdirSync(blobDir).sort();
+    present = readdirSync(blobDir).sort(compareKeys);
   } catch {
     present = [];
   }
-  const expected = [...expectedBlobs].sort();
+  const expected = [...expectedBlobs].sort(compareKeys);
   if (JSON.stringify(present) !== JSON.stringify(expected)) {
     throw new Error(
       `Slice ${slice}/${sliceCount} (${mode}) blob set differs from the plan. Expected: ${expected.join(", ") || "none"}. ` +
@@ -290,7 +290,7 @@ function treeEntries(directory) {
     }
   };
   walk(directory, "");
-  return entries.sort();
+  return entries.sort(compareKeys);
 }
 
 /**
@@ -311,7 +311,7 @@ export function assertDownloadTree(mapDir, sliceCount) {
     const base = `coverage-maps-${slice}`;
     expected.push(`${base}/`, `${base}/unit/`, `${base}/unit/slice-${slice}.json`, `${base}/sonar/`, `${base}/sonar/slice-${slice}.json`);
   }
-  expected.sort();
+  expected.sort(compareKeys);
   const missing = expected.filter((entry) => !present.includes(entry));
   const unexpected = present.filter((entry) => !expected.includes(entry));
   if (missing.length > 0 || unexpected.length > 0) {
@@ -501,7 +501,7 @@ export function mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice, r
   const validatedShapes = new Set();
   let unitCount = 0;
   for (let slice = 1; slice <= sliceCount; slice += 1) {
-    const expectedUnits = [...(unitsBySlice.get(slice) ?? [])].sort();
+    const expectedUnits = [...(unitsBySlice.get(slice) ?? [])].sort(compareKeys);
     const data = readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validatedShapes, run });
     for (const unit of expectedUnits) {
       if (seenUnits.has(unit)) throw new Error(`Work unit ${unit} is owned by more than one slice; its blobs would overwrite each other.`);
