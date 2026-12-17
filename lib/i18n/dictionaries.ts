@@ -40,6 +40,10 @@ export type Locale = "en" | "ar";
 
 const en = {
   ...commonEn,
+  NavWorkspaces: "Workspaces",
+  NavFindPage: "Find a page",
+  NavMatches: "Matching pages",
+  NavShortcuts: "Quick access",
   ...dashboardEn,
   ...vehiclesEn,
   ...customersEn,
@@ -100,6 +104,10 @@ const en = {
  */
 const ar: Record<keyof typeof en, string> = {
   ...commonAr,
+  NavWorkspaces: "مساحات العمل",
+  NavFindPage: "ابحث عن صفحة",
+  NavMatches: "الصفحات المطابقة",
+  NavShortcuts: "وصول سريع",
   ...dashboardAr,
   ...vehiclesAr,
   ...customersAr,

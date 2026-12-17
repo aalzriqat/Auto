@@ -99,6 +99,8 @@ test("Arabic shows the Arabic reason and the Arabic currency symbol with Western
   expect(screen.getByText(dictionaries.ar.HeldCommissionsTitle)).toBeTruthy();
   expect(screen.getByText(dictionaries.ar.HeldCommissionReason_INVOICE_UNSETTLED)).toBeTruthy();
   expect(screen.getByText("125.500 د.أ")).toBeTruthy();
+  // A numeric date forced onto an LTR line can join the day and year in Chromium.
+  expect(screen.getByText(/^[0-9]+\s+\p{Script=Arabic}.*\s+[0-9]{4}$/u).dir).toBe("rtl");
 });
 
 test("a failed read shows the localized load failure instead of the server's message", () => {
