@@ -131,7 +131,7 @@ describe("shadow computes the affected set and still returns full", () => {
 // and with the switch on it must degrade to "no report", never to a failed plan.
 describe("shadow code can never change a required plan", () => {
   const SCRIPTS = path.resolve(__dirname, "..");
-  const copyOf = (broken: boolean | "spin" | "await" | { child: string }) => {
+  const copyOf = (broken: boolean | "spin" | "await" | { child: string } | { throwIn: string }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "selector-copy-"));
     roots.push(dir);
     fs.mkdirSync(path.join(dir, "scripts", "ci"), { recursive: true });
@@ -140,7 +140,8 @@ describe("shadow code can never change a required plan", () => {
       fs.copyFileSync(path.join(SCRIPTS, "ci", name), path.join(dir, "scripts", "ci", name));
     }
     const graphFile = path.join(dir, "scripts", "ci", "affectedGraph.mjs");
-    if (typeof broken === "object") fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedShadowChild.mjs"), broken.child);
+    if (typeof broken === "object" && "throwIn" in broken) fs.appendFileSync(path.join(dir, "scripts", "ci", broken.throwIn), "\nthrow new Error(\"load-time failure\");\n");
+    else if (typeof broken === "object") fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedShadowChild.mjs"), broken.child);
     else if (broken === "spin") fs.appendFileSync(graphFile, "\nwhile (true) {}\n");
     else if (broken === "await") fs.appendFileSync(graphFile, "\nawait new Promise(() => {});\n");
     else if (broken) fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedGraph.mjs"), "export const broken = ;\n");
@@ -166,6 +167,18 @@ describe("shadow code can never change a required plan", () => {
     expect(broken.output).toBe(healthy.output);
     expect(broken.stdout).toBe(healthy.stdout);
     expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
+  });
+
+  // EVERY module this PR added is shadow code: a load-time error in any of them must change nothing for the planner.
+  test.each(["affectedGraph.mjs", "affectedSelection.mjs", "affectedPlan.mjs", "affectedShadowChild.mjs", "affectedReportSchema.mjs"])("a top-level throw in %s changes nothing, with the switch unset, off or shadow", (file) => {
+    const cwd = mergeRepo(CHANGE);
+    const off = runCli(copyOf(false), cwd, undefined);
+    for (const variable of [undefined, "off", "shadow"]) {
+      const broken = runCli(copyOf({ throwIn: file }), cwd, variable);
+      expect(JSON.parse(broken.plan)).not.toHaveProperty("affected");
+      expect(broken.plan).toBe(off.plan);
+      expect(broken.output).toBe(variable === "shadow" ? off.output.replace("affected_switch=off", "affected_switch=shadow") : off.output);
+    }
   });
 
   test("with the switch on, a broken shadow module yields no report and the same required plan", () => {

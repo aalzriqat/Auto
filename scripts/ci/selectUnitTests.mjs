@@ -13,7 +13,6 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
-import { parseChildAnswer } from "./affectedReportSchema.mjs";
 import { AFFECTED_SWITCH_VARIABLE, classifyChange, parseAffectedSwitch, parseRawDiff } from "./unitTestSelection.mjs";
 
 /** @typedef {import("./unitTestSelection.mjs").Decision} Decision */
@@ -95,9 +94,9 @@ export function childEnvironment(env) {
  * Runs the shadow computation in a CHILD PROCESS and returns its report, or throws. A timer in this process cannot
  * interrupt synchronous work (a regex, a loop); a killed child can. Nothing of the shadow code is imported here.
  * @param {object} input JSON-serialisable input of computeAffectedReport
- * @returns {{ report: NonNullable<Decision["affected"]>, summary: string }}
+ * @returns {Promise<{ report: NonNullable<Decision["affected"]>, summary: string }>}
  */
-function runShadowChild(input) {
+async function runShadowChild(input) {
   const result = spawnSync(process.execPath, [path.join(import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)), "affectedShadowChild.mjs")], {
     input: JSON.stringify(input),
     encoding: "utf8",
@@ -111,7 +110,9 @@ function runShadowChild(input) {
   if (result.error) throw new Error(`shadow child failed: ${result.error.message}`);
   if (result.signal) throw new Error(`shadow child ended by ${result.signal}`);
   if (result.status !== 0) throw new Error(`shadow child exited ${result.status}`);
-  // Strict allow-list: a fresh object from known fields only; anything else is "no report".
+  // Strict allow-list: a fresh object from known fields only; anything else is "no report". Loaded only here, so a
+  // load-time error in the schema module can never touch a run with the switch off.
+  const { parseChildAnswer } = await import("./affectedReportSchema.mjs");
   return parseChildAnswer(JSON.parse(result.stdout));
 }
 
@@ -130,7 +131,7 @@ async function withAffected(decision, affectedInput, context) {
   // The required plan and outputs are written BEFORE any shadow work, so nothing the child does can stand between them.
   affectedInput.beforeShadow?.(decision);
   try {
-    const { report, summary } = runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
+    const { report, summary } = await runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
     SUMMARIES.set(report, summary);
     return { ...decision, affected: report };
   } catch (error) {
@@ -222,13 +223,12 @@ export async function main(args, env, cwd) {
     const reason = String(required.reason).replace(/[\r\n]+/g, " ").slice(0, 300);
     console.log(`unit test selection: mode=${required.mode} (${reason})`);
     // The required outputs first: nothing optional may stand between a plan and its outputs.
-    if (env.GITHUB_OUTPUT) {
-      appendFileSync(
-        env.GITHUB_OUTPUT,
-        `mode=${required.mode}\nreason=${reason}\nbase_run_id=${required.baseRunId ?? ""}\nbase_sha=${required.baseSha ?? ""}\naffected_switch=${affectedSwitch}\n`,
-      );
-    }
+    // One string, appended once, with the latch set first: a partial failure can never be followed by a second block.
     outputsWritten = true;
+    if (env.GITHUB_OUTPUT) {
+      const block = `mode=${required.mode}\nreason=${reason}\nbase_run_id=${required.baseRunId ?? ""}\nbase_sha=${required.baseSha ?? ""}\naffected_switch=${affectedSwitch}\n`;
+      appendFileSync(env.GITHUB_OUTPUT, block);
+    }
   };
   /** @type {Decision} */
   let decision;
