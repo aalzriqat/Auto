@@ -83,31 +83,46 @@ describe("parallel coverage workflow (SCRUM-359)", () => {
     expect(merge.env?.VITEST_COVERAGE_CONCURRENCY).toBeUndefined();
   });
 
-  test("slices and aggregator use separate unit and Sonar blob directories and the same modes", () => {
+  test("slices keep separate unit and Sonar blob directories; the aggregator merges both modes from the slice maps", () => {
     const run = step(slices, "Run unit + integration tests with coverage").run ?? "";
     const merge = step(aggregator, "Merge coverage from every slice");
-    for (const script of [run, merge.run ?? ""]) {
-      expect(script).toContain(
-        "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit",
-      );
-      expect(script).toContain(
-        "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar",
-      );
-    }
+    expect(run).toContain(
+      "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit",
+    );
+    expect(run).toContain(
+      "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar",
+    );
+    // SCRUM-1149: the aggregator reads no blob directory at all.
+    expect(merge.run).toContain("node scripts/runVitestCoverageShards.mjs unit");
+    expect(merge.run).toContain("node scripts/runVitestCoverageShards.mjs sonar");
+    expect(merge.run).not.toContain("AUTOFLOW_COVERAGE_BLOB_DIR");
+    expect(merge.run).toContain("set -euo pipefail");
     expect(merge.env?.AUTOFLOW_COVERAGE_PHASE).toBe("merge");
     // Sonar merges last, so `coverage/` holds the Sonar LCOV exactly as before.
-    expect((merge.run ?? "").indexOf("unit")).toBeLessThan((merge.run ?? "").indexOf("sonar"));
+    expect((merge.run ?? "").indexOf("runVitestCoverageShards.mjs unit")).toBeLessThan(
+      (merge.run ?? "").indexOf("runVitestCoverageShards.mjs sonar"),
+    );
   });
 
-  test("every slice's blobs are uploaded and all of them are downloaded", () => {
-    const upload = step(slices, "Upload coverage blobs");
-    expect(upload.with?.name).toBe("coverage-blobs-${{ matrix.slice }}");
-    expect(upload.with?.path).toBe("coverage-blobs/");
+  test("every slice's merged map is uploaded, all of them are downloaded, and the merge plans the same slice count", () => {
+    const matrixLength = slices.strategy?.matrix?.slice?.length ?? 0;
+    const sliceEnv = step(slices, "Run unit + integration tests with coverage").env;
+    const merge = step(aggregator, "Merge coverage from every slice");
+    const upload = step(slices, "Upload coverage maps");
+    expect(upload.with?.name).toBe("coverage-maps-${{ matrix.slice }}");
+    expect(upload.with?.path).toBe("coverage-maps/");
     expect(upload.with?.["if-no-files-found"]).toBe("error");
-    const download = step(aggregator, "Download coverage blobs");
-    expect(download.with?.pattern).toBe("coverage-blobs-*");
-    expect(download.with?.path).toBe("coverage-blobs");
+    expect(upload.if).toBe("env.PLAN_MODE != 'docs-only'");
+    const download = step(aggregator, "Download coverage maps");
+    expect(download.with?.pattern).toBe("coverage-maps-*");
+    expect(download.with?.path).toBe("coverage-maps");
     expect(download.with?.["merge-multiple"]).toBe(true);
+    expect(download.if).toBe("env.PLAN_MODE != 'docs-only'");
+    // Both sides name the same directory; the raw blobs are never uploaded.
+    expect(sliceEnv?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");
+    expect(merge.env?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");
+    expect(merge.env?.AUTOFLOW_COVERAGE_SLICE_COUNT).toBe(String(matrixLength));
+    expect(JSON.stringify(slices.steps.map((s) => s.with?.path))).not.toContain("coverage-blobs");
   });
 
   test("the Sonar hand-off artifact keeps its name and is only produced after all slices passed", () => {
@@ -175,7 +190,7 @@ describe("shorter PR checks (SCRUM-1025)", () => {
     }
     const run = step(slices, "Run unit + integration tests with coverage");
     expect(run.if).toBe(docsOnlyGuard);
-    expect(step(slices, "Upload coverage blobs").if).toBe(docsOnlyGuard);
+    expect(step(slices, "Upload coverage maps").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Merge coverage from every slice").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Mobile coverage for Sonar").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Shared coverage for Sonar").if).toBe(docsOnlyGuard);

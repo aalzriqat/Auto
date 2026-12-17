@@ -81,8 +81,14 @@ jobs:
   # run across parallel slices; every unit is owned by exactly one slice and
   # batch contents come from the full census, so nothing is added or dropped.
   # The required check `unit-and-integration` is the aggregator below. It
-  # merges the blobs with the unchanged merge commands and fails closed on a
-  # failed, cancelled, skipped or missing slice.
+  # merges the slices' coverage maps and fails closed on a failed, cancelled,
+  # skipped or missing slice, and on a missing, extra or corrupt slice map.
+  #
+  # SCRUM-1149: each slice merges its own blobs into ONE istanbul map before it
+  # uploads (scripts/ci/coverageMaps.mjs), so the aggregator no longer parses
+  # 2.3 GB of blobs through a second Vitest run (283 s on the baseline run). The
+  # merge is the same istanbul-lib-coverage `merge` Vitest runs; the equivalence
+  # on a real run is in docs/adr/2026-12-17-scrum1149-lcov-aggregate.md.
   #
   # SCRUM-1149: 24 slices, up from 12 (SCRUM-1025: 8 before that). The organization
   # is on the GitHub Team plan, which allows 60 concurrent jobs (Actions limits page:
@@ -171,6 +177,8 @@ jobs:
         NODE_ENV: test
         AUTOFLOW_COVERAGE_PHASE: run
         AUTOFLOW_COVERAGE_SLICE: ${{ matrix.slice }}/24
+        # SCRUM-1149: the blobs stay on this runner; the merged map is uploaded.
+        AUTOFLOW_COVERAGE_MAP_DIR: coverage-maps
         AUTOFLOW_COVERAGE_REPORTS_DIR: coverage-slice
         AUTOFLOW_COVERAGE_TIMINGS: coverage-timings/slice-${{ matrix.slice }}.jsonl
         # SCRUM-752: two batch processes at a time on the 4-core runner. Each
@@ -184,17 +192,17 @@ jobs:
         # assertions, tracked files and coverage thresholds remain unchanged.
         NODE_OPTIONS: --max-old-space-size=5632
 
-    - name: Upload coverage blobs
+    - name: Upload coverage maps
       if: env.PLAN_MODE != 'docs-only'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
-        name: coverage-blobs-${{ matrix.slice }}
-        path: coverage-blobs/
+        name: coverage-maps-${{ matrix.slice }}
+        path: coverage-maps/
         if-no-files-found: error
         retention-days: 1
 
     # Diagnostics only: nothing downstream reads these, so a missing file is a
-    # warning and the gate stays the blob set above.
+    # warning and the gate stays the slice-map set above.
     - name: Upload coverage timings
       if: always() && env.PLAN_MODE != 'docs-only'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -267,26 +275,30 @@ jobs:
       with:
         node-version: '22.21.1'
 
-    - name: Download coverage blobs
+    - name: Download coverage maps
       if: env.PLAN_MODE != 'docs-only'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
-        pattern: coverage-blobs-*
-        path: coverage-blobs
+        pattern: coverage-maps-*
+        path: coverage-maps
         merge-multiple: true
 
-    # Each merge first refuses an incomplete or polluted blob set, then runs
-    # the same merge as before: unit with the repository thresholds, then
-    # Sonar with its zero-threshold scope, which leaves `coverage/` as it was.
+    # Each merge first refuses an incomplete, extra or mismatched slice-map set,
+    # then merges the maps: unit with the repository thresholds, then Sonar with
+    # its zero-threshold scope, which leaves `coverage/` as it was.
     - name: Merge coverage from every slice
       if: env.PLAN_MODE != 'docs-only'
       run: |
         set -euo pipefail
-        AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit
-        AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar
+        node scripts/runVitestCoverageShards.mjs unit
+        node scripts/runVitestCoverageShards.mjs sonar
       env:
         NODE_ENV: test
         AUTOFLOW_COVERAGE_PHASE: merge
+        AUTOFLOW_COVERAGE_MAP_DIR: coverage-maps
+        # The plan is recomputed here; the count must be the matrix's (pinned by
+        # scripts/parallelCoverageWorkflow.test.ts).
+        AUTOFLOW_COVERAGE_SLICE_COUNT: "24"
         # SCRUM-1025: both merges (unit, then Sonar) write only these reporters.
         # lcov.info is read by the trusted Sonar workflows; coverage-summary.json
         # is read by the "Coverage summary" step below and by nothing in the
