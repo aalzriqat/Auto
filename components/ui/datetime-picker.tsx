@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { format } from "date-fns";
+import { ar, enGB } from "date-fns/locale";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "./select";
 import { Calendar as CalendarIcon, Clock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -12,7 +20,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Input } from "@/components/ui/input";
 
 interface DateTimePickerProps {
   value?: Date;
@@ -20,101 +27,131 @@ interface DateTimePickerProps {
   className?: string;
 }
 
-export function DateTimePicker({ value, onChange, className }: DateTimePickerProps) {
-  const [date, setDate] = React.useState<Date | undefined>(value);
-  const [time, setTime] = React.useState<string>(
-    value ? format(value, "HH:mm") : "09:00"
-  );
-  
-  // Keep internal state in sync with external value
-  React.useEffect(() => {
-    if (value) {
-      setDate(value);
-      setTime(format(value, "HH:mm"));
-    }
-  }, [value]);
-
-  const handleDateSelect = (selectedDate: Date | undefined) => {
-    if (selectedDate) {
-      // Apply existing time to the newly selected date
-      const [hours, minutes] = time.split(":").map((part) => Number(part));
-      selectedDate.setHours(hours || 0);
-      selectedDate.setMinutes(minutes || 0);
-      selectedDate.setSeconds(0);
-      selectedDate.setMilliseconds(0);
-      
-      setDate(selectedDate);
-      if (onChange) onChange(selectedDate);
-    } else {
-      setDate(undefined);
-    }
-  };
-
-  const handleTimeChange = (newTime: string) => {
-    setTime(newTime);
-    
-    if (date) {
-      const [hours, minutes] = newTime.split(":").map((part) => Number(part));
-      const newDate = new Date(date);
-      newDate.setHours(hours || 0);
-      newDate.setMinutes(minutes || 0);
-      newDate.setSeconds(0);
-      newDate.setMilliseconds(0);
-      
-      setDate(newDate);
-      if (onChange) onChange(newDate);
-    }
-  };
-
+export function DateTimePicker({
+  value,
+  onChange,
+  className,
+}: DateTimePickerProps) {
+  const { t, locale } = useLanguage();
+  const rtl = locale === "ar";
+  const dir = rtl ? "rtl" : "ltr";
+  const [open, setOpen] = React.useState(false);
+  const [local, setLocal] = React.useState<Date>();
+  const selected = value ?? local;
+  const date =
+    selected && Number.isFinite(selected.getTime()) ? selected : undefined;
+  const display = date?.toLocaleDateString(rtl ? "ar-JO" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    numberingSystem: "latn",
+  });
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hour = date?.getHours() ?? 9;
+  const minute = date?.getMinutes() ?? 0;
+  function apply(day: Date, h: number, m: number) {
+    const next = new Date(day);
+    next.setHours(h, m, 0, 0);
+    setLocal(next);
+    onChange?.(next);
+  }
+  function timeField(hours: boolean) {
+    return (
+      <Select
+        dir={dir}
+        value={pad(hours ? hour : minute)}
+        onValueChange={(v) =>
+          apply(date ?? new Date(), hours ? +v : hour, hours ? minute : +v)
+        }
+      >
+        <SelectTrigger
+          className="w-16"
+          aria-label={t(hours ? "PickerHour" : "PickerMinute")}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" className="max-h-52 min-w-16">
+          {Array.from({ length: hours ? 24 : 60 }, (_, i) => (
+            <SelectItem key={i} value={pad(i)}>
+              {pad(i)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
   return (
-    <Popover modal={true}>
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          variant={"outline"}
-          className={cn(
-            "w-full justify-start text-left font-normal",
-            !date && "text-muted-foreground",
-            className
-          )}
+          type="button"
+          variant="outline"
+          className={cn("w-full justify-start font-normal", className)}
         >
-          <CalendarIcon className="me-2 h-4 w-4" />
-          {date ? format(date, "PPP p") : <span>Pick a date and time</span>}
+          <CalendarIcon />
+          <span className="sr-only">{t("DueDateTime")}</span>
+          {date ? (
+            <>
+              {display} ·{" "}
+              <bdi dir="ltr">
+                {pad(hour)}:{pad(minute)}
+              </bdi>
+            </>
+          ) : (
+            t("DueDateTime")
+          )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent
+        dir={dir}
+        aria-label={t("DueDateTime")}
+        className="w-auto max-h-[var(--radix-popover-content-available-height)] overflow-auto p-0"
+        align="center"
+      >
         <Calendar
           mode="single"
+          required
+          dir={dir}
+          locale={rtl ? ar : enGB}
+          defaultMonth={date}
           selected={date}
-          onSelect={handleDateSelect}
           initialFocus
+          labels={{
+            labelPrevious: () => t("PickerPrev"),
+            labelNext: () => t("PickerNext"),
+          }}
+          classNames={
+            rtl
+              ? {
+                  nav_button_previous: "absolute right-1",
+                  nav_button_next: "absolute left-1",
+                }
+              : {}
+          }
+          formatters={{
+            formatWeekdayName: (day) =>
+              day.toLocaleDateString(rtl ? "ar-JO" : "en-GB", {
+                weekday: rtl ? "narrow" : "short",
+              }),
+            formatCaption: (month) =>
+              month.toLocaleDateString(rtl ? "ar-JO" : "en-GB", {
+                month: "long",
+                year: "numeric",
+                numberingSystem: "latn",
+              }),
+          }}
+          onSelect={(day) => {
+            if (day) apply(day, hour, minute);
+          }}
         />
-        <div className="p-3 border-t border-border flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Clock className="h-4 w-4" />
-            <span>Time</span>
+        <div className="flex items-center justify-between gap-2 border-t p-2">
+          <Clock className="size-4 text-muted-foreground" />
+          <div className="flex items-center gap-1" dir="ltr">
+            {timeField(true)}:{timeField(false)}
           </div>
-          <div className="flex items-center gap-1">
-            <select
-              value={time.split(":")[0]}
-              onChange={(e) => handleTimeChange(e.target.value + ":" + time.split(":")[1])}
-              className="flex h-9 w-[60px] items-center justify-center rounded-md border border-input bg-transparent px-2 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              {Array.from({ length: 24 }).map((_, i) => {
-                const val = i.toString().padStart(2, "0");
-                return <option key={val} value={val}>{val}</option>;
-              })}
-            </select>
-            <span className="text-muted-foreground font-medium">:</span>
-            <select
-              value={time.split(":")[1]}
-              onChange={(e) => handleTimeChange(time.split(":")[0] + ":" + e.target.value)}
-              className="flex h-9 w-[60px] items-center justify-center rounded-md border border-input bg-transparent px-2 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              {["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"].map((val) => (
-                <option key={val} value={val}>{val}</option>
-              ))}
-            </select>
-          </div>
+          <Button type="button" size="sm" onClick={() => setOpen(false)}>
+            {t("PickerDone")}
+          </Button>
         </div>
       </PopoverContent>
     </Popover>

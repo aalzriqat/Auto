@@ -164,8 +164,32 @@ describe("rebuildCoverageWorkload", () => {
   const readFixture = (run: string) =>
     JSON.parse(readFileSync(path.join(process.cwd(), "scripts", "fixtures", `coverageTimingsRun${run}.json`), "utf8")) as Fixture;
   const readWorkload = () => JSON.parse(readFileSync(path.join(process.cwd(), "scripts", "coverageWorkload.json"), "utf8")) as Workload;
+  // SCRUM-1149: a suite split into parts after the runs were measured. The run fixtures name the
+  // whole file, so for them it is priced as the sum of its parts: the same work, the same total,
+  // and no tolerance changes. Fixtures measured after the split name the parts and need no entry.
+  const SPLIT_INTO: Record<string, string[]> = {
+    "scripts/contractSkew/census.test.ts": [
+      "scripts/contractSkew/census.fixtures.test.ts",
+      "scripts/contractSkew/census.realTree.test.ts",
+      "scripts/contractSkew/census.wholeTree.test.ts",
+    ],
+    "scripts/contractSkew/clientPaths.test.ts": [
+      "scripts/contractSkew/clientPaths.declarations.test.ts",
+      "scripts/contractSkew/clientPaths.extractor.test.ts",
+      "scripts/contractSkew/clientPaths.nativeOpening.test.ts",
+      "scripts/contractSkew/clientPaths.nativeProvenance.test.ts",
+      "scripts/contractSkew/clientPaths.primitiveProof.test.ts",
+      "scripts/contractSkew/clientPaths.requestMap.test.ts",
+      "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
+      "scripts/contractSkew/clientPaths.unionBudget.test.ts",
+    ],
+  };
+  const pricedSeconds = (workload: Workload, file: string): number =>
+    SPLIT_INTO[file]
+      ? SPLIT_INTO[file].reduce((sum, part) => sum + pricedSeconds(workload, part), 0)
+      : workload.files[file] ?? workload.defaultFileSeconds;
   const modelSeconds = (workload: Workload, mode: "unit" | "sonar", files: string[]) =>
-    workload.processSeconds[mode] + files.reduce((sum, file) => sum + (workload.files[file] ?? workload.defaultFileSeconds), 0);
+    workload.processSeconds[mode] + files.reduce((sum, file) => sum + pricedSeconds(workload, file), 0);
   const middle = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
     const mid = sorted.length >> 1;
@@ -247,7 +271,7 @@ describe("rebuildCoverageWorkload", () => {
     const heavy = [...alone].map(([file, seconds]) => ({ file, seconds: middle(seconds) })).filter(({ seconds }) => seconds >= workload.isolateAtSeconds);
     expect(heavy.length).toBeGreaterThanOrEqual(8);
     for (const { file, seconds } of heavy) {
-      const priced = workload.files[file] ?? workload.defaultFileSeconds;
+      const priced = pricedSeconds(workload, file);
       expect(Math.abs(priced - seconds), `${file}: priced ${priced} s, measured ${Math.round(seconds)} s`).toBeLessThanOrEqual(seconds / 2);
     }
   });

@@ -247,8 +247,8 @@ describe("the catalog", () => {
     expect(new Set(catalog.map((item) => item.name)).size).toBe(catalog.length);
   });
 
-  test("only Settings collapses", () => {
-    expect(NAV_GROUPS.filter((group) => group.collapsible).map((group) => group.id)).toEqual(["settings"]);
+  test("each workspace has a label and overview is direct", () => {
+    expect(NAV_GROUPS.filter(group => !group.captionKey).map(group => group.id)).toEqual(["overview"]);
   });
 
   test("only Notifications is in the header and only Billing in the footer", () => {

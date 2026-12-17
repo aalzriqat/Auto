@@ -169,10 +169,6 @@
       "reason": "The 249 ISO 3166-1 alpha-2 codes are a fixed external standard, not a collection this repository grows."
     },
     {
-      "path": "scripts/contractSkew/clientPaths.test.ts",
-      "reason": "The 128-arm budget is a deliberate fixed limit under test, not a count of a growing set."
-    },
-    {
       "path": "scripts/contractSkew/convexInventory.test.ts",
       "reason": "The 54 keys verified on Convex SDK 1.48.0 are pinned to that exact version and must be reviewed on SDK upgrades."
     },
