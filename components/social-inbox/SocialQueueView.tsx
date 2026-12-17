@@ -17,6 +17,7 @@ import { InboxLoading, useInboxTime } from "@/components/messages/InboxShared";
 import { leadSource } from "@/components/leads/leadDisplay";
 import { SocialConversationDialog } from "@/components/leads/SocialConversationDialog";
 import { SocialFilters } from "./SocialFilters";
+import { SocialResyncMenu } from "./SocialResyncMenu";
 import {
   useSocialQueue,
   type SocialQueue,
@@ -187,7 +188,10 @@ export function SocialQueueView() {
   const more = q.status !== "Exhausted";
   return (
     <div className="social-queue @container mx-auto max-w-[1400px] space-y-3 pb-6 sm:space-y-4">
-      <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold sm:text-2xl">{t("SocialInbox")}</h1>
+        <SocialResyncMenu q={q} />
+      </header>
       <OverviewPanel
         featured
         className="grid grid-cols-3 gap-1 p-2 max-sm:[&_button>span:first-child]:hidden max-sm:[&_button]:justify-center max-sm:[&_button]:text-center"

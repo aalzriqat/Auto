@@ -8,6 +8,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
 import { Id } from "@/convex/_generated/dataModel";
 import type { ConversationKey } from "@/components/leads/SocialConversationDialog";
+import { useSocialResync } from "./useSocialResync";
 export type ConversationRow = {
   customerId: Id<"customers">;
   leadId: Id<"leads"> | null;
@@ -41,6 +42,7 @@ export function useSocialQueue() {
   const canCreateLead = hasPermission(PERMISSIONS.CREATE_LEADS);
   const [linkVehicle, setLinkVehicle] = useState(false);
   const isManager = hasPermission(PERMISSIONS.APPROVE_REQUESTS);
+  const resync = useSocialResync(isManager ? activeOrgId ?? undefined : undefined, t);
 
   // Filters
   const [filterPlatform, setFilterPlatform] = useState<
@@ -121,6 +123,7 @@ export function useSocialQueue() {
     activeOrgId,
     stats,
     isManager,
+    resync,
     search,
     setSearch,
     oldest,

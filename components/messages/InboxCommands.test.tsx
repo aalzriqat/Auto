@@ -69,9 +69,8 @@ vi.mock("@/hooks/use-permissions", () => ({
       (key === "approve:requests" && mock.manager),
   }),
 }));
-vi.mock("@/components/ui/sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
-}));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
+vi.mock("@/components/ui/sonner", () => ({ toast: toasts }));
 const orgId = "org" as Id<"organizations">;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -91,24 +90,63 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it.each([true, false])(
-  "renders the inbox without resync controls or calls with manager=%s",
-  (manager) => {
-    mock.manager = manager;
+const resyncCalls = () =>
+  mock.write.mock.calls.filter(([name]) =>
+    String(name).startsWith("socialInboxBackfill:"),
+  );
+const openResync = () => {
+  fireEvent.keyDown(screen.getByTestId("social-resync-menu"), { key: "Enter" });
+};
+it("shows a manager the resync menu and runs each repair with the exact args", async () => {
+  mock.write.mockImplementation(async (name: string) =>
+    name === "socialInboxBackfill:resyncContactNames"
+      ? { resolved: 2, surnamesRepaired: 1, attemptedButUnresolved: 0, remaining: 0 }
+      : { igVehicles: 2, fbVehicles: 1, igHints: 1, fbHints: 0 },
+  );
+  render(<SocialQueueView />);
+  expect(screen.getByRole("heading", { name: "SocialInbox" })).toBeTruthy();
+  expect(resyncCalls()).toEqual([]);
+
+  openResync();
+  fireEvent.click(await screen.findByTestId("social-resync-names"));
+  await waitFor(() =>
+    expect(toasts.success).toHaveBeenCalledWith("ResyncNamesSuccess"),
+  );
+  expect(resyncCalls()).toEqual([["socialInboxBackfill:resyncContactNames", { orgId }]]);
+
+  openResync();
+  fireEvent.click(await screen.findByTestId("social-resync-vehicles"));
+  await waitFor(() =>
+    expect(toasts.success).toHaveBeenCalledWith(
+      "ResyncSuccess 3 ResyncLinkedVehicles, 1 ResyncSuggestionsFound.",
+    ),
+  );
+  expect(resyncCalls()).toEqual([
+    ["socialInboxBackfill:resyncContactNames", { orgId }],
+    ["socialInboxBackfill:resyncEvents", { orgId }],
+  ]);
+});
+it("reports a failed repair without raw error text", async () => {
+  mock.write.mockRejectedValue(new Error("backend refused"));
+  const original = console.error;
+  console.error = () => undefined;
+  try {
     render(<SocialQueueView />);
-    expect(screen.getByRole("heading", { name: "SocialInbox" })).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /resync|ChatManager/i }),
-    ).toBeNull();
-    expect(
-      mock.write.mock.calls.filter(
-        ([name]) =>
-          name === "socialInboxBackfill:resyncContactNames" ||
-          name === "socialInboxBackfill:resyncEvents",
-      ),
-    ).toEqual([]);
-  },
-);
+    openResync();
+    fireEvent.click(await screen.findByTestId("social-resync-names"));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith("ResyncFailed"));
+  } finally {
+    console.error = original;
+  }
+});
+it("offers a role without approve:requests no resync control and makes no call", () => {
+  mock.manager = false;
+  render(<SocialQueueView />);
+  expect(screen.getByRole("heading", { name: "SocialInbox" })).toBeTruthy();
+  expect(screen.queryByTestId("social-resync-menu")).toBeNull();
+  expect(screen.queryByRole("button", { name: /resync/i })).toBeNull();
+  expect(resyncCalls()).toEqual([]);
+});
 it.each([true, false])(
   "scopes a customer reply and restricts the vehicle selector with manager=%s",
   async (manager) => {
