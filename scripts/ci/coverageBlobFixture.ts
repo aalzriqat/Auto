@@ -41,16 +41,27 @@ export const fixtureCoverage = () => ({
   "/fixture/a.ts": { path: "/fixture/a.ts", statementMap: { "0": loc }, fnMap: {}, branchMap: {}, s: { "0": 1 }, f: {}, b: {} },
 });
 
+export type Json = Record<string, unknown>;
+
+/** One test file as the blob reporter records it: a suite with one passed test, both pointing back at the file (a cyclic graph). */
+export function testFile(filepath = "/fixture/fixture.test.ts"): Json {
+  const file: Json = { id: "f1", name: filepath, type: "suite", mode: "run", filepath, meta: {}, projectName: "", pool: "forks", result: { state: "pass" } };
+  file.file = file;
+  file.tasks = [{ id: "f1_0", name: "t", type: "test", mode: "run", file, meta: {}, annotations: [], artifacts: [], result: { state: "pass" } }];
+  return file;
+}
+
+/** The environment module graphs of a one-project run. */
+export const fixtureEnvironment = (): Json => ({ "": { external: [], environments: { ssr: { idTable: [], modules: [] } } } });
+
 /** The report array, the installed version, one test file, no errors, one covered file. */
 export function leaveBlob(args: readonly string[], status: number | null): void {
   const arg = args.find((candidate) => candidate.startsWith("--outputFile.blob="));
   if (!arg || status !== 0) return;
   const file = arg.slice("--outputFile.blob=".length);
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, flatten([vitestVersion(), [{ name: "fixture.test.ts" }], [], fixtureCoverage(), 1, {}]));
+  writeFileSync(file, flatten([vitestVersion(), [testFile()], [], fixtureCoverage(), 1, fixtureEnvironment()]));
 }
-
-export type Json = Record<string, unknown>;
 
 /** One file with `hits.length` statements, one function and one two-way branch. */
 export function fileCoverage(file: string, hits: number[], fn = hits[0] ?? 0, branch: number[] = [hits[0] ?? 0, 0]): Json {
@@ -68,9 +79,14 @@ export function fileCoverage(file: string, hits: number[], fn = hits[0] ?? 0, br
 
 export const mapOf = (...files: Json[]): Json => Object.fromEntries(files.map((file) => [file.path as string, file]));
 
-/** A blob report around `coverage`: a cyclic task graph the decoder must never walk, and the installed version unless overridden. */
+export type Report = [string, Json[], unknown, unknown, unknown, unknown];
+
+/** The decoded report of a real-shaped blob around `coverage`; mutate it, then `flatten` it. */
+export function reportOf(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[]; testFiles?: number } = {}): Report {
+  return [over.version ?? vitestVersion(), over.testFiles === 0 ? [] : [testFile()], over.errors ?? [], coverage, 1234.5, fixtureEnvironment()];
+}
+
+/** A blob report around `coverage`: a cyclic task graph, and the installed version unless overridden. */
 export function blobText(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[]; testFiles?: number } = {}): string {
-  const task: Record<string, unknown> = { id: "t", name: "task" };
-  task.file = task;
-  return flatten([over.version ?? vitestVersion(), over.testFiles === 0 ? [] : [task], over.errors ?? [], coverage, 1234.5, { project: { external: [] } }]);
+  return flatten(reportOf(coverage, over));
 }

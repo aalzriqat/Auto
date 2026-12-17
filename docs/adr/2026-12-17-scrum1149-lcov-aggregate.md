@@ -106,7 +106,7 @@ Exact design:
    `unit/slice-<n>.json` and `sonar/slice-<n>.json`; any extra directory, duplicate, stray or
    non-regular file anywhere fails. Each slice map declares schema 3, mode, its own number,
    the slice count, exactly the work units the plan gave that slice, one record per unit
-   (`testFiles`, `coverageFiles >= 1` and a SHA-256 of that unit's records), the file and
+   (`testFiles` with the test-file paths, `coverageFiles >= 1` and a SHA-256 of that unit's records and paths), the file and
    record counts and a SHA-256 of its data. The aggregator verifies counts and hashes
    against what it reads: each shape against its hash, each vector against its shape, and
    each unit's file count and hash against the records that name it, so a header kept over
@@ -125,7 +125,49 @@ Exact design:
    record with `testFiles` below 1, or a unit none of whose records points to a shape with
    statements), so a header and hashes repaired over an emptied unit still fail. A blob with
    an individual empty file entry is outside the guard and is not refused.
-5. The decoder is strict: exactly six report positions of the right types; every reference
+5. The writer accepts a blob if and only if `vitest --merge-reports` does, for everything
+   that command reads from it (the invariant of the fourth review round; four earlier
+   rounds each found one malformed input, so this is the whole list). Source of truth:
+   `scripts/ci/blobAcceptance.mjs`, every rule cited to the Vitest 4.1.9 line it mirrors
+   (IDX = `dist/chunks/index.UpGiHP7g.js`, CLI = `dist/chunks/cli-api.24X8XwN1.js`).
+   What `--merge-reports` reads: `readBlobs` (IDX:2067-2119) destructures six report
+   positions, needs a truthy version equal to the installed one, reads `files`, `errors`,
+   `coverage`, `executionTime` and `environmentModules`; `mergeReports` (CLI:13333-13363)
+   builds a specification per file from `file.projectName`, `file.filepath`, `file.pool`
+   (CLI:13346), replays each file through `_reportFileTask` (CLI:13371-13390: tasks,
+   `task.logs`, `convertTasksToEvents` IDX:84-130, `_testRun.enqueued/collected/updated`
+   CLI:12557-12600), exits 1 on any recorded error (CLI:13354, CLI:13913) or when a test
+   module is not ok (CLI:12620, `ok()` CLI:11558), or when no module ran, and merges the
+   coverage maps. Field by field (Vitest exit status in brackets was measured with the real
+   command on a real blob broken in that one field; the table with 98 cases is
+   `scripts/ci/coverageBlobAcceptance.test.ts`, 14 of them re-run live in the test):
+   - `files`: an array of objects with a non-empty string `filepath` and `id`, a `file`
+     reference and a non-null `meta` [each missing or wrong-typed: 1]; `[null]` [1]; empty [1].
+   - a file whose own result is `fail` [1]; a failed test inside a passed file [0].
+   - the task tree: `tasks` an array [1 otherwise], each child an object of type `suite`
+     (recursed) or `test` [any other type: 1]; a test needs `annotations` and `artifacts`
+     arrays unless its suite is `skip` or `todo` [1]; a test needs a `file` object [1];
+     `logs` falsy or a string or an array without null entries [a number, `true`, an object
+     or a null entry: 1].
+   - `errors`: an array, empty [anything else: 1].
+   - `environmentModules`: not null [1]; for an object, every entry an object with an
+     `external` array of iterables and an `environments` object of graphs (`idTable` and
+     `modules` arrays) [wrong: 1].
+   - version: the installed one [1 otherwise]; six positions or more [five: 1; a seventh:
+     0, so it is accepted].
+   - accepted although odd (exit 0, so never refused): the execution time of any type,
+     task `id`, `name`, `mode`, `meta`, `result`, a nested suite without `id` or `meta`, a
+     file `projectName`, `pool`, `result`, `name`, `mode`.
+   Deliberately STRICTER than `--merge-reports` (each listed in the test table with its
+   reason): a blob whose coverage is null, an array or empty (the aggregator must never
+   pass on missing coverage), and an environment entry for a project no run has (the writer
+   cannot know the aggregating run's project names; real blobs have none). Also stricter
+   by an earlier, approved rule: every unit must have at least one test file (Vitest only
+   needs one across all blobs).
+   `testFiles` is bound to a hash: each unit record carries the sorted test-file paths,
+   `testFiles` must equal their number, and the unit hash covers the paths together with
+   the record stream, so a forged count or path list fails at the aggregator.
+6. The decoder is strict: at least six report positions; every reference
    reachable in the graph resolves; another Vitest version or a recorded error is refused;
    every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and
    hit vectors with equal keys, the locations the merge keys on; `meta`, which v8-to-istanbul
@@ -135,7 +177,7 @@ Exact design:
    enforced in the decoder and again against each shape in the aggregator (a vector of `[]`
    over two locations would otherwise read as fully covered). Negative hit counts are
    accepted: real blobs contain them. All 259 real blobs decode.
-6. `readThresholds` accepts only the four numeric globals (`100`, `perFile`, `autoUpdate`,
+7. `readThresholds` accepts only the four numeric globals (`100`, `perFile`, `autoUpdate`,
    glob entries or any other key throw). `istanbul-lib-coverage`, `-lib-report` and
    `istanbul-reports` are resolved from the real path of `@vitest/coverage-v8`. No
    dependency added. Phase `all` (local `pnpm test:coverage`) still uses

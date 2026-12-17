@@ -2,17 +2,11 @@
  * SCRUM-1149: the aggregator's coverage merge, without a second Vitest run.
  *
  * Before, the aggregator downloaded every slice's raw blob reports (2.3 GB for 24
- * slices) and ran `vitest --merge-reports` over all of them in one process: it
- * parsed every blob with a general-purpose serializer, replayed every test task
- * through the reporters and only then merged the coverage. Vitest's own coverage
- * merge (`BaseCoverageProvider.mergeReports`) is nothing more than
- *
- *     const map = libCoverage.createCoverageMap({});
- *     for (const coverage of coverages) map.merge(coverage);
- *
- * where `coverage` is the istanbul map each process wrote into its blob, in the
- * order `readBlobs` lists the blob directory. This module reproduces that fold
- * exactly with the same library, in two steps:
+ * slices) and ran `vitest --merge-reports` over all of them in one process. Vitest's
+ * own coverage merge (`BaseCoverageProvider.mergeReports`) is nothing more than
+ * `createCoverageMap({})` merged with each blob's istanbul map, in the order
+ * `readBlobs` lists the blob directory. This module reproduces that fold exactly
+ * with the same library, in two steps:
  *
  *   slice (24 runners in parallel): decode this slice's own blobs and write, per
  *     file, its shapes and one hit-vector record per blob (no merging), as
@@ -29,6 +23,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { assertEnvironmentAccepted, assertTestFilesAccepted } from "./blobAcceptance.mjs";
 
 export const SLICE_MAP_SCHEMA = 3;
 
@@ -102,19 +97,20 @@ export function assertCoverageMap(coverage, where) {
 }
 
 /**
- * Reads the coverage map out of one Vitest blob report, strictly.
+ * Reads the coverage map out of one Vitest blob report, strictly (blobAcceptance.mjs
+ * holds every rule for what `--merge-reports` itself reads, cited to its source).
  *
  * A blob is `flatted` JSON: a flat array whose first element is the report
  * `[version, files, errors, coverage, executionTime, environmentModules]`, where
  * every object, array and string inside a structure is replaced by the decimal
  * string of its index in the flat array, and numbers, booleans and null stay
- * inline. Refused: anything that is not exactly that report (six positions of
- * the right types), a reference that does not resolve ANYWHERE in the reachable
- * graph (the cyclic task graph is walked for references only, never decoded),
- * another Vitest version, a process that recorded an unhandled error, and any
- * coverage entry that is not a well-formed istanbul FileCoverage.
+ * inline. Refused: anything that is not exactly that report (six positions), a
+ * reference that does not resolve anywhere in the reachable graph, another
+ * Vitest version, a recorded unhandled error, a test file or environment record
+ * `--merge-reports` would fail on, and any coverage entry that is not a
+ * well-formed istanbul FileCoverage.
  *
- * @returns {{ coverage: Record<string, unknown>, testFiles: number }}
+ * @returns {{ coverage: Record<string, unknown>, testFiles: number, testFilePaths: string[] }}
  */
 export function readBlobCoverage(text, { file, vitestVersion }) {
   const fail = (what) => {
@@ -154,18 +150,14 @@ export function readBlobCoverage(text, { file, vitestVersion }) {
   }
 
   const report = flat[0];
-  if (report.length !== 6) fail(`the report has ${report.length} positions, expected 6`);
-  const [versionRef, filesRef, errorsRef, coverageRef, executionTime, environmentRef] = report;
-  if (typeof executionTime !== "number" || !Number.isFinite(executionTime)) fail("the execution time is not a number");
+  if (report.length < 6) fail(`the report has ${report.length} positions, expected 6`); // IDX:2073 destructures six and ignores any further one
+  const [versionRef, filesRef, errorsRef, coverageRef, , environmentRef] = report; // position 4, the execution time, is read by nothing that merges coverage
   const version = flat[refIndex(versionRef)];
   if (version !== vitestVersion) fail(`written by Vitest ${String(version)}, installed is ${vitestVersion}`);
-  const files = flat[refIndex(filesRef)];
-  if (!Array.isArray(files)) fail("the test file list is not an array");
+  if (!Array.isArray(flat[refIndex(filesRef)])) fail("the test file list is not an array");
   const errors = flat[refIndex(errorsRef)];
   if (!Array.isArray(errors)) fail("the error list is not an array");
   if (errors.length > 0) fail(`the process recorded ${errors.length} unhandled error(s)`);
-  if (!isPlainObject(flat[refIndex(environmentRef)])) fail("the environment modules are not an object");
-
   const memo = new Map();
   const resolve = (index) => {
     const raw = flat[index];
@@ -178,10 +170,12 @@ export function readBlobCoverage(text, { file, vitestVersion }) {
     }
     return decoded;
   };
+  assertEnvironmentAccepted(typeof environmentRef === "string" ? resolve(refIndex(environmentRef)) : environmentRef, fail);
+  const testFilePaths = assertTestFilesAccepted(resolve(refIndex(filesRef)), fail);
   const coverage = resolve(refIndex(coverageRef));
   if (!isPlainObject(coverage)) fail("the blob holds no coverage map");
   assertCoverageMap(coverage, file);
-  return { coverage, testFiles: files.length };
+  return { coverage, testFiles: testFilePaths.length, testFilePaths };
 }
 
 const compareKeys = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -221,8 +215,12 @@ export function encodeSliceMap({ mode, slice, sliceCount, units, unitRecords, da
   );
 }
 
-/** The hash a unit record carries: over the unit's own records in path order, as the aggregator reads them back. */
-export const unitStreamHash = (stream) => sha256(JSON.stringify(stream));
+/**
+ * The hash a unit record carries: over the unit's own records in path order, as the
+ * aggregator reads them back, and over the sorted paths of the test files it ran
+ * (so the recorded test-file count cannot be edited on its own).
+ */
+export const unitStreamHash = (stream, testFilePaths) => sha256(JSON.stringify({ testFilePaths, stream }));
 
 /**
  * Slice side: decodes this slice's blobs for one mode and writes the per-file
@@ -251,7 +249,7 @@ export function writeSliceMap({ root, mode, slice, sliceCount, blobDir, expected
   const files = new Map();
   const unitRecords = [];
   for (const name of expected) {
-    const { coverage, testFiles } = readBlobCoverage(readFileSync(path.join(blobDir, name), "utf8"), { file: name, vitestVersion });
+    const { coverage, testFiles, testFilePaths } = readBlobCoverage(readFileSync(path.join(blobDir, name), "utf8"), { file: name, vitestVersion });
     const paths = Object.keys(coverage).sort(compareKeys);
     if (paths.length === 0) {
       throw new Error(`${name}: the process ran ${testFiles} test file(s) and contributed no coverage file; refusing a silent empty unit.`);
@@ -271,7 +269,7 @@ export function writeSliceMap({ root, mode, slice, sliceCount, blobDir, expected
       target.blobs.push({ k: name, h: record.hash, s: record.s, f: record.f, b: record.b });
       stream.push([file, record.hash, record.s, record.f, record.b]);
     }
-    unitRecords.push({ blob: name, testFiles, coverageFiles: paths.length, sha256: unitStreamHash(stream) });
+    unitRecords.push({ blob: name, testFiles, testFilePaths, coverageFiles: paths.length, sha256: unitStreamHash(stream, testFilePaths) });
   }
   const data = Object.fromEntries([...files.keys()].sort(compareKeys).map((file) => [file, files.get(file)]));
   const output = sliceMapPath(mapDir, mode, slice);
@@ -404,7 +402,8 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
     JSON.stringify(records.map((record) => record?.blob)) === JSON.stringify(expectedUnits) &&
     records.every(
       (record) =>
-        Number.isInteger(record.testFiles) && record.testFiles >= 1 && Number.isInteger(record.coverageFiles) && record.coverageFiles >= 1 && /^[0-9a-f]{64}$/.test(record.sha256),
+        Array.isArray(record.testFilePaths) && record.testFilePaths.length >= 1 && record.testFilePaths.every((entry) => typeof entry === "string") &&
+        record.testFiles === record.testFilePaths.length && Number.isInteger(record.coverageFiles) && record.coverageFiles >= 1 && /^[0-9a-f]{64}$/.test(record.sha256),
     );
   const header = [
     envelope?.schema === SLICE_MAP_SCHEMA,
@@ -475,7 +474,7 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
       throw new Error(`${name}: unit ${record.blob} has no file entry with any statement; the unit was emptied.`);
     }
     const stream = streams.get(record.blob);
-    if (stream.length !== record.coverageFiles || unitStreamHash(stream) !== record.sha256) {
+    if (stream.length !== record.coverageFiles || unitStreamHash(stream, record.testFilePaths) !== record.sha256) {
       throw new Error(
         `${name}: unit ${record.blob} disagrees with its own record (${stream.length} files read, ${record.coverageFiles} recorded, or the hash differs); the coverage is partial or altered.`,
       );

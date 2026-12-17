@@ -45,13 +45,11 @@ describe("readBlobCoverage", () => {
     ["JSON that is not a blob", "{}", /not a Vitest blob report/],
     ["a coverage map given as an array", blob([] as unknown as Json), /holds no coverage map/],
     ["a report with too few positions", JSON.stringify([["1"], VERSION]), /the report has 1 positions, expected 6/],
-    ["a report with too many positions", JSON.stringify([["1", "2", "3", "4", 1, "5", "6"], VERSION, [], [], {}, {}, {}]), /expected 6/],
     ["Codex\u0027s blob: a dangling reference and missing fields", JSON.stringify([["1", "999", "2", "3"], "4.1.9", [], {}]), /dangling reference "999"/],
     ["a dangling reference deep in the task graph, outside the coverage branch", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, ["6"], [], {}, {}, { parent: "999" }]), /dangling reference "999"/],
     ["a nested structure where a reference belongs", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, [], [], {}, { inline: { a: 1 } }]), /nested structure/],
-    ["an execution time that is not a number", JSON.stringify([["1", "2", "3", "4", null, "5"], VERSION, [], [], {}, {}]), /execution time is not a number/],
     ["a test file list that is not an array", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, {}, [], {}, {}]), /test file list is not an array/],
-    ["environment modules that are not an object", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, [], [], {}, []]), /environment modules are not an object/],
+    ["environment modules that are null", JSON.stringify([["1", "2", "3", "4", 1, null], VERSION, [], [], {}]), /environment modules are null/],
     ["a dangling reference", JSON.stringify([["9", "9", "9", "9"]]), /dangling reference "9"/],
     ["a non-numeric reference", JSON.stringify([["a", "a", "a", "a"]]), /dangling reference "a"/],
     ["a blob written by another Vitest version", blob(mapOf(fileCoverage("/r/a.ts", [1])), { version: "0.0.1" }), /written by Vitest 0\.0\.1/],
@@ -123,8 +121,8 @@ describe("writeSliceMap", () => {
     const written = JSON.parse(readFileSync(path.join(mapDir, "unit", "slice-2.json"), "utf8"));
     expect(written).toMatchObject({ schema: 3, mode: "unit", slice: 2, sliceCount: 4, fileCount: 2, records: 3, units: ["unit-batch-1.json", "unit-batch-2.json"] });
     expect(written.unitRecords).toEqual([
-      { blob: "unit-batch-1.json", testFiles: 1, coverageFiles: 1, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
-      { blob: "unit-batch-2.json", testFiles: 1, coverageFiles: 2, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { blob: "unit-batch-1.json", testFiles: 1, testFilePaths: ["/fixture/fixture.test.ts"], coverageFiles: 1, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { blob: "unit-batch-2.json", testFiles: 1, testFilePaths: ["/fixture/fixture.test.ts"], coverageFiles: 2, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
     ]);
     expect(written.sha256).toMatch(/^[0-9a-f]{64}$/);
     const a = written.data["/r/a.ts"];
@@ -217,6 +215,7 @@ describe("mergeSliceMaps", () => {
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
   const SHAPE = { statementMap: { "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } } }, fnMap: {}, branchMap: {} };
   const HASH = sha(JSON.stringify(SHAPE));
+  const TEST_FILE = "/r/unit.test.ts";
   /** Files each slice holds: every unit of the slice has one record per file. */
   const filesOf: Record<number, string[]> = { 1: ["/r/a.ts"], 2: ["/r/a.ts", "/r/b.ts"], 3: [] };
 
@@ -229,8 +228,9 @@ describe("mergeSliceMaps", () => {
     const unitRecords = units.map((blobName) => ({
       blob: blobName,
       testFiles: 1,
+      testFilePaths: [TEST_FILE],
       coverageFiles: files.length,
-      sha256: unitStreamHash(files.map((file) => [file, HASH, [hits], [], []])),
+      sha256: unitStreamHash(files.map((file) => [file, HASH, [hits], [], []]), [TEST_FILE]),
     }));
     return { mode: "unit", slice, sliceCount: 3, units, unitRecords, data };
   }
@@ -446,9 +446,25 @@ describe("mergeSliceMaps", () => {
       }
       envelope.sha256 = sha(JSON.stringify(data));
       const stream = Object.keys(data).map((file) => [file, emptyHash, [], [], []]);
-      for (const record of envelope.unitRecords as Json[]) record.sha256 = unitStreamHash(stream);
+      for (const record of envelope.unitRecords as Json[]) record.sha256 = unitStreamHash(stream, record.testFilePaths as string[]);
     });
     expect(() => merge(mapDir)).toThrow(/unit unit-batch-2\.json has no file entry with any statement/);
+  });
+
+  test("a forged test-file count is refused through the unit hash, even with the paths edited to match", () => {
+    const mapDir = completeSet();
+    edit(mapDir, 2, (envelope) => {
+      const record = (envelope.unitRecords as Json[])[0];
+      record.testFiles = 2;
+      record.testFilePaths = [TEST_FILE, "/r/forged.test.ts"];
+    });
+    expect(() => merge(mapDir)).toThrow(/unit unit-batch-\d\.json disagrees with its own record/);
+  });
+
+  test("a test-file count that disagrees with the listed paths is refused in the header", () => {
+    const mapDir = completeSet();
+    edit(mapDir, 2, (envelope) => void (((envelope.unitRecords as Json[])[0]).testFiles = 3));
+    expect(() => merge(mapDir)).toThrow(/the slice map does not match the plan/);
   });
 
   test("Codex (b) at the aggregator: a unit record with zero test files, header repaired", () => {

@@ -253,7 +253,7 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
         const map = JSON.parse(readFileSync(file, "utf8"));
         const units = map.units as string[];
         const data = { [covered]: { shapes: { [hash]: shape }, blobs: units.map((k) => ({ k, h: hash, s: [hits], f: [], b: [] })) } };
-        const unitRecords = units.map((blob) => ({ blob, testFiles: 1, coverageFiles: 1, sha256: unitStreamHash([[covered, hash, [hits], [], []]]) }));
+        const unitRecords = units.map((blob) => ({ blob, testFiles: 1, testFilePaths: ["/r/x.test.ts"], coverageFiles: 1, sha256: unitStreamHash([[covered, hash, [hits], [], []]], ["/r/x.test.ts"]) }));
         writeFileSync(file, encodeSliceMap({ mode, slice: 1, sliceCount: 2, units, unitRecords, data }));
         return run(mode, { ...env, ...mergeEnv(2), AUTOFLOW_COVERAGE_MERGE_REPORTERS: "text-summary" });
       }
