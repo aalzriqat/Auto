@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { assertIdentityBelongs, sliceIdentity } from "./runIdentity.mjs";
 
 export const SLICE_MAP_SCHEMA = 3;
 
@@ -201,14 +202,15 @@ export function fileRecord(entry) {
 }
 
 /** The bytes of a slice map: a one-line header (counts and hashes) around the per-file data. */
-export function encodeSliceMap({ mode, slice, sliceCount, units, unitRecords, data }) {
+export function encodeSliceMap({ mode, slice, sliceCount, units, unitRecords, data, run }) {
+  const identity = sliceIdentity(run, { mode, slice, sliceCount }); // inside the hashed content: see runIdentity.mjs
   const dataJson = JSON.stringify(data);
   const fileCount = Object.keys(data).length;
   const records = Object.values(data).reduce((sum, file) => sum + file.blobs.length, 0);
   return (
     `{"schema":${SLICE_MAP_SCHEMA},"mode":${JSON.stringify(mode)},"slice":${slice},"sliceCount":${sliceCount},` +
     `"units":${JSON.stringify(units)},"unitRecords":${JSON.stringify(unitRecords)},"fileCount":${fileCount},` +
-    `"records":${records},"sha256":"${sha256(dataJson)}","data":${dataJson}}`
+    `"records":${records},"identity":${JSON.stringify(identity)},"sha256":"${sha256(`${JSON.stringify(identity)}\n${dataJson}`)}","data":${dataJson}}`
   );
 }
 
@@ -228,7 +230,7 @@ export const unitStreamHash = (stream, testFilePaths) => sha256(JSON.stringify({
  * that contributed no coverage file is refused: a process that ran tests must
  * measure files.
  */
-export function writeSliceMap({ mode, slice, sliceCount, blobDir, expectedBlobs, mapDir }) {
+export function writeSliceMap({ mode, slice, sliceCount, blobDir, expectedBlobs, mapDir, run }) {
   let present = [];
   try {
     present = readdirSync(blobDir).sort();
@@ -270,7 +272,7 @@ export function writeSliceMap({ mode, slice, sliceCount, blobDir, expectedBlobs,
   const data = Object.fromEntries([...files.keys()].sort(compareKeys).map((file) => [file, files.get(file)]));
   const output = sliceMapPath(mapDir, mode, slice);
   mkdirSync(path.dirname(output), { recursive: true });
-  writeFileSync(output, encodeSliceMap({ mode, slice, sliceCount, units: expected, unitRecords, data }));
+  writeFileSync(output, encodeSliceMap({ mode, slice, sliceCount, units: expected, unitRecords, data, run }));
   return { output, units: expected.length, files: files.size };
 }
 /** Every file and directory under `directory`, relative and `/`-separated; symlinks and other types are listed as such. */
@@ -384,7 +386,7 @@ export function mergeFile(libCoverage, file, shapes, records) {
 }
 
 /** Validates one slice map against the plan and itself; returns its per-file data. */
-function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validatedShapes }) {
+function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validatedShapes, run }) {
   const name = `coverage-maps-${slice}/${mode}/slice-${slice}.json`;
   let envelope;
   try {
@@ -416,10 +418,11 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
         `[expected ${expectedUnits.join(", ") || "none"}] and one well-formed record per unit must all agree).`,
     );
   }
+  assertIdentityBelongs(envelope.identity, run, { mode, slice, sliceCount }, name);
   const data = envelope.data;
   const paths = Object.keys(data);
   const total = Object.values(data).reduce((sum, file) => sum + (Array.isArray(file?.blobs) ? file.blobs.length : 0), 0);
-  if (envelope.fileCount !== paths.length || envelope.records !== total || sha256(JSON.stringify(data)) !== envelope.sha256) {
+  if (envelope.fileCount !== paths.length || envelope.records !== total || sha256(`${JSON.stringify(envelope.identity)}\n${JSON.stringify(data)}`) !== envelope.sha256) {
     throw new Error(
       `${name}: the slice map disagrees with its own header (header ${String(envelope.fileCount)} files and ${String(envelope.records)} records, ` +
         `map holds ${paths.length} and ${total}, or the content hash differs); the coverage is partial or altered.`,
@@ -488,9 +491,9 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
  * and hold hit vectors that fit their shapes. Then each file is merged in
  * `vitest --merge-reports` order (see the note above).
  *
- * @param {{ root: string, mode: string, sliceCount: number, mapDir: string, unitsBySlice: Map<number, string[]> }} options
+ * @param {{ root: string, mode: string, sliceCount: number, mapDir: string, unitsBySlice: Map<number, string[]>, run: { runId: string, attempt: string, sha: string } }} options
  */
-export function mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice }) {
+export function mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice, run }) {
   const { libCoverage } = loadIstanbul(root);
   assertDownloadTree(mapDir, sliceCount);
   const perFile = new Map();
@@ -499,7 +502,7 @@ export function mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice })
   let unitCount = 0;
   for (let slice = 1; slice <= sliceCount; slice += 1) {
     const expectedUnits = [...(unitsBySlice.get(slice) ?? [])].sort();
-    const data = readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validatedShapes });
+    const data = readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validatedShapes, run });
     for (const unit of expectedUnits) {
       if (seenUnits.has(unit)) throw new Error(`Work unit ${unit} is owned by more than one slice; its blobs would overwrite each other.`);
       seenUnits.add(unit);

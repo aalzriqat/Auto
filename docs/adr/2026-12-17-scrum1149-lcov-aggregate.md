@@ -162,6 +162,33 @@ Exact design:
    `testFiles` is bound to a hash: each unit record carries the sorted test-file paths,
    `testFiles` must equal their number, and the unit hash covers the paths together with
    the record stream, so a forged count or path list fails at the aggregator.
+   Run binding (cross-run substitution). The hashes travel inside a slice map, so an intact
+   `coverage-maps-N` from another run is self-consistent and, landing in this run's download
+   tree, would replace this run's map (the aggregator could report coverage another run
+   measured). Each slice therefore writes `identity` = `{ runId, attempt, sha, mode, slice,
+   sliceCount }` into its header, INSIDE the hashed content (`sha256` covers the identity and
+   the data), from `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` and `GITHUB_SHA` (the tested merge
+   commit on a PR, the merge-group commit in the queue; `scripts/ci/runIdentity.mjs`). The
+   aggregator requires the same run id, the same sha, its own mode, the slice number its
+   directory names and the plan's count, so each index appears exactly once. Attempt rule:
+   GitHub documents `GITHUB_RUN_ID` as "a unique number for each workflow run" and
+   `GITHUB_RUN_ATTEMPT` as "a unique number for each attempt of a particular workflow run"
+   (docs.github.com/actions/reference/workflows-and-actions/variables); re-running failed jobs
+   starts a new attempt of the same run, "the same `GITHUB_SHA` ... of the original event",
+   and jobs not re-run keep their previous results (docs.github.com/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/re-running-workflows-and-jobs).
+   A slice that passed in attempt 1 is not re-run when only the aggregator is, so its map
+   carries attempt 1 under an attempt 2 aggregator: the rule is a slice attempt NO NEWER than
+   the aggregator's (a newer one, or any other run id or sha, is refused). Not verified in this
+   fetch: the sentence that the attempt number "begins at 1 ... and increments with each re-run".
+   Outside CI (none of the three variables set) both sides refuse unless
+   `AUTOFLOW_COVERAGE_LOCAL_IDENTITY=1` is set, which then gives one fixed local identity; any
+   partial or malformed set of the three refuses even with the override, and a pin test
+   forbids the override in `test.yml`. Compared with the old path: `vitest --merge-reports` over
+   `coverage-blobs-*` had no run binding in the data; its only scoping was
+   `actions/download-artifact` listing the current run's artifacts (no `run-id` input), which
+   is unchanged and now pinned. The new binding is that scoping plus a content-level check, so
+   it is strictly stronger. It does not defend against a party who can write a new artifact
+   with a rehashed identity inside this run (that party can already run code in the slice).
 6. The decoder only decodes what the merge needs: at least six report positions; every reference
    reachable in the graph resolves; a blob Vitest itself refuses never gets here (the gate);
    every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and

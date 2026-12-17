@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { checkThresholds, mergeSliceMaps, readThresholds, writeReports, writeSliceMap } from "./ci/coverageMaps.mjs";
 import { assertVitestAccepts } from "./ci/vitestGate.mjs";
+import { runIdentity } from "./ci/runIdentity.mjs";
 
 const mode = process.argv[2];
 if (mode !== "unit" && mode !== "sonar") {
@@ -565,6 +566,7 @@ if (phase === "run") {
     blobDir,
     expectedBlobs: mine.map((unit) => unit.blob),
     mapDir,
+    run: runIdentity(process.env),
   });
   process.stdout.write(
     `Coverage slice ${sliceIndex}/${sliceCount} (${mode}) merged ${written.units} blobs into ${path.relative(root, written.output)} ` +
@@ -576,7 +578,7 @@ if (phase === "run") {
     const owner = plan.owner.get(unit);
     unitsBySlice.set(owner, [...(unitsBySlice.get(owner) ?? []), unit.blob]);
   }
-  const merged = mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice });
+  const merged = mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice, run: runIdentity(process.env) });
   // The same reporters Vitest's merge wrote, then the same threshold check; unit
   // mode restores the repository's thresholds and Sonar mode keeps its zero
   // thresholds because SonarQube owns that quality gate.

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { blobText, type Json } from "./coverageBlobFixture";
+import { blobText, TEST_RUN, type Json } from "./coverageBlobFixture";
 import { fileRecord, loadIstanbul, mergeFile, mergeSliceMaps, writeReports, writeSliceMap } from "./coverageMaps.mjs";
 
 const ROOT = process.cwd();
@@ -171,12 +171,12 @@ function throughSlices(blobs: Record<string, CoverageMapJson>, partition: string
     mkdirSync(dir, { recursive: true });
     for (const name of names) writeFileSync(path.join(dir, name), blobText(copy(blobs[name]) as Json));
     unitsBySlice.set(slice, [...names]);
-    writeSliceMap({ mode: "unit", slice, sliceCount, blobDir: dir, expectedBlobs: names, mapDir: path.join(work, "maps", `coverage-maps-${slice}`) });
+    writeSliceMap({ mode: "unit", slice, sliceCount, blobDir: dir, expectedBlobs: names, mapDir: path.join(work, "maps", `coverage-maps-${slice}`), run: TEST_RUN });
     const empty = path.join(work, `empty-${slice}`);
     mkdirSync(empty);
-    writeSliceMap({ mode: "sonar", slice, sliceCount, blobDir: empty, expectedBlobs: [], mapDir: path.join(work, "maps", `coverage-maps-${slice}`) });
+    writeSliceMap({ mode: "sonar", slice, sliceCount, blobDir: empty, expectedBlobs: [], mapDir: path.join(work, "maps", `coverage-maps-${slice}`), run: TEST_RUN });
   });
-  return quiet(() => mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount, mapDir: path.join(work, "maps"), unitsBySlice }));
+  return quiet(() => mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount, mapDir: path.join(work, "maps"), unitsBySlice, run: TEST_RUN }));
 }
 
 function reports(map: ReturnType<typeof flatMerge>) {

@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { flatten, reportOf, fileCoverage, mapOf, type Json, type Report } from "./coverageBlobFixture";
+import { flatten, reportOf, fileCoverage, mapOf, type Json, type Report, TEST_RUN } from "./coverageBlobFixture";
 import { installedVitestVersion, writeSliceMap } from "./coverageMaps.mjs";
 import { assertVitestAccepts, lockedVitestVersion } from "./vitestGate.mjs";
 
@@ -178,7 +178,7 @@ describe("rules deliberately stricter than `vitest --merge-reports` (the writer,
     const blobDir = temp("blob-stricter-");
     writeFileSync(path.join(blobDir, "unit-batch-1.json"), flatten(report));
     try {
-      writeSliceMap({ mode: "unit", slice: 1, sliceCount: 1, blobDir, expectedBlobs: ["unit-batch-1.json"], mapDir: temp("blob-stricter-maps-") });
+      writeSliceMap({ mode: "unit", slice: 1, sliceCount: 1, blobDir, expectedBlobs: ["unit-batch-1.json"], mapDir: temp("blob-stricter-maps-"), run: TEST_RUN });
       return false;
     } catch {
       return true;

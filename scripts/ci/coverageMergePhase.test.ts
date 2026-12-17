@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { encodeSliceMap, unitStreamHash } from "./coverageMaps.mjs";
+import { runIdentity } from "./runIdentity.mjs";
 
 const childBoundary = vi.hoisted(() => ({
   calls: [] as Array<{ file: string; args: string[] }>,
@@ -62,6 +63,7 @@ async function run(mode: string, env: Record<string, string | undefined> = {}) {
   process.env.AUTOFLOW_COVERAGE_BLOB_DIR = TEST_BLOB_DIR;
   process.env.AUTOFLOW_COVERAGE_REPORTS_DIR = TEST_COVERAGE_DIR;
   process.env.AUTOFLOW_COVERAGE_MAP_DIR = TEST_MAP_DIR;
+  process.env.AUTOFLOW_COVERAGE_LOCAL_IDENTITY = "1";
   for (const [key, value] of Object.entries(env)) if (value !== undefined) process.env[key] = value;
   process.argv = ["node", "scripts/runVitestCoverageShards.mjs", mode];
   vi.resetModules();
@@ -254,7 +256,7 @@ describe("SCRUM-1149 slice maps through the coverage runner", () => {
         const units = map.units as string[];
         const data = { [covered]: { shapes: { [hash]: shape }, blobs: units.map((k) => ({ k, h: hash, s: [hits], f: [], b: [] })) } };
         const unitRecords = units.map((blob) => ({ blob, testFiles: 1, testFilePaths: ["/r/x.test.ts"], coverageFiles: 1, sha256: unitStreamHash([[covered, hash, [hits], [], []]], ["/r/x.test.ts"]) }));
-        writeFileSync(file, encodeSliceMap({ mode, slice: 1, sliceCount: 2, units, unitRecords, data }));
+        writeFileSync(file, encodeSliceMap({ mode, slice: 1, sliceCount: 2, units, unitRecords, data, run: runIdentity({ ...process.env, AUTOFLOW_COVERAGE_LOCAL_IDENTITY: "1" }) }));
         return run(mode, { ...env, ...mergeEnv(2), AUTOFLOW_COVERAGE_MERGE_REPORTERS: "text-summary" });
       }
 

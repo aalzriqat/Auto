@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileCoverage, mapOf, type Json } from "./coverageBlobFixture";
+import { fileCoverage, mapOf, TEST_RUN, type Json } from "./coverageBlobFixture";
 import { checkThresholds, loadIstanbul, mergeSliceMaps, readThresholds, writeReports, writeSliceMap } from "./coverageMaps.mjs";
 
 const ROOT = process.cwd();
@@ -155,14 +155,14 @@ describe("equivalence with `vitest --merge-reports` on real blobs", () => {
       const blobNames = ["one.spec.js.json", "two.spec.js.json"];
       for (const slice of [1, 2]) {
         for (const mode of ["unit", "sonar"]) {
-          writeSliceMap({ mode, slice, sliceCount: 2, blobDir: blobs[slice - 1], expectedBlobs: [blobNames[slice - 1]], mapDir: path.join(mapDir, `coverage-maps-${slice}`) });
+          writeSliceMap({ mode, slice, sliceCount: 2, blobDir: blobs[slice - 1], expectedBlobs: [blobNames[slice - 1]], mapDir: path.join(mapDir, `coverage-maps-${slice}`), run: TEST_RUN });
         }
       }
       const original = process.stdout.write;
       process.stdout.write = (() => true) as never;
       let merged;
       try {
-        merged = mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount: 2, mapDir, unitsBySlice: new Map([[1, [blobNames[0]]], [2, [blobNames[1]]]]) });
+        merged = mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount: 2, mapDir, unitsBySlice: new Map([[1, [blobNames[0]]], [2, [blobNames[1]]]]), run: TEST_RUN });
       } finally {
         process.stdout.write = original;
       }

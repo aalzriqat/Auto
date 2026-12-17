@@ -118,6 +118,12 @@ describe("parallel coverage workflow (SCRUM-359)", () => {
     expect(download.with?.path).toBe("coverage-maps");
     // H3: flattening would let an extra artifact overwrite a slice map unseen.
     expect(download.with?.["merge-multiple"]).toBeUndefined();
+    // SCRUM-1149: the run identity (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA) is read from the runner's own environment on both sides;
+    // the local override must never be set in the workflow, and the download must stay scoped to this run (no `run-id`, no token).
+    expect(JSON.stringify(sliceEnv)).not.toContain("LOCAL_IDENTITY");
+    expect(JSON.stringify(merge.env)).not.toContain("LOCAL_IDENTITY");
+    expect(download.with?.["run-id"]).toBeUndefined();
+    expect(download.with?.["github-token"]).toBeUndefined();
     expect(download.if).toBe("env.PLAN_MODE != 'docs-only'");
     // Both sides name the same directory; the raw blobs are never uploaded.
     expect(sliceEnv?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");

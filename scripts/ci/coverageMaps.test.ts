@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { blobText as blob, fileCoverage, mapOf, type Json } from "./coverageBlobFixture";
+import { blobText as blob, fileCoverage, mapOf, TEST_RUN, type Json } from "./coverageBlobFixture";
 import { encodeSliceMap, installedVitestVersion, mergeSliceMaps, readBlobCoverage, unitStreamHash, writeSliceMap } from "./coverageMaps.mjs";
 import { createHash } from "node:crypto";
 
@@ -104,7 +104,7 @@ describe("writeSliceMap", () => {
     return directory;
   }
   const write = (blobDir: string, expectedBlobs: string[], mapDir: string) =>
-    writeSliceMap({ mode: "unit", slice: 2, sliceCount: 4, blobDir, expectedBlobs, mapDir });
+    writeSliceMap({ mode: "unit", slice: 2, sliceCount: 4, blobDir, expectedBlobs, mapDir, run: TEST_RUN });
 
   test("keeps every blob's hit vectors per file (nothing is merged here) and records each unit with its file count and hash", () => {
     const blobDir = blobDirectory({
@@ -211,6 +211,8 @@ describe("mergeSliceMaps", () => {
   ]);
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
   const SHAPE = { statementMap: { "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } } }, fnMap: {}, branchMap: {} };
+  /** The content hash covers the run identity and the data (see runIdentity.mjs). */
+  const contentHash = (envelope: Json, data: unknown) => sha(`${JSON.stringify(envelope.identity)}\n${JSON.stringify(data)}`);
   const HASH = sha(JSON.stringify(SHAPE));
   const TEST_FILE = "/r/unit.test.ts";
   /** Files each slice holds: every unit of the slice has one record per file. */
@@ -241,7 +243,7 @@ describe("mergeSliceMaps", () => {
     for (const slice of [1, 2, 3]) {
       for (const mode of ["unit", "sonar"]) {
         mkdirSync(path.dirname(sliceFile(mapDir, slice, mode)), { recursive: true });
-        writeFileSync(sliceFile(mapDir, slice, mode), encodeSliceMap({ ...envelopes[slice], mode }));
+        writeFileSync(sliceFile(mapDir, slice, mode), encodeSliceMap({ ...envelopes[slice], mode, run: TEST_RUN }));
       }
     }
     return mapDir;
@@ -257,9 +259,9 @@ describe("mergeSliceMaps", () => {
   const editAndRehash = (mapDir: string, slice: number, change: (data: Record<string, Json>) => void) =>
     edit(mapDir, slice, (envelope) => {
       change(envelope.data as Record<string, Json>);
-      envelope.sha256 = sha(JSON.stringify(envelope.data));
+      envelope.sha256 = contentHash(envelope, envelope.data);
     });
-  const merge = (mapDir: string, sliceCount = 3) => mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount, mapDir, unitsBySlice });
+  const merge = (mapDir: string, sliceCount = 3) => mergeSliceMaps({ root: ROOT, mode: "unit", sliceCount, mapDir, unitsBySlice, run: TEST_RUN });
   const silently = <T,>(action: () => T): T => {
     const write = process.stdout.write;
     process.stdout.write = (() => true) as never;
@@ -370,7 +372,7 @@ describe("mergeSliceMaps", () => {
       envelope.data = {};
       envelope.fileCount = 0;
       envelope.records = 0;
-      envelope.sha256 = sha(JSON.stringify({}));
+      envelope.sha256 = contentHash(envelope, {});
     });
     expect(() => merge(mapDir)).toThrow(/unit unified-deal-authority\.json has no file entry with any statement/);
   });
@@ -383,7 +385,7 @@ describe("mergeSliceMaps", () => {
       delete data["/r/b.ts"];
       envelope.fileCount = 1;
       envelope.records = 1;
-      envelope.sha256 = sha(JSON.stringify(data));
+      envelope.sha256 = contentHash(envelope, data);
     });
     expect(() => merge(mapDir)).toThrow(/unit unit-batch-2\.json disagrees with its own record \(1 files read, 2 recorded/);
   });
@@ -441,7 +443,7 @@ describe("mergeSliceMaps", () => {
         entry.shapes = { [emptyHash]: emptyShape };
         entry.blobs = entry.blobs.map((record) => ({ k: record.k, h: emptyHash, s: [], f: [], b: [] }));
       }
-      envelope.sha256 = sha(JSON.stringify(data));
+      envelope.sha256 = contentHash(envelope, data);
       const stream = Object.keys(data).map((file) => [file, emptyHash, [], [], []]);
       for (const record of envelope.unitRecords as Json[]) record.sha256 = unitStreamHash(stream, record.testFilePaths as string[]);
     });

@@ -90,3 +90,6 @@ export function reportOf(coverage: Json | null | undefined, over: { version?: st
 export function blobText(coverage: Json | null | undefined, over: { version?: string; errors?: unknown[]; testFiles?: number } = {}): string {
   return flatten(reportOf(coverage, over));
 }
+
+/** The run identity the slice-map tests bind their maps to (any consistent value would do). */
+export const TEST_RUN = { runId: "1001", attempt: "1", sha: "a".repeat(40) };

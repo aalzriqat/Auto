@@ -200,6 +200,7 @@ async function run(mode: string, env: Record<string, string | undefined> = {}) {
   process.env.AUTOFLOW_COVERAGE_BLOB_DIR = TEST_BLOB_DIR;
   process.env.AUTOFLOW_COVERAGE_REPORTS_DIR = TEST_COVERAGE_DIR;
   process.env.AUTOFLOW_COVERAGE_MAP_DIR = TEST_MAP_DIR;
+  process.env.AUTOFLOW_COVERAGE_LOCAL_IDENTITY = "1";
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined) process.env[key] = value;
   }
