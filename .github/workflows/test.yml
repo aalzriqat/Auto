@@ -622,8 +622,12 @@ jobs:
     - name: Verify generated Convex files are committed
       run: git diff --exit-code convex/_generated
 
-    - name: Convex tsconfig type check
-      run: pnpm typecheck:convex
+    # There is deliberately no separate `pnpm typecheck:convex` step here. The
+    # `convex dev --once --typecheck enable` run above already executes
+    # `tsc --project convex --listFiles` (convex/tsconfig.json sets noEmit) and
+    # exits 1 on any type error, so a second `tsc -p convex/tsconfig.json
+    # --noEmit` re-checked the identical project (about 172 s). Evidence:
+    # docs/adr/2026-12-17-scrum1149-convex-typecheck-dedupe.md.
 
   # apps/** and packages/** are excluded from the root lint, typecheck and
   # vitest runs (see vitest.config.ts / eslint.config.mjs), and until now no
