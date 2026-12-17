@@ -82,6 +82,7 @@ test.each(["en", "ar"])("real role-access screen fixtures %s", locale => {
     vehicle: null, assignedUser: null,
   });
   state.values.set("leadActivities:listForLead", []);
+  state.values.set("leads:customerMessages", { messages: [], total: 0, unansweredCount: 0 });
   mount(<LeadWorkspacePage />);
   expect(screen.getByRole("heading", { name: "Synthetic Buyer" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: locale === "en" ? "Edit Lead" : "تعديل العميل المحتمل" })).toBeNull();
