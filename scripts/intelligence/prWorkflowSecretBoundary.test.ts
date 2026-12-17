@@ -83,10 +83,12 @@ describe("pull-request workflow secret boundary", () => {
 
   it("keeps expensive Tests runs single-flight per PR or ref", () => {
     const tests = readFileSync(path.join(workflowsDir, "test.yml"), "utf8");
+    // SCRUM-1149: only a pull request is superseded; a push to main and a merge
+    // group run in their own run_id group, so none is cancelled or replaced.
     expect(tests).toContain(
-      "group: tests-${{ github.event.pull_request.number || github.ref }}",
+      "group: tests-${{ github.event.pull_request.number || github.run_id }}",
     );
-    expect(tests).toContain("cancel-in-progress: true");
+    expect(tests).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
   });
 
   it("cancels superseded runs for pull requests only, never for push or dispatch", () => {

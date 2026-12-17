@@ -33,14 +33,17 @@ const sliceSpec = process.env.AUTOFLOW_COVERAGE_SLICE;
 if ((phase === "run") !== (sliceSpec !== undefined)) {
   throw new Error("AUTOFLOW_COVERAGE_SLICE is required with, and only with, AUTOFLOW_COVERAGE_PHASE=run.");
 }
+// SCRUM-1149: 24, up from 16, for the 24-slice matrix of the Tests workflow (the
+// Team plan allows 60 concurrent jobs).
+const MAX_SLICES = 24;
 let sliceIndex = 1;
 let sliceCount = 1;
 if (phase === "run") {
   const match = /^(\d+)\/(\d+)$/.exec(sliceSpec);
   sliceIndex = match ? Number(match[1]) : Number.NaN;
   sliceCount = match ? Number(match[2]) : Number.NaN;
-  if (!(sliceCount >= 2 && sliceCount <= 16 && sliceIndex >= 1 && sliceIndex <= sliceCount)) {
-    throw new Error("AUTOFLOW_COVERAGE_SLICE must be <index>/<count> with 1 <= index <= count and 2 <= count <= 16.");
+  if (!(sliceCount >= 2 && sliceCount <= MAX_SLICES && sliceIndex >= 1 && sliceIndex <= sliceCount)) {
+    throw new Error(`AUTOFLOW_COVERAGE_SLICE must be <index>/<count> with 1 <= index <= count and 2 <= count <= ${MAX_SLICES}.`);
   }
 }
 
