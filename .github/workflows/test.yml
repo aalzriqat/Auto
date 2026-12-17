@@ -82,6 +82,11 @@ jobs:
     - name: Upload the unit plan
       if: always() && (steps.select.outputs.affected_switch == 'shadow' || steps.select.outputs.affected_switch == 'on')
       continue-on-error: true
+      # A stalled artifact service must not run into the job's 15-minute timeout, which would cancel unit-plan
+      # (the required guards fail on PLAN_RESULT=cancelled). `timeout-minutes` kills the step ("The maximum number
+      # of minutes to run the step before killing the process"); `continue-on-error` ("Prevents a job from failing
+      # when a step fails") absorbs that failure.
+      timeout-minutes: 2
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: unit-plan

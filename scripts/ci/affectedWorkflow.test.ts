@@ -37,8 +37,21 @@ describe("unit-plan reads the switch", () => {
     // failure can never fail unit-plan (every slice and the required unit-and-integration check wait for it).
     expect(upload.if).toBe("always() && (steps.select.outputs.affected_switch == 'shadow' || steps.select.outputs.affected_switch == 'on')");
     expect((upload as Step & { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
+    // A stall is cut at 2 minutes (GitHub: steps[*].timeout-minutes kills the step; continue-on-error absorbs it),
+    // so it can never reach the job's own timeout, which would cancel unit-plan.
+    const minutes = (upload as Step & { "timeout-minutes"?: number })["timeout-minutes"];
+    expect(minutes).toBe(2);
+    expect(minutes).toBeLessThan(plan["timeout-minutes"] ?? 0);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "unit-plan", path: "unit-plan.json" });
+  });
+
+  test("the shadow work in the selector step is bounded far below the job timeout", async () => {
+    const { SHADOW_BUDGET_MS } = await import("./affectedPlan.mjs");
+    const { SHADOW_IMPORT_TIMEOUT_MS } = await import("./selectUnitTests.mjs");
+    const jobMs = (plan["timeout-minutes"] ?? 0) * 60_000;
+    expect(SHADOW_BUDGET_MS + SHADOW_IMPORT_TIMEOUT_MS).toBeLessThanOrEqual(2 * 60_000);
+    expect(SHADOW_BUDGET_MS + SHADOW_IMPORT_TIMEOUT_MS).toBeLessThan(jobMs / 5);
   });
 
   test("the job still has no install and no write permission", () => {

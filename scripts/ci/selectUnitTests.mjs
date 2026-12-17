@@ -66,6 +66,24 @@ export async function ghJson([requestPath]) {
   return response.json();
 }
 
+/** Longest the shadow module may take to load. With the graph budget (90 s) the selector step stays under two minutes. */
+export const SHADOW_IMPORT_TIMEOUT_MS = 10_000;
+
+/** The default, or a smaller positive override (tests only). */
+function importTimeoutMs() {
+  const override = Number(process.env.AUTOFLOW_AFFECTED_IMPORT_TIMEOUT_MS);
+  return Number.isInteger(override) && override > 0 && override < SHADOW_IMPORT_TIMEOUT_MS ? override : SHADOW_IMPORT_TIMEOUT_MS;
+}
+
+/** Resolves with `promise`, or rejects after `ms`. The timer keeps the event loop alive and is cleared either way. */
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`shadow module did not load within ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
  * SCRUM-1149 phase 2(c): attach what the affected run WOULD be. The decision's
  * mode is untouched; `on` behaves as `shadow` until phases 2(d) and 2(e).
@@ -79,7 +97,9 @@ async function withAffected(decision, affectedInput, context) {
   if (switchValue === "off" || decision.mode !== "full") return decision;
   try {
     // Loaded only now, so a syntax or load error in the shadow code can never touch a run with the switch off.
-    const { computeAffectedReport } = await import("./affectedPlan.mjs");
+    // Raced against a timer that is NOT unref'd: a module that never settles (an unresolved top-level await)
+    // would otherwise empty the event loop and make Node exit 13 before the outputs are written.
+    const { computeAffectedReport } = await withTimeout(import("./affectedPlan.mjs"), importTimeoutMs());
     return { ...decision, affected: computeAffectedReport({ ...context, payload: affectedInput.eventPayload(), switchValue }) };
   } catch (error) {
     // No report, plan unchanged: the shadow code must never change what a required check does.

@@ -36,6 +36,37 @@ describe("time budget", () => {
   });
 });
 
+// The scan runs in the REQUIRED census even with the switch off, so no source text may make it slow: comments are
+// masked in one linear pass and the flag regexes have no nested quantifiers.
+describe("pathological sources scan in linear time", () => {
+  const big = (n: number) => "/**/ ".repeat(n);
+  const PATHOLOGICAL: Array<[string, string]> = [
+    ["the repeated-comment gap between import and the specifier", "import " + "/**/ ".repeat(24) + "sentinel"],
+    ["a long run of empty block comments", `${big(200_000)}export {};`],
+    ["an unterminated block comment", `import x from "./a"; /* ${"/* ".repeat(100_000)}`],
+    ["an unterminated line comment, no newline", `// ${"x".repeat(500_000)}`],
+    ["deeply repeated whitespace after import", `import${" \t\n".repeat(150_000)}sentinel`],
+    ["repeated import( with an unterminated template", "import(`".repeat(20_000)],
+    ["repeated unterminated quotes", `"'\`${"\"' ".repeat(100_000)}`],
+    ["repeated require with comments", "require" + "/**/ ".repeat(50_000)],
+  ];
+  test.each(PATHOLOGICAL)("%s", (_name, source) => {
+    const started = Date.now();
+    buildGraph([{ path: "lib/p.test.ts", source }], { deadline: Date.now() + 10_000 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  test("the deadline is honoured even by the adversarial input (it never gets that far)", () => {
+    expect(() => buildGraph([{ path: "lib/p.test.ts", source: PATHOLOGICAL[0][1] }], { deadline: Date.now() - 1 })).toThrow("time budget");
+  });
+
+  test("masking keeps the detection: a comment-spaced import is still seen, a commented-out one is not", () => {
+    expect(repo({ "lib/a.test.ts": 'import /* x */ fs from /* y */ "node:fs";' }).ambient.has("lib/a.test.ts")).toBe(true);
+    expect(repo({ "lib/a.test.ts": '// import fs from "node:fs";\n/* import("x") */ export {};' }).ambient.has("lib/a.test.ts")).toBe(false);
+    expect(repo({ "lib/a.test.ts": 'const u = "//"; import fs from "node:fs";' }).ambient.has("lib/a.test.ts")).toBe(true);
+  });
+});
+
 describe("import edges", () => {
   test("a relative import, an @/ alias, a .js specifier for a .ts file and a directory index all resolve", () => {
     const graph = repo({

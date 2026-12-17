@@ -39,12 +39,13 @@ const LOCAL_SPECIFIER = /(["'`])((?:\.{1,2}\/|@\/)[^"'`\\\n$]*)\1/g;
 const CONVEX_REFERENCE = /\b(?:api|internal|anyApi)\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g;
 const CONVEX_STRING_REFERENCE = /(["'`])([A-Za-z0-9_/]+):([A-Za-z0-9_]+)\1/g;
 const GLOB_CALL = /import\.meta\.glob\(([^)]*)\)/g;
-// Whitespace and comments may sit between the tokens of an import: `import /* c */ (x)`.
-const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+// Comments are masked by one linear pass (maskComments) BEFORE these run, so the tokens of an import are separated
+// by plain whitespace only: one `\s*`, never a nested or overlapping quantifier.
+const GAP = String.raw`\s*`;
 const FS_MODULE = new RegExp(String.raw`(?:from${GAP}|\bimport${GAP}(?:\(${GAP})?|\brequire${GAP}\(${GAP})["'](?:node:)?(?:fs|fs\/promises|child_process|worker_threads|module|glob|fast-glob|tinyglobby)["']`);
 const OPAQUE_LOADER = [
-  new RegExp(String.raw`\bimport${GAP}\(${GAP}(?:\x60[^\x60]*\$\{|[^"\x27\x60\s)/])`), // import(x), import(`./${x}`), import(/* c */ x)
-  new RegExp(String.raw`\brequire${GAP}\(${GAP}[^"\x27\x60\s)/]`),
+  new RegExp(String.raw`\bimport${GAP}\(${GAP}(?:\x60(?:[^\x60$]|\$(?!\{))*\$\{|[^"\x27\x60\s)])`), // import(x), import(`./${x}`)
+  new RegExp(String.raw`\brequire${GAP}\(${GAP}[^"\x27\x60\s)]`),
   /new\s+URL\([^)]*import\.meta\.url/,
   /\?raw["'`]/,
   /\bcreateRequire\b|\brequire\.resolve\b/,
@@ -65,6 +66,42 @@ function isHarnessGlob(from, args) {
   const dir = path.posix.normalize(path.posix.join(path.posix.dirname(from), base || "."));
   // The component globs of test-utils/convexTest.ts read package sources, which only the lockfile changes (a forced full run).
   return dir === "convex" || dir.startsWith("convex/") || dir.startsWith("node_modules/@convex-dev/");
+}
+
+/**
+ * Replaces every comment with one space in a single left-to-right pass (O(n), no regular expression). String and
+ * template literals are skipped so `"//"` is not a comment; a quote inside a regex literal can only make a string
+ * run to the end of its line. An unterminated block comment runs to the end of the file.
+ * @param {string} source
+ */
+export function maskComments(source) {
+  const n = source.length;
+  const parts = [];
+  let segmentStart = 0;
+  let i = 0;
+  while (i < n) {
+    const c = source[i];
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && source[j] !== c && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
+      i = j < n && source[j] === c ? j + 1 : Math.min(j, n);
+    } else if (c === "`") {
+      let j = i + 1;
+      while (j < n && source[j] !== "`") j += source[j] === "\\" ? 2 : 1;
+      i = Math.min(j + 1, n);
+    } else if (c === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
+      const lineComment = source[i + 1] === "/";
+      const close = lineComment ? source.indexOf("\n", i + 2) : source.indexOf("*/", i + 2);
+      const end = close < 0 ? n : lineComment ? close : close + 2;
+      parts.push(source.slice(segmentStart, i), " ");
+      i = end;
+      segmentStart = end;
+    } else {
+      i++;
+    }
+  }
+  parts.push(source.slice(segmentStart));
+  return parts.join("");
 }
 
 /** Drops lines that are only a comment (`//`, `/*`, ` * `) and type-only imports: enough to ignore prose that quotes an API, never enough to hide code. */
@@ -126,7 +163,7 @@ export function buildGraph(files, { deadline = Number.POSITIVE_INFINITY } = {}) 
     for (const match of source.matchAll(CONVEX_STRING_REFERENCE)) out.add(`convex/${match[2]}.ts`);
 
     // Flags read code only (a comment line cannot load anything). The generated api file IS the reference machinery.
-    const code = stripCommentLines(source);
+    const code = stripCommentLines(maskComments(source));
     const generated = file.startsWith("convex/_generated/");
     if (FS_MODULE.test(code)) flag(file, "fs-or-process");
     if (OPAQUE_LOADER.some((re) => re.test(code))) flag(file, "opaque-loader");

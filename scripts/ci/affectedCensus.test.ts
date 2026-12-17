@@ -37,7 +37,7 @@ describe("ambientInputs.json is an optimisation: an unlisted ambient test fails 
     if (!result.ok) throw new Error(result.reason);
     const selected = new Set(result.tests);
     expect([...graph.ambient.keys()].filter((t) => !selected.has(t))).toEqual([]);
-    expect(result.unlistedAmbient.length).toBe(graph.ambient.size);
+    expect(result.unlistedAmbient.filter((t: string) => !selected.has(t))).toEqual([]);
   });
 
   test("removing any one entry from the manifest keeps its test selected and reports it", () => {
@@ -50,7 +50,7 @@ describe("ambientInputs.json is an optimisation: an unlisted ambient test fails 
       const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config: without, scenarioFiles });
       if (!result.ok) throw new Error(result.reason);
       expect(result.tests, file).toContain(file);
-      expect(result.unlistedAmbient, file).toEqual([file]);
+      expect(result.unlistedAmbient, file).toContain(file);
     }
   });
 
@@ -59,12 +59,36 @@ describe("ambientInputs.json is an optimisation: an unlisted ambient test fails 
     expect(Object.keys(config.groups)).toEqual(["contract-skew", "regression-runner", "pilot-door-inventory"]);
   });
 
-  test("the manifest as committed lists everything today (so the shadow summary reports nothing unlisted)", () => {
+  // The only assertions on the REAL tree: invariants a new, correct test can never break. Nothing here says WHICH or
+  // HOW MANY ambient tests are unlisted (a new fs-reading test is legitimate and merely goes through the safe fallback).
+  test("every unlisted ambient test is in the selected set, whatever the tree holds", () => {
     const result = selectAffected({ graph, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config, scenarioFiles });
     if (!result.ok) throw new Error(result.reason);
-    expect(result.unlistedAmbient).toEqual([]);
-    // censusProblems stays available for a maintainer; it is not a gate.
-    expect(Array.isArray(censusProblems({ graph, config }))).toBe(true);
+    const selected = new Set(result.tests);
+    expect(result.unlistedAmbient.filter((t: string) => !selected.has(t))).toEqual([]);
+  });
+
+  test("the manifest itself is well formed (a check of the file, not of the tree)", () => {
+    const strings = (list: unknown) => Array.isArray(list) && list.every((entry) => typeof entry === "string" && entry.length > 0);
+    expect(strings(config.alwaysRun)).toBe(true);
+    expect(strings(config.tierA)).toBe(true);
+    const listed = [...config.tierA, ...Object.values(config.groups).flatMap((g) => g.tests)];
+    expect(strings(listed)).toBe(true);
+    expect(new Set(listed).size).toBe(listed.length);
+    for (const group of Object.values(config.groups)) {
+      expect(typeof group.reason).toBe("string");
+      expect(strings(group.triggers)).toBe(true);
+    }
+  });
+
+  test("a new, passing, unlisted fs-reading test cannot fail this file (it is selected and reported)", () => {
+    const extra = { path: "lib/zzNewFsProbe.test.ts", source: 'import { existsSync } from "node:fs";\nit("p", () => existsSync("package.json"));\n' };
+    const withExtra = buildGraph([...loadRepoFiles(ROOT), extra]);
+    const result = selectAffected({ graph: withExtra, changed: [{ status: "M", path: "lib/colorUtils.ts" }], config, scenarioFiles });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.tests).toContain(extra.path);
+    expect(result.unlistedAmbient).toContain(extra.path);
+    expect(censusProblems({ graph: withExtra, config }).some((p: string) => p.includes(extra.path))).toBe(true);
   });
 
   test("the pilot-door group is triggered by the three documents the test reads", () => {
