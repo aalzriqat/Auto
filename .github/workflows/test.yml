@@ -697,8 +697,20 @@ jobs:
     - name: Verify generated Convex files are committed
       run: git diff --exit-code convex/_generated
 
-    - name: Convex tsconfig type check
-      run: pnpm typecheck:convex
+    # There is deliberately no separate `pnpm typecheck:convex` step here. The
+    # `convex dev --once --typecheck enable` run above already runs
+    # `tsc --project convex --listFiles` (convex/tsconfig.json sets noEmit), so
+    # a second `tsc -p convex/tsconfig.json --noEmit` re-checked the identical
+    # project (about 172 s). One gap: Convex 1.48.0 treats TS18003 ("No inputs
+    # were found") as a passing typecheck, whereas tsc exits 2. This guard (about
+    # 7 s, no typecheck) fails when the tsconfig matches no inputs or loses the
+    # schema or the backend tests. Evidence:
+    # docs/adr/2026-12-17-scrum1149-convex-typecheck-dedupe.md.
+    - name: Convex tsconfig still matches the backend and its tests
+      run: |
+        files=$(node node_modules/typescript/bin/tsc -p convex/tsconfig.json --listFilesOnly)
+        echo "$files" | grep -v /node_modules/ | grep -Eq '/convex/schema\.ts$'
+        [ "$(echo "$files" | grep -v /node_modules/ | grep -Ec '/convex/[^/]+\.test\.ts$')" -ge 1 ]
 
   # apps/** and packages/** are excluded from the root lint, typecheck and
   # vitest runs (see vitest.config.ts / eslint.config.mjs), and until now no
