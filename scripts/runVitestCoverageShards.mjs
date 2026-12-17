@@ -1,6 +1,9 @@
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
+import { checkThresholds, mergeSliceMaps, readThresholds, writeReports, writeSliceMap } from "./ci/coverageMaps.mjs";
+import { assertVitestAccepts } from "./ci/vitestGate.mjs";
+import { runIdentity } from "./ci/runIdentity.mjs";
 import { assignSlices, isExclusiveUnit, unitsFor } from "./coverageSlicePlan.mjs";
 
 const mode = process.argv[2];
@@ -22,9 +25,10 @@ if (mode !== "unit" && mode !== "sonar") {
 // CI parallelism (SCRUM-359). "all" is the original single-process pipeline.
 // "run" executes only this slice's share of the SAME work units (authority
 // control, unit batches or Sonar shards) and writes blobs without merging.
-// "merge" runs no tests: it refuses unless the blob directory holds exactly the
-// blobs a full "all" run would have produced, then performs the identical
-// merge. Batch composition is always computed from the full sorted census, so
+// "merge" runs no tests (SCRUM-1149): each slice has already written its blobs' shapes and hit vectors
+// (scripts/ci/coverageMaps.mjs), and the merge refuses
+// unless exactly the slice maps of the plan are present, then merges those maps,
+// enforces the unit thresholds and writes the reports. Batch composition is always computed from the full sorted census, so
 // slicing changes which machine runs a batch, never what the batch contains.
 const phase = process.env.AUTOFLOW_COVERAGE_PHASE ?? "all";
 if (phase !== "all" && phase !== "run" && phase !== "merge") {
@@ -39,6 +43,14 @@ if ((phase === "run") !== (sliceSpec !== undefined)) {
 const MAX_SLICES = 24;
 let sliceIndex = 1;
 let sliceCount = 1;
+if (phase === "merge") {
+  // The merge plans the same slices the runs did, so it must be told how many.
+  const declared = process.env.AUTOFLOW_COVERAGE_SLICE_COUNT;
+  sliceCount = /^\d+$/.test(declared ?? "") ? Number(declared) : Number.NaN;
+  if (!(sliceCount >= 2 && sliceCount <= MAX_SLICES)) {
+    throw new Error(`AUTOFLOW_COVERAGE_SLICE_COUNT is required with AUTOFLOW_COVERAGE_PHASE=merge: an integer from 2 to ${MAX_SLICES}.`);
+  }
+}
 if (phase === "run") {
   const match = /^(\d+)\/(\d+)$/.exec(sliceSpec);
   sliceIndex = match ? Number(match[1]) : Number.NaN;
@@ -54,6 +66,9 @@ const blobDir = path.resolve(
   root,
   process.env.AUTOFLOW_COVERAGE_BLOB_DIR ?? ".vitest-reports",
 );
+// SCRUM-1149: where each slice leaves its slice map, and where the
+// aggregator reads them from.
+const mapDir = path.resolve(root, process.env.AUTOFLOW_COVERAGE_MAP_DIR ?? "coverage-maps");
 const coverageDir = path.resolve(
   root,
   process.env.AUTOFLOW_COVERAGE_REPORTS_DIR ?? "coverage",
@@ -324,31 +339,6 @@ function slicePlan(testFiles) {
   return { units, ...assignSlices(units, sliceCount) };
 }
 
-// The merge-phase completeness gate: a missing slice, a slice that stopped
-// early, or a stray blob from another run must not reach the merge, because
-// Vitest merges whatever blobs it finds and would report the smaller census
-// as green.
-function assertCompleteBlobSet(units) {
-  const expected = units.map((unit) => unit.blob);
-  // Every file counts, not only .json: Vitest's merge parses every file in the
-  // directory, so the gate must see exactly what the merge will read.
-  let present = [];
-  try {
-    present = readdirSync(blobDir);
-  } catch {
-    present = [];
-  }
-  const missing = expected.filter((name) => !present.includes(name));
-  const unexpected = present.filter((name) => !expected.includes(name));
-  if (missing.length > 0 || unexpected.length > 0) {
-    throw new Error(
-      `Coverage blob set is incomplete for ${mode} merge (expected ${expected.length}, found ${present.length}). ` +
-        `Missing: ${missing.join(", ") || "none"}. Unexpected: ${unexpected.join(", ") || "none"}.`,
-    );
-  }
-  process.stdout.write(`Coverage blob set complete for ${mode} merge: ${expected.length} blobs.\n`);
-}
-
 // SCRUM-1025: the merge may name the coverage reporters it writes
 // (AUTOFLOW_COVERAGE_MERGE_REPORTERS, comma separated). Unset keeps the
 // repository config's list. CI sets the ones something reads (lcov.info for
@@ -383,9 +373,7 @@ const concurrency = boundedInteger("VITEST_COVERAGE_CONCURRENCY", "1", 1, 2);
 
 
 rmSync(coverageDir, { recursive: true, force: true });
-if (phase === "merge") {
-  assertCompleteBlobSet(modeUnits);
-} else {
+if (phase !== "merge") {
   rmSync(blobDir, { recursive: true, force: true });
   mkdirSync(blobDir, { recursive: true });
 }
@@ -505,10 +493,50 @@ const mergeArgs = [
   ...mergeReporterArgs,
   ...(mode === "sonar" ? sonarCoverageArgs : []),
 ];
+// The repository's configured reporters (vitest.config.ts, pinned by a test), used
+// when AUTOFLOW_COVERAGE_MERGE_REPORTERS names none.
+const configuredMergeReporters = ["text", "lcov", "html", "json-summary"];
+
 if (phase === "run") {
+  // SCRUM-1149: Vitest's own `--merge-reports` must accept this slice's blobs (the gate) before they become a slice map; the blobs stay here.
+  const mine = modeUnits.filter((unit) => plan.owner.get(unit) === sliceIndex);
+  if (mine.length > 0) assertVitestAccepts({ root, blobDir, label: `slice ${sliceIndex}/${sliceCount} (${mode})` });
+  const written = writeSliceMap({
+    mode,
+    slice: sliceIndex,
+    sliceCount,
+    blobDir,
+    expectedBlobs: mine.map((unit) => unit.blob),
+    mapDir,
+    run: runIdentity(process.env),
+  });
   process.stdout.write(
-    `Coverage slice ${sliceIndex}/${sliceCount} (${mode}) wrote its blobs; the merge runs in the aggregator.\n`,
+    `Coverage slice ${sliceIndex}/${sliceCount} (${mode}) merged ${written.units} blobs into ${path.relative(root, written.output)} ` +
+      `(${written.files} files); the final merge runs in the aggregator.\n`,
   );
+} else if (phase === "merge") {
+  const unitsBySlice = new Map();
+  for (const unit of modeUnits) {
+    const owner = plan.owner.get(unit);
+    unitsBySlice.set(owner, [...(unitsBySlice.get(owner) ?? []), unit.blob]);
+  }
+  const merged = mergeSliceMaps({ root, mode, sliceCount, mapDir, unitsBySlice, run: runIdentity(process.env) });
+  // The same reporters Vitest's merge wrote, then the same threshold check; unit
+  // mode restores the repository's thresholds and Sonar mode keeps its zero
+  // thresholds because SonarQube owns that quality gate.
+  writeReports({
+    root,
+    coverageMap: merged,
+    reportsDir: coverageDir,
+    reporters: mergeReporters.length > 0 ? mergeReporters : configuredMergeReporters,
+  });
+  if (mode === "unit") {
+    const failures = checkThresholds(merged, readThresholds(path.join(root, "vitest.config.ts")));
+    if (failures.length > 0) {
+      for (const failure of failures) process.stderr.write(`${failure}\n`);
+      process.exit(1);
+    }
+  }
 } else {
   runVitest(mergeArgs);
 }

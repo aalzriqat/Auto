@@ -36,10 +36,14 @@ vi.mock("node:child_process", async (importOriginal) => {
   ) => {
     childBoundary.calls.push({ file, args: [...args], options });
     childBoundary.events.push(`sync with ${childBoundary.active} running`);
-    return childBoundary.results.shift() ?? { status: 0, signal: null };
+    const result = childBoundary.results.shift() ?? { status: 0, signal: null };
+    leaveBlob(args, result.status);
+    return result;
   };
   const { EventEmitter } = await import("node:events");
   const { basename } = await import("node:path");
+  // SCRUM-1149: a finished slice merges the blobs its processes wrote, so each mocked process leaves one.
+  const { leaveBlob } = await import("./ci/coverageBlobFixture");
   // An asynchronous child that finishes on a later timer tick, so children the
   // runner starts together really are alive at the same time.
   const interceptedSpawn = (file: string, args: readonly string[], options: Record<string, unknown>) => {
@@ -56,6 +60,7 @@ vi.mock("node:child_process", async (importOriginal) => {
         child.emit("error", result.error);
         return;
       }
+      leaveBlob(args, result.status);
       child.stdout.emit("data", Buffer.from(`child output for ${basename(blob)}\n`));
       child.stderr.emit("data", Buffer.from(`child stderr for ${basename(blob)}\n`));
       child.emit("close", result.status, result.signal);
@@ -171,6 +176,7 @@ const isHeavy = (file: string) => fileSeconds(file) >= WORKLOAD.isolateAtSeconds
 
 const TEST_BLOB_DIR = ".vitest-reports-runner-test";
 const TEST_COVERAGE_DIR = ".coverage-runner-test";
+const TEST_MAP_DIR = ".coverage-maps-runner-test";
 const tempDiscoveryRoots: string[] = [];
 
 async function run(mode: string, env: Record<string, string | undefined> = {}) {
@@ -185,11 +191,16 @@ async function run(mode: string, env: Record<string, string | undefined> = {}) {
     "AUTOFLOW_COVERAGE_DISCOVERY_ROOT",
     "AUTOFLOW_COVERAGE_PHASE",
     "AUTOFLOW_COVERAGE_SLICE",
+    "AUTOFLOW_COVERAGE_SLICE_COUNT",
+    "AUTOFLOW_COVERAGE_MAP_DIR",
+    "AUTOFLOW_COVERAGE_MERGE_REPORTERS",
   ]) {
     delete process.env[key];
   }
   process.env.AUTOFLOW_COVERAGE_BLOB_DIR = TEST_BLOB_DIR;
   process.env.AUTOFLOW_COVERAGE_REPORTS_DIR = TEST_COVERAGE_DIR;
+  process.env.AUTOFLOW_COVERAGE_MAP_DIR = TEST_MAP_DIR;
+  process.env.AUTOFLOW_COVERAGE_LOCAL_IDENTITY = "1";
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined) process.env[key] = value;
   }
@@ -238,6 +249,7 @@ afterEach(() => {
   Object.assign(process.env, ORIGINAL_ENV);
   rmSync(path.join(process.cwd(), TEST_BLOB_DIR), { recursive: true, force: true });
   rmSync(path.join(process.cwd(), TEST_COVERAGE_DIR), { recursive: true, force: true });
+  rmSync(path.join(process.cwd(), TEST_MAP_DIR), { recursive: true, force: true });
   for (const directory of tempDiscoveryRoots.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -496,8 +508,11 @@ describe("runVitestCoverageShards", () => {
   describe("SCRUM-359 parallel slices", () => {
     const isAuthority = (call: (typeof childBoundary.calls)[number]) =>
       rawArgs(call).some((arg) => arg.endsWith("unified-deal-authority.json"));
+    // SCRUM-1149: a slice that owns blobs first runs Vitest's own `--merge-reports` on them (the acceptance gate, coverage off).
+    const isGate = (call: (typeof childBoundary.calls)[number]) =>
+      rawArgs(call).some((arg) => arg.startsWith("--merge-reports=")) && rawArgs(call).includes("--coverage.enabled=false");
     const isMerge = (call: (typeof childBoundary.calls)[number]) =>
-      rawArgs(call).some((arg) => arg.startsWith("--merge-reports="));
+      rawArgs(call).some((arg) => arg.startsWith("--merge-reports=")) && !isGate(call);
 
     async function callsFor(mode: string, env: Record<string, string>) {
       childBoundary.calls.length = 0;
@@ -515,12 +530,6 @@ describe("runVitestCoverageShards", () => {
       return directory;
     }
 
-    function writeBlobs(names: string[]) {
-      const directory = path.join(process.cwd(), TEST_BLOB_DIR);
-      mkdirSync(directory, { recursive: true });
-      for (const name of names) writeFileSync(path.join(directory, name), "{}");
-    }
-
     test("unit slices partition the exact batches of a full run: same args, each once, authority once, no merge", async () => {
       const root = fakeDiscoveryRoot(11);
       const base = { VITEST_COVERAGE_BATCH_SIZE: "2", AUTOFLOW_COVERAGE_DISCOVERY_ROOT: root };
@@ -530,11 +539,14 @@ describe("runVitestCoverageShards", () => {
 
       const sliced: string[][] = [];
       for (let slice = 1; slice <= 3; slice += 1) {
-        const calls = await callsFor("unit", {
+        const every = await callsFor("unit", {
           ...base,
           AUTOFLOW_COVERAGE_PHASE: "run",
           AUTOFLOW_COVERAGE_SLICE: `${slice}/3`,
         });
+        expect(every.filter(isGate)).toHaveLength(1);
+        expect(every.indexOf(every.find(isGate)!)).toBe(every.length - 1); // after every batch, before the slice map
+        const calls = every.filter((call) => !isGate(call));
         expect(calls.filter(isMerge)).toHaveLength(0);
         expect(calls.filter(isAuthority)).toHaveLength(slice === 1 ? 1 : 0);
         expect(calls.length).toBeGreaterThan(0);
@@ -551,11 +563,13 @@ describe("runVitestCoverageShards", () => {
       const fullWork = full.filter((call) => !isMerge(call)).map(rawArgs);
       const sliced: string[][] = [];
       for (let slice = 1; slice <= 4; slice += 1) {
-        const calls = await callsFor("sonar", {
+        const every = await callsFor("sonar", {
           ...env,
           AUTOFLOW_COVERAGE_PHASE: "run",
           AUTOFLOW_COVERAGE_SLICE: `${slice}/4`,
         });
+        expect(every.filter(isGate)).toHaveLength(1);
+        const calls = every.filter((call) => !isGate(call));
         expect(calls.filter(isMerge)).toHaveLength(0);
         sliced.push(...calls.map(rawArgs));
       }
@@ -643,79 +657,7 @@ describe("runVitestCoverageShards", () => {
       await expect(run("unit", env)).rejects.toThrow(message);
       expect(childBoundary.calls).toHaveLength(0);
     });
-    const sonarRoot = () => ({
-      AUTOFLOW_COVERAGE_DISCOVERY_ROOT: fakeDiscoveryRoot(4, "convex"),
-      VITEST_SONAR_BATCH_SIZE: "2",
-    });
 
-    test("merge refuses a missing blob directory without running anything", async () => {
-      await expect(run("sonar", { ...sonarRoot(), AUTOFLOW_COVERAGE_PHASE: "merge" })).rejects.toThrow(
-        /incomplete for sonar merge \(expected 3, found 0\)/,
-      );
-      expect(childBoundary.calls).toHaveLength(0);
-    });
-
-    test("merge refuses a blob set missing one slice's work and names it", async () => {
-      writeBlobs(["unified-deal-authority.json", "sonar-1.json", "sonar-3.json"]);
-      await expect(
-        run("sonar", { ...sonarRoot(), VITEST_SONAR_BATCH_SIZE: "1", AUTOFLOW_COVERAGE_PHASE: "merge" }),
-      ).rejects.toThrow(
-        "Missing: sonar-2.json, sonar-4.json. Unexpected: none.",
-      );
-      expect(childBoundary.calls).toHaveLength(0);
-    });
-
-    test("merge refuses a stray blob from another run", async () => {
-      writeBlobs(["unified-deal-authority.json", "sonar-1.json", "sonar-2.json", "unit-batch-1.json"]);
-      await expect(run("sonar", { ...sonarRoot(), AUTOFLOW_COVERAGE_PHASE: "merge" })).rejects.toThrow(
-        "Missing: none. Unexpected: unit-batch-1.json.",
-      );
-      expect(childBoundary.calls).toHaveLength(0);
-    });
-
-    test("merge refuses a stray file of any extension, because Vitest merges every file in the directory", async () => {
-      writeBlobs(["unified-deal-authority.json", "sonar-1.json", "sonar-2.json", "stray.blob"]);
-      await expect(run("sonar", { ...sonarRoot(), AUTOFLOW_COVERAGE_PHASE: "merge" })).rejects.toThrow(
-        "Missing: none. Unexpected: stray.blob.",
-      );
-      expect(childBoundary.calls).toHaveLength(0);
-    });
-
-    test("merge refuses a unit blob set whose authority blob is missing", async () => {
-      const root = fakeDiscoveryRoot(3);
-      writeBlobs(["unit-batch-1.json", "unit-batch-2.json"]);
-      await expect(
-        run("unit", {
-          VITEST_COVERAGE_BATCH_SIZE: "2",
-          AUTOFLOW_COVERAGE_DISCOVERY_ROOT: root,
-          AUTOFLOW_COVERAGE_PHASE: "merge",
-        }),
-      ).rejects.toThrow("Missing: unified-deal-authority.json.");
-      expect(childBoundary.calls).toHaveLength(0);
-    });
-
-    test.each(["unit", "sonar"])(
-      "%s merge on a complete blob set runs only the merge, with the same args as a full run, and keeps the blobs",
-      async (mode) => {
-        const root = fakeDiscoveryRoot(5, "convex");
-        const env = {
-          VITEST_COVERAGE_BATCH_SIZE: "2",
-          VITEST_SONAR_BATCH_SIZE: "3",
-          AUTOFLOW_COVERAGE_DISCOVERY_ROOT: root,
-        };
-        const fullMerge = (await callsFor(mode, env)).filter(isMerge).map(rawArgs);
-        expect(fullMerge).toHaveLength(1);
-
-        const blobs =
-          mode === "unit"
-            ? ["unified-deal-authority.json", "unit-batch-1.json", "unit-batch-2.json", "unit-batch-3.json"]
-            : ["unified-deal-authority.json", "sonar-1.json", "sonar-2.json"];
-        writeBlobs(blobs);
-        const calls = await callsFor(mode, { ...env, AUTOFLOW_COVERAGE_PHASE: "merge" });
-        expect(calls.map(rawArgs)).toEqual(fullMerge);
-        expect(readdirSync(path.join(process.cwd(), TEST_BLOB_DIR)).sort()).toEqual([...blobs].sort());
-      },
-    );
   });
 
   // SCRUM-140: with only the blob reporter a subprocess that exits 1 prints
