@@ -166,7 +166,7 @@ describe("SCRUM-920 spread alternative budget", () => {
       `{ choice: ${i}, value: ${bad && i === 126 ? '"wrong"' : "1"} }`);
     const { call, payload } = extract(`{ ...(${choices(leaves)}), ${overwrite ? "value: 2" : ""} }`);
     expect(call.unknowns).toEqual([]);
-    // guardrail-4-fixture: the spread alternative budget under test is 128 arms, a fixed limit, not a growing set
+    // guardrail-4-fixture: one arm under the 128-arm spread alternative budget under test, a fixed limit, not a growing set
     expect(arms(payload)).toHaveLength(127);
     expect(arms(payload).every((arm) => arm.kind === "object" && arm.keysComplete)).toBe(true);
     const findings = compare(payload, { choice: v.number(), value: v.number() }).findings;

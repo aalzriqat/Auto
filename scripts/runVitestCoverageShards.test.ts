@@ -846,22 +846,22 @@ describe("runVitestCoverageShards", () => {
       }
     });
 
+    const failAt = async (mode: string, proofs: string[]) => { // the serial order comes from a passing run, not an assumption
+      await run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" });
+      const serial = tested().filter((call) => !call.async).map(batchTestFiles);
+      const at = serial.findIndex((files) => files.some((file) => proofs.includes(file)));
+      childBoundary.calls.length = childBoundary.maxActive = 0;
+      childBoundary.results.push(...serial.slice(0, at).map(() => coveredPass), { status: 7, signal: null });
+      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
+      return { files: serial[at], args: rawArgs(childBoundary.calls.at(-1)!), active: childBoundary.maxActive };
+    };
     test.each(["unit", "sonar"])("a failed exclusive client-path proof fails %s before overlapping batches launch", async (mode) => {
-      childBoundary.results.push({ status: 0, signal: null }, { status: 7, signal: null });
-      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
-      expect(childBoundary.maxActive).toBe(0);
-      expect(rawArgs(childBoundary.calls.at(-1)!)).toEqual([
-        "run", clientPathProofs[0], "--maxWorkers=1",
-      ]);
+      const failed = await failAt(mode, clientPathProofs);
+      expect([failed.active, failed.args]).toEqual([0, ["run", ...failed.files, "--maxWorkers=1"]]);
     });
-
     test.each(["unit", "sonar"])("a failed exclusive dependency proof fails %s before the pool starts", async (mode) => {
-      childBoundary.results.push(...serialSuccesses.slice(0, 1 + clientPathProofs.length), { status: 7, signal: null });
-      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
-      expect(childBoundary.maxActive).toBe(0);
-      const diagnostic = rawArgs(childBoundary.calls.at(-1)!);
-      expect(diagnostic).toContain(exclusiveProofs.at(-1)!);
-      expect(diagnostic).not.toContain("--coverage");
+      const failed = await failAt(mode, [exclusiveProofs.at(-1)!]);
+      expect([failed.active, failed.args.includes(exclusiveProofs.at(-1)!), failed.args.includes("--coverage")]).toEqual([0, true, false]);
     });
 
     test("every overlapping batch gets its own coverage directory, outside the blob directory", async () => {

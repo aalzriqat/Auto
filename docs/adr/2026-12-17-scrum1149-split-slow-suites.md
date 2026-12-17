@@ -14,7 +14,7 @@ about 150 s or less.
 ## Decision
 
 Split the first two along their existing `describe` seams. Test names and `describe` titles are unchanged, so every case
-keeps its full name. Shared setup lives in non-test modules under `test-utils/contractSkew/`; nothing is duplicated.
+keeps its full name. Setup that two or more files need lives in non-test modules under `test-utils/contractSkew/`. Each new file still pays for the setup it needs itself (one program per file that type-checks), so a seam is only used where it does not make two files build the same program (see below).
 
 | New file | Cases | Seam |
 | --- | --- | --- |
@@ -23,19 +23,18 @@ keeps its full name. Shared setup lives in non-test modules under `test-utils/co
 | `census.wholeTree.test.ts` | 1 | the whole-tree test (every surface, one registered-opening proof) |
 | `clientPaths.unionBudget.test.ts` | 33 | SCRUM-920 union payloads and the 128-arm budget |
 | `clientPaths.primitiveProof.test.ts` | 48 | local const primitive fallthrough |
-| `clientPaths.extractor.test.ts` | 35 | extractor cases over `clientCases.tsx` |
-| `clientPaths.realChecker.test.ts` | 6 | real checker to extractor to comparator at a `v.id()` path (same fixture, own file for the 600-line limit) |
+| `clientPaths.extractor.test.ts` | 41 | extractor cases over `clientCases.tsx` and the real checker to extractor to comparator cases at a `v.id()` path: one file, so `clientCases.tsx` is extracted once |
 | `clientPaths.requestMap.test.ts` | 31 | SCRUM-711 request-map controls over one shared 36-file program |
 | `clientPaths.requestMapEval.test.ts` | 1 | the direct-eval control, which builds a full-project program of its own |
 | `clientPaths.nativeOpening.test.ts` | 1 | the one case that type-checks the real web project |
 | `clientPaths.nativeProvenance.test.ts` | 44 | native primitive declaration cases (small virtual programs) |
 | `clientPaths.declarations.test.ts` | 33 | declaration-only callable returns and object-union correlations |
 
-Shared modules: `clientPathsKit.ts` (`virtualProgram`, `isolatedCompilerOptions`), `clientPathsFixture.ts` (fixture
+Shared modules: `clientPathsKit.ts` (`virtualProgram`, `isolatedCompilerOptions`), `clientPathsFixture.ts` (the fixture
 extraction, `forFn`, `entryAt`, `lineOf`), `requestMapControls.ts` (the request-map case table, its program and the
 per-case check, used by both request-map files) and `censusTypes.ts`.
 
-Before: 261 cases (29 + 232). After: 261 cases (26 + 2 + 1, and 33 + 48 + 35 + 6 + 31 + 1 + 1 + 44 + 33 = 232), and the
+Before: 261 cases (29 + 232). After: 261 cases (26 + 2 + 1, and 33 + 48 + 41 + 31 + 1 + 1 + 44 + 33 = 232), and the
 sorted list of full test names is identical (`vitest list --json` before and after, compared name by name).
 
 ## Heavy setup is not multiplied
@@ -103,7 +102,7 @@ brackets (CI unit / local: census 2.0, clientPaths 3.1; Sonar census 3.5, client
 | `clientPaths.declarations` | 9 | about 28 |
 | `clientPaths.nativeProvenance` | 9 | about 28 |
 | `clientPaths.unionBudget` | 7 | about 22 |
-| `clientPaths.extractor`, `clientPaths.realChecker` | about 5 each (start-up bound; 2 s of tests) | about 15 |
+| `clientPaths.extractor` | about 5 (start-up bound; 2 s of tests) | about 15 |
 | `clientPaths.primitiveProof` | 4 | about 12 |
 
 The CI estimates are the local time times the old file's measured ratio; they are estimates, not measurements, and the

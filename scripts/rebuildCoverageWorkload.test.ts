@@ -179,7 +179,6 @@ describe("rebuildCoverageWorkload", () => {
       "scripts/contractSkew/clientPaths.nativeOpening.test.ts",
       "scripts/contractSkew/clientPaths.nativeProvenance.test.ts",
       "scripts/contractSkew/clientPaths.primitiveProof.test.ts",
-      "scripts/contractSkew/clientPaths.realChecker.test.ts",
       "scripts/contractSkew/clientPaths.requestMap.test.ts",
       "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
       "scripts/contractSkew/clientPaths.unionBudget.test.ts",

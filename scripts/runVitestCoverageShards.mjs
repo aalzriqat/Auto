@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
+import { assignSlices, isExclusiveUnit, unitsFor } from "./coverageSlicePlan.mjs";
 
 const mode = process.argv[2];
 if (mode !== "unit" && mode !== "sonar") {
@@ -272,7 +273,6 @@ function boundedInteger(name, fallback, min, max) {
 // still scheduled, only less precisely.
 const workloadPath = path.resolve(root, process.env.AUTOFLOW_COVERAGE_WORKLOAD ?? "scripts/coverageWorkload.json");
 const workload = JSON.parse(readFileSync(workloadPath, "utf8"));
-const fileSeconds = (file) => workload.files[file] ?? workload.defaultFileSeconds;
 
 // Every cost must be a real number: a NaN compares false both ways, so a value
 // like "20s" would put its file in no batch at all, and the merge gate, built
@@ -306,75 +306,22 @@ function assertWorkloadNamesRealFiles(testFiles) {
   }
 }
 
-// Expensive suites (cost >= isolateAtSeconds) each get their own process; the
-// rest keep the original sorted, fixed-size batching. Composition depends only
-// on the census and the committed workload file, never on the slice.
-function batchesOf(files, batchSize) {
-  // One predicate and its negation, so every file lands in exactly one list.
-  const heavy = (file) => fileSeconds(file) >= workload.isolateAtSeconds;
-  const isolated = files.filter(heavy);
-  const rest = files.filter((file) => !heavy(file));
-  const batches = isolated.map((file) => [file]);
-  for (let offset = 0; offset < rest.length; offset += batchSize) {
-    batches.push(rest.slice(offset, offset + batchSize));
-  }
-  // The batches are the census, each file once: anything else is a planner bug
-  // that the merge's blob-set gate could not see.
-  const planned = batches.flat();
-  const census = new Set(files);
-  if (planned.length !== files.length || new Set(planned).size !== census.size || !planned.every((file) => census.has(file))) {
-    throw new Error("Coverage batches do not cover the census exactly once.");
-  }
-  return batches;
-}
-
 function workUnits(forMode, testFiles) {
-  const processSeconds = workload.processSeconds[forMode];
-  const cost = (files) => processSeconds + files.reduce((sum, file) => sum + fileSeconds(file), 0);
-  const units = [{ mode: forMode, blob: authorityBlob, files: [authorityTest], cost: cost([authorityTest]), authority: true }];
-  if (forMode === "unit") {
-    const batchSize = boundedInteger("VITEST_COVERAGE_BATCH_SIZE", "8", 1, 16);
-    batchesOf(testFiles, batchSize).forEach((files, index) => {
-      units.push({ mode: forMode, blob: `unit-batch-${index + 1}.json`, files, cost: cost(files) });
-    });
-  } else {
-    // 16, not 32: a 32-file batch of cheap-looking suites ran 638 s alone in one
-    // lane (run 41584728669), longer than every other batch in its slice.
-    // Smaller batches keep any one process short enough to balance; the cost is
-    // one more process start (`processSeconds.sonar`) per extra batch.
-    const batchSize = boundedInteger("VITEST_SONAR_BATCH_SIZE", "16", 1, 64);
-    batchesOf(sonarCensus(testFiles), batchSize).forEach((files, index) => {
-      units.push({ mode: forMode, blob: `sonar-${index + 1}.json`, files, cost: cost(files) });
-    });
-  }
-  return units;
+  // 16, not 32, for Sonar: a 32-file batch of cheap-looking suites ran 638 s alone in one
+  // lane (run 41584728669), longer than every other batch in its slice.
+  // Smaller batches keep any one process short enough to balance; the cost is
+  // one more process start (`processSeconds.sonar`) per extra batch.
+  const batchSize =
+    forMode === "unit"
+      ? boundedInteger("VITEST_COVERAGE_BATCH_SIZE", "8", 1, 16)
+      : boundedInteger("VITEST_SONAR_BATCH_SIZE", "16", 1, 64);
+  const files = forMode === "unit" ? testFiles : sonarCensus(testFiles);
+  return unitsFor({ mode: forMode, files, batchSize, workload, authorityTest, authorityBlob });
 }
-
-// Slice assignment covers BOTH modes at once, because a slice runs its unit
-// share and then its Sonar share: balancing each mode separately can still stack
-// two heavy halves on one runner. Largest cost first onto the least-loaded
-// slice, ties to the lower slice and then the earlier unit, so every slice
-// computes the identical plan. Both authority controls stay on slice 1, which
-// also runs the plain authority suite.
+// Slice assignment (both modes at once, exclusive units first) lives in coverageSlicePlan.mjs.
 function slicePlan(testFiles) {
   const units = [...workUnits("unit", testFiles), ...workUnits("sonar", testFiles)];
-  const load = Array.from({ length: sliceCount }, () => 0);
-  const owner = new Map();
-  for (const unit of units.filter((u) => u.authority)) {
-    owner.set(unit, 1);
-    load[0] += unit.cost;
-  }
-  const ordered = units
-    .map((unit, index) => ({ unit, index }))
-    .filter(({ unit }) => !unit.authority)
-    .sort((a, b) => b.unit.cost - a.unit.cost || a.index - b.index);
-  for (const { unit } of ordered) {
-    let target = 0;
-    for (let slice = 1; slice < sliceCount; slice += 1) if (load[slice] < load[target]) target = slice;
-    owner.set(unit, target + 1);
-    load[target] += unit.cost;
-  }
-  return { units, owner, load };
+  return { units, ...assignSlices(units, sliceCount) };
 }
 
 // The merge-phase completeness gate: a missing slice, a slice that stopped
@@ -475,16 +422,7 @@ const unitReportsArg = (unit) =>
   `--coverage.reportsDirectory=${path.join(coverageDir, "units", unit.blob.replace(/\.json$/, ""))}`;
 
 async function runBatchPool(batches, total, label) {
-  // Limit V8 worker contention during compiler traversal and dependency fixture I/O.
-  const exclusiveFiles = new Set([
-    // SCRUM-1149: clientPaths.test.ts was split by describe block; the three parts that build a
-    // program over the real project graph keep the original exclusivity.
-    "scripts/contractSkew/clientPaths.nativeOpening.test.ts",
-    "scripts/contractSkew/clientPaths.requestMap.test.ts",
-    "scripts/contractSkew/clientPaths.requestMapEval.test.ts",
-    "scripts/security/verifyPicomatchBackport.test.ts",
-  ]);
-  const exclusiveBatches = batches.filter(({ unit }) => unit.files.some((file) => exclusiveFiles.has(file)));
+  const exclusiveBatches = batches.filter(({ unit }) => isExclusiveUnit(unit));
   for (const { index, unit } of exclusiveBatches) {
     process.stdout.write(`Running exclusively: ${label} ${index}/${total}: ${unit.files.join(" ")}\n`);
     runVitest(batchArgs(unit, unitReportsArg(unit)), unit.files, unit, 1);

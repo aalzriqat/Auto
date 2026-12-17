@@ -82,6 +82,7 @@
     "convex/scrum1083NovemberClose.test.ts": 13,
     "convex/scrum1083PartnerMovements.test.ts": 13,
     "convex/socialInboxConversations.test.ts": 13,
+    "scripts/contractSkew/clientPaths.extractor.test.ts": 13,
     "scripts/preflight/sonarSteps.test.ts": 13,
     "scripts/skillEnforcement/repoRenameSeats.test.ts": 13,
     "components/accounting/ManualJournalTab.expectedCurrency.test.tsx": 12,
@@ -148,8 +149,6 @@
     "convex/purgeTestRecords.scrum1023.preview1d.review2.test.ts": 8,
     "convex/scrum319FeeDenomination.test.ts": 8,
     "convex/socialMaterializationGate.test.ts": 8,
-    "convex/utils/orgResetGeneration.barrier.test.ts": 8,
-    "scripts/contractSkew/clientPaths.extractor.test.ts": 8,
-    "scripts/contractSkew/clientPaths.realChecker.test.ts": 5
+    "convex/utils/orgResetGeneration.barrier.test.ts": 8
   }
 }
