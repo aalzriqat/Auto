@@ -625,7 +625,7 @@ describe("runVitestCoverageShards", () => {
       // cost (two lanes) is the 638 s sonar-20 batch of run 41584728669 again.
       // Single-file processes are exempt; a lone suite cannot be split.
       for (const cost of batches) expect(cost).toBeLessThanOrEqual(mean / 2);
-    });
+    }, 60_000); // 48 in-process planner runs over the real census: 4.7-5.3 s under V8 coverage, 5.81 s on Codex's machine, default limit 5 s
 
     const invalidSliceEnvs: Array<[Record<string, string>, string]> = [
       [{ AUTOFLOW_COVERAGE_PHASE: "slice" }, "AUTOFLOW_COVERAGE_PHASE must be one of"],
