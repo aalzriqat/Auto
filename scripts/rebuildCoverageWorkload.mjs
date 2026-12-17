@@ -109,7 +109,7 @@ export function fitMedianFileSeconds(runs, processSeconds) {
 export function medianProcesses(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = `${row.mode}|${[...new Set(row.files)].sort().join(",")}`;
+    const key = `${row.mode}|${[...new Set(row.files)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(",")}`;
     const group = groups.get(key) ?? { row, walls: [] };
     group.walls.push(Number(row.wallSeconds));
     groups.set(key, group);
