@@ -131,15 +131,17 @@ describe("shadow computes the affected set and still returns full", () => {
 // and with the switch on it must degrade to "no report", never to a failed plan.
 describe("shadow code can never change a required plan", () => {
   const SCRIPTS = path.resolve(__dirname, "..");
-  const copyOf = (broken: boolean | "hang") => {
+  const copyOf = (broken: boolean | "spin" | "await") => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "selector-copy-"));
     roots.push(dir);
     fs.mkdirSync(path.join(dir, "scripts", "ci"), { recursive: true });
     fs.copyFileSync(path.join(SCRIPTS, "trustedGit.mjs"), path.join(dir, "scripts", "trustedGit.mjs"));
-    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs"]) {
+    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs", "affectedShadowChild.mjs"]) {
       fs.copyFileSync(path.join(SCRIPTS, "ci", name), path.join(dir, "scripts", "ci", name));
     }
-    if (broken === "hang") fs.appendFileSync(path.join(dir, "scripts", "ci", "affectedGraph.mjs"), "\nawait new Promise(() => {});\n");
+    const graphFile = path.join(dir, "scripts", "ci", "affectedGraph.mjs");
+    if (broken === "spin") fs.appendFileSync(graphFile, "\nwhile (true) {}\n");
+    else if (broken === "await") fs.appendFileSync(graphFile, "\nawait new Promise(() => {});\n");
     else if (broken) fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedGraph.mjs"), "export const broken = ;\n");
     return path.join(dir, "scripts", "ci", "selectUnitTests.mjs");
   };
@@ -151,7 +153,7 @@ describe("shadow code can never change a required plan", () => {
     const env = { ...process.env, GITHUB_OUTPUT: outputFile, GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "", ...extraEnv } as Record<string, string | undefined>;
     delete env.AUTOFLOW_AFFECTED_UNIT_TESTS;
     if (variable !== undefined) env.AUTOFLOW_AFFECTED_UNIT_TESTS = variable;
-    const result = execFileSync(process.execPath, [script, "--event", "pull_request", "--out", "plan.json"], { cwd, env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+    const result = execFileSync(process.execPath, [script, "--event", "pull_request", "--out", "plan.json"], { cwd, env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 40_000 });
     return { stdout: result, plan: fs.readFileSync(path.join(cwd, "plan.json"), "utf8"), output: fs.readFileSync(outputFile, "utf8") };
   };
 
@@ -176,24 +178,28 @@ describe("shadow code can never change a required plan", () => {
     expect(broken.stdout).toContain("::warning title=Affected shadow::skipped");
   });
 
-  test.each([undefined, "off"])("a shadow module that never settles changes nothing with the switch %j (it is never loaded)", (variable) => {
+  test.each(["spin", "await"] as const)("a shadow module that never finishes (%s) changes nothing with the switch off or unset (nothing is spawned)", (kind) => {
     const cwd = mergeRepo(CHANGE);
-    const healthy = runCli(copyOf(false), cwd, variable);
-    const hanging = runCli(copyOf("hang"), cwd, variable);
-    expect(hanging.plan).toBe(healthy.plan);
-    expect(hanging.output).toBe(healthy.output);
+    for (const variable of [undefined, "off"]) {
+      const healthy = runCli(copyOf(false), cwd, variable);
+      const hanging = runCli(copyOf(kind), cwd, variable);
+      expect(hanging.plan).toBe(healthy.plan);
+      expect(hanging.output).toBe(healthy.output);
+      expect(hanging.stdout).toBe(healthy.stdout);
+    }
   });
 
-  test("with the switch on, a shadow module that awaits forever yields no report and the plan is still written", () => {
+  // `while (true) {}` cannot be interrupted by a timer in the same process; only killing the child process can.
+  test.each(["spin", "await"] as const)("with the switch on, a shadow module that never finishes (%s) is killed at the timeout: no report, plan written unchanged", (kind) => {
     const cwd = mergeRepo(CHANGE);
     const off = runCli(copyOf(false), cwd, undefined);
     const started = Date.now();
-    const hanging = runCli(copyOf("hang"), cwd, "shadow", { AUTOFLOW_AFFECTED_IMPORT_TIMEOUT_MS: "300" });
-    expect(Date.now() - started).toBeLessThan(8_000);
+    const hanging = runCli(copyOf(kind), cwd, "shadow", { AUTOFLOW_AFFECTED_CHILD_TIMEOUT_MS: "1500" });
+    expect(Date.now() - started).toBeLessThan(15_000);
     expect(JSON.parse(hanging.plan)).not.toHaveProperty("affected");
     expect(JSON.parse(hanging.plan)).toEqual(JSON.parse(off.plan));
     expect(hanging.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
-    expect(hanging.stdout).toContain("::warning title=Affected shadow::skipped: shadow module did not load within 300 ms");
+    expect(hanging.stdout).toContain("::warning title=Affected shadow::skipped: shadow child");
   });
 
   test("the time budget turns a slow computation into a full report, not a failure", async () => {

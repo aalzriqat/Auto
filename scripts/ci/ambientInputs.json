@@ -1,5 +1,5 @@
 {
-  "$comment": "SCRUM-1149 phase 2(c). Reviewed inputs of the `affected` unit-test selection (docs/adr/2026-12-17-scrum1149-affected-unit-tests.md sections 2 and 3). `ambient` tests can read the repository outside their imports, so the import graph cannot see what they depend on. tierA always runs. A group runs when a changed path matches one of its triggers (`*` stays in one path segment, `**` crosses them). `alwaysRun` are the certification suites that run on every PR beside the scenario files computed from regression/scenarios (SCRUM-760). scripts/ci/affectedCensus.test.ts fails when a test that reads the repository is in none of these lists: a new one is tier A until someone reviews a group trigger for it. Never narrow a trigger without reading what the test reads.",
+  "$comment": "SCRUM-1149 phase 2(c). Reviewed inputs of the `affected` unit-test selection (docs/adr/2026-12-17-scrum1149-affected-unit-tests.md sections 2 and 3). `ambient` tests can read the repository outside their imports, so the import graph cannot see what they depend on. tierA always runs. A group runs when a changed path matches one of its triggers (`*` stays in one path segment, `**` crosses them). `alwaysRun` are the certification suites that run on every PR beside the scenario files computed from regression/scenarios (SCRUM-760). The manifest is an optimisation, never a gate: a test that reads the repository and is in none of these lists is treated as tier A (always runs) and reported as a warning by scripts/ci/affectedRealTreeCheck.mjs in the non-required shadow job. Review a group trigger for it to make it faster. Never narrow a trigger without reading what the test reads.",
   "version": 1,
   "alwaysRun": [
     "convex/scrum486Certification.test.ts",
@@ -169,7 +169,7 @@
     "scripts/bombadil/runPublicSurface.deps.test.ts",
     "scripts/bombadil/runPublicSurface.run.test.ts",
     "scripts/bombadil/runPublicSurface.test.ts",
-    "scripts/ci/affectedCensus.test.ts",
+    "scripts/ci/affectedRealTreeCheck.test.ts",
     "scripts/ci/affectedGraph.test.ts",
     "scripts/ci/affectedSelection.test.ts",
     "scripts/ci/affectedWorkflow.test.ts",

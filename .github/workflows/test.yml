@@ -135,6 +135,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
 
+    # The census of the selection against the REAL tree. It is NOT a vitest file: a required test must never read the
+    # real repository, because another pull request changing the repository could then fail it. The graph runs in a
+    # child process killed at 120 s; warnings and errors are annotations on this non-required job.
+    - name: Check the selection against the real tree
+      if: always()
+      run: node scripts/ci/affectedRealTreeCheck.mjs
+
   # SCRUM-359: the coverage pipeline (`pnpm test:coverage` then
   # `pnpm test:coverage:sonar`) used to run end to end on one runner, ~30 min.
   # The same work units (authority control, unit batches, Sonar shards) now

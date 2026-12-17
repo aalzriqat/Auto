@@ -8,10 +8,10 @@
  * mode=full on every error: an undecidable change is the full suite, never a
  * skip.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
 import { AFFECTED_SWITCH_VARIABLE, classifyChange, parseAffectedSwitch, parseRawDiff } from "./unitTestSelection.mjs";
 
@@ -66,27 +66,49 @@ export async function ghJson([requestPath]) {
   return response.json();
 }
 
-/** Longest the shadow module may take to load. With the graph budget (90 s) the selector step stays under two minutes. */
-export const SHADOW_IMPORT_TIMEOUT_MS = 10_000;
+/** Hard bound on the shadow child process. Well under unit-plan's 15 minutes; a kill is "no report", never a failed plan. */
+export const SHADOW_CHILD_TIMEOUT_MS = 60_000;
+/** The child's whole JSON document may not exceed this; a larger one is killed and is "no report". */
+const SHADOW_CHILD_MAX_BYTES = 8 * 1024 * 1024;
+/** Job-summary text produced by the child, keyed by its report (kept out of the plan file). */
+const SUMMARIES = new WeakMap();
 
 /** The default, or a smaller positive override (tests only). */
-function importTimeoutMs() {
-  const override = Number(process.env.AUTOFLOW_AFFECTED_IMPORT_TIMEOUT_MS);
-  return Number.isInteger(override) && override > 0 && override < SHADOW_IMPORT_TIMEOUT_MS ? override : SHADOW_IMPORT_TIMEOUT_MS;
+function childTimeoutMs() {
+  const override = Number(process.env.AUTOFLOW_AFFECTED_CHILD_TIMEOUT_MS);
+  return Number.isInteger(override) && override > 0 && override < SHADOW_CHILD_TIMEOUT_MS ? override : SHADOW_CHILD_TIMEOUT_MS;
 }
 
-/** Resolves with `promise`, or rejects after `ms`. The timer keeps the event loop alive and is cleared either way. */
-function withTimeout(promise, ms) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`shadow module did not load within ${ms} ms`)), ms);
+/**
+ * Runs the shadow computation in a CHILD PROCESS and returns its report, or throws. A timer in this process cannot
+ * interrupt synchronous work (a regex, a loop); a killed child can. Nothing of the shadow code is imported here.
+ * @param {object} input JSON-serialisable input of computeAffectedReport
+ * @returns {{ report: NonNullable<Decision["affected"]>, summary: string }}
+ */
+function runShadowChild(input) {
+  const result = spawnSync(process.execPath, [path.join(import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)), "affectedShadowChild.mjs")], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+    timeout: childTimeoutMs(),
+    killSignal: "SIGKILL",
+    maxBuffer: SHADOW_CHILD_MAX_BYTES,
+    cwd: input.root,
+    windowsHide: true,
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  if (result.error) throw new Error(`shadow child failed: ${result.error.message}`);
+  if (result.signal) throw new Error(`shadow child ended by ${result.signal}`);
+  if (result.status !== 0) throw new Error(`shadow child exited ${result.status}`);
+  const parsed = JSON.parse(result.stdout);
+  if (!parsed || typeof parsed.report !== "object" || parsed.report === null || typeof parsed.report.status !== "string" || typeof parsed.summary !== "string") {
+    throw new Error("shadow child answered something that is not a report");
+  }
+  return parsed;
 }
 
 /**
  * SCRUM-1149 phase 2(c): attach what the affected run WOULD be. The decision's
  * mode is untouched; `on` behaves as `shadow` until phases 2(d) and 2(e).
+ * With the switch off nothing is spawned or imported.
  * @param {Decision} decision
  * @param {{ affectedSwitch?: string, eventPayload: () => unknown }} affectedInput
  * @param {{ root: string, event: string | undefined, changed: { status: string, path: string }[] }} context
@@ -96,11 +118,9 @@ async function withAffected(decision, affectedInput, context) {
   const switchValue = parseAffectedSwitch(affectedInput.affectedSwitch);
   if (switchValue === "off" || decision.mode !== "full") return decision;
   try {
-    // Loaded only now, so a syntax or load error in the shadow code can never touch a run with the switch off.
-    // Raced against a timer that is NOT unref'd: a module that never settles (an unresolved top-level await)
-    // would otherwise empty the event loop and make Node exit 13 before the outputs are written.
-    const { computeAffectedReport } = await withTimeout(import("./affectedPlan.mjs"), importTimeoutMs());
-    return { ...decision, affected: computeAffectedReport({ ...context, payload: affectedInput.eventPayload(), switchValue }) };
+    const { report, summary } = runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
+    SUMMARIES.set(report, summary);
+    return { ...decision, affected: report };
   } catch (error) {
     // No report, plan unchanged: the shadow code must never change what a required check does.
     console.log(`::warning title=Affected shadow::skipped: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);
@@ -158,8 +178,8 @@ async function reportAffected(affected, affectedSwitch, env) {
   try {
     console.log(`affected shadow (${affectedSwitch}): ${affected.status}, ${affected.selected?.length ?? "-"} of ${affected.total ?? "-"} test files`);
     if (env.GITHUB_STEP_SUMMARY) {
-      const { affectedSummary } = await import("./affectedPlan.mjs");
-      appendFileSync(env.GITHUB_STEP_SUMMARY, affectedSummary(affected));
+      const summary = SUMMARIES.get(affected);
+      if (summary) appendFileSync(env.GITHUB_STEP_SUMMARY, summary);
     }
   } catch (error) {
     console.log(`::warning title=Affected shadow::job summary not written: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);

@@ -49,6 +49,9 @@ describe("pathological sources scan in linear time", () => {
     ["repeated import( with an unterminated template", "import(`".repeat(20_000)],
     ["repeated unterminated quotes", `"'\`${"\"' ".repeat(100_000)}`],
     ["repeated require with comments", "require" + "/**/ ".repeat(50_000)],
+    ["a glob call with its closing paren inside a comment, repeated (Codex round 3)", 'import.meta.glob(; /* ) */ '.repeat(20_000)],
+    ["new URL( repeated with no closing paren", "new URL(".repeat(200_000)],
+    ["many import.meta.glob( and no paren at all", "import.meta.glob(".repeat(200_000)],
   ];
   test.each(PATHOLOGICAL)("%s", (_name, source) => {
     const started = Date.now();
@@ -58,6 +61,24 @@ describe("pathological sources scan in linear time", () => {
 
   test("the deadline is honoured even by the adversarial input (it never gets that far)", () => {
     expect(() => buildGraph([{ path: "lib/p.test.ts", source: PATHOLOGICAL[0][1] }], { deadline: Date.now() - 1 })).toThrow("time budget");
+  });
+
+  test("a harness glob followed later by new URL(...) is still the harness, not an opaque loader (cursor per scan)", () => {
+    const source = 'const t = convexTest(schema, import.meta.glob("./**/*.*s"));\nawait fetch(new URL(address));\nawait fetch(new URL(other));\n';
+    expect(repo({ "convex/x.test.ts": source }).ambient.has("convex/x.test.ts")).toBe(false);
+  });
+
+  test("a regex literal that looks like a comment opener does not hide code (escape handling, and the raw scan still runs)", () => {
+    const source = 'const re = /\\/*/;\nimport fs from "node:fs";\nexport { re, fs };\n';
+    expect(repo({ "lib/a.test.ts": source }).ambient.has("lib/a.test.ts")).toBe(true);
+    // A class like [/*] IS misread as a comment opener; the raw scan sees the import on the same line anyway.
+    expect(repo({ "lib/b.test.ts": 'const re = /[/*]/; import fs from "node:fs"; /* end */' }).ambient.has("lib/b.test.ts")).toBe(true);
+  });
+
+  test("an unterminated block comment or template makes the file ambient: the scan does not guess", () => {
+    expect(repo({ "lib/a.test.ts": "export {};\n/* never closed" }).ambient.has("lib/a.test.ts")).toBe(true);
+    expect(repo({ "lib/b.test.ts": "const s = `never closed;\nexport {};" }).ambient.has("lib/b.test.ts")).toBe(true);
+    expect(repo({ "lib/c.test.ts": "export {};\n// only a line comment, no newline" }).ambient.has("lib/c.test.ts")).toBe(false);
   });
 
   test("masking keeps the detection: a comment-spaced import is still seen, a commented-out one is not", () => {

@@ -48,10 +48,12 @@ describe("unit-plan reads the switch", () => {
 
   test("the shadow work in the selector step is bounded far below the job timeout", async () => {
     const { SHADOW_BUDGET_MS } = await import("./affectedPlan.mjs");
-    const { SHADOW_IMPORT_TIMEOUT_MS } = await import("./selectUnitTests.mjs");
+    const { SHADOW_CHILD_TIMEOUT_MS } = await import("./selectUnitTests.mjs");
     const jobMs = (plan["timeout-minutes"] ?? 0) * 60_000;
-    expect(SHADOW_BUDGET_MS + SHADOW_IMPORT_TIMEOUT_MS).toBeLessThanOrEqual(2 * 60_000);
-    expect(SHADOW_BUDGET_MS + SHADOW_IMPORT_TIMEOUT_MS).toBeLessThan(jobMs / 5);
+    // The child process is killed at SHADOW_CHILD_TIMEOUT_MS whatever it is doing, even in a synchronous loop.
+    expect(SHADOW_CHILD_TIMEOUT_MS).toBeLessThanOrEqual(60_000);
+    expect(SHADOW_BUDGET_MS).toBeGreaterThan(0);
+    expect(SHADOW_CHILD_TIMEOUT_MS).toBeLessThan(jobMs / 10);
   });
 
   test("the job still has no install and no write permission", () => {
@@ -117,6 +119,7 @@ describe("affected-shadow-check", () => {
       "Use Node.js",
       "Download the unit plan",
       "Compare the failing test files with the affected selection",
+      "Check the selection against the real tree",
     ]);
   });
 });

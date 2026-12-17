@@ -38,15 +38,15 @@ export const isOutsideGraph = (file) => EXCLUDED_ROOTS.test(file) || IN_NODE_MOD
 const LOCAL_SPECIFIER = /(["'`])((?:\.{1,2}\/|@\/)[^"'`\\\n$]*)\1/g;
 const CONVEX_REFERENCE = /\b(?:api|internal|anyApi)\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g;
 const CONVEX_STRING_REFERENCE = /(["'`])([A-Za-z0-9_/]+):([A-Za-z0-9_]+)\1/g;
-const GLOB_CALL = /import\.meta\.glob\(([^)]*)\)/g;
+const GLOB_OPEN = "import.meta.glob(";
+const NEW_URL_OPEN = /new\s+URL\(/g;
 // Comments are masked by one linear pass (maskComments) BEFORE these run, so the tokens of an import are separated
 // by plain whitespace only: one `\s*`, never a nested or overlapping quantifier.
 const GAP = String.raw`\s*`;
 const FS_MODULE = new RegExp(String.raw`(?:from${GAP}|\bimport${GAP}(?:\(${GAP})?|\brequire${GAP}\(${GAP})["'](?:node:)?(?:fs|fs\/promises|child_process|worker_threads|module|glob|fast-glob|tinyglobby)["']`);
 const OPAQUE_LOADER = [
-  new RegExp(String.raw`\bimport${GAP}\(${GAP}(?:\x60(?:[^\x60$]|\$(?!\{))*\$\{|[^"\x27\x60\s)])`), // import(x), import(`./${x}`)
-  new RegExp(String.raw`\brequire${GAP}\(${GAP}[^"\x27\x60\s)]`),
-  /new\s+URL\([^)]*import\.meta\.url/,
+  new RegExp(String.raw`\bimport${GAP}\(${GAP}(?:\x60(?:[^\x60$]|\$(?!\{))*\$\{|[^"\x27\x60\s)/])`), // import(x), import(`./${x}`); a `/` is a comment opener or masked away
+  new RegExp(String.raw`\brequire${GAP}\(${GAP}[^"\x27\x60\s)/]`),
   /\?raw["'`]/,
   /\bcreateRequire\b|\brequire\.resolve\b/,
 ];
@@ -68,30 +68,81 @@ function isHarnessGlob(from, args) {
   return dir === "convex" || dir.startsWith("convex/") || dir.startsWith("node_modules/@convex-dev/");
 }
 
+/** Index of the first `needle` at or after `from`, for ASCENDING `from` only; every search resumes where the last stopped, so a whole scan is O(n). */
+function ascendingFinder(text, needle) {
+  let last = -2;
+  return (from) => {
+    if (last === -1) return -1;
+    if (last < from) last = text.indexOf(needle, from);
+    return last;
+  };
+}
+
+/**
+ * What a code text can do beyond its imports. No backtracking-prone pattern: the two scans that used to look for a
+ * closing `)` with `[^)]*` are single ascending passes, so a source with many `import.meta.glob(` and no `)` is linear.
+ * @returns {{ reasons: Set<string>, harness: boolean }}
+ */
+function scanFlags(code, file, generated) {
+  const reasons = new Set();
+  if (FS_MODULE.test(code)) reasons.add("fs-or-process");
+  if (OPAQUE_LOADER.some((re) => re.test(code))) reasons.add("opaque-loader");
+  if (!generated && COMPUTED_CONVEX_REFERENCE.some((re) => re.test(code))) reasons.add("computed-convex-reference");
+  const nextClose = ascendingFinder(code, ")");
+  const nextUrl = ascendingFinder(code, "import.meta.url");
+  for (const match of code.matchAll(NEW_URL_OPEN)) {
+    const from = match.index + match[0].length;
+    const url = nextUrl(from);
+    const close = nextClose(from);
+    if (url !== -1 && (close === -1 || url < close)) reasons.add("opaque-loader");
+  }
+  let harness = false;
+  let from = 0;
+  const nextGlobClose = ascendingFinder(code, ")"); // its own cursor: each finder is for one ascending sequence of queries
+  for (;;) {
+    const at = code.indexOf(GLOB_OPEN, from);
+    if (at < 0) break;
+    const argsStart = at + GLOB_OPEN.length;
+    const close = nextGlobClose(argsStart);
+    if (close === -1) break;
+    if (isHarnessGlob(file, code.slice(argsStart, close))) harness = true;
+    else reasons.add("opaque-loader");
+    from = argsStart;
+  }
+  return { reasons, harness };
+}
+
 /**
  * Replaces every comment with one space in a single left-to-right pass (O(n), no regular expression). String and
- * template literals are skipped so `"//"` is not a comment; a quote inside a regex literal can only make a string
- * run to the end of its line. An unterminated block comment runs to the end of the file.
+ * template literals are skipped so `"//"` is not a comment, and a backslash escapes the next character (`/\/*\/` is a
+ * regex literal, not an opener). An unterminated block comment or template makes the result `ambiguous`: the caller
+ * marks the file ambient instead of guessing.
  * @param {string} source
+ * @returns {{ text: string, ambiguous: boolean }}
  */
 export function maskComments(source) {
   const n = source.length;
   const parts = [];
+  let ambiguous = false;
   let segmentStart = 0;
   let i = 0;
   while (i < n) {
     const c = source[i];
-    if (c === '"' || c === "'") {
+    if (c === "\\") {
+      i += 2;
+    } else if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < n && source[j] !== c && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
       i = j < n && source[j] === c ? j + 1 : Math.min(j, n);
     } else if (c === "`") {
       let j = i + 1;
       while (j < n && source[j] !== "`") j += source[j] === "\\" ? 2 : 1;
+      if (j >= n) ambiguous = true;
       i = Math.min(j + 1, n);
     } else if (c === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
       const lineComment = source[i + 1] === "/";
       const close = lineComment ? source.indexOf("\n", i + 2) : source.indexOf("*/", i + 2);
+      if (close < 0 && !lineComment) ambiguous = true;
       const end = close < 0 ? n : lineComment ? close : close + 2;
       parts.push(source.slice(segmentStart, i), " ");
       i = end;
@@ -101,7 +152,7 @@ export function maskComments(source) {
     }
   }
   parts.push(source.slice(segmentStart));
-  return parts.join("");
+  return { text: parts.join(""), ambiguous };
 }
 
 /** Drops lines that are only a comment (`//`, `/*`, ` * `) and type-only imports: enough to ignore prose that quotes an API, never enough to hide code. */
@@ -163,15 +214,16 @@ export function buildGraph(files, { deadline = Number.POSITIVE_INFINITY } = {}) 
     for (const match of source.matchAll(CONVEX_STRING_REFERENCE)) out.add(`convex/${match[2]}.ts`);
 
     // Flags read code only (a comment line cannot load anything). The generated api file IS the reference machinery.
-    const code = stripCommentLines(maskComments(source));
+    // Scanned on the raw source AND on the comment-masked source: masking can only ADD detections (a comment-spaced
+    // import), so a masking mistake (a regex literal read as a comment) can never hide what the raw scan sees.
     const generated = file.startsWith("convex/_generated/");
-    if (FS_MODULE.test(code)) flag(file, "fs-or-process");
-    if (OPAQUE_LOADER.some((re) => re.test(code))) flag(file, "opaque-loader");
-    if (!generated && COMPUTED_CONVEX_REFERENCE.some((re) => re.test(code))) flag(file, "computed-convex-reference");
+    const masked = maskComments(source);
+    if (masked.ambiguous) flag(file, "unparsed-source");
     let harness = false;
-    for (const match of code.matchAll(GLOB_CALL)) {
-      if (isHarnessGlob(file, match[1])) harness = true;
-      else flag(file, "opaque-loader");
+    for (const text of masked.text === source ? [source] : [source, masked.text]) {
+      const found = scanFlags(stripCommentLines(text), file, generated);
+      for (const reason of found.reasons) flag(file, reason);
+      harness ||= found.harness;
     }
     // t.fetch(...) reaches convex/http.ts through the harness glob with no api reference.
     if (harness && /\.fetch\(/.test(source)) out.add("convex/http.ts");
