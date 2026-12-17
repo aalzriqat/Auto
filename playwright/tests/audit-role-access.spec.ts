@@ -71,7 +71,7 @@ test("approval screen renders authorized queue or explicit role refusal", async 
     const pending = await client.query(api.depositRequests.listPending, { orgId });
     await expect(page.getByTestId("pending-deposit-loading")).toHaveCount(0);
     if (pending.length === 0) await expect(page.getByTestId("pending-deposit-empty")).toBeVisible();
-    else await expect(page.getByTestId("pending-deposit-requests").locator("li")).toHaveCount(pending.length);
+    else await expect(page.getByTestId("pending-deposit-requests")).toHaveCount(pending.length);
   }
   expect(errors).toEqual([]);
 });
