@@ -322,7 +322,7 @@ export function RunOverview({
         ) : (
           <Ledger
             title={t("PayHistory")}
-            columns={["Period", "Gross", "Net", "Status", "Actions"].map(t)}
+            columns={["Period", "Gross", "Net", "Status", "Actions"].map((key) => t(key))}
           >
             {visible.map((row) => (
               <TableRow key={row._id}>

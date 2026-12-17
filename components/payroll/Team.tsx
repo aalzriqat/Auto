@@ -223,7 +223,7 @@ export function Advances({ p }: { p: Payroll }) {
             "Outstanding",
             "Status",
             ...(p.canManage ? ["Actions"] : []),
-          ].map(t)}
+          ].map((key) => t(key))}
         >
           {p.advances.map((a) => (
             <TableRow key={a._id}>
@@ -299,7 +299,7 @@ export function Salaries({ p }: { p: Payroll }) {
             "TeamMember",
             "MonthlySalary",
             ...(p.canManage ? ["Actions"] : []),
-          ].map(t)}
+          ].map((key) => t(key))}
         >
           {members.map((m) => (
             <TableRow key={m.userId}>

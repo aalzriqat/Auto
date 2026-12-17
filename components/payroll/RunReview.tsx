@@ -356,7 +356,7 @@ export function RunReview({ p }: { p: Payroll }) {
                 "Commission",
                 "AdvanceDeduction",
                 "Net",
-              ].map(t)}
+              ].map((key) => t(key))}
             >
               {p.runItems.map((item) => (
                 <TableRow key={item._id}>

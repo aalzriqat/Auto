@@ -4,12 +4,16 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { dictionaries, type TranslationKey } from "@/lib/i18n/dictionaries";
 import type { NavItem } from "@/lib/navigation";
 
-const normalize = (value: string) =>
+// Tatweel (U+0640) and the Arabic harakat U+064B to U+065F, listed one by one:
+// a regex class holding combining marks is flagged (typescript:S5868).
+const STRIPPED_MARKS = /\u0640|\u064b|\u064c|\u064d|\u064e|\u064f|\u0650|\u0651|\u0652|\u0653|\u0654|\u0655|\u0656|\u0657|\u0658|\u0659|\u065a|\u065b|\u065c|\u065d|\u065e|\u065f/g;
+
+export const normalize = (value: string) =>
   value
     .trim()
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[\u0640\u064b-\u065f]/g, "");
+    .replace(STRIPPED_MARKS, "");
 
 function matches(items: NavItem[], term: string) {
   const exact: NavItem[] = [];
