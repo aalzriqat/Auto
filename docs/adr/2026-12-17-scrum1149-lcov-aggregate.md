@@ -112,13 +112,22 @@ Exact design:
    each unit's file count and hash against the records that name it, so a header kept over
    emptied data fails, and so does a repaired header over removed records. A unit that ran
    tests but contributed no coverage file is refused on the slice. Every hit must be a
-   safe integer, at the blob, in the map and in every sum; otherwise the merge fails.
+   safe integer, at the blob, in the map and in EVERY running sum (a blob order of
+   9007199254740990, 3, -9007199254740990 ends at 3 but rounds on the way): the single-shape
+   sum checks each addition, the replay checks every counter after each istanbul merge step;
+   the first unsafe value refuses the merge.
+   Inputs that `vitest --merge-reports` also accepts (a blob with an empty file entry, zero
+   test files) are outside the invariant and are not refused.
 5. The decoder is strict: exactly six report positions of the right types; every reference
    reachable in the graph resolves; another Vitest version or a recorded error is refused;
    every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and
    hit vectors with equal keys, the locations the merge keys on; `meta`, which v8-to-istanbul
-   writes and no merge or report reads, is allowed and no other extra property). Negative
-   hit counts are accepted: real blobs contain them. All 259 real blobs decode.
+   writes and no merge or report reads, is allowed and no other extra property). Each branch hit
+   vector must have one hit per branch location: measured true for all 2,550,740 branches
+   of the 259 real blobs (statements and functions: every map key has a numeric hit), and
+   enforced in the decoder and again against each shape in the aggregator (a vector of `[]`
+   over two locations would otherwise read as fully covered). Negative hit counts are
+   accepted: real blobs contain them. All 259 real blobs decode.
 6. `readThresholds` accepts only the four numeric globals (`100`, `perFile`, `autoUpdate`,
    glob entries or any other key throw). `istanbul-lib-coverage`, `-lib-report` and
    `istanbul-reports` are resolved from the real path of `@vitest/coverage-v8`. No

@@ -269,6 +269,15 @@ describe("a sum that is not a safe integer is refused", () => {
     expect(() => throughSlices(blobs, [["unit-batch-1.json", "unit-batch-2.json"], ["unit-batch-3.json"]])).toThrow(/not a safe integer/);
   });
 
+  test("a running sum that leaves the safe range and comes back is refused (9007199254740990, 3, -9007199254740990)", () => {
+    const names = ["unit-batch-1.json", "unit-batch-2.json", "unit-batch-3.json"];
+    const blobs: Record<string, CoverageMapJson> = { [names[0]]: one(9007199254740990), [names[1]]: one(3), [names[2]]: one(-9007199254740990) };
+    expect(() => throughSlices(blobs, [[names[0]], [names[1], names[2]]])).toThrow(/running hit count is not a safe integer/);
+    // The same hits where the shapes differ, so the aggregator replays istanbul's merge.
+    const replay: Record<string, CoverageMapJson> = { [names[0]]: one(9007199254740990), [names[1]]: one(3, [[0, 5], [1, 2]]), [names[2]]: one(-9007199254740990) };
+    expect(() => throughSlices(replay, [[names[0]], [names[1], names[2]]])).toThrow(/not a safe integer/);
+  });
+
   test("CONTROL: the largest sum that still fits merges, and equals the flat merge", () => {
     const blobs = { "unit-batch-1.json": one(MAX - 5), "unit-batch-2.json": one(5) };
     const merged = throughSlices(blobs, [["unit-batch-1.json"], ["unit-batch-2.json"]]);

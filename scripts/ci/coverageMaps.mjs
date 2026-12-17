@@ -83,6 +83,10 @@ export function assertFileCoverage(entry, key, where) {
   if (!sameKeys(entry.branchMap, entry.b)) bad("branchMap and b disagree on keys");
   if (!Object.values(entry.s).every(isCount) || !Object.values(entry.f).every(isCount)) bad("a hit count is not a number");
   if (!Object.values(entry.b).every((hits) => Array.isArray(hits) && hits.every(isCount))) bad("a branch hit vector is not a number array");
+  // One hit per branch location (true for all 2,550,740 branches of the 259 real blobs). A shorter vector would
+  // read as covered by a merge that only adds what exists.
+  const lengthOk = Object.entries(entry.branchMap).every(([id, branch]) => Array.isArray(branch?.locations) && entry.b[id].length === branch.locations.length);
+  if (!lengthOk) bad("a branch hit vector does not have one hit per branch location");
   const isLoc = (loc) => isPlainObject(loc) && isPlainObject(loc.start) && isPlainObject(loc.end);
   if (!Object.values(entry.statementMap).every(isLoc)) bad("a statement has no location");
   if (!Object.values(entry.fnMap).every((fn) => isPlainObject(fn) && isLoc(fn.loc))) bad("a function has no location");
@@ -185,37 +189,14 @@ const compareKeys = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sliceMapPath = (dir, mode, slice) => path.join(dir, mode, `slice-${slice}.json`);
 
 /**
- * Why the merge is replayed per blob and not summed per slice
- *
- * `FileCoverage.merge` (istanbul-lib-coverage 3.2.2, `mergeProp`) keeps no fixed
- * base: items that exist only in the right operand are ADDED to the result, with
- * the hits of their nearest containing range taken from the accumulated left
- * map, and every later blob is matched against that grown map. For blobs whose
- * statement ranges differ, `((A1 + B2) + A3)` is therefore not `((A1 + A3) + B2)`:
- * summing same-shape blobs early changes the result (measured: 1329 of 20000
- * random shape sets differ). Real sonar data has such files (81 of 1042).
- *
- * So a slice keeps, per file, the shape (statementMap, fnMap, branchMap) once per
- * distinct canonical hash and one record per blob: `{ k: blob name, h: shape
- * hash, s, f, b: hit vectors in the shape's key order }`. The aggregator orders
- * the records by blob name, which is the order `vitest --merge-reports` merges
- * in, and
- *   - for a file whose records all share one shape, sums the vectors (exactly
- *     what each of istanbul's merges does for equal shapes);
- *   - otherwise replays istanbul's own `merge`, blob by blob.
- * Either way the aggregator never merges anything vitest would not merge, in an
- * order vitest would not use.
- *
- * Vitest's order: `readBlobs` (vitest 4.1.9, dist/chunks/index.UpGiHP7g.js:2067)
- * maps `readdir(blobsDirectory)` through `Promise.all`, which keeps the readdir
- * order, and nothing sorts afterwards; `mergeReports` then folds the coverages in
- * that order. The old CI downloaded every `coverage-blobs-<n>` artifact with
- * `merge-multiple` into ONE directory (blob names are unique across slices, the
- * plan guarantees it), so the order is the readdir order of that directory. On
- * Linux, libuv's scandir sorts entries with strcmp, so it is the byte order of
- * the file names; this was not re-verified on a Linux host here. The key below
- * is the file name compared by code unit, which is that order for the ASCII
- * names the runner writes.
+ * Why the merge is replayed per blob (details and the measured counterexample:
+ * docs/adr/2026-12-17-scrum1149-lcov-aggregate.md). istanbul's `FileCoverage.merge`
+ * has no fixed base, so summing same-shape blobs early is not the same as merging
+ * in blob order. A slice therefore keeps, per file, each distinct shape once
+ * (keyed by hash) and one record per blob: `{ k: blob name, h: shape hash, s, f, b }`.
+ * The aggregator orders a file's records by blob name, the order of `readBlobs`
+ * (vitest 4.1.9, dist/chunks/index.UpGiHP7g.js:2067) over the old merged blob
+ * directory, then sums (one shape) or replays istanbul's own merge (several).
  */
 export function fileRecord(entry) {
   const shape = { statementMap: entry.statementMap, fnMap: entry.fnMap, branchMap: entry.branchMap };
@@ -372,14 +353,21 @@ export function mergeFile(libCoverage, file, shapes, records) {
   const sameShape = records.every((record) => record.h === records[0].h);
   if (!sameShape) {
     let acc = buildFile(libCoverage, file, shapes.get(records[0].h), records[0]);
-    for (const record of records.slice(1)) acc.merge(buildFile(libCoverage, file, shapes.get(record.h), record));
     assertSafeHits(acc, file);
+    for (const record of records.slice(1)) {
+      acc.merge(buildFile(libCoverage, file, shapes.get(record.h), record));
+      assertSafeHits(acc, file); // after every step: the first unsafe running value refuses
+    }
     return acc;
   }
   const shape = shapes.get(records[0].h);
   const total = { s: [...records[0].s], f: [...records[0].f], b: records[0].b.map((vector) => [...vector]) };
-  // A sum past 2^53 is caught by `assertSafeHits` below, on the merged file.
-  const add = (left, right) => (left || 0) + (right || 0);
+  // Every running sum must be safe, not only the last: 2^53-2, 3, -(2^53-2) ends at 3 but rounded on the way.
+  const add = (left, right) => {
+    const sum = (left || 0) + (right || 0);
+    if (!Number.isSafeInteger(sum)) throw new Error(`${file}: a running hit count is not a safe integer; refusing a sum that rounds.`);
+    return sum;
+  };
   for (const record of records.slice(1)) {
     total.s = total.s.map((value, index) => add(value, record.s[index]));
     total.f = total.f.map((value, index) => add(value, record.f[index]));
@@ -449,13 +437,17 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
       if (!validatedShapes.has(hash)) {
         const zero = (map) => Object.fromEntries(Object.keys(map ?? {}).map((key) => [key, 0]));
         assertFileCoverage(
-          { path: file, ...shape, s: zero(shape.statementMap), f: zero(shape.fnMap), b: Object.fromEntries(Object.keys(shape.branchMap ?? {}).map((key) => [key, []])) },
+          { path: file, ...shape, s: zero(shape.statementMap), f: zero(shape.fnMap), b: Object.fromEntries(Object.entries(shape.branchMap ?? {}).map(([key, branch]) => [key, new Array(Array.isArray(branch?.locations) ? branch.locations.length : 0).fill(0)])) },
           file,
           name,
         );
         validatedShapes.add(hash);
       }
-      sizes.set(hash, [Object.keys(shape.statementMap).length, Object.keys(shape.fnMap).length, Object.keys(shape.branchMap).length]);
+      sizes.set(hash, [
+        Object.keys(shape.statementMap).length,
+        Object.keys(shape.fnMap).length,
+        Object.values(shape.branchMap).map((branch) => branch.locations.length),
+      ]);
     }
     for (const record of entry.blobs) {
       const size = sizes.get(record?.h);
@@ -465,8 +457,8 @@ function readSliceMap({ mapDir, mode, slice, sliceCount, expectedUnits, validate
       const vectorsOk =
         Array.isArray(record.s) && record.s.length === size[0] && record.s.every(safe) &&
         Array.isArray(record.f) && record.f.length === size[1] && record.f.every(safe) &&
-        Array.isArray(record.b) && record.b.length === size[2] && record.b.every((vector) => Array.isArray(vector) && vector.every(safe));
-      if (!vectorsOk) bad(file, "a hit vector does not fit its shape or holds a value that is not a safe integer");
+        Array.isArray(record.b) && record.b.length === size[2].length && record.b.every((vector, index) => Array.isArray(vector) && vector.length === size[2][index] && vector.every(safe));
+      if (!vectorsOk) bad(file, "a hit vector does not fit its shape (one hit per location) or holds a value that is not a safe integer");
       stream.push([file, record.h, record.s, record.f, record.b]);
     }
   }

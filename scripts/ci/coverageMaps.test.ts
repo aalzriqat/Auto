@@ -78,6 +78,8 @@ describe("readBlobCoverage", () => {
     ["a non-numeric hit count", withEntry((entry) => void (entry.s = { "0": "1", "1": 0 }))],
     ["a hit count that is not finite", withEntry((entry) => void (entry.s = { "0": null, "1": 0 }))],
     ["a branch hit vector that is not an array", withEntry((entry) => void (entry.b = { "0": 1 }))],
+    ["a branch hit vector shorter than its locations (Codex's [])", withEntry((entry) => void (entry.b = { "0": [] }))],
+    ["a branch hit vector longer than its locations", withEntry((entry) => void (entry.b = { "0": [1, 2, 3] }))],
     ["a branch without locations", withEntry((entry) => void (entry.branchMap = { "0": { loc: {} } }))],
     ["a function without a location", withEntry((entry) => void (entry.fnMap = { "0": { name: "f" } }))],
   ])("refuses %s", (_label, text) => {
@@ -156,6 +158,13 @@ describe("writeSliceMap", () => {
     expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(
       /unit-batch-1\.json: the process ran 1 test file\(s\) and contributed no coverage file/,
     );
+  });
+
+  test("Codex's branch vector: two locations and an empty hit vector is refused at the slice", () => {
+    const entry = fileCoverage("/r/a.ts", [1]);
+    entry.b = { "0": [] };
+    const blobDir = blobDirectory({ "unit-batch-1.json": blob(mapOf(entry)) });
+    expect(() => write(blobDir, ["unit-batch-1.json"], temp("coverage-maps-"))).toThrow(/does not have one hit per branch location/);
   });
 
   test("a hit count that is not a safe integer is refused at the blob", () => {
@@ -393,6 +402,19 @@ describe("mergeSliceMaps", () => {
     const mapDir = completeSet();
     editAndRehash(mapDir, 2, (data) => void (((data["/r/b.ts"] as unknown as { blobs: { k: string }[] }).blobs[0].k) = "unit-batch-1.json"));
     expect(() => merge(mapDir)).toThrow(/a record names a shape or a unit that does not exist/);
+  });
+
+  test("Codex's branch vector at the aggregator: a shape with two branch locations and a record with an empty vector, header repaired", () => {
+    const mapDir = completeSet();
+    const branchShape = { ...SHAPE, branchMap: { "0": { loc: SHAPE.statementMap["0"], type: "if", locations: [SHAPE.statementMap["0"], SHAPE.statementMap["0"]], line: 1 } } };
+    const branchHash = sha(JSON.stringify(branchShape));
+    editAndRehash(mapDir, 2, (data) => {
+      const entry = data["/r/b.ts"] as unknown as { shapes: Record<string, unknown>; blobs: { h: string; b: number[][] }[] };
+      entry.shapes = { [branchHash]: branchShape };
+      entry.blobs[0].h = branchHash;
+      entry.blobs[0].b = [[]];
+    });
+    expect(() => merge(mapDir)).toThrow(/a hit vector does not fit its shape \(one hit per location\)/);
   });
 
   test("an unsafe hit count in a slice map is refused", () => {
