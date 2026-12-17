@@ -366,7 +366,7 @@ describe("runVitestCoverageShards", () => {
     await run("sonar");
     const sonarBatches = childBoundary.calls.slice(1, -1).map(batchTestFiles);
     const heavy = Object.keys(WORKLOAD.files).filter(isHeavy);
-    expect(heavy).toContain("scripts/contractSkew/census.test.ts");
+    expect(heavy).toContain("scripts/contractSkew/census.wholeTree.test.ts");
     expect(heavy).toContain("scripts/contractSkew/cliExit.test.ts");
     for (const file of heavy) {
       expect(unitBatches.filter((batch) => batch.includes(file))).toEqual([[file]]);
@@ -625,7 +625,7 @@ describe("runVitestCoverageShards", () => {
       // cost (two lanes) is the 638 s sonar-20 batch of run 41584728669 again.
       // Single-file processes are exempt; a lone suite cannot be split.
       for (const cost of batches) expect(cost).toBeLessThanOrEqual(mean / 2);
-    });
+    }, 60_000); // 48 in-process planner runs over the real census: 4.7-5.3 s under V8 coverage, 5.81 s on Codex's machine, default limit 5 s
 
     const invalidSliceEnvs: Array<[Record<string, string>, string]> = [
       [{ AUTOFLOW_COVERAGE_PHASE: "slice" }, "AUTOFLOW_COVERAGE_PHASE must be one of"],
@@ -777,11 +777,11 @@ describe("runVitestCoverageShards", () => {
 
   describe("SCRUM-752 overlapping batch processes", () => {
     const coveredPass = { status: 0, signal: null };
-    const exclusiveProofs = [
-      "scripts/contractSkew/clientPaths.test.ts",
-      "scripts/security/verifyPicomatchBackport.test.ts",
-    ];
-    const serialSuccesses = [coveredPass, coveredPass, coveredPass];
+    // SCRUM-1149: the split clientPaths parts that type-check the real project stay exclusive, planned in path order.
+    const clientPathProofs = ["scripts/contractSkew/clientPaths.nativeOpening.test.ts", "scripts/contractSkew/clientPaths.requestMap.test.ts",
+      "scripts/contractSkew/clientPaths.requestMapEval.test.ts"];
+    const exclusiveProofs = [...clientPathProofs, "scripts/supplierMasterGuards.test.ts", "test-utils/pilotConfigParity.test.ts", "scripts/supplierSettlementCensus.test.ts", "scripts/security/verifyPicomatchBackport.test.ts"]; // supplierMasterGuards: whole-tree child scan, 60 s timeout (run 49976730086)
+    const serialSuccesses = Array.from({ length: 1 + exclusiveProofs.length }, () => coveredPass);
     const reportsDirOf = (call: (typeof childBoundary.calls)[number]) =>
       rawArgs(call).find((arg) => arg.startsWith("--coverage.reportsDirectory="))!;
     const blobOf = (call: (typeof childBoundary.calls)[number]) =>
@@ -820,10 +820,10 @@ describe("runVitestCoverageShards", () => {
       await run("unit", { VITEST_COVERAGE_BATCH_SIZE: "16", VITEST_COVERAGE_CONCURRENCY: "2" });
       expect(childBoundary.calls[0].async).toBeUndefined();
       expect(rawArgs(childBoundary.calls[0])).toContain("convex/unifiedDealFeeAuthority.test.ts");
-      expect(childBoundary.events[0]).toBe("sync with 0 running");
-      expect(childBoundary.events[1]).toBe("sync with 0 running");
-      expect(childBoundary.events[2]).toBe("sync with 0 running");
-      expect(childBoundary.events[3]).toMatch(/^start unit-batch-/);
+      // The authority control and every exclusive proof run synchronously, one at a time, before the pool.
+      const serialRuns = 1 + exclusiveProofs.length;
+      for (let i = 0; i < serialRuns; i += 1) expect(childBoundary.events[i]).toBe("sync with 0 running");
+      expect(childBoundary.events[serialRuns]).toMatch(/^start unit-batch-/);
       // The merge, too, starts only after every batch has finished.
       expect(childBoundary.events.at(-1)).toBe("sync with 0 running");
       const merge = rawArgs(childBoundary.calls.at(-1)!);
@@ -832,7 +832,7 @@ describe("runVitestCoverageShards", () => {
 
     test.each(["unit", "sonar"])("the %s proof suites emit their normal covered blobs before the pool starts", async (mode) => {
       await run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" });
-      for (const proof of exclusiveProofs) {
+      for (const proof of exclusiveProofs.filter((file) => mode === "unit" || /convex|scripts|quality/.test(file))) { // Sonar's census has no test-utils
         const proofCalls = tested().filter((call) => batchTestFiles(call).includes(proof));
         expect(proofCalls).toHaveLength(1);
         const [covered] = proofCalls;
@@ -846,22 +846,22 @@ describe("runVitestCoverageShards", () => {
       }
     });
 
+    const failAt = async (mode: string, proofs: string[]) => { // the serial order comes from a passing run, not an assumption
+      await run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" });
+      const serial = tested().filter((call) => !call.async).map(batchTestFiles);
+      const at = serial.findIndex((files) => files.some((file) => proofs.includes(file)));
+      childBoundary.calls.length = childBoundary.maxActive = 0;
+      childBoundary.results.push(...serial.slice(0, at).map(() => coveredPass), { status: 7, signal: null });
+      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
+      return { files: serial[at], args: rawArgs(childBoundary.calls.at(-1)!), active: childBoundary.maxActive };
+    };
     test.each(["unit", "sonar"])("a failed exclusive client-path proof fails %s before overlapping batches launch", async (mode) => {
-      childBoundary.results.push({ status: 0, signal: null }, { status: 7, signal: null });
-      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
-      expect(childBoundary.maxActive).toBe(0);
-      expect(rawArgs(childBoundary.calls.at(-1)!)).toEqual([
-        "run", "scripts/contractSkew/clientPaths.test.ts", "--maxWorkers=1",
-      ]);
+      const failed = await failAt(mode, clientPathProofs);
+      expect([failed.active, failed.args]).toEqual([0, ["run", ...failed.files, "--maxWorkers=1"]]);
     });
-
     test.each(["unit", "sonar"])("a failed exclusive dependency proof fails %s before the pool starts", async (mode) => {
-      childBoundary.results.push(coveredPass, coveredPass, { status: 7, signal: null });
-      await expect(run(mode, { VITEST_COVERAGE_CONCURRENCY: "2" })).rejects.toMatchObject({ code: 7 });
-      expect(childBoundary.maxActive).toBe(0);
-      const diagnostic = rawArgs(childBoundary.calls.at(-1)!);
-      expect(diagnostic).toContain(exclusiveProofs[1]);
-      expect(diagnostic).not.toContain("--coverage");
+      const failed = await failAt(mode, [exclusiveProofs.at(-1)!]);
+      expect([failed.active, failed.args.includes(exclusiveProofs.at(-1)!), failed.args.includes("--coverage")]).toEqual([0, true, false]);
     });
 
     test("every overlapping batch gets its own coverage directory, outside the blob directory", async () => {

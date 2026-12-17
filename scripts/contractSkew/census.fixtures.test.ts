@@ -7,29 +7,12 @@ import { createClientProgram, extractClientCalls } from "./clientPaths.mjs";
 import { CLIENT_SURFACES, listSurfaceFiles } from "./clientFiles.mjs";
 import { ENTRY_TABLE, runCensus, unclassifiedEntryPoints } from "./census.mjs";
 import { inventoryConvexEntryPoints } from "./convexInventory.mjs";
-import { assertRegisteredOpeningProof } from "../../test-utils/contractSkew/registeredOpeningProof";
+import type { Census } from "../../test-utils/contractSkew/censusTypes";
 
 /**
  * SCRUM-178 v2, D-24 CS-1(e): an independent census reconciled to the extractor
  * BY SITE IDENTITY.
  */
-type Candidate = {
-  siteId: string;
-  file: string;
-  line: number;
-  roles: string[];
-  disposition: "TRANSMISSION" | "NON_TRANSMISSION" | "UNRESOLVED" | "UNACCOUNTED";
-  reason: string;
-};
-type Census = {
-  candidates: Candidate[];
-  totals: Record<string, number>;
-  unresolved: Candidate[];
-  unaccounted: Candidate[];
-  orphans: { siteId: string; kind: string }[];
-  incomplete: boolean;
-};
-
 const fixture = (name: string) => `scripts/contractSkew/__fixtures__/census/${name}.tsx`;
 const lineOf = (name: string, needle: string) =>
   readFileSync(fixture(name), "utf8").split(/\r?\n/).findIndex((l) => l.includes(needle)) + 1;
@@ -92,48 +75,6 @@ describe("the entry-point inventory is derived from the pinned convex package", 
 });
 
 describe("census reconciliation, by site identity", () => {
-  // Both SCRUM-711 cases type-check the real client tree reachable from a
-  // mounted screen (~50 s each locally, 3x under coverage). They share ONE
-  // program (SCRUM-1128) and carry an explicit budget: the first test pays for
-  // building it. Vitest per-test timeout: https://vitest.dev/api/#test-timeout
-  const REAL_PICKER = "components/sales/wizard/hooks/usePickerAvailability.ts";
-  const REAL_PANEL = "components/accounting/OpeningManagementSettlementPanel.tsx";
-  let realProgram: ReturnType<typeof createClientProgram> | undefined;
-  const realTreeProgram = () => (realProgram ??= createClientProgram([REAL_PICKER, REAL_PANEL], "tsconfig.json"));
-
-  test("SCRUM-711: the mounted picker request map reconciles its real query and map sites", () => {
-    const files = [REAL_PICKER];
-    const program = realTreeProgram();
-    const extraction = extractClientCalls(files, "tsconfig.json", { program });
-    const calls = extraction.calls.filter((call) => call.identifier === "vehicleAvailability:pickerAvailability");
-    expect(calls).toHaveLength(1);
-    expect(calls[0].via).toBe("useQueries");
-    expect(calls[0].siteId).not.toBe(calls[0].mapSiteId);
-    expect(calls[0].payload?.kind).toBe("object");
-    if (calls[0].payload?.kind !== "object") throw new Error("Picker payload was not measured");
-    expect(calls[0].payload.fields.get("vehicleIds")?.node.kind).toBe("assertion");
-    const census = runCensus({ program, files, extraction });
-    for (const siteId of [calls[0].siteId, calls[0].mapSiteId]) {
-      expect(census.candidates.filter((candidate) => candidate.siteId === siteId).map((candidate) => candidate.disposition))
-        .toEqual(["TRANSMISSION"]);
-    }
-    expect(census.unresolved).toEqual([]);
-    expect(census.unaccounted).toEqual([]);
-    expect(census.orphans).toEqual([]);
-  }, 600_000);
-
-  test("SCRUM-711: both management decisions reconcile their actual invocation sites", () => {
-    const files = [REAL_PANEL];
-    const program = realTreeProgram();
-    const extraction = extractClientCalls(files, "tsconfig.json", { program });
-    for (const identifier of ["openingManagementSettlement:approve", "openingManagementSettlement:reject"]) {
-      expect(extraction.calls.filter((call) => call.identifier === identifier)).toHaveLength(1);
-    }
-    const census = runCensus({ program, files, extraction });
-    expect(census.unresolved).toEqual([]);
-    expect(census.unaccounted).toEqual([]);
-    expect(census.orphans).toEqual([]);
-  }, 600_000);
   test("the two shipped forms reconcile to extractor transmission records", () => {
     const census = censusOf(["realForms"]);
     const map = at(census, "realForms", "return useQueries(queries)");
@@ -291,32 +232,4 @@ describe("tests, backend and generated code are outside the scanned set", () => 
       }
     }
   });
-});
-
-describe("the whole tree", () => {
-  test("every candidate carries exactly one disposition and every extractor record is a candidate", async () => {
-    let total = 0;
-    let completedWebProofs = 0;
-    for (const surface of CLIENT_SURFACES) {
-      const files = listSurfaceFiles(process.cwd(), surface) as string[];
-      if (!files.length) continue;
-      const program = createClientProgram(files, surface.tsconfig);
-      const extraction = extractClientCalls(files, surface.tsconfig, { program });
-      const census = runCensus({ program, files, extraction }) as unknown as Census;
-      const ids = new Set(census.candidates.map((c) => c.siteId));
-      expect(ids.size, "candidate site ids must be unique").toBe(census.candidates.length);
-      for (const c of census.candidates) {
-        expect(["TRANSMISSION", "NON_TRANSMISSION", "UNRESOLVED", "UNACCOUNTED"]).toContain(c.disposition);
-      }
-      // By identity, not by count: every extractor record has a census candidate.
-      expect(census.orphans, `${surface.name}: extractor records with no census candidate`).toEqual([]);
-      if (surface.name === "web") {
-        await assertRegisteredOpeningProof(extraction, files, true);
-        completedWebProofs += 1;
-      }
-      total += census.candidates.length;
-    }
-    expect(total).toBeGreaterThan(0);
-    expect(completedWebProofs, "exactly one complete whole-web native proof must run").toBe(1);
-  }, 600_000);
 });
