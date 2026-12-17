@@ -125,50 +125,45 @@ Exact design:
    record with `testFiles` below 1, or a unit none of whose records points to a shape with
    statements), so a header and hashes repaired over an emptied unit still fail. A blob with
    an individual empty file entry is outside the guard and is not refused.
-5. The writer accepts a blob if and only if `vitest --merge-reports` does, for everything
-   that command reads from it (the invariant of the fourth review round; four earlier
-   rounds each found one malformed input, so this is the whole list). Source of truth:
-   `scripts/ci/blobAcceptance.mjs`, every rule cited to the Vitest 4.1.9 line it mirrors
-   (IDX = `dist/chunks/index.UpGiHP7g.js`, CLI = `dist/chunks/cli-api.24X8XwN1.js`).
-   What `--merge-reports` reads: `readBlobs` (IDX:2067-2119) destructures six report
-   positions, needs a truthy version equal to the installed one, reads `files`, `errors`,
-   `coverage`, `executionTime` and `environmentModules`; `mergeReports` (CLI:13333-13363)
-   builds a specification per file from `file.projectName`, `file.filepath`, `file.pool`
-   (CLI:13346), replays each file through `_reportFileTask` (CLI:13371-13390: tasks,
-   `task.logs`, `convertTasksToEvents` IDX:84-130, `_testRun.enqueued/collected/updated`
-   CLI:12557-12600), exits 1 on any recorded error (CLI:13354, CLI:13913) or when a test
-   module is not ok (CLI:12620, `ok()` CLI:11558), or when no module ran, and merges the
-   coverage maps. Field by field (Vitest exit status in brackets was measured with the real
-   command on a real blob broken in that one field; the table with 98 cases is
-   `scripts/ci/coverageBlobAcceptance.test.ts`, 14 of them re-run live in the test):
-   - `files`: an array of objects with a non-empty string `filepath` and `id`, a `file`
-     reference and a non-null `meta` [each missing or wrong-typed: 1]; `[null]` [1]; empty [1].
-   - a file whose own result is `fail` [1]; a failed test inside a passed file [0].
-   - the task tree: `tasks` an array [1 otherwise], each child an object of type `suite`
-     (recursed) or `test` [any other type: 1]; a test needs `annotations` and `artifacts`
-     arrays unless its suite is `skip` or `todo` [1]; a test needs a `file` object [1];
-     `logs` falsy or a string or an array without null entries [a number, `true`, an object
-     or a null entry: 1].
-   - `errors`: an array, empty [anything else: 1].
-   - `environmentModules`: not null [1]; for an object, every entry an object with an
-     `external` array of iterables and an `environments` object of graphs (`idTable` and
-     `modules` arrays) [wrong: 1].
-   - version: the installed one [1 otherwise]; six positions or more [five: 1; a seventh:
-     0, so it is accepted].
-   - accepted although odd (exit 0, so never refused): the execution time of any type,
-     task `id`, `name`, `mode`, `meta`, `result`, a nested suite without `id` or `meta`, a
-     file `projectName`, `pool`, `result`, `name`, `mode`.
-   Deliberately STRICTER than `--merge-reports` (each listed in the test table with its
-   reason): a blob whose coverage is null, an array or empty (the aggregator must never
-   pass on missing coverage), and an environment entry for a project no run has (the writer
-   cannot know the aggregating run's project names; real blobs have none). Also stricter
-   by an earlier, approved rule: every unit must have at least one test file (Vitest only
-   needs one across all blobs).
+5. Acceptance is Vitest itself, not a copy of its rules. The invariant is: the slice
+   writer accepts a blob if and only if `vitest --merge-reports` does, for everything that
+   command reads. Four review rounds each found one more input a hand-written mirror
+   (`blobAcceptance.mjs`, 98 table cases, cited to Vitest source lines) let through: a
+   `[null]` test-file entry, then a null module in the environment graph or a null
+   imported-id list (graph restore), then a suite whose `tasks` contains itself (stack
+   overflow in the task walk). Each was a field nobody had listed; a mirror can only be
+   as complete as its author's reading of the source, so the mirror was deleted.
+   The gate (`scripts/ci/vitestGate.mjs`, called by the runner's phase `run` before
+   `writeSliceMap`, only when the slice owns blobs) runs the real installed
+   `vitest --merge-reports <this slice's blob dir> --coverage.enabled=false --reporter=dot`
+   in the repository root, so `readBlobs`, the module-graph restore, the task replay and
+   the failure rules all execute on exactly the blobs that become the slice map. A non-zero
+   exit refuses the slice and prints Vitest's last 60 lines. Fail closed: Vitest not
+   installed, an installed version that is not the one `pnpm-lock.yaml` resolves (exactly
+   one `vitest@<version>:` package entry is required), a spawn error, a signal, or any
+   non-zero status all throw. The gate adds no workflow step (it runs inside the existing
+   runner process of the slice job), so `test.yml` and its pins are unchanged.
+   Cost, measured on the 24 real slices of run 49944462365 (this machine, `--maxWorkers=1`
+   not involved: a single Vitest process): unit slices 0.5 to 0.9 s (mean 0.7 s), sonar
+   slices 2.4 to 13.1 s (mean 7.8 s); with the blob file paths mapped onto this checkout so
+   Vitest really replays the tasks (instead of finding no modules, which a Windows host does
+   for `/home/runner/...` paths) unit 0.8 to 0.9 s and sonar 2.9 to 9.7 s. The aggregator
+   merge stays at 0.2 s (unit) and 10.9 s (sonar). The gate runs in parallel on the 24
+   slices, replacing 283 s of serial aggregator work.
+   What stays in this module, because it is stricter than Vitest and needed for the
+   equivalence: coverage present and a well-formed FileCoverage for every entry, every
+   unit with at least one test file and one file entry with statements, safe-integer hit
+   counts, one hit per branch location, and the hash bindings below. The test table
+   (`scripts/ci/coverageBlobAcceptance.test.ts`) no longer lists Vitest's rules: it proves
+   that Codex's three shapes and a sample of the earlier ones exit non-zero in the gate (and
+   in a hand-run Vitest), that blobs Vitest accepts are accepted, that the gate fails closed
+   (non-zero exit, spawn failure, missing Vitest, version off the lockfile), and the
+   stricter rules.
    `testFiles` is bound to a hash: each unit record carries the sorted test-file paths,
    `testFiles` must equal their number, and the unit hash covers the paths together with
    the record stream, so a forged count or path list fails at the aggregator.
-6. The decoder is strict: at least six report positions; every reference
-   reachable in the graph resolves; another Vitest version or a recorded error is refused;
+6. The decoder only decodes what the merge needs: at least six report positions; every reference
+   reachable in the graph resolves; a blob Vitest itself refuses never gets here (the gate);
    every coverage entry is a well-formed FileCoverage (`path` equals its key, maps and
    hit vectors with equal keys, the locations the merge keys on; `meta`, which v8-to-istanbul
    writes and no merge or report reads, is allowed and no other extra property). Each branch hit

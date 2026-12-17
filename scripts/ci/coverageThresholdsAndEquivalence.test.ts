@@ -155,7 +155,7 @@ describe("equivalence with `vitest --merge-reports` on real blobs", () => {
       const blobNames = ["one.spec.js.json", "two.spec.js.json"];
       for (const slice of [1, 2]) {
         for (const mode of ["unit", "sonar"]) {
-          writeSliceMap({ root: ROOT, mode, slice, sliceCount: 2, blobDir: blobs[slice - 1], expectedBlobs: [blobNames[slice - 1]], mapDir: path.join(mapDir, `coverage-maps-${slice}`) });
+          writeSliceMap({ mode, slice, sliceCount: 2, blobDir: blobs[slice - 1], expectedBlobs: [blobNames[slice - 1]], mapDir: path.join(mapDir, `coverage-maps-${slice}`) });
         }
       }
       const original = process.stdout.write;

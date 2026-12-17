@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "no
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { checkThresholds, mergeSliceMaps, readThresholds, writeReports, writeSliceMap } from "./ci/coverageMaps.mjs";
+import { assertVitestAccepts } from "./ci/vitestGate.mjs";
 
 const mode = process.argv[2];
 if (mode !== "unit" && mode !== "sonar") {
@@ -554,12 +555,10 @@ const mergeArgs = [
 const configuredMergeReporters = ["text", "lcov", "html", "json-summary"];
 
 if (phase === "run") {
-  // SCRUM-1149: decode this slice's blobs into a slice map, here, in parallel
-  // with the other slices; the aggregator replays the merge from the 24 maps. The blobs stay
-  // on this runner and are not uploaded.
+  // SCRUM-1149: Vitest's own `--merge-reports` must accept this slice's blobs (the gate) before they become a slice map; the blobs stay here.
   const mine = modeUnits.filter((unit) => plan.owner.get(unit) === sliceIndex);
+  if (mine.length > 0) assertVitestAccepts({ root, blobDir, label: `slice ${sliceIndex}/${sliceCount} (${mode})` });
   const written = writeSliceMap({
-    root,
     mode,
     slice: sliceIndex,
     sliceCount,

@@ -507,8 +507,11 @@ describe("runVitestCoverageShards", () => {
   describe("SCRUM-359 parallel slices", () => {
     const isAuthority = (call: (typeof childBoundary.calls)[number]) =>
       rawArgs(call).some((arg) => arg.endsWith("unified-deal-authority.json"));
+    // SCRUM-1149: a slice that owns blobs first runs Vitest's own `--merge-reports` on them (the acceptance gate, coverage off).
+    const isGate = (call: (typeof childBoundary.calls)[number]) =>
+      rawArgs(call).some((arg) => arg.startsWith("--merge-reports=")) && rawArgs(call).includes("--coverage.enabled=false");
     const isMerge = (call: (typeof childBoundary.calls)[number]) =>
-      rawArgs(call).some((arg) => arg.startsWith("--merge-reports="));
+      rawArgs(call).some((arg) => arg.startsWith("--merge-reports=")) && !isGate(call);
 
     async function callsFor(mode: string, env: Record<string, string>) {
       childBoundary.calls.length = 0;
@@ -535,11 +538,14 @@ describe("runVitestCoverageShards", () => {
 
       const sliced: string[][] = [];
       for (let slice = 1; slice <= 3; slice += 1) {
-        const calls = await callsFor("unit", {
+        const every = await callsFor("unit", {
           ...base,
           AUTOFLOW_COVERAGE_PHASE: "run",
           AUTOFLOW_COVERAGE_SLICE: `${slice}/3`,
         });
+        expect(every.filter(isGate)).toHaveLength(1);
+        expect(every.indexOf(every.find(isGate)!)).toBe(every.length - 1); // after every batch, before the slice map
+        const calls = every.filter((call) => !isGate(call));
         expect(calls.filter(isMerge)).toHaveLength(0);
         expect(calls.filter(isAuthority)).toHaveLength(slice === 1 ? 1 : 0);
         expect(calls.length).toBeGreaterThan(0);
@@ -556,11 +562,13 @@ describe("runVitestCoverageShards", () => {
       const fullWork = full.filter((call) => !isMerge(call)).map(rawArgs);
       const sliced: string[][] = [];
       for (let slice = 1; slice <= 4; slice += 1) {
-        const calls = await callsFor("sonar", {
+        const every = await callsFor("sonar", {
           ...env,
           AUTOFLOW_COVERAGE_PHASE: "run",
           AUTOFLOW_COVERAGE_SLICE: `${slice}/4`,
         });
+        expect(every.filter(isGate)).toHaveLength(1);
+        const calls = every.filter((call) => !isGate(call));
         expect(calls.filter(isMerge)).toHaveLength(0);
         sliced.push(...calls.map(rawArgs));
       }

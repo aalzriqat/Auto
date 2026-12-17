@@ -23,7 +23,6 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { assertEnvironmentAccepted, assertTestFilesAccepted } from "./blobAcceptance.mjs";
 
 export const SLICE_MAP_SCHEMA = 3;
 
@@ -97,22 +96,24 @@ export function assertCoverageMap(coverage, where) {
 }
 
 /**
- * Reads the coverage map out of one Vitest blob report, strictly (blobAcceptance.mjs
- * holds every rule for what `--merge-reports` itself reads, cited to its source).
+ * Reads the coverage map and the test-file paths out of one Vitest blob report.
+ * Whether Vitest itself accepts the blob is NOT decided here: the slice runs the
+ * real `vitest --merge-reports` first (vitestGate.mjs). What is checked here is
+ * what only this module needs, and is deliberately stricter than Vitest: every
+ * coverage entry well-formed, a coverage map present.
  *
  * A blob is `flatted` JSON: a flat array whose first element is the report
  * `[version, files, errors, coverage, executionTime, environmentModules]`, where
  * every object, array and string inside a structure is replaced by the decimal
  * string of its index in the flat array, and numbers, booleans and null stay
- * inline. Refused: anything that is not exactly that report (six positions), a
- * reference that does not resolve anywhere in the reachable graph, another
- * Vitest version, a recorded unhandled error, a test file or environment record
- * `--merge-reports` would fail on, and any coverage entry that is not a
- * well-formed istanbul FileCoverage.
+ * inline. Refused: anything that is not that report (six positions or more), a
+ * reference that does not resolve anywhere in the reachable graph, a test file
+ * without a string `filepath`, and any coverage entry that is not a well-formed
+ * istanbul FileCoverage.
  *
  * @returns {{ coverage: Record<string, unknown>, testFiles: number, testFilePaths: string[] }}
  */
-export function readBlobCoverage(text, { file, vitestVersion }) {
+export function readBlobCoverage(text, { file }) {
   const fail = (what) => {
     throw new Error(`${file}: ${what}.`);
   };
@@ -150,14 +151,9 @@ export function readBlobCoverage(text, { file, vitestVersion }) {
   }
 
   const report = flat[0];
-  if (report.length < 6) fail(`the report has ${report.length} positions, expected 6`); // IDX:2073 destructures six and ignores any further one
-  const [versionRef, filesRef, errorsRef, coverageRef, , environmentRef] = report; // position 4, the execution time, is read by nothing that merges coverage
-  const version = flat[refIndex(versionRef)];
-  if (version !== vitestVersion) fail(`written by Vitest ${String(version)}, installed is ${vitestVersion}`);
+  if (report.length < 6) fail(`the report has ${report.length} positions, expected 6`);
+  const [, filesRef, , coverageRef] = report;
   if (!Array.isArray(flat[refIndex(filesRef)])) fail("the test file list is not an array");
-  const errors = flat[refIndex(errorsRef)];
-  if (!Array.isArray(errors)) fail("the error list is not an array");
-  if (errors.length > 0) fail(`the process recorded ${errors.length} unhandled error(s)`);
   const memo = new Map();
   const resolve = (index) => {
     const raw = flat[index];
@@ -170,8 +166,9 @@ export function readBlobCoverage(text, { file, vitestVersion }) {
     }
     return decoded;
   };
-  assertEnvironmentAccepted(typeof environmentRef === "string" ? resolve(refIndex(environmentRef)) : environmentRef, fail);
-  const testFilePaths = assertTestFilesAccepted(resolve(refIndex(filesRef)), fail);
+  const testFilePaths = resolve(refIndex(filesRef)).map((entry) => entry?.filepath);
+  if (!testFilePaths.every((entry) => typeof entry === "string")) fail("a test file has no path");
+  testFilePaths.sort(compareKeys);
   const coverage = resolve(refIndex(coverageRef));
   if (!isPlainObject(coverage)) fail("the blob holds no coverage map");
   assertCoverageMap(coverage, file);
@@ -231,8 +228,7 @@ export const unitStreamHash = (stream, testFilePaths) => sha256(JSON.stringify({
  * that contributed no coverage file is refused: a process that ran tests must
  * measure files.
  */
-export function writeSliceMap({ root, mode, slice, sliceCount, blobDir, expectedBlobs, mapDir }) {
-  const vitestVersion = installedVitestVersion(root);
+export function writeSliceMap({ mode, slice, sliceCount, blobDir, expectedBlobs, mapDir }) {
   let present = [];
   try {
     present = readdirSync(blobDir).sort();
@@ -249,7 +245,7 @@ export function writeSliceMap({ root, mode, slice, sliceCount, blobDir, expected
   const files = new Map();
   const unitRecords = [];
   for (const name of expected) {
-    const { coverage, testFiles, testFilePaths } = readBlobCoverage(readFileSync(path.join(blobDir, name), "utf8"), { file: name, vitestVersion });
+    const { coverage, testFiles, testFilePaths } = readBlobCoverage(readFileSync(path.join(blobDir, name), "utf8"), { file: name });
     const paths = Object.keys(coverage).sort(compareKeys);
     if (paths.length === 0) {
       throw new Error(`${name}: the process ran ${testFiles} test file(s) and contributed no coverage file; refusing a silent empty unit.`);

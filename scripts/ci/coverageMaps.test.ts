@@ -33,7 +33,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("readBlobCoverage", () => {
-  const read = (text: string) => readBlobCoverage(text, { file: "x.json", vitestVersion: VERSION }).coverage;
+  const read = (text: string) => readBlobCoverage(text, { file: "x.json" }).coverage;
 
   test("decodes the coverage map of a blob, ignoring the cyclic task graph", () => {
     const coverage = mapOf(fileCoverage("/r/a.ts", [3, 0, 2]), fileCoverage("/r/b.ts", [0]));
@@ -49,11 +49,8 @@ describe("readBlobCoverage", () => {
     ["a dangling reference deep in the task graph, outside the coverage branch", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, ["6"], [], {}, {}, { parent: "999" }]), /dangling reference "999"/],
     ["a nested structure where a reference belongs", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, [], [], {}, { inline: { a: 1 } }]), /nested structure/],
     ["a test file list that is not an array", JSON.stringify([["1", "2", "3", "4", 1, "5"], VERSION, {}, [], {}, {}]), /test file list is not an array/],
-    ["environment modules that are null", JSON.stringify([["1", "2", "3", "4", 1, null], VERSION, [], [], {}]), /environment modules are null/],
     ["a dangling reference", JSON.stringify([["9", "9", "9", "9"]]), /dangling reference "9"/],
     ["a non-numeric reference", JSON.stringify([["a", "a", "a", "a"]]), /dangling reference "a"/],
-    ["a blob written by another Vitest version", blob(mapOf(fileCoverage("/r/a.ts", [1])), { version: "0.0.1" }), /written by Vitest 0\.0\.1/],
-    ["a process that recorded an unhandled error", blob(mapOf(fileCoverage("/r/a.ts", [1])), { errors: [{ message: "boom" }] }), /1 unhandled error/],
     ["a blob without coverage", blob(undefined), /dangling reference null/],
     ["a blob whose coverage is null", blob(null), /dangling reference null/],
   ])("refuses %s", (_label, text, message) => {
@@ -92,7 +89,7 @@ describe("readBlobCoverage", () => {
   });
 
   test("reports how many test files the process ran", () => {
-    expect(readBlobCoverage(blob(mapOf(valid())), { file: "x.json", vitestVersion: VERSION }).testFiles).toBe(1);
+    expect(readBlobCoverage(blob(mapOf(valid())), { file: "x.json" }).testFiles).toBe(1);
   });
 });
 
@@ -107,7 +104,7 @@ describe("writeSliceMap", () => {
     return directory;
   }
   const write = (blobDir: string, expectedBlobs: string[], mapDir: string) =>
-    writeSliceMap({ root: ROOT, mode: "unit", slice: 2, sliceCount: 4, blobDir, expectedBlobs, mapDir });
+    writeSliceMap({ mode: "unit", slice: 2, sliceCount: 4, blobDir, expectedBlobs, mapDir });
 
   test("keeps every blob's hit vectors per file (nothing is merged here) and records each unit with its file count and hash", () => {
     const blobDir = blobDirectory({
