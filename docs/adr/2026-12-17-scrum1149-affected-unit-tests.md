@@ -297,3 +297,49 @@ See the report's list of unverified assumptions. In short: Node 22 behaviour of 
 10. The 22 hung slice jobs were seen once on 2026-12-17 00:57 local. Cause (a hung worker, a GitHub incident, the runner) was not diagnosed and no run was cancelled.
 11. Whether the merge queue ruleset (`max_entries_to_build: 1`) has been applied was not checked; PR 1019 is merged and `test.yml` on main has the `merge_group` trigger.
 12. The "docs say dynamic imports are not followed, code follows `dynamicDeps`" statement is from reading vitest 4.1.9 `cli-api` code, not from a vitest issue or changelog.
+## Phase 2(c) as built (shadow only)
+
+Status: implemented, SHADOW only. Nothing can turn the reduced run on: `on` behaves as `shadow`, the slices and the aggregator still accept only `full` and `docs-only` (pinned by `scripts/ci/affectedWorkflow.test.ts`).
+
+### What exists
+
+| File | Role |
+| --- | --- |
+| `scripts/ci/affectedGraph.mjs` | Dependency-free static graph (regex scan, so `unit-plan` still installs nothing). Edges: any quoted relative or `@/` path, `api.`/`internal.`/`anyApi.` references and `"module:fn"` strings (every prefix, whether or not the file exists, so a DELETED module still selects its callers), dangling import edges for the same reason, `convex/http.ts` for harness tests that call `.fetch(`. The convex-test glob is not an edge. Flags a test "ambient" when its closure imports fs, child_process, glob and the like, loads opaquely (non-literal `import()`, `?raw`, `new URL(..import.meta.url)`, `createRequire`, a glob that is not the convex harness), or builds convex references another way (`api[x]`, `api as ...`, `= api;`). Comment-only lines and `import type` are ignored for flags; `convex/_generated/` is exempt (it is the reference machinery). |
+| `scripts/ci/affectedSelection.mjs` | Pure rules: `parseAffectedSwitch`, `checkEligibility`, `FORCE_FULL_PATHS`, `alwaysRunScenarioFiles`, `selectAffected`, `censusProblems`. Every doubt returns `{ ok: false }`, which the caller reports as `full`. |
+| `scripts/ci/affectedPlan.mjs` | File reading and the shadow report; never throws. |
+| `scripts/ci/ambientInputs.json` | Reviewed manifest: `alwaysRun` (8 certification suites), `tierA` (ambient tests that always run), three `groups` with declared triggers (contract-skew 8 tests, regression-runner 2, pilot-door-inventory 1). |
+| `scripts/ci/selectUnitTests.mjs` | Reads `AUTOFLOW_AFFECTED_UNIT_TESTS` and `$GITHUB_EVENT_PATH`; adds `affected` to the decision; writes the job summary and the `affected_switch` output. The `mode` is never changed. |
+| `scripts/ci/shadowMissCheck.mjs` and job `affected-shadow-check` in `test.yml` | After the slices, reads the failed slice job logs (REST: list jobs of a run attempt, download job logs), extracts vitest `FAIL <file>` lines and compares with the selected set. A failing file outside the set prints `::error title=SELECTION MISS::` and fails the job. NOT a required check; no job `needs` it (pinned). |
+| `unit-plan` job | New `affected_switch` output, `vars.AUTOFLOW_AFFECTED_UNIT_TESTS` passed through `env` (never interpolated into `run`), and an `unit-plan` artifact holding `unit-plan.json`. |
+
+### The switch
+
+Repository variable `AUTOFLOW_AFFECTED_UNIT_TESTS`. Unset, empty, `off` or any other value: today's behaviour, byte for byte (`unit-plan.json` has no `affected` key; the only new output line is `affected_switch=off`). `shadow` and `on`: compute the affected set into the job summary and the artifact, still run the full suite. Never computed for `merge_group`, `push`, `schedule`, `workflow_dispatch`, a pull request from a fork, a PR with the `full-ci` label, a docs-only PR, or a change that matches `FORCE_FULL_PATHS` (those are reported as `ineligible` or `full` with the reason). Sources: GitHub documents that an unset configuration variable evaluates to an empty string in the `vars` context ([variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)); passing untrusted-capable values through an intermediate environment variable is the documented injection hardening ([security hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#using-an-intermediate-environment-variable)); job logs and jobs per run attempt come from the [workflow jobs REST API](https://docs.github.com/en/rest/actions/workflow-jobs); the CLI entry check uses `import.meta.url` as in the [Node ESM docs](https://nodejs.org/api/esm.html#importmetaurl). Not verified: whether repository variables are passed to workflows from forks (the page is silent); the selector treats forks as ineligible regardless.
+
+### How to read shadow results
+
+1. Set the variable to `shadow` (owner action; not done here). Open a PR run: the `unit-plan` job summary has "Affected unit tests (shadow)": `Would run N of M test files` and a parts table (`static` closure hits, `scenarioFiles` always-run records, `certificationSuites`, `ambientAlways`, `ambientGroupsTriggered`, `ambientUnlisted`). `status` is `selected`, `full` (the selector refused, reason given) or `ineligible`. The full list is in the `unit-plan` artifact, `affected.selected`.
+2. Job `affected-shadow-check`: green means every test that failed in the full run was inside the set (a green full run is trivially green). Red with SELECTION MISS means the reduced run would have reported a failing change as green: file a Jira finding, fix the graph or the manifest, and keep the variable off or at shadow. A warning "Could not read failing files" means a slice failed without a parseable `FAIL` line (infrastructure); it is not counted as a miss and not as a pass.
+3. Turn-on evidence still needs: 100 shadow PRs with zero misses, the mutation check green (`scripts/ci/affectedCensus.test.ts`, 13 edits), the queue evidence of section 6, and the owner. Phases 2(d) and 2(e) do not exist yet.
+
+### Measured on the three PRs (real `pull/N/merge` trees, this selector run from the CLI, 5 to 6 s each)
+
+| PR | Changed | Selected | Full census | Static | Always-run scenario files | Ambient (always / groups triggered) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1027 | payroll handler, test, ADR, baseline JSON | 514 | 1,297 | 28 | 229 | 279 / 11 |
+| 1022 | workflow, ADR, 2 tests | 498 | 1,302 | 2 | 229 | 283 / 3 |
+| 1025 | one new test | 501 | 1,297 | 1 | 229 | 279 / 9 |
+
+About 40% of the files, as the section 1 estimate said: the always-run and ambient sets, not the graph, set the floor. The always-run set (229 scenario files plus 8 suites) is unchanged by design (SCRUM-760).
+
+### Soundness findings while building
+
+- `convex/search.test.ts` reaches `convex/search.ts` through `(api as unknown as {...}).search.globalSearch`, no `api.x.y` text. It is caught only because `api as` marks the test ambient. This is exactly the class the mutation table (`affectedCensus.test.ts`) guards; more such tests may exist, and shadow is where they surface.
+- A first scan flagged 1,101 of 1,302 tests ambient because `convex/_generated/api.js`, `test-utils/convexTest.ts` (component globs over `node_modules/@convex-dev/*`, only the lockfile changes them), comment lines and `import type` matched the flags. Each exemption above is pinned by a test.
+- The scan sees text, so a test that merely quotes `from "node:fs"` in a string is ambient (tier A). Over-approximation only.
+- New files must be tracked (or `git add -N`) before the census guard sees them: `loadRepoFiles` uses `git ls-files`.
+
+### Still unverified for 2(c)
+
+Node 22 behaviour of the CLI (run here on Node 26.4); the CI job log text format of `FAIL` lines (parsed from a local vitest log, not from a real Actions log); the Actions log download redirect with `fetch`; `vars` on fork PRs; the reviewed tier B triggers were set by reading imports and spawns, not by tracing file reads, so shadow misses are expected to refine them; the mutation table is 13 edits against one tree, not 20 random edits.

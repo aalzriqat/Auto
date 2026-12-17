@@ -9,10 +9,12 @@
  * skip.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
+import { affectedSummary, computeAffectedReport } from "./affectedPlan.mjs";
+import { AFFECTED_SWITCH_VARIABLE, parseAffectedSwitch } from "./affectedSelection.mjs";
 import { classifyChange, parseRawDiff } from "./unitTestSelection.mjs";
 
 /** @typedef {import("./unitTestSelection.mjs").Decision} Decision */
@@ -67,20 +69,39 @@ export async function ghJson([requestPath]) {
 }
 
 /**
- * @param {{ root: string, event: string | undefined, repo: string, gh?: GhFn }} input
+ * SCRUM-1149 phase 2(c): attach what the affected run WOULD be. The decision's
+ * mode is untouched; `on` behaves as `shadow` until phases 2(d) and 2(e).
+ * @param {Decision} decision
+ * @param {{ affectedSwitch?: string, eventPayload?: unknown }} affectedInput
+ * @param {{ root: string, event: string | undefined, changed: { status: string, path: string }[] }} context
+ * @returns {Decision}
+ */
+function withAffected(decision, affectedInput, context) {
+  const switchValue = parseAffectedSwitch(affectedInput.affectedSwitch);
+  if (switchValue === "off" || decision.mode !== "full") return decision;
+  return { ...decision, affected: computeAffectedReport({ ...context, payload: affectedInput.eventPayload, switchValue }) };
+}
+
+/**
+ * @param {{ root: string, event: string | undefined, repo: string, gh?: GhFn, affectedSwitch?: string, eventPayload?: unknown }} input
  * @returns {Promise<Decision>}
  */
-export async function decide({ root, event, repo, gh = ghJson }) {
-  if (event !== "pull_request") return { mode: "full", reason: `event '${event}' always runs the full suite` };
+export async function decide({ root, event, repo, gh = ghJson, affectedSwitch, eventPayload }) {
+  const extra = { affectedSwitch, eventPayload };
+  if (event !== "pull_request") {
+    return withAffected({ mode: "full", reason: `event '${event}' always runs the full suite` }, extra, { root, event, changed: [] });
+  }
   // The checkout is the PR merge commit: first parent = the base it was merged
   // into, second = the head. Anything else is not understood, so it is full.
   const parents = git(root, ["rev-list", "--parents", "-n", "1", "HEAD"]).trim().split(" ").slice(1);
-  if (parents.length !== 2) return { mode: "full", reason: "HEAD is not a two-parent merge commit" };
+  if (parents.length !== 2) {
+    return withAffected({ mode: "full", reason: "HEAD is not a two-parent merge commit" }, extra, { root, event, changed: [] });
+  }
   const [baseSha] = parents;
   const changed = parseRawDiff(git(root, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", baseSha, "HEAD"]));
 
   const first = classifyChange({ event, changed, baseCoverageAvailable: true });
-  if (first.mode !== "docs-only") return first;
+  if (first.mode !== "docs-only") return withAffected(first, extra, { root, event, changed });
   let baseRunId = null;
   try {
     baseRunId = await findBaseCoverageRun({ repo, sha: baseSha, gh });
@@ -88,7 +109,17 @@ export async function decide({ root, event, repo, gh = ghJson }) {
     baseRunId = null;
   }
   const final = classifyChange({ event, changed, baseCoverageAvailable: baseRunId !== null });
-  return final.mode === "docs-only" ? { ...final, baseRunId, baseSha } : final;
+  return final.mode === "docs-only" ? { ...final, baseRunId, baseSha } : withAffected(final, extra, { root, event, changed });
+}
+
+/** The pull request event payload (`$GITHUB_EVENT_PATH`), or null when it is missing or not JSON. */
+function readEventPayload(env, cwd) {
+  if (!env.GITHUB_EVENT_PATH) return null;
+  try {
+    return JSON.parse(readFileSync(path.resolve(cwd, env.GITHUB_EVENT_PATH), "utf8"));
+  } catch {
+    return null;
+  }
 }
 /**
  * Decide, write the decision to `--out` and to `$GITHUB_OUTPUT`. Never throws
@@ -108,17 +139,29 @@ export async function main(args, env, cwd) {
   /** @type {Decision} */
   let decision;
   try {
-    decision = await decide({ root: cwd, event: arg("--event"), repo: env.GITHUB_REPOSITORY ?? "" });
+    decision = await decide({
+      root: cwd,
+      event: arg("--event"),
+      repo: env.GITHUB_REPOSITORY ?? "",
+      affectedSwitch: env[AFFECTED_SWITCH_VARIABLE],
+      eventPayload: readEventPayload(env, cwd),
+    });
   } catch (error) {
     decision = { mode: "full", reason: `selection failed: ${error instanceof Error ? error.message : String(error)}` };
   }
   writeFileSync(path.resolve(cwd, out), `${JSON.stringify(decision, null, 2)}\n`);
   const oneLine = String(decision.reason).replace(/[\r\n]+/g, " ").slice(0, 300);
   console.log(`unit test selection: mode=${decision.mode} (${oneLine})`);
+  const affectedSwitch = parseAffectedSwitch(env[AFFECTED_SWITCH_VARIABLE]);
+  if (decision.affected) {
+    const { affected } = decision;
+    console.log(`affected shadow (${affectedSwitch}): ${affected.status}, ${affected.selected?.length ?? "-"} of ${affected.total ?? "-"} test files`);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, affectedSummary(affected));
+  }
   if (env.GITHUB_OUTPUT) {
     appendFileSync(
       env.GITHUB_OUTPUT,
-      `mode=${decision.mode}\nreason=${oneLine}\nbase_run_id=${decision.baseRunId ?? ""}\nbase_sha=${decision.baseSha ?? ""}\n`,
+      `mode=${decision.mode}\nreason=${oneLine}\nbase_run_id=${decision.baseRunId ?? ""}\nbase_sha=${decision.baseSha ?? ""}\naffected_switch=${affectedSwitch}\n`,
     );
   }
   return decision;

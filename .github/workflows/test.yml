@@ -50,6 +50,8 @@ jobs:
       mode: ${{ steps.select.outputs.mode }}
       base_run_id: ${{ steps.select.outputs.base_run_id }}
       base_sha: ${{ steps.select.outputs.base_sha }}
+      # SCRUM-1149: off | shadow | on, parsed by the selector from the variable below.
+      affected_switch: ${{ steps.select.outputs.affected_switch }}
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
@@ -67,6 +69,56 @@ jobs:
     - name: Select the unit tests to run
       id: select
       run: node scripts/ci/selectUnitTests.mjs --event "$GITHUB_EVENT_NAME" --out unit-plan.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+        # SCRUM-1149 switch (repository variable, Settings > Secrets and variables > Actions > Variables;
+        # a pull request cannot edit it). Unset, `off` or any other value: exactly the behaviour above.
+        # `shadow`: also compute the affected set into the job summary and the unit-plan artifact, still
+        # run the full suite. `on` behaves as `shadow` until the reduced run exists (phases 2(d) and 2(e)).
+        AUTOFLOW_AFFECTED_UNIT_TESTS: ${{ vars.AUTOFLOW_AFFECTED_UNIT_TESTS }}
+
+    - name: Upload the unit plan
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: unit-plan
+        path: unit-plan.json
+        if-no-files-found: warn
+        retention-days: 14
+
+  # SCRUM-1149 shadow check. NOT a required check, and nothing requires it. After the full
+  # run it lists the failing test files of the slices and fails visibly (SELECTION MISS) when
+  # one of them is outside the set the affected selection would have run. It only runs when
+  # the switch is `shadow` or `on`, so with the variable unset this job is skipped.
+  affected-shadow-check:
+    name: affected-shadow-check
+    needs: [unit-plan, unit-and-integration-slice]
+    if: >-
+      always() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (needs.unit-plan.outputs.affected_switch == 'shadow' || needs.unit-plan.outputs.affected_switch == 'on')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        persist-credentials: false
+
+    - name: Use Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22.21.1'
+
+    - name: Download the unit plan
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: unit-plan
+
+    - name: Compare the failing test files with the affected selection
+      run: node scripts/ci/shadowMissCheck.mjs --plan unit-plan.json
       env:
         GH_TOKEN: ${{ github.token }}
 

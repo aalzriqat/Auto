@@ -11,7 +11,8 @@
  */
 
 /** @typedef {{ status?: string, path: string, oldMode?: string, newMode?: string }} ChangedFile  git raw-diff status letter, path and the two file modes */
-/** @typedef {{ mode: "full" | "docs-only", reason: string, baseRunId?: string | null, baseSha?: string }} Decision */
+/** @typedef {{ switch: string, effective: string, status: "selected" | "full" | "ineligible", reason: string, selected?: string[], total?: number, parts?: Record<string, number> }} AffectedReport  what the affected run would be (SCRUM-1149 shadow; informational) */
+/** @typedef {{ mode: "full" | "docs-only", reason: string, baseRunId?: string | null, baseSha?: string, affected?: AffectedReport }} Decision */
 
 /**
  * Documentation no test reads (pinned by scripts/ci/unitTestSelection.test.ts).

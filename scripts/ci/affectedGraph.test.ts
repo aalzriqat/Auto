@@ -1,0 +1,192 @@
+/**
+ * SCRUM-1149 phase 2(c): the static graph of the `affected` unit-test selection.
+ * Synthetic repositories only (the real tree is covered by affectedCensus.test.ts).
+ */
+import { describe, expect, test } from "vitest";
+import { buildGraph, isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";
+
+const repo = (files: Record<string, string>) => buildGraph(Object.entries(files).map(([path, source]) => ({ path, source })));
+const testsOf = (graph: ReturnType<typeof repo>, file: string) => [...(graph.reverse.get(file) ?? [])].sort();
+
+describe("isCensusTest and isOutsideGraph follow vitest's include and exclude", () => {
+  test.each([
+    ["convex/payroll.test.ts", true],
+    ["components/A.test.tsx", true],
+    ["scripts/ci/x.test.mjs", false],
+    ["lib/colorUtils.ts", false],
+    ["apps/mobile/src/a.test.ts", false],
+    ["packages/shared/src/a.test.ts", false],
+    [".claude/worktrees/x/a.test.ts", false],
+    ["node_modules/x/a.test.ts", false],
+  ])("%s -> %s", (file, expected) => {
+    expect(isCensusTest(file)).toBe(expected);
+  });
+
+  test("apps, packages and .claude are outside the graph", () => {
+    expect(["apps/mobile/a.ts", "packages/shared/src/a.ts", ".claude/x.ts", "lib/a.ts"].map(isOutsideGraph)).toEqual([true, true, true, false]);
+  });
+});
+
+describe("import edges", () => {
+  test("a relative import, an @/ alias, a .js specifier for a .ts file and a directory index all resolve", () => {
+    const graph = repo({
+      "lib/a.ts": "export const a = 1;",
+      "lib/b.ts": "export const b = 1;",
+      "lib/c.ts": "export const c = 1;",
+      "lib/d/index.ts": "export const d = 1;",
+      "lib/a.test.ts": 'import { a } from "./a"; import { b } from "@/lib/b"; import { c } from "./c.js"; import { d } from "./d";',
+    });
+    for (const file of ["lib/a.ts", "lib/b.ts", "lib/c.ts", "lib/d/index.ts"]) expect(testsOf(graph, file), file).toEqual(["lib/a.test.ts"]);
+  });
+
+  test("a change reaches a test through a chain of imports", () => {
+    const graph = repo({
+      "lib/leaf.ts": "export const x = 1;",
+      "lib/mid.ts": 'import { x } from "./leaf"; export const y = x;',
+      "components/Top.tsx": 'import { y } from "../lib/mid"; export const Top = y;',
+      "components/Top.test.tsx": 'import { Top } from "./Top";',
+      "components/Other.test.tsx": "export {};",
+    });
+    expect(testsOf(graph, "lib/leaf.ts")).toEqual(["components/Top.test.tsx"]);
+  });
+
+  test("vi.mock and dynamic literal imports are edges too (any quoted relative path is)", () => {
+    const graph = repo({
+      "lib/m.ts": "export const m = 1;",
+      "lib/n.ts": "export const n = 1;",
+      "lib/x.test.ts": 'vi.mock("./m"); const n = await import("./n");',
+    });
+    expect(testsOf(graph, "lib/m.ts")).toEqual(["lib/x.test.ts"]);
+    expect(testsOf(graph, "lib/n.ts")).toEqual(["lib/x.test.ts"]);
+  });
+
+  test("an import of a file that no longer exists keeps a dangling edge, so deleting it selects the importer", () => {
+    const graph = repo({ "lib/gone.test.ts": 'import { g } from "./gone";' });
+    expect(testsOf(graph, "lib/gone.ts")).toEqual(["lib/gone.test.ts"]);
+  });
+
+  test("apps/ and packages/ files are not nodes", () => {
+    const graph = repo({ "apps/mobile/a.ts": "export {};", "lib/a.test.ts": "export {};" });
+    expect(graph.fileSet.has("apps/mobile/a.ts")).toBe(false);
+  });
+});
+
+describe("convex references", () => {
+  const files = {
+    "convex/payroll.ts": "export const run = 1;",
+    "convex/hr/leave.ts": "export const take = 1;",
+    "convex/hr.ts": "export const root = 1;",
+    "convex/untouched.ts": "export const u = 1;",
+    "convex/http.ts": "export default {};",
+  };
+
+  test("api.<module>.<fn> and internal.<dir>.<module>.<fn> name the module files", () => {
+    const graph = repo({
+      ...files,
+      "convex/payroll.test.ts": 'const t = convexTest(schema, import.meta.glob("./**/*.*s")); await t.mutation(api.payroll.run, {}); await t.action(internal.hr.leave.take, {});',
+    });
+    expect(testsOf(graph, "convex/payroll.ts")).toEqual(["convex/payroll.test.ts"]);
+    expect(testsOf(graph, "convex/hr/leave.ts")).toEqual(["convex/payroll.test.ts"]);
+    expect(testsOf(graph, "convex/hr.ts")).toEqual(["convex/payroll.test.ts"]);
+  });
+
+  test("the convex-test glob is NOT an edge: a module nothing references is selected by no test", () => {
+    const graph = repo({ ...files, "convex/payroll.test.ts": 'convexTest(schema, import.meta.glob("./**/*.*s")); api.payroll.run;' });
+    expect(testsOf(graph, "convex/untouched.ts")).toEqual([]);
+  });
+
+  test("a reference from a source file reaches every test that imports that file", () => {
+    const graph = repo({
+      ...files,
+      "convex/orchestrator.ts": 'await ctx.scheduler.runAfter(0, internal.payroll.run, {});',
+      "convex/orchestrator.test.ts": 'import { orchestrate } from "./orchestrator";',
+    });
+    expect(testsOf(graph, "convex/payroll.ts")).toEqual(["convex/orchestrator.test.ts"]);
+  });
+
+  test("a reference to a module that no longer exists keeps its edge, so deleting the module selects its callers", () => {
+    const graph = repo({ "convex/x.test.ts": "await t.mutation(api.removed.run, {}); await t.query(api.hr.gone.list, {});" });
+    expect(testsOf(graph, "convex/removed.ts")).toEqual(["convex/x.test.ts"]);
+    expect(testsOf(graph, "convex/hr/gone.ts")).toEqual(["convex/x.test.ts"]);
+  });
+
+  test('a "module:fn" string names the module (function handles and scheduler paths)', () => {
+    const graph = repo({ ...files, "convex/x.test.ts": 'const ref = makeFunctionReference("payroll:run");' });
+    expect(testsOf(graph, "convex/payroll.ts")).toEqual(["convex/x.test.ts"]);
+  });
+
+  test("a convex-test file that calls .fetch( reaches convex/http.ts", () => {
+    const graph = repo({
+      ...files,
+      "convex/hooks.test.ts": 'convexTest(schema, import.meta.glob("./**/*.*s")); await t.fetch("/webhook", { method: "POST" });',
+      "convex/other.test.ts": 'convexTest(schema, import.meta.glob("./**/*.*s")); api.payroll.run;',
+    });
+    expect(testsOf(graph, "convex/http.ts")).toEqual(["convex/hooks.test.ts"]);
+  });
+});
+
+describe("ambient tests: those that can reach the repository outside their imports", () => {
+  const ambientReason = (source: string, extra: Record<string, string> = {}) =>
+    repo({ "scripts/a.test.ts": source, "convex/seed.ts": "export {};", ...extra }).ambient.get("scripts/a.test.ts")?.[0]?.split(":")[0];
+
+  test.each([
+    ['import fs from "node:fs";', "fs-or-process"],
+    ['import { readFileSync } from "fs";', "fs-or-process"],
+    ['const fs = require("fs/promises");', "fs-or-process"],
+    ['import { execFileSync } from "node:child_process";', "fs-or-process"],
+    ['import glob from "fast-glob";', "fs-or-process"],
+    ["const m = await import(modulePath);", "opaque-loader"],
+    ["const m = await import(`./mods/${name}.ts`);", "opaque-loader"],
+    ['import text from "./x.txt?raw";', "opaque-loader"],
+    ['const u = new URL("./data.json", import.meta.url);', "opaque-loader"],
+    ['const r = createRequire(import.meta.url);', "opaque-loader"],
+    ['const all = import.meta.glob("./**/*.json", { eager: true });', "opaque-loader"],
+    ['const all = import.meta.glob("../**/*.*s");', "opaque-loader"],
+    ["await t.query(api[moduleName].list, {});", "computed-convex-reference"],
+    ['import { api as generated } from "../convex/_generated/api";', "computed-convex-reference"],
+    ["const refs = api;", "computed-convex-reference"],
+  ])("%s", (source, reason) => {
+    expect(ambientReason(source)).toBe(reason);
+  });
+
+  test.each([
+    ['convexTest(schema, import.meta.glob("./**/*.*s"));'],
+    ['import type { api as ApiRef } from "../convex/_generated/api";'],
+    ["// reads fs: import fs from \"node:fs\"\nexport {};"],
+    [" * import(x) in a doc comment\nexport {};"],
+    ["const y = api.payroll.run;"],
+  ])("not ambient: %s", (source) => {
+    const graph = repo({ "convex/a.test.ts": source, "convex/payroll.ts": "export {};" });
+    expect(graph.ambient.has("convex/a.test.ts")).toBe(false);
+  });
+
+  test("the convex-test glob over convex/ is the harness, not an opaque loader; a glob over the repository root is", () => {
+    const harness = repo({ "convex/hr/a.test.ts": 'convexTest(schema, import.meta.glob("./../**/*.*s"));' });
+    expect(harness.ambient.has("convex/hr/a.test.ts")).toBe(false);
+    const wide = repo({ "convex/hr/a.test.ts": 'convexTest(schema, import.meta.glob("../../**/*.*s"));' });
+    expect(wide.ambient.has("convex/hr/a.test.ts")).toBe(true);
+  });
+
+  test("a component glob over a convex package under node_modules is the harness (only the lockfile changes it)", () => {
+    const graph = repo({ "test-utils/h.test.ts": 'const m = import.meta.glob(\n  "../node_modules/@convex-dev/aggregate/src/component/**/*.ts",\n);' });
+    expect(graph.ambient.has("test-utils/h.test.ts")).toBe(false);
+  });
+
+  test("the flag is inherited through the import closure, not only from the test file", () => {
+    const graph = repo({
+      "lib/reader.ts": 'import fs from "node:fs"; export const r = () => fs.readdirSync(".");',
+      "lib/x.test.ts": 'import { r } from "./reader";',
+      "lib/y.test.ts": "export {};",
+    });
+    expect([...graph.ambient.keys()]).toEqual(["lib/x.test.ts"]);
+  });
+
+  test("the generated api file is the reference machinery, not a computed reference", () => {
+    const graph = repo({
+      "convex/_generated/api.js": "export const api = anyApi; export const internal = anyApi;",
+      "convex/a.test.ts": 'import { api } from "./_generated/api"; api.payroll.run;',
+      "convex/payroll.ts": "export {};",
+    });
+    expect(graph.ambient.has("convex/a.test.ts")).toBe(false);
+  });
+});
