@@ -468,6 +468,9 @@
   }
 }
 
-body:has(.mobile-chat-bar) main:has(.social-queue) {
-  margin-bottom: calc(3rem + env(safe-area-inset-bottom));
+/* The collapsed phone chat bar is fixed to the bottom edge of every page, so any
+   page keeps room for it only while it is shown: the layout's own scroll
+   container (<main>) gains the bar's height (min-h-11 + safe area) at its end. */
+body:has(.mobile-chat-bar) main {
+  padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
 }
