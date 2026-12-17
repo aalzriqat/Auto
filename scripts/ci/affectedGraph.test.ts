@@ -1,6 +1,6 @@
 /**
  * SCRUM-1149 phase 2(c): the static graph of the `affected` unit-test selection.
- * Synthetic repositories only (the real tree is covered by affectedCensus.test.ts).
+ * Synthetic repositories only (the real tree is covered by scripts/ci/affectedRealTreeCheck.mjs, run by the non-required shadow job).
  */
 import { describe, expect, test } from "vitest";
 import { buildGraph, isCensusTest, isOutsideGraph } from "./affectedGraph.mjs";

@@ -2,7 +2,7 @@
  * SCRUM-1149 phase 2(c): the `affected` selection rules. Every rule that can
  * return less than the full suite is pinned together with the fail-safe that
  * turns any doubt into `full`. Synthetic repositories (the real tree is
- * covered by affectedCensus.test.ts).
+ * covered by scripts/ci/affectedRealTreeCheck.mjs, run by the non-required shadow job).
  */
 import { describe, expect, test } from "vitest";
 import { buildGraph } from "./affectedGraph.mjs";

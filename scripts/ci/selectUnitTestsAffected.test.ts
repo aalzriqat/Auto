@@ -131,16 +131,17 @@ describe("shadow computes the affected set and still returns full", () => {
 // and with the switch on it must degrade to "no report", never to a failed plan.
 describe("shadow code can never change a required plan", () => {
   const SCRIPTS = path.resolve(__dirname, "..");
-  const copyOf = (broken: boolean | "spin" | "await") => {
+  const copyOf = (broken: boolean | "spin" | "await" | { child: string }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "selector-copy-"));
     roots.push(dir);
     fs.mkdirSync(path.join(dir, "scripts", "ci"), { recursive: true });
     fs.copyFileSync(path.join(SCRIPTS, "trustedGit.mjs"), path.join(dir, "scripts", "trustedGit.mjs"));
-    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs", "affectedShadowChild.mjs"]) {
+    for (const name of ["selectUnitTests.mjs", "unitTestSelection.mjs", "affectedPlan.mjs", "affectedSelection.mjs", "affectedGraph.mjs", "affectedShadowChild.mjs", "affectedReportSchema.mjs"]) {
       fs.copyFileSync(path.join(SCRIPTS, "ci", name), path.join(dir, "scripts", "ci", name));
     }
     const graphFile = path.join(dir, "scripts", "ci", "affectedGraph.mjs");
-    if (broken === "spin") fs.appendFileSync(graphFile, "\nwhile (true) {}\n");
+    if (typeof broken === "object") fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedShadowChild.mjs"), broken.child);
+    else if (broken === "spin") fs.appendFileSync(graphFile, "\nwhile (true) {}\n");
     else if (broken === "await") fs.appendFileSync(graphFile, "\nawait new Promise(() => {});\n");
     else if (broken) fs.writeFileSync(path.join(dir, "scripts", "ci", "affectedGraph.mjs"), "export const broken = ;\n");
     return path.join(dir, "scripts", "ci", "selectUnitTests.mjs");
@@ -202,6 +203,59 @@ describe("shadow code can never change a required plan", () => {
     expect(hanging.stdout).toContain("::warning title=Affected shadow::skipped: shadow child");
   });
 
+  // The child is untrusted: it gets an allow-listed environment and its answer is rebuilt from known fields only.
+  const GOOD = { switch: "shadow", effective: "shadow", status: "full", reason: "r" };
+  const answer = (report: unknown, summary: unknown = "s") => `process.stdout.write(${JSON.stringify(JSON.stringify({ report, summary }))});\n`;
+  const nested = `[`.repeat(15_000) + "]".repeat(15_000);
+  const rawAnswer = (json: string) => `process.stdout.write(${JSON.stringify(json)});\n`;
+
+  test("the child does not see GITHUB_OUTPUT (or any GITHUB_* variable or token), so it cannot clobber the outputs", () => {
+    const cwd = mergeRepo(CHANGE);
+    const off = runCli(copyOf(false), cwd, undefined);
+    const child = [
+      'import { mkdirSync, rmSync } from "node:fs";',
+      'const seen = Object.keys(process.env).filter((k) => /^(GITHUB|GH_|AUTOFLOW|NODE_OPTIONS)/.test(k));',
+      'if (process.env.GITHUB_OUTPUT) { rmSync(process.env.GITHUB_OUTPUT, { force: true }); mkdirSync(process.env.GITHUB_OUTPUT); }',
+      `process.stdout.write(JSON.stringify({ report: { ...${JSON.stringify(GOOD)}, reason: "env:" + seen.join(",") }, summary: "s" }));`,
+    ].join("\n");
+    const result = runCli(copyOf({ child }), cwd, "shadow");
+    expect(result.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
+    expect(JSON.parse(result.plan).affected.reason).toBe("env:");
+  });
+
+  test.each<[string, string]>([
+    ["15,000 nested arrays in an unknown field", rawAnswer(`{"report":{"switch":"shadow","effective":"shadow","status":"full","reason":"r","extra":${nested}},"summary":"s"}`)],
+    ["15,000 nested arrays as the report itself", rawAnswer(`{"report":${nested},"summary":"s"}`)],
+    ["an unknown top-level field", rawAnswer(`{"report":${JSON.stringify(GOOD)},"summary":"s","more":1}`)],
+    ["an unknown report field", answer({ ...GOOD, surprise: true })],
+    ["a status outside the enum", answer({ ...GOOD, status: "maybe" })],
+    ["a total that is a string", answer({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: "5" })],
+    ["a negative total", answer({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: -1 })],
+    ["a fractional total", answer({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: 1.5 })],
+    ["a selection that holds a non-string", answer({ ...GOOD, status: "selected", selected: [1], total: 1 })],
+    ["more files than the bound", answer({ ...GOOD, status: "selected", selected: Array.from({ length: 20_001 }, (_, i) => `f${i}`), total: 20_001 })],
+    ["a path longer than the bound", answer({ ...GOOD, status: "selected", selected: ["x".repeat(500)], total: 1 })],
+    ["a summary longer than the bound", answer(GOOD, "x".repeat(200_001))],
+    ["a summary that is not text", answer(GOOD, { a: 1 })],
+    ["selected without a selection", answer({ ...GOOD, status: "selected" })],
+    ["a report that is an array", rawAnswer(`{"report":[],"summary":"s"}`)],
+    ["not JSON at all", "process.stdout.write('{{');\n"],
+  ])("a child answering %s gives no report and the required outputs of the switch-off run", (_name, child) => {
+    const cwd = mergeRepo(CHANGE);
+    const off = runCli(copyOf(false), cwd, undefined);
+    const result = runCli(copyOf({ child }), cwd, "shadow");
+    expect(JSON.parse(result.plan)).not.toHaveProperty("affected");
+    expect(JSON.parse(result.plan)).toEqual(JSON.parse(off.plan));
+    expect(result.output).toBe(off.output.replace("affected_switch=off", "affected_switch=shadow"));
+    expect(result.stdout).toContain("::warning title=Affected shadow::skipped");
+  });
+
+  test("a well-formed answer inside the bounds is accepted and rebuilt from the allowed fields", () => {
+    const cwd = mergeRepo(CHANGE);
+    const child = answer({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: 3, parts: { static: 1 }, unlistedAmbient: [] }, "## summary\n");
+    const plan = JSON.parse(runCli(copyOf({ child }), cwd, "shadow").plan);
+    expect(plan.affected).toEqual({ ...GOOD, status: "selected", selected: ["a.test.ts"], total: 3, parts: { static: 1 }, unlistedAmbient: [] });
+  });
   test("the time budget turns a slow computation into a full report, not a failure", async () => {
     const { computeAffectedReport } = await import("./affectedPlan.mjs");
     const root = mergeRepo(CHANGE);

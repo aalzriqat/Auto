@@ -13,6 +13,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveTrustedGitExecutable } from "../trustedGit.mjs";
+import { parseChildAnswer } from "./affectedReportSchema.mjs";
 import { AFFECTED_SWITCH_VARIABLE, classifyChange, parseAffectedSwitch, parseRawDiff } from "./unitTestSelection.mjs";
 
 /** @typedef {import("./unitTestSelection.mjs").Decision} Decision */
@@ -79,6 +80,17 @@ function childTimeoutMs() {
   return Number.isInteger(override) && override > 0 && override < SHADOW_CHILD_TIMEOUT_MS ? override : SHADOW_CHILD_TIMEOUT_MS;
 }
 
+/** The only variables the shadow child inherits: no GITHUB_*, no tokens, nothing it could use to touch the job's own files. */
+const CHILD_ENV_KEYS = ["PATH", "Path", "HOME", "USERPROFILE", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"];
+
+/** @param {Record<string, string | undefined>} env */
+export function childEnvironment(env) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const key of CHILD_ENV_KEYS) if (typeof env[key] === "string") out[key] = env[key];
+  return out;
+}
+
 /**
  * Runs the shadow computation in a CHILD PROCESS and returns its report, or throws. A timer in this process cannot
  * interrupt synchronous work (a regex, a loop); a killed child can. Nothing of the shadow code is imported here.
@@ -93,16 +105,14 @@ function runShadowChild(input) {
     killSignal: "SIGKILL",
     maxBuffer: SHADOW_CHILD_MAX_BYTES,
     cwd: input.root,
+    env: childEnvironment(process.env),
     windowsHide: true,
   });
   if (result.error) throw new Error(`shadow child failed: ${result.error.message}`);
   if (result.signal) throw new Error(`shadow child ended by ${result.signal}`);
   if (result.status !== 0) throw new Error(`shadow child exited ${result.status}`);
-  const parsed = JSON.parse(result.stdout);
-  if (!parsed || typeof parsed.report !== "object" || parsed.report === null || typeof parsed.report.status !== "string" || typeof parsed.summary !== "string") {
-    throw new Error("shadow child answered something that is not a report");
-  }
-  return parsed;
+  // Strict allow-list: a fresh object from known fields only; anything else is "no report".
+  return parseChildAnswer(JSON.parse(result.stdout));
 }
 
 /**
@@ -110,13 +120,15 @@ function runShadowChild(input) {
  * mode is untouched; `on` behaves as `shadow` until phases 2(d) and 2(e).
  * With the switch off nothing is spawned or imported.
  * @param {Decision} decision
- * @param {{ affectedSwitch?: string, eventPayload: () => unknown }} affectedInput
+ * @param {{ affectedSwitch?: string, eventPayload: () => unknown, beforeShadow?: (decision: Decision) => void }} affectedInput
  * @param {{ root: string, event: string | undefined, changed: { status: string, path: string }[] }} context
  * @returns {Promise<Decision>}
  */
 async function withAffected(decision, affectedInput, context) {
   const switchValue = parseAffectedSwitch(affectedInput.affectedSwitch);
   if (switchValue === "off" || decision.mode !== "full") return decision;
+  // The required plan and outputs are written BEFORE any shadow work, so nothing the child does can stand between them.
+  affectedInput.beforeShadow?.(decision);
   try {
     const { report, summary } = runShadowChild({ ...context, payload: affectedInput.eventPayload(), switchValue });
     SUMMARIES.set(report, summary);
@@ -129,11 +141,11 @@ async function withAffected(decision, affectedInput, context) {
 }
 
 /**
- * @param {{ root: string, event: string | undefined, repo: string, gh?: GhFn, affectedSwitch?: string, eventPayload?: unknown }} input  eventPayload may be a function, read only when the switch is on
+ * @param {{ root: string, event: string | undefined, repo: string, gh?: GhFn, affectedSwitch?: string, eventPayload?: unknown, beforeShadow?: (decision: Decision) => void }} input  eventPayload may be a function, read only when the switch is on; beforeShadow runs just before the shadow child is spawned
  * @returns {Promise<Decision>}
  */
-export async function decide({ root, event, repo, gh = ghJson, affectedSwitch, eventPayload }) {
-  const extra = { affectedSwitch, eventPayload: typeof eventPayload === "function" ? eventPayload : () => eventPayload };
+export async function decide({ root, event, repo, gh = ghJson, affectedSwitch, eventPayload, beforeShadow }) {
+  const extra = { affectedSwitch, beforeShadow, eventPayload: typeof eventPayload === "function" ? eventPayload : () => eventPayload };
   if (event !== "pull_request") {
     return await withAffected({ mode: "full", reason: `event '${event}' always runs the full suite` }, extra, { root, event, changed: [] });
   }
@@ -201,6 +213,23 @@ export async function main(args, env, cwd) {
   };
   const out = arg("--out");
   if (!out) throw new Error("--out is required");
+  const affectedSwitch = parseAffectedSwitch(env[AFFECTED_SWITCH_VARIABLE]);
+  let outputsWritten = false;
+  /** The required part of the decision: the plan file and `$GITHUB_OUTPUT`, written once and never from anything the child produced. */
+  const writeRequired = (required) => {
+    if (outputsWritten) return;
+    writeFileSync(path.resolve(cwd, out), `${JSON.stringify(required, null, 2)}\n`);
+    const reason = String(required.reason).replace(/[\r\n]+/g, " ").slice(0, 300);
+    console.log(`unit test selection: mode=${required.mode} (${reason})`);
+    // The required outputs first: nothing optional may stand between a plan and its outputs.
+    if (env.GITHUB_OUTPUT) {
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `mode=${required.mode}\nreason=${reason}\nbase_run_id=${required.baseRunId ?? ""}\nbase_sha=${required.baseSha ?? ""}\naffected_switch=${affectedSwitch}\n`,
+      );
+    }
+    outputsWritten = true;
+  };
   /** @type {Decision} */
   let decision;
   try {
@@ -210,22 +239,30 @@ export async function main(args, env, cwd) {
       repo: env.GITHUB_REPOSITORY ?? "",
       affectedSwitch: env[AFFECTED_SWITCH_VARIABLE],
       eventPayload: () => readEventPayload(env, cwd),
+      beforeShadow: writeRequired,
     });
   } catch (error) {
     decision = { mode: "full", reason: `selection failed: ${error instanceof Error ? error.message : String(error)}` };
   }
-  writeFileSync(path.resolve(cwd, out), `${JSON.stringify(decision, null, 2)}\n`);
-  const oneLine = String(decision.reason).replace(/[\r\n]+/g, " ").slice(0, 300);
-  console.log(`unit test selection: mode=${decision.mode} (${oneLine})`);
-  const affectedSwitch = parseAffectedSwitch(env[AFFECTED_SWITCH_VARIABLE]);
-  // The required outputs first: nothing optional below may stand between a plan and its outputs.
-  if (env.GITHUB_OUTPUT) {
-    appendFileSync(
-      env.GITHUB_OUTPUT,
-      `mode=${decision.mode}\nreason=${oneLine}\nbase_run_id=${decision.baseRunId ?? ""}\nbase_sha=${decision.baseSha ?? ""}\naffected_switch=${affectedSwitch}\n`,
-    );
+  if (!decision.affected) {
+    writeRequired(decision);
+    return decision;
   }
-  if (decision.affected) await reportAffected(decision.affected, affectedSwitch, env);
+  // The report is attached to the plan file best effort: if that cannot be written the plan stays as it was.
+  const { affected, ...required } = decision;
+  writeRequired(required);
+  try {
+    writeFileSync(path.resolve(cwd, out), `${JSON.stringify(decision, null, 2)}\n`);
+  } catch (error) {
+    console.log(`::warning title=Affected shadow::report not added to the plan: ${String(error instanceof Error ? error.message : error).replace(/[\r\n]+/g, " ").slice(0, 200)}`);
+    try {
+      writeFileSync(path.resolve(cwd, out), `${JSON.stringify(required, null, 2)}\n`);
+    } catch {
+      // The required plan was written before the shadow work; a failure here cannot make it worse.
+    }
+    return required;
+  }
+  await reportAffected(affected, affectedSwitch, env);
   return decision;
 }
 
