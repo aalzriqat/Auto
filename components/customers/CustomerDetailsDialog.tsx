@@ -29,6 +29,7 @@ import { CustomerFinancialsTab } from "@/components/customers/CustomerFinancials
 import { CustomerDepositsSection } from "@/components/customers/CustomerDepositsSection";
 import { SelectedOpeningDepositRefund } from "@/components/customers/OpeningDepositRefundDialog";
 import { CustomerQuoteCard } from "@/components/customers/CustomerQuoteCard";
+import { QuoteDepositManager } from "@/components/deposits/QuoteDepositManager";
 import { QuotePrintTemplate } from "@/components/sales/QuotePrintTemplate";
 import { useOrgSettings } from "@/hooks/useOrgSettings";
 import { toast } from "@/components/ui/sonner";
@@ -356,8 +357,15 @@ export function CustomerDetailsDialog({
                       <CustomerQuoteCard
                         key={quote._id}
                         quote={quote}
-                        orgId={activeOrgId}
-                        canViewSales={canViewSales}
+                        /* The عربون against this quote, for the life of the
+                           deal — not only in the wizard session that took it.
+                           A share released by a cancelled sale or a car
+                           leaving the deal has to be decided somewhere, and
+                           the deposits screen deliberately refuses to pay one
+                           out: it belongs to the car it was put against. */
+                        depositManager={activeOrgId && canViewSales && (
+                          <QuoteDepositManager orgId={activeOrgId} quoteId={quote._id} />
+                        )}
                         t={t}
                         locale={locale}
                         onDownload={handleDownloadQuote}

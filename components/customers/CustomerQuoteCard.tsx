@@ -1,10 +1,9 @@
+import type { ReactNode } from "react";
 import { FileText, Send } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { formatCustomerDateTime } from "@/components/customers/CustomerActivityTimeline";
-import { QuoteDepositManager } from "@/components/deposits/QuoteDepositManager";
 import { translateWorkflowStatus } from "@/lib/i18n/statusLabels";
 import type { useLanguage } from "@/components/providers/LanguageProvider";
 import {
@@ -19,8 +18,7 @@ export type CustomerQuote = NonNullable<
 
 interface CustomerQuoteCardProps {
   quote: CustomerQuote;
-  orgId: Id<"organizations"> | null;
-  canViewSales: boolean;
+  depositManager?: ReactNode;
   t: ReturnType<typeof useLanguage>["t"];
   locale: "en" | "ar";
   onDownload: (quote: CustomerQuote) => void;
@@ -29,8 +27,7 @@ interface CustomerQuoteCardProps {
 
 export function CustomerQuoteCard({
   quote,
-  orgId,
-  canViewSales,
+  depositManager,
   t,
   locale,
   onDownload,
@@ -135,17 +132,7 @@ export function CustomerQuoteCard({
         )}
       </div>
 
-      {/* The عربون against this quote, for the life of the
-                            deal — not only in the wizard session that took it.
-                            A share released by a cancelled sale or a car
-                            leaving the deal has to be decided somewhere, and
-                            the deposits screen deliberately refuses to pay one
-                            out: it belongs to the car it was put against. */}
-      {orgId && canViewSales && (
-        <div className="border-t pt-3">
-          <QuoteDepositManager orgId={orgId} quoteId={quote._id} />
-        </div>
-      )}
+      {depositManager ? <div className="border-t pt-3">{depositManager}</div> : null}
 
       <div className="flex justify-between items-center text-xs text-muted-foreground pt-2">
         <div className="flex flex-col gap-0.5">
