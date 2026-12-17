@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { buildWorkload, fitFileSeconds, fitMedianFileSeconds, main, parseTimingLines, timingFiles } from "./rebuildCoverageWorkload.mjs";
+import { buildWorkload, fitFileSeconds, fitMedianFileSeconds, main, medianProcesses, parseTimingLines, timingFiles } from "./rebuildCoverageWorkload.mjs";
 
 const PROCESS = { unit: 15, sonar: 25 };
 const row = (mode: "unit" | "sonar", files: string[], wallSeconds: number, status = 0) => ({
@@ -70,6 +70,30 @@ describe("rebuildCoverageWorkload", () => {
     expect(cost.get("light.test.ts")).toBeCloseTo(6, 0);
   });
 
+  // SCRUM-1149: the same process (same mode, same files) measured by several runs
+  // is one equation at its median wall time, so a slow runner or a stuck batch in
+  // one run cannot pull a file's cost, and batches that differ between runs still
+  // tell the fit which file in a shared batch is the heavy one.
+  test("medianProcesses replaces identical processes of several runs by one row at their median wall time", () => {
+    const rows = [
+      row("unit", ["a.test.ts", "b.test.ts"], 100),
+      row("unit", ["b.test.ts", "a.test.ts"], 102),
+      row("unit", ["a.test.ts", "b.test.ts"], 400),
+      row("sonar", ["a.test.ts", "b.test.ts"], 50),
+      row("unit", ["a.test.ts"], 10),
+    ];
+    const merged = medianProcesses(rows);
+    expect(merged).toHaveLength(3);
+    expect(merged.find((r: { mode: string; files: string[] }) => r.mode === "unit" && r.files.length === 2)?.wallSeconds).toBe(102);
+    expect(merged.find((r: { mode: string }) => r.mode === "sonar")?.wallSeconds).toBe(50);
+    expect(merged.find((r: { files: string[] }) => r.files.length === 1)?.wallSeconds).toBe(10);
+  });
+
+  test("medianProcesses averages the middle pair of an even number of measurements", () => {
+    const merged = medianProcesses([row("unit", ["a.test.ts"], 100), row("unit", ["a.test.ts"], 200)]);
+    expect(merged).toEqual([row("unit", ["a.test.ts"], 150)]);
+  });
+
   test("costs are never negative, even when a batch ran faster than its process start", () => {
     const cost = fitFileSeconds([row("sonar", ["a", "b"], 3)], PROCESS);
     for (const seconds of cost.values()) expect(seconds).toBeGreaterThanOrEqual(0);
@@ -125,11 +149,11 @@ describe("rebuildCoverageWorkload", () => {
   // 231 s measured, priced 105 s low because the suite is now priced from its
   // isolated runs). Its total is +1.6%.
   //
-  // SCRUM-1046: the pin now reads the six 12-slice runs the committed weights were
-  // rebuilt from (main 46190906205, 46181295693, 46167767649 and the PR runs
-  // 46197251181, 46187089824, 46182591020). The 8-slice fixtures above this note
-  // were removed with the weights they described.
-  const RUNS = ["46197251181", "46187089824", "46182591020", "46190906205", "46181295693", "46167767649"];
+  // SCRUM-1149: the pin now reads the six green 12-slice runs the committed weights were
+  // rebuilt from (main 49492254403, 49531982777, 49563498201, 49580153579,
+  // 49638327361 and the PR run 49904584733; docs/adr/2026-12-17-scrum1149-slice-balance.md).
+  // The SCRUM-1046 fixtures were removed with the weights they described.
+  const RUNS = ["49904584733", "49492254403", "49531982777", "49563498201", "49580153579", "49638327361"];
   type Fixture = { files: string[]; rows: Array<["unit" | "sonar", number, number[]]> };
   type Workload = {
     isolateAtSeconds: number;
@@ -172,19 +196,33 @@ describe("rebuildCoverageWorkload", () => {
     expect(off).toEqual([]);
   });
 
-  test.each(RUNS)("the committed weights reproduce the total measured cost of run %s", (run) => {
+  // Runner speed differs between runs: the six runs' total wall times are
+  // 13,768 to 18,329 s for the same census (a 33% spread), so no single model can
+  // match every run to 10%. Each run must stay within 20% of its own total, and the
+  // model must match the typical run (the median of the totals) within 10%.
+  const totalsOf = (run: string) => {
     const workload = readWorkload();
     const fixture = readFixture(run);
-    const modelled = fixture.rows.map(([mode, wall, indexes]) => ({
+    const rows = fixture.rows.map(([mode, wall, indexes]) => ({
       wall,
       modelled: modelSeconds(workload, mode, indexes.map((i) => fixture.files[i])),
     }));
-    expect(modelled.length).toBeGreaterThan(100);
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    return { count: rows.length, wall: sum(rows.map((r) => r.wall)), modelled: sum(rows.map((r) => r.modelled)) };
+  };
+
+  test.each(RUNS)("the committed weights reproduce the total measured cost of run %s within 20%%", (run) => {
+    const { count, wall, modelled } = totalsOf(run);
+    expect(count).toBeGreaterThan(100);
     // In total the model neither hides nor invents work (the first weights were
     // 21% over).
-    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-    const totalWall = sum(modelled.map((m) => m.wall));
-    expect(Math.abs(sum(modelled.map((m) => m.modelled)) - totalWall) / totalWall).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(modelled - wall) / wall).toBeLessThanOrEqual(0.2);
+  });
+
+  test("the committed weights reproduce the total cost of the typical run within 10%", () => {
+    const totals = RUNS.map(totalsOf);
+    const typical = middle(totals.map((t) => t.wall));
+    expect(Math.abs(totals[0].modelled - typical) / typical).toBeLessThanOrEqual(0.1);
   });
 
   // PR 900 run 45755726103: convex/openingClosureReaders.scrum858.test.ts was
@@ -192,29 +230,27 @@ describe("rebuildCoverageWorkload", () => {
   // 640 s (Sonar); its slice ran 1,498 s against a plan of 1,521 s per slice. A
   // single-file process is an exact measurement of one suite, so the weights must
   // not be off by more than half of it for any suite heavy enough to be isolated.
-  test("every suite that ran alone in the latest run is priced within half of its measured time", () => {
-    const root = process.cwd();
-    const measured = JSON.parse(readFileSync(path.join(root, "scripts", "fixtures", "coverageTimingsRun46197251181.json"), "utf8")) as {
-      files: string[];
-      rows: Array<["unit" | "sonar", number, number[]]>;
-    };
-    const workload = JSON.parse(readFileSync(path.join(root, "scripts", "coverageWorkload.json"), "utf8")) as {
-      isolateAtSeconds: number;
-      defaultFileSeconds: number;
-      processSeconds: Record<"unit" | "sonar", number>;
-      files: Record<string, number>;
-    };
-    const alone = measured.rows
-      .filter(([, , files]) => files.length === 1)
-      .map(([mode, wall, [index]]) => ({ file: measured.files[index], seconds: wall - workload.processSeconds[mode] }))
-      .filter(({ seconds }) => seconds >= workload.isolateAtSeconds);
-    expect(alone.length).toBeGreaterThanOrEqual(8);
-    for (const { file, seconds } of alone) {
+  // One run's single measurement of a suite moves by up to 60% with the runner
+  // (clientCoverage.test.ts: 73 s in one run, about 115 s in others), so the
+  // measurement is the median over the six runs and over both modes.
+  test("every suite that ran alone is priced within half of its median measured time", () => {
+    const workload = readWorkload();
+    const alone = new Map<string, number[]>();
+    for (const run of RUNS) {
+      const fixture = readFixture(run);
+      for (const [mode, wall, indexes] of fixture.rows) {
+        if (indexes.length !== 1) continue;
+        const file = fixture.files[indexes[0]];
+        alone.set(file, [...(alone.get(file) ?? []), wall - workload.processSeconds[mode]]);
+      }
+    }
+    const heavy = [...alone].map(([file, seconds]) => ({ file, seconds: middle(seconds) })).filter(({ seconds }) => seconds >= workload.isolateAtSeconds);
+    expect(heavy.length).toBeGreaterThanOrEqual(8);
+    for (const { file, seconds } of heavy) {
       const priced = workload.files[file] ?? workload.defaultFileSeconds;
       expect(Math.abs(priced - seconds), `${file}: priced ${priced} s, measured ${Math.round(seconds)} s`).toBeLessThanOrEqual(seconds / 2);
     }
   });
-
   test("a timing line is kept only for a successful unit or sonar process that lists its files", () => {
     const lines = [
       row("unit", ["a"], 30),
@@ -348,6 +384,18 @@ describe("rebuildCoverageWorkload command line", () => {
     expect(JSON.parse(run([timings, second, third], root, workload).out).files["heavy.test.ts"]).toBeGreaterThan(1000);
   });
 
+  test("--median-processes pools the directories but prices each identical process at its median wall time", () => {
+    const { root, workload, timings } = project();
+    const second = path.join(root, "second");
+    const third = path.join(root, "third");
+    for (const [directory, wall] of [[second, 415], [third, 15 + 5000]] as const) {
+      mkdirSync(directory);
+      writeFileSync(path.join(directory, "slice-1.jsonl"), `${JSON.stringify(row("unit", ["heavy.test.ts"], wall))}\n`);
+    }
+    // heavy.test.ts alone measures 200, 400 and 5000 s: the median process is 400 s.
+    const { out } = run([timings, second, third, "--median-processes"], root, workload);
+    expect(JSON.parse(out).files["heavy.test.ts"]).toBe(400);
+  });
   test("with --write the workload file is replaced and nothing goes to stdout", () => {
     const { root, workload, timings } = project();
     const { out } = run([timings, "--write"], root, workload);
