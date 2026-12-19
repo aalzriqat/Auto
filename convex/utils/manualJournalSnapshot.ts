@@ -2,7 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { supportedCurrencyScale } from "./money";
-import { resolveManualJournalCurrency } from "./manualJournalValidation";
+import { MANUAL_JOURNAL_MIXED_CURRENCY_CODE, resolveManualJournalCurrency } from "./manualJournalValidation";
 
 /**
  * SCRUM-1142: a manual journal posts in the currency its preparer saved, never in whatever the chart and the organization
@@ -18,6 +18,8 @@ export const ManualJournalCurrencyCode = {
   UNRECORDED: "MANUAL_JOURNAL_CURRENCY_UNRECORDED",
   NOT_AS_ENTERED: "MANUAL_JOURNAL_CURRENCY_NOT_AS_ENTERED",
   ORG_LOCKED: "ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT",
+  /** Thrown by resolveManualJournalCurrency (convex/utils/manualJournalValidation.ts, which this module imports, so the literal lives there). */
+  MIXED: MANUAL_JOURNAL_MIXED_CURRENCY_CODE,
 } as const;
 
 /**
@@ -41,7 +43,7 @@ export const manualJournalCurrencyNotAsEnteredMessage = (enteredCurrency: string
   `These amounts were entered in ${enteredCurrency}, but this journal would be saved in ${currentCurrency}. Nothing was saved. Reload the form and enter the amounts again.`;
 
 export const ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT_MESSAGE =
-  "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, and changing the organization currency is refused until it is approved or rejected. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.";
+  "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, so the change is refused while it is pending. Approving it posts ledger entries, and posted entries lock the organization currency for good, so only rejecting it makes the change possible. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.";
 
 export function refuseCurrencyUnrecorded(): never {
   throw new ConvexError({ code: ManualJournalCurrencyCode.UNRECORDED, message: MANUAL_JOURNAL_CURRENCY_UNRECORDED_MESSAGE });

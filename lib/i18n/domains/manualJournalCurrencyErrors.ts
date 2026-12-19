@@ -18,9 +18,13 @@ const messages = defineBilingualMessages({
     "These amounts were entered in {enteredCurrency}, but this journal would be saved in {currentCurrency}. Nothing was saved. Reload the form and enter the amounts again.",
     "أُدخلت هذه المبالغ بعملة {enteredCurrency}، لكن القيد سيُحفظ بعملة {currentCurrency}. لم يُحفظ أي شيء. أعد تحميل النموذج وأدخل المبالغ من جديد.",
   ],
+  ServerError_MANUAL_JOURNAL_CURRENCY_MIXED: [
+    "All manual journal lines must use the same currency.",
+    "يجب أن تكون جميع بنود القيد اليدوي بالعملة نفسها.",
+  ],
   ServerError_ORG_CURRENCY_LOCKED_BY_MANUAL_JOURNAL_DRAFT: [
-    "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, and changing the organization currency is refused until it is approved or rejected. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.",
-    "لا يمكن تغيير عملة المنشأة بينما ينتظر قيد يدوي الاعتماد. فمبالغه محفوظة بالعملة التي أُدخلت بها، ويُرفض تغيير عملة المنشأة إلى أن يُعتمد القيد أو يُرفض. يجب أن يرفضه مستخدم مالي آخر غير من أعدّه (والمنشأة التي فيها مستخدم مالي واحد تحتاج مستخدماً ثانياً لذلك). بعدها غيّر العملة.",
+    "The organization currency cannot be changed while a manual journal is waiting for approval. Its amounts are saved in the currency they were entered in, so the change is refused while it is pending. Approving it posts ledger entries, and posted entries lock the organization currency for good, so only rejecting it makes the change possible. A finance user other than the person who prepared it must reject it (an organization with one finance user needs a second one for this). Then change the currency.",
+    "لا يمكن تغيير عملة المنشأة بينما ينتظر قيد يدوي الاعتماد. فمبالغه محفوظة بالعملة التي أُدخلت بها، لذلك يُرفض التغيير ما دام القيد معلّقاً. واعتماد القيد يرحّل قيوداً إلى دفتر الأستاذ، والقيود المرحَّلة تُقفل عملة المنشأة نهائياً، فلا يتيح تغيير العملة إلا رفضُ القيد. يجب أن يرفضه مستخدم مالي آخر غير من أعدّه (والمنشأة التي فيها مستخدم مالي واحد تحتاج مستخدماً ثانياً لذلك). بعدها غيّر العملة.",
   ],
 });
 

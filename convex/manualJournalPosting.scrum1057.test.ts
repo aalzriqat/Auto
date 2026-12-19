@@ -9,6 +9,7 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { ManualJournalCurrencyCode } from "./utils/manualJournalSnapshot";
 import { enqueuePendingPost } from "./accountingOutbox";
 import { seedManualJournalWorld, type ManualJournalWorld } from "../test-utils/manualJournalPilotFixture";
 
@@ -108,6 +109,10 @@ describe("SCRUM-1057 D2: bank lines name their bank", () => {
     await w.t.run(async (ctx) => { await ctx.db.patch(a._id, { currencyRestriction: "USD" }); await ctx.db.patch(b._id, { currencyRestriction: "JOD" }); });
     const lines = [{ accountId: a._id, debitMinor: 100, creditMinor: 0 }, { accountId: b._id, debitMinor: 0, creditMinor: 100 }];
     await expect(createDraft(w, { lines })).rejects.toThrow(/same currency/i);
+    // SCRUM-1146: the refusal is coded so the screen can show it in Arabic.
+    const error = await createDraft(w, { lines }).then(() => null, (e: { data?: { code?: string; message?: string } }) => e);
+    expect(error?.data?.code).toBe(ManualJournalCurrencyCode.MIXED);
+    expect(error?.data?.message).toBe("All manual journal lines must use the same currency.");
   });
 
   test("a bank of another organization is refused", async () => {

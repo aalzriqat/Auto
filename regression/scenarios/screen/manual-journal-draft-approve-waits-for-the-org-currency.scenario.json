@@ -1,9 +1,9 @@
 {
   "id": "manual-journal-draft-approve-waits-for-the-org-currency",
-  "fingerprint": "f4fd9befeb066229cf6eaf5befc2098c83d1bf115fefae4445eb1cd66ed151d3",
+  "fingerprint": "df4b720a60d02ccb0a6f1135449d55f4e36a9f42bf447ad7d54325fb83842aca",
   "domain": "screen",
   "level": "backend",
-  "status": "active",
+  "status": "retired",
   "source": {
     "hunter": "scripted",
     "runId": "scrum1057-part4-screen",
@@ -24,11 +24,11 @@
   ],
   "expected": [
     {
-      "observable": "step1.approveEnabledWithSavedCurrency",
+      "observable": "step1.approveDisabled",
       "value": true
     },
     {
-      "observable": "step1.approveDisabledWithoutSavedCurrency",
+      "observable": "step1.approveEnabledOnceKnown",
       "value": true
     }
   ],
@@ -40,6 +40,8 @@
   ],
   "impl": {
     "file": "components/accounting/ManualJournalTab.currency.test.tsx",
-    "testName": "a draft with a saved currency is approvable whatever the organization currency lookup says; without one it is not"
-  }
+    "testName": "a draft with no restricted line: Approve is disabled while the organization currency loads or is unreadable, enabled once known"
+  },
+  "retiredByRuling": "SCRUM-1142#c26963",
+  "retiredReason": "Reversed by SCRUM-1142#c26963: a draft now carries its saved currency, so Approve no longer waits for the organization currency lookup. The new rule is recorded as manual-journal-draft-approve-needs-only-its-saved-currency."
 }

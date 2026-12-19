@@ -1,0 +1,45 @@
+{
+  "id": "manual-journal-draft-approve-needs-only-its-saved-currency",
+  "fingerprint": "f4fd9befeb066229cf6eaf5befc2098c83d1bf115fefae4445eb1cd66ed151d3",
+  "domain": "screen",
+  "level": "backend",
+  "status": "active",
+  "source": {
+    "hunter": "scripted",
+    "runId": "scrum1146-journal-screen",
+    "firstSeen": "2026-12-15"
+  },
+  "steps": [
+    {
+      "actor": {
+        "role": "finance",
+        "org": "A"
+      },
+      "action": "manualJournalTab.renderDraftWhileOrgCurrencyLoads",
+      "input": {
+        "renderer": "jsdom",
+        "orgCurrency": "loading"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "observable": "step1.approveEnabledWithSavedCurrency",
+      "value": true
+    },
+    {
+      "observable": "step1.approveDisabledWithoutSavedCurrency",
+      "value": true
+    }
+  ],
+  "rulings": [
+    {
+      "id": "SCRUM-1142#c26963",
+      "digest": "222d5a9d14e8134fba57c1ebc50ebd01922da5e4b2ef46f4ecfc079f6df1f88c"
+    }
+  ],
+  "impl": {
+    "file": "components/accounting/ManualJournalTab.currency.test.tsx",
+    "testName": "a draft with a saved currency is approvable whatever the organization currency lookup says; without one it is not"
+  }
+}

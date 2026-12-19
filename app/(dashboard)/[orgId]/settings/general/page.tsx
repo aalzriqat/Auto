@@ -24,7 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/sonner";
 import { Settings, Palette, CreditCard, Upload, ShieldCheck, MessageCircle, Sparkles, MessageSquareText, UserPlus, Send } from "lucide-react";
-import { getErrorMessage } from "@/lib/errors";
+import { getErrorMessage, getLocalizedErrorMessage } from "@/lib/errors";
 
 const CURRENCIES = [
   { code: "JOD", symbol: "د.أ", label: "Jordanian Dinar (JOD)" },
@@ -129,7 +129,7 @@ export default function GeneralSettingsPage() {
       });
       toast.success(t("GeneralSettingsSaved"));
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getLocalizedErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
