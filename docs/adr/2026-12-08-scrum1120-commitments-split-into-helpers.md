@@ -26,7 +26,7 @@ The rest moves into eight modules in `convex/utils/commitments/`:
 Importers are repointed to the new modules. There are no re-export files. The `IN_FLIGHT_FINANCE_STATUSES` re-export is dropped, and its one importer, a test, reads `utils/financeStatuses` directly.
 
 Invariant. The authority decides, refuses, reads and writes exactly as before. Concretely:
-- Every moved declaration is identical to its text at d5a9cec66. The only exceptions are `export` added to `pendingBlocksRestoration` and `openRootForFinalization`, which are now called across modules.
+- Every moved declaration is identical to its text at e49a1dc9f. The only exceptions are `export` added to `pendingBlocksRestoration` and `openRootForFinalization`, which are now called across modules.
 - No `runQuery`, `runMutation`, `runAction` or scheduler call is added. No `ctx.db` read or write is added or reordered: the diff adds 18 `ctx.db` calls and removes the same 18, all of them moved code.
 - The runtime import graph has no cycle. `restoration` imports `RestorationIntent` with `import type`. `authorityAfterReversal` calls `restoreCommitment`, and `commitments.ts` does not import `authorityAfterReversal`. `messages` is a leaf, so `COMMITMENT_MESSAGES` cannot be read before it is initialised.
 
@@ -35,7 +35,7 @@ Role policy. Unchanged. No Convex function, validator, auth call or permission c
 Evidence.
 - **Body identity.** A TypeScript-compiler comparison found 48 moved declarations identical, with none missing.
 - **Write guard.** `scripts/commitmentWriteGuard.test.ts` passes, 55 of 55: one root insert site, the successor topology, and the burn-down list are unchanged.
-- **Tests on exports.** 52 commitment, authority, restoration, reversal, deposit and door test files, plus the guard, preflight, pilot-parity and catalog tests, ran on `git archive` exports. Base d5a9cec66 passed 1,485 and the head passed 1,484, with 0 failures on either.
+- **Tests on exports.** 52 commitment, authority, restoration, reversal, deposit and door test files, plus the guard, preflight, pilot-parity and catalog tests, ran on `git archive` exports. Base e49a1dc9f passed 1,485 and the head passed 1,484, with 0 failures on either.
   - The one fewer is a retired test. It asserted that `commitments.ts` re-exported the shared finance-status list by identity, and that re-export no longer exists.
   - Two tests that mocked `./commitments` now mock the new module paths, `utils/commitments/ownership` and `utils/commitmentWriters`.
 - **Contract skew.** 52 evidence entries whose door file changed only its imports were renewed append-only. 940 entries match on identity, with 0 stale.
