@@ -1,0 +1,26 @@
+{
+  "note": "SCRUM-1151: files that already break a correction rule when the rule landed. The list may only shrink: quality/eslint/autoflowRules.test.ts fails when a listed file no longer breaks its rule, so remove the entry then. Never add a file here to get a change through; fix the code the rule's message names.",
+  "autoflow/no-suppression-comments": [
+    "convex/orgCustomFields.ts",
+    "convex/orgPipelineStages.ts",
+    "scripts/accountingPreviewRehearsal.mjs",
+    "scripts/contractSkew/__fixtures__/skipGateAlias.tsx"
+  ],
+  "autoflow/no-skipped-or-focused-tests": [
+    "playwright/scenarios/cross-screen-oracle.spec.ts",
+    "playwright/scenarios/deal-scenarios.spec.ts",
+    "playwright/scenarios/jev-form-explorer.spec.ts",
+    "playwright/tests/deal-cockpit-measure.spec.ts"
+  ],
+  "autoflow/no-fixed-sleep": [
+    "playwright/scenarios/jev-explorer.spec.ts",
+    "playwright/scenarios/jev-form-explorer.spec.ts",
+    "playwright/scenarios/screen-audit.spec.ts",
+    "playwright/utils.ts",
+    "playwright/visual/fc-cheque.visual.spec.ts",
+    "playwright/visual/forward-set-off.visual.spec.ts",
+    "playwright/visual/held-payments.visual.spec.ts",
+    "scripts/intelligence/browserAttackSwarmHandlers.ts"
+  ],
+  "autoflow/literal-mock-targets": []
+}
