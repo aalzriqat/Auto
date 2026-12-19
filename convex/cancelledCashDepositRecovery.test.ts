@@ -10,6 +10,17 @@ import schema from "./schema";
 
 afterEach(() => vi.useRealTimers());
 
+test("refuses the registered recovery when no case is configured", async () => {
+  const t = convexTestWithComponents(schema, import.meta.glob("./**/*.ts"));
+  vi.stubEnv("SCRUM1170_RECOVERY_CASE", undefined);
+  try {
+    await expect(t.mutation(api.cancelledCashDepositRecovery.recover, { confirm: "SCRUM-1170" }))
+      .rejects.toThrow(/recovery evidence has changed or could not be verified/i);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test("recovers the original records once and lets ordinary recancellation forfeit under a new sequence", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));

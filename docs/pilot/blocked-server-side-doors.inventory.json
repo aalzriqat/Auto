@@ -708,6 +708,19 @@
   "reason": "branch directory; no money"
  },
  {
+  "door": "cancelledCashDepositRecovery.recover",
+  "class": "EXCLUDED_GUARDED",
+  "blocks": [
+   {
+    "guardFile": "convex/utils/cashDepositRecoveryCase.ts",
+    "guard": "readConfiguredRecovery",
+    "code": "Recovery evidence unavailable without the server-side case",
+    "test": "convex/cancelledCashDepositRecovery.test.ts"
+   }
+  ],
+  "note": "Case-specific owner correction under SCRUM-1170. General pilot operation has no case configuration."
+ },
+ {
   "door": "cashDealCloseout.declareNoCosts",
   "class": "ENABLED_CERTIFIED",
   "certification": {

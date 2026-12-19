@@ -90,6 +90,7 @@ export const NO_GUARD_ALLOWLIST: AllowEntry[] = [
     "SCRUM-869 supplier attention reads: delegate to mayReadStatement in convex/supplierStatement.ts, which calls requireTenantAuth(ctx, orgId), then requires every STATEMENT_PERMISSIONS entry (view:finance and view:cost_price) or a system owner role. A requireTenantAuth permission list would throw on permission denial; these queries must return null instead. Pinned by the permission-denial and tenant-mismatch tests in convex/supplierAttention.scrum869.test.ts (read)",
     ["convex/supplierStatement.ts:attention", "convex/supplierStatement.ts:unlinkedAttention"],
   ),
+  ...entries("SCRUM-1170: both endpoints delegate to readCase, which requires a real owner of the server-configured tenant and checks ownership of the pinned case rows before returning data or allowing the recovery. The recovery rehearsal checks staff refusal.", ["convex/cancelledCashDepositRecovery.ts:plan", "convex/cancelledCashDepositRecovery.ts:recover"]),
   { id: "convex/marketplaceListings.ts:getMyListings", reason: "inline ctx.auth identity check, seller-scoped (read)" },
   { id: "convex/marketplaceListings.ts:getListingById", reason: "LIVE listings are public; non-LIVE only to the owner or a super-admin (read)" },
   { id: "convex/marketplaceTradeIns.ts:acceptOffer", reason: "gated by offer id plus buyer phone, no login (read by the reviewer)" },
