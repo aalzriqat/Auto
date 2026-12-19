@@ -8,7 +8,7 @@ import { beginUserRun, requireDecisionContext } from "./commitmentKernel";
 import { requireOwnedRow, requireOwner } from "./tenancy";
 import { requireCommercialVehicle } from "./vehicleLiveness";
 import { fromMinorUnits } from "./money";
-import { throwAppError } from "./errors";
+import type { AppErrorData } from "./errors";
 
 const recordId = z.string().min(8).max(128);
 const safePositive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -62,7 +62,10 @@ export function requireCase(condition: unknown): asserts condition {
 
 export function refuseRecovery(error: unknown): never {
   if (error instanceof RecoveryConfigurationError) {
-    throwAppError("RECOVERY_CASE_NOT_CONFIGURED", "This recovery is unavailable. Nothing has been changed.");
+    throw new ConvexError<AppErrorData<"RECOVERY_CASE_NOT_CONFIGURED">>({
+      code: "RECOVERY_CASE_NOT_CONFIGURED",
+      message: "This recovery is unavailable. Nothing has been changed.",
+    });
   }
   if (error instanceof RecoveryEvidenceError) {
     throw new ConvexError(error.message);
