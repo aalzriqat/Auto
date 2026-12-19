@@ -1,5 +1,6 @@
 "use client";
 
+import { ReplyDestination } from "./ReplyDestination";
 import { leadSource } from "./leadDisplay";
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
@@ -23,6 +24,7 @@ export interface SocialDmReplyBarProps {
   customerId: Id<"customers">;
   recipient?: string;
   compact?: boolean;
+  inbox?: boolean;
   /** Platform of the customer's private-message thread; null sends nothing (as before). */
   platform: Platform | null;
   /** Lead-edit permission. Without it the AI availability query is never subscribed to. */
@@ -65,6 +67,7 @@ export function SocialDmReplyBar({
   canEditLeads,
   recipient,
   compact = false,
+  inbox = false,
 }: Readonly<SocialDmReplyBarProps>) {
   const { t, locale } = useLanguage();
   const labelId = useId();
@@ -79,6 +82,7 @@ export function SocialDmReplyBar({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const aiDraft = useAiDraft({
+    inbox,
     orgId,
     customerId,
     platform,
@@ -134,21 +138,27 @@ export function SocialDmReplyBar({
 
   const hasOrigin = originDraftId !== null;
   const [focused, setFocused] = useState(false);
-  const expanded = !compact || focused || Boolean(text) || pending || sending;
+  const expanded =
+    !compact ||
+    focused ||
+    Boolean(text) ||
+    pending ||
+    sending ||
+    Boolean(aiDraft.preview);
   const placeholder =
     compact && recipient
       ? t("LeadReplyTo") + " " + recipient + "…"
       : t("WriteAMessage");
-  const showDraftRow = expanded && (aiEnabled || hasOrigin);
+  const showDraftRow = inbox ? aiEnabled : expanded && (aiEnabled || hasOrigin);
 
   const draftRow = showDraftRow && (
-    <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2">
-      {hasOrigin ? (
+    <div className="flex min-h-7 items-center justify-between gap-2">
+      {hasOrigin && !inbox ? (
         <Badge id={labelId} variant="secondary" className="gap-1 text-[10px]">
           <Sparkles className="h-3 w-3" aria-hidden="true" />
           {t("SocialAiDraftLabel")}
         </Badge>
-      ) : (
+      ) : inbox ? null : (
         <span />
       )}
       {aiEnabled && (
@@ -160,14 +170,21 @@ export function SocialDmReplyBar({
           disabled={pending || sending || !boxIsFree}
           aria-busy={pending}
           title={!boxIsFree ? t("SocialAiDraftClearToSuggest") : undefined}
-          onClick={() => void aiDraft.suggest()}
+          onClick={() => {
+            if (inbox) setFocused(true);
+            void aiDraft.suggest();
+          }}
         >
           {pending ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           ) : (
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          {t("SocialAiSuggestReply")}
+          {t(
+            inbox && (aiDraft.preview || hasOrigin)
+              ? "ChatRegenerate"
+              : "SocialAiSuggestReply",
+          )}
         </Button>
       )}
     </div>
@@ -175,23 +192,41 @@ export function SocialDmReplyBar({
   return (
     <div
       className={
-        compact ? "min-w-0" : "px-4 py-3 border-t shrink-0 bg-background"
+        inbox
+          ? "@container space-y-2 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-3"
+          : compact
+            ? "min-w-0"
+            : "px-4 py-3 border-t shrink-0 bg-background"
       }
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => {
+        // Keep the suggest button stationary between pointer down and click.
+        if (!inbox || event.target instanceof HTMLTextAreaElement)
+          setFocused(true);
+      }}
       onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+        if (
+          (inbox || e.relatedTarget) &&
+          !e.currentTarget.contains(e.relatedTarget)
+        )
           setFocused(false);
       }}
     >
-      {expanded && (
-        <p className="mb-1 text-xs font-semibold text-muted-foreground">
-          {t("LeadSendAs")} ·{" "}
-          {platform &&
-            leadSource(
-              platform === "facebook" ? "Facebook" : "Instagram",
-              locale,
-            )}
-        </p>
+      {inbox && platform ? (
+        <ReplyDestination
+          platform={platform}
+          recipient={recipient || t("Customer")}
+        />
+      ) : (
+        expanded && (
+          <p className="mb-1 text-xs font-semibold text-muted-foreground">
+            {t("LeadSendAs")} ·{" "}
+            {platform &&
+              leadSource(
+                platform === "facebook" ? "Facebook" : "Instagram",
+                locale,
+              )}
+          </p>
+        )
       )}
       {!compact && draftRow}
       <div className="flex flex-wrap items-end justify-end gap-2">
@@ -203,15 +238,39 @@ export function SocialDmReplyBar({
           onKeyDown={handleKeyDown}
           aria-label={placeholder}
           placeholder={placeholder}
-          aria-describedby={hasOrigin ? labelId : undefined}
+          aria-describedby={hasOrigin && !inbox ? labelId : undefined}
           className={
-            expanded
-              ? "min-h-12 min-w-[min(100%,13rem)] max-h-40 flex-1 resize-none bg-background field-sizing-content"
-              : "h-10 min-h-10 resize-none rounded-xl border-indigo-500/30 bg-indigo-500/5"
+            inbox
+              ? expanded
+                ? "min-h-12 max-h-28 w-full resize-none bg-card"
+                : aiEnabled
+                  ? "h-10 min-h-10 min-w-0 w-full resize-none bg-card @[30rem]:flex-1"
+                  : "h-10 min-h-10 min-w-0 flex-1 resize-none bg-card"
+              : expanded
+                ? "min-h-12 min-w-[min(100%,13rem)] max-h-40 flex-1 resize-none bg-background field-sizing-content"
+                : "h-10 min-h-10 resize-none rounded-xl border-indigo-500/30 bg-indigo-500/5"
           }
         />
+        {inbox && aiDraft.preview && (
+          <div className="w-full rounded-xl bg-card p-2 text-sm">
+            <p
+              dir="auto"
+              className="max-h-20 overflow-auto whitespace-pre-wrap break-words"
+            >
+              {aiDraft.preview}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!boxIsFree || pending || sending}
+              onClick={aiDraft.accept}
+            >
+              {t("ChatUseDraft")}
+            </Button>
+          </div>
+        )}
         {compact && draftRow}
-        {expanded && (
+        {(inbox || expanded) && (
           <Button
             size="sm"
             className="min-h-10 h-auto max-w-full whitespace-normal rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
@@ -224,7 +283,14 @@ export function SocialDmReplyBar({
             ) : (
               <Send className="size-4 rtl:-scale-x-100" />
             )}
-            {recipient ? (
+            {inbox ? (
+              <>
+                {t("ChatSendDM")}
+                <span className="sr-only">
+                  {t("LeadSendTo")} {recipient}
+                </span>
+              </>
+            ) : recipient ? (
               <span className="break-words">
                 {t("LeadSendTo")} <bdi>{recipient}</bdi>
               </span>
@@ -245,7 +311,7 @@ export function SocialDmReplyBar({
             note && note !== "SocialAiDraftReady" && "mt-1.5",
           )}
         >
-          {note && (
+          {note && !(aiDraft.preview && boxIsFree) && (
             <span
               className={note === "SocialAiDraftReady" ? "sr-only" : undefined}
             >
@@ -297,6 +363,7 @@ function isDraftPending(
  * it, through `setText`, and never replaces typed text.
  */
 function useAiDraft({
+  inbox,
   orgId,
   customerId,
   platform,
@@ -310,6 +377,7 @@ function useAiDraft({
   platform: Platform | null;
   canEditLeads: boolean;
   text: string;
+  inbox: boolean;
   setText: (value: string) => void;
   sending: boolean;
 }) {
@@ -347,7 +415,7 @@ function useAiDraft({
   // A ready draft is handled once, during render (React: "storing information
   // from previous renders"), so there is no effect and no extra paint.
   if (draftId && readyText !== null && !arrivalHandled) {
-    if (boxIsFree) insertDraft(draftId, readyText);
+    if (boxIsFree && !inbox) insertDraft(draftId, readyText);
     else setArrival({ draftId, kind: "held" });
   }
 
@@ -366,7 +434,7 @@ function useAiDraft({
   async function suggest() {
     if (!aiEnabled || !platform || pending || sending || !boxIsFree) return;
     // `held` already includes `readyText !== null`, and TypeScript narrows readyText to string through that const alias.
-    if (held && draftId) {
+    if (!inbox && held && draftId) {
       insertDraft(draftId, readyText);
       return;
     }
@@ -374,7 +442,10 @@ function useAiDraft({
     setRequesting(true);
     try {
       const result = await requestDraft({ orgId, customerId, platform });
-      if (generation.current === requestedAt) setDraftId(result.draftId);
+      if (generation.current === requestedAt) {
+        setArrival(null);
+        setDraftId(result.draftId);
+      }
     } catch (error: unknown) {
       // A string, never the error object, and only in the user's language.
       toast.error(
@@ -403,6 +474,11 @@ function useAiDraft({
     boxIsFree,
     pending,
     note,
+    preview: inbox && held && !requesting ? readyText : null,
+    accept: () => {
+      if (held && boxIsFree && draftId && !pending && !sending && readyText)
+        insertDraft(draftId, readyText);
+    },
     originDraftId: origin?.draftId ?? null,
     suggest,
     forgetOrigin,

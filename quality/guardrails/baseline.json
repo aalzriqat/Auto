@@ -7,7 +7,6 @@
     "app/(dashboard)/[orgId]/settings/general/page.tsx": 609,
     "app/(dashboard)/[orgId]/settings/integrations/client.tsx": 1372,
     "app/(dashboard)/[orgId]/settings/website/page.tsx": 1099,
-    "app/(dashboard)/[orgId]/social-inbox/page.tsx": 658,
     "app/(dashboard)/[orgId]/sourcing/client.tsx": 632,
     "app/(dashboard)/[orgId]/team/page.tsx": 661,
     "app/(dashboard)/[orgId]/vehicles/page.tsx": 1861,

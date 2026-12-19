@@ -7,22 +7,29 @@ import { Id } from "@/convex/_generated/dataModel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { useMessenger } from "./MessengerContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+
+import { StaffComposer } from "./StaffComposer";
+import { toast } from "@/components/ui/sonner";
 import { MessageBubble } from "./MessageBubble";
 import { useChatAutoScroll } from "./useChatAutoScroll";
 import { playSound } from "@/lib/messageSounds";
 import { cn } from "@/lib/utils";
-import { X, Minus, Send, BellOff, Bell, ChevronDown } from "lucide-react";
+import { X, ChevronUp, BellOff, Bell, ChevronDown } from "lucide-react";
 
 interface Props {
   conversationId: Id<"dmConversations">;
   currentUserId: Id<"users">;
+  count?: number;
   index: number; // horizontal stacking index (0 = rightmost)
 }
 
-export function FloatingChatWindow({ conversationId, currentUserId, index }: Props) {
-  const { t, isRtl } = useLanguage();
+export function FloatingChatWindow({
+  conversationId,
+  currentUserId,
+  index,
+  count = 1,
+}: Props) {
+  const { t } = useLanguage();
   const { closeChat, toggleMinimize, minimizedChats } = useMessenger();
   const isMinimized = minimizedChats.includes(conversationId);
 
@@ -31,11 +38,17 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevMsgCountRef = useRef(0);
 
-  const conversation = useQuery(api.directMessages.getConversation, { conversationId });
-  const { results: messages, loadMore, status } = usePaginatedQuery(
+  const conversation = useQuery(api.directMessages.getConversation, {
+    conversationId,
+  });
+  const {
+    results: messages,
+    loadMore,
+    status,
+  } = usePaginatedQuery(
     api.directMessages.listMessages,
     { conversationId },
-    { initialNumItems: 30 }
+    { initialNumItems: 30 },
   );
 
   const sendMessage = useMutation(api.directMessages.sendMessage);
@@ -56,7 +69,11 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
     const count = messages.length;
     if (count > prevMsgCountRef.current && prevMsgCountRef.current > 0) {
       const newest = messages[0];
-      if (newest && newest.senderId !== currentUserId && !conversation?.isMuted) {
+      if (
+        newest &&
+        newest.senderId !== currentUserId &&
+        !conversation?.isMuted
+      ) {
         playSound("received");
       }
     }
@@ -82,25 +99,29 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
     setBody("");
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     setTypingMutation({ conversationId, isTyping: false }).catch(() => null);
-    await sendMessage({ conversationId, body: trimmed });
+    try {
+      await sendMessage({ conversationId, body: trimmed });
+    } catch {
+      setBody((current) => current || trimmed);
+      toast.error(t("InboxSendFailed"));
+      return;
+    }
     playSound("sent");
     scrollToBottom(true);
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
   }
 
   if (!conversation) return null;
 
   const isDm = conversation.type === "DM";
   const otherMember = isDm
-    ? conversation.members?.find((m: { _id: string; name?: string; imageUrl?: string } | null) => m?._id !== currentUserId)
+    ? conversation.members?.find(
+        (m: { _id: string; name?: string; imageUrl?: string } | null) =>
+          m && m._id !== currentUserId,
+      )
     : null;
-  const displayName = isDm ? (otherMember?.name ?? "…") : (conversation.name ?? t("MessagesGroupWith"));
+  const displayName = isDm
+    ? (otherMember?.name ?? "…")
+    : (conversation.name ?? t("MessagesGroupWith"));
   const displayImage = isDm ? otherMember?.imageUrl : undefined;
 
   const typingText = (() => {
@@ -111,55 +132,56 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
   })();
 
   // Unread count for minimized badge
-  const hasUnread =
-    Boolean(conversation.hasUnread) &&
-    isMinimized;
+  const hasUnread = Boolean(conversation.hasUnread) && isMinimized;
 
+  const latestOutgoingId = messages?.find(
+    (message) => message.senderId === currentUserId,
+  )?._id;
   const chronological = [...(messages ?? [])].reverse();
 
-  // Horizontal position: each window is 336px wide + 8px gap, stacked from the
-  // end edge (right in LTR, left in RTL). The conversation list opens from the
-  // top bar, so nothing at the bottom corner needs to be cleared (SCRUM-612).
-  const windowWidth = 336;
-  const gap = 8;
-  const edgeOffset = 24;
-  const offsetX = edgeOffset + index * (windowWidth + gap);
-
-  const positionStyle: React.CSSProperties = isRtl
-    ? { left: offsetX }
-    : { right: offsetX };
-
+  const width =
+    "min(336px, calc((100vw - " +
+    (48 + 8 * (count - 1)) +
+    "px) / " +
+    count +
+    "))";
+  const positionStyle = {
+    width,
+    insetInlineEnd: "calc(24px + " + index + " * (" + width + " + 8px))",
+  };
   return (
     <div
       className={cn(
-        "fixed bottom-0 z-50 flex flex-col shadow-2xl rounded-t-2xl overflow-hidden transition-all duration-200",
-        "w-[336px]",
+        "staff-window fixed bottom-0 z-50 flex flex-col shadow-2xl rounded-t-2xl overflow-hidden transition-all duration-200",
+        "bg-card border-x",
         // Expanded windows must be bounded, otherwise the flex column grows to
         // fit the whole thread and — being anchored to bottom-0 — pushes its own
         // header off the top of the screen.
         !isMinimized && "h-[480px] max-h-[calc(100dvh-1.5rem)]",
-        hasUnread && "autoflow-chat-attention"
+        hasUnread && "autoflow-chat-attention",
       )}
       style={positionStyle}
     >
       {/* Header — always visible */}
       <div
         className={cn(
-          "flex items-center gap-2 px-3 py-2.5 select-none",
-          "bg-gradient-to-r from-blue-600 to-blue-500 text-white",
-          hasUnread && "autoflow-chat-attention-soft"
+          "flex items-center gap-2 px-3 select-none",
+          isMinimized ? "py-1" : "py-2.5",
+          "bg-indigo-950 text-white",
+          hasUnread && "autoflow-chat-attention-soft",
         )}
       >
         <button
           type="button"
           onClick={() => toggleMinimize(conversationId)}
           className="min-w-0 flex flex-1 items-center gap-2 text-start"
+          aria-expanded={!isMinimized}
           aria-label={isMinimized ? t("MessagesExpand") : t("MessagesMinimize")}
         >
           <span className="relative shrink-0">
             <Avatar className="h-8 w-8 border-2 border-white/30">
               {displayImage && <AvatarImage src={displayImage} />}
-              <AvatarFallback className="text-xs bg-blue-400 text-white">
+              <AvatarFallback className="text-xs bg-white/20 text-white">
                 {displayName.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
@@ -169,9 +191,13 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
           </span>
 
           <span className="flex-1 min-w-0">
-            <span className="text-sm font-semibold truncate leading-tight block">{displayName}</span>
-            {typingText && !isMinimized && (
-              <span className="text-[10px] text-blue-100 truncate block">{typingText}</span>
+            <span className="text-sm font-semibold truncate leading-tight block">
+              {displayName}
+            </span>
+            {!isMinimized && (
+              <span className="text-[10px] text-blue-100 truncate block">
+                {typingText || t("InboxOnly")}
+              </span>
             )}
           </span>
         </button>
@@ -181,26 +207,48 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
             <button
               type="button"
               onClick={() => {
-                setMuted({ conversationId, isMuted: !conversation.isMuted });
+                setMuted({
+                  conversationId,
+                  isMuted: !conversation.isMuted,
+                }).catch(() => toast.error(t("InboxOperationFailed")));
               }}
               className="p-1.5 rounded-full hover:bg-white/20 transition-colors"
-              title={conversation.isMuted ? t("MessagesUnmute") : t("MessagesMute")}
+              title={
+                conversation.isMuted ? t("MessagesUnmute") : t("MessagesMute")
+              }
             >
-              {conversation.isMuted
-                ? <BellOff className="h-3.5 w-3.5" />
-                : <Bell className="h-3.5 w-3.5" />}
+              {conversation.isMuted ? (
+                <BellOff className="h-3.5 w-3.5" />
+              ) : (
+                <Bell className="h-3.5 w-3.5" />
+              )}
             </button>
           )}
           <button
             type="button"
-            onClick={() => { toggleMinimize(conversationId); }}
+            title={isMinimized ? t("MessagesExpand") : t("MessagesMinimize")}
+            onClick={() => {
+              toggleMinimize(conversationId);
+            }}
             className="p-1.5 rounded-full hover:bg-white/20 transition-colors"
           >
-            <Minus className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1 text-xs">
+              <span className="hidden xl:inline">
+                {t(isMinimized ? "ChatResume" : "ChatCollapse")}
+              </span>
+              {isMinimized ? (
+                <ChevronUp className="size-4" />
+              ) : (
+                <ChevronDown className="size-4" />
+              )}
+            </span>
           </button>
           <button
             type="button"
-            onClick={() => { closeChat(conversationId); }}
+            aria-label={t("Close")}
+            onClick={() => {
+              closeChat(conversationId);
+            }}
             className="p-1.5 rounded-full hover:bg-white/20 transition-colors"
           >
             <X className="h-3.5 w-3.5" />
@@ -220,21 +268,25 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
             tabIndex={0}
             role="log"
             aria-label={t("Messages")}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 bg-white flex flex-col"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 bg-muted/30 flex flex-col"
           >
             {status === "CanLoadMore" && (
               <button
                 onClick={() => loadMore(30)}
-                className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1 mx-auto pb-1"
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 mx-auto pb-1"
               >
                 <ChevronDown className="h-3 w-3" />
-                Load older
+                {t("InboxOlder")}
               </button>
             )}
 
             {chronological.length === 0 && (
-              <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">
-                {t("MessagesEmptyThread")}
+              <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+                {t(
+                  status === "LoadingFirstPage"
+                    ? "Loading"
+                    : "MessagesEmptyThread",
+                )}
               </div>
             )}
 
@@ -243,11 +295,12 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
                 at the top of a 480px box under ~290px of blank white. It
                 collapses to 0 once the thread overflows, so nothing is clipped
                 (unlike justify-end, which cuts off the top in Chromium). */}
-            <div className="mt-auto space-y-1">
+            <div className="mt-auto space-y-2">
               {chronological.map((msg, i) => {
                 const isMine = msg.senderId === currentUserId;
                 const nextMsg = chronological[i + 1];
-                const showAvatar = !nextMsg || nextMsg.senderId !== msg.senderId;
+                const showAvatar =
+                  !nextMsg || nextMsg.senderId !== msg.senderId;
                 return (
                   <MessageBubble
                     key={msg._id}
@@ -260,6 +313,7 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
                     status={msg.status}
                     seenBy={msg.seenBy ?? []}
                     isMine={isMine}
+                    latestOutgoing={isMine && latestOutgoingId === msg._id}
                     showAvatar={showAvatar}
                     isGroup={!isDm}
                   />
@@ -267,11 +321,11 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
               })}
 
               {typingText && (
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 italic px-1">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground italic px-1">
                   <span className="inline-flex gap-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:150ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:300ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:0ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:150ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce [animation-delay:300ms]" />
                   </span>
                   {typingText}
                 </div>
@@ -279,26 +333,17 @@ export function FloatingChatWindow({ conversationId, currentUserId, index }: Pro
             </div>
           </div>
 
-          {/* Input */}
-          <div className="px-3 py-2 border-t border-slate-100 bg-white flex items-center gap-2">
-            <Input
-              ref={inputRef}
-              value={body}
-              onChange={(e) => { setBody(e.target.value); handleTyping(); }}
-              onKeyDown={handleKeyDown}
-              placeholder={t("MessagesTypeHere")}
-              className="flex-1 h-8 text-sm rounded-full bg-slate-50 border-slate-200"
-              dir={isRtl ? "rtl" : "ltr"}
-            />
-            <Button
-              size="icon"
-              onClick={handleSend}
-              disabled={!body.trim()}
-              className="rounded-full h-8 w-8 shrink-0 bg-blue-600 hover:bg-blue-700"
-            >
-              <Send className={cn("h-3.5 w-3.5", isRtl && "rotate-180")} />
-            </Button>
-          </div>
+          <StaffComposer
+            compact
+            recipient={displayName}
+            inputRef={inputRef}
+            body={body}
+            onChange={(value) => {
+              setBody(value);
+              handleTyping();
+            }}
+            onSend={handleSend}
+          />
         </>
       )}
     </div>

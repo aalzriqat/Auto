@@ -186,13 +186,6 @@ export function TopNav() {
             </SheetContent>
           </Sheet>
 
-          {/* Mobile: page title */}
-          {!pageHasHeading && (
-            <h1 className="truncate text-sm font-bold md:hidden">
-              {pageTitle}
-            </h1>
-          )}
-
           <div className="hidden min-w-0 flex-1 items-center gap-4 md:flex">
             {!pageHasHeading && (
               <h1 className="max-w-[45%] truncate text-lg font-bold">
@@ -271,6 +264,13 @@ export function TopNav() {
           </div>
         </div>
       </div>
+      {/* On phones give the title its own line only when the page lacks one.
+          Messages already names the directory or the open thread. */}
+      {!pageHasHeading && pathname !== `/${activeOrgId}/messages` && (
+        <h1 className="px-4 pb-2 text-sm font-bold [overflow-wrap:anywhere] md:hidden [body:has(main_h1)_&]:hidden">
+          {pageTitle}
+        </h1>
+      )}
     </header>
   );
 }

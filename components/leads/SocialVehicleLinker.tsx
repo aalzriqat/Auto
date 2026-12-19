@@ -28,6 +28,7 @@ interface SocialVehicleLinkerProps {
   conversationVehicleId: Id<"vehicles"> | undefined;
   vehicleSuggestion: VehicleSuggestion | null;
   linkingVehicle: boolean;
+  linkVehicle?: boolean;
   handleLinkVehicle: (vehicleId: string) => void | Promise<void>;
   t: ReturnType<typeof useLanguage>["t"];
   locale: ReturnType<typeof useLanguage>["locale"];
@@ -38,6 +39,7 @@ export function SocialVehicleLinker({
   conversationVehicleId,
   vehicleSuggestion,
   linkingVehicle,
+  linkVehicle,
   handleLinkVehicle,
   t,
   locale,
@@ -52,6 +54,7 @@ export function SocialVehicleLinker({
             : t("LinkVehiclePrompt")}
         </span>
         <Select
+          defaultOpen={linkVehicle}
           dir={locale === "ar" ? "rtl" : "ltr"}
           onValueChange={handleLinkVehicle}
           disabled={linkingVehicle}

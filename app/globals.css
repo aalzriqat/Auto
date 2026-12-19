@@ -435,3 +435,42 @@
     outline-offset: 2px;
   }
 }
+
+/* The messenger is portaled to body. Reserve one shared column for its
+   directory and windows while the social queue is on screen. */
+@media (min-width: 48rem) {
+  body:has(.social-queue) {
+    --staff-dock-width: min(21rem, 40vw);
+  }
+  body:has(.staff-window, .staff-directory) .social-queue {
+    margin-inline-end: calc(var(--staff-dock-width) + 1rem);
+  }
+  body:has(.social-queue) .staff-directory {
+    width: var(--staff-dock-width);
+  }
+  body:has(.social-queue) .staff-windows:not(:empty) {
+    position: fixed;
+    z-index: 50;
+    inset-inline-end: 1.5rem;
+    bottom: 0;
+    width: var(--staff-dock-width);
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
+  }
+  body:has(.social-queue) .staff-window {
+    position: static;
+    width: 100% !important; /* override inline multi-window width */
+    max-height: calc(100dvh - 6rem);
+    box-shadow: none;
+  }
+}
+
+/* The collapsed phone chat bar is fixed to the bottom edge of every page, so any
+   page keeps room for it only while it is shown: the layout's own scroll
+   container (<main>) gains the bar's height (min-h-11 + safe area) at its end. */
+body:has(.mobile-chat-bar) main {
+  padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
+}
