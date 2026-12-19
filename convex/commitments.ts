@@ -102,7 +102,15 @@ export type RestorationIntent =
    * "coverage that proves nothing about production" pattern that blocked the
    * previous head, isolated here to a dormant branch instead of the live one.)
    */
-  | { kind: "SOURCE_EPISODE_REINSTATED" };
+  | { kind: "SOURCE_EPISODE_REINSTATED" }
+  | {
+      kind: "SCRUM1170_CANCELLED_CASH_DEAL";
+      applicationId: Id<"financeApplications">;
+      depositId: Id<"deposits">;
+      rootId: Id<"commitmentRoots">;
+      cancelledAt: number;
+      reversalId: Id<"accountingEvents">;
+    };
 
 /**
  * How a root is being opened. **Server-derived, never caller-supplied.**

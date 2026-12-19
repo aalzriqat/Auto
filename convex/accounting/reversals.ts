@@ -7,6 +7,7 @@
 // app edges is safe to initialize before anything that can participate in
 // a cycle, so it goes above every local import.
 import { assertOrgEconomicallyActive } from "../utils/orgLifecycle";
+import { cashDepositRecoveryKey, matchesCashDepositRecoveryReversal, usesCashDepositRecoveryKey } from "../utils/cashDepositRecoveryLedger";
 import {
   fixedAssetPostingRefusal,
   refuseFixedAssetLifecycle,
@@ -51,6 +52,7 @@ export interface ReversalCommand {
   reason: string;
   actorId: Id<"users">;
   idempotencyKey: string;
+  cashDepositRecovery?: true;
 }
 
 export interface ReversalResult {
@@ -120,6 +122,15 @@ export async function reverseAccountingEvent(
   const original = await ctx.db.get(cmd.originalEventId);
   if (!original || original.orgId !== cmd.orgId) {
     throw new ConvexError("Accounting event not found in this organization.");
+  }
+  if (cmd.cashDepositRecovery || usesCashDepositRecoveryKey(cmd.idempotencyKey)) {
+    if (cmd.cashDepositRecovery !== true || original.sourceType !== "deposits" ||
+      original.eventType !== "DEPOSIT_FORFEITED" || cmd.idempotencyKey !== cashDepositRecoveryKey(original.sourceId)) {
+      throw new ConvexError("This journal key is reserved for the cash deposit recovery.");
+    }
+  }
+  if (matchesCashDepositRecoveryReversal(original)) {
+    throw new ConvexError("This deposit recovery requires an operational correction and cannot be reversed in the ledger.");
   }
   // ⚠️ SCRUM-560 / SCRUM-760 RULING 4 — NO FIXED-ASSET REVERSAL WHILE THE LIFECYCLE IS OFF.
   // The reversal of a capitalization, depreciation, impairment or disposal is part of the

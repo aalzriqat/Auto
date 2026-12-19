@@ -10,7 +10,7 @@ import {
 import { IN_FLIGHT_FINANCE_STATUSES as FINANCE_IN_FLIGHT } from "../financeStatuses";
 import { hasPendingDisposition } from "../depositCancellationPending";
 import { Doc, Id } from "../../_generated/dataModel";
-import { MutationCtx } from "../../_generated/server";
+import { MutationCtx, QueryCtx } from "../../_generated/server";
 import { reservationIsLive, resolveOwnership } from "./ownership";
 import type { CommitmentLineage } from "./ownership";
 import { COMMITMENT_MESSAGES } from "./messages";
@@ -35,7 +35,7 @@ import { assertAcquirable } from "./actingRoot";
  * record that actually confers the hold.
  */
 export async function hasLiveCommitmentBasis(
-  ctx: MutationCtx,
+  ctx: QueryCtx | MutationCtx,
   args: {
     orgId: Id<"organizations">;
     vehicleId: Id<"vehicles">;

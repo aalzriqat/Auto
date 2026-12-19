@@ -14,6 +14,7 @@ import { Doc, Id } from "../../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { RestorationIntent } from "../../commitments";
 import { resolveOwnership } from "./ownership";
+import { cashDepositRecoveryKey } from "../cashDepositRecoveryLedger";
 
 /**
  * What the authority decided about a restoration. **Writes nothing.**
@@ -133,9 +134,32 @@ export async function resolveRestorationDecision(
   if (!bound.ok) return { decision: "REFUSE", reason: bound.reason };
   const { binding } = bound;
 
+  if (intent.kind === "SCRUM1170_CANCELLED_CASH_DEAL") {
+    const [reversal, cancellation] = await Promise.all([
+      ctx.db.get(intent.reversalId),
+      ctx.db.query("applicationStatusLog").withIndex("by_application", q =>
+        q.eq("applicationId", intent.applicationId)).order("desc").first(),
+    ]);
+    const namedSource = source.kind === "FINANCE"
+      ? source.applicationId === intent.applicationId
+      : source.kind === "DEPOSIT" && source.depositId === intent.depositId && source.holdId === undefined;
+    if (!namedSource || reversal?.orgId !== decision.orgId || reversal.status !== "POSTED" ||
+        reversal.eventType !== "JOURNAL_REVERSAL" || reversal.idempotencyKey !== cashDepositRecoveryKey(intent.depositId) ||
+        reversal.sourceType !== "deposits" || reversal.sourceId !== intent.depositId ||
+        cancellation?.orgId !== decision.orgId || cancellation.fromStatus !== "APPROVED" ||
+        cancellation.toStatus !== "CANCELLED" || cancellation.changedAt !== intent.cancelledAt) {
+      return { decision: "REFUSE", reason: "the exact cash-deal recovery evidence is unavailable" };
+    }
+  }
+
   const tip = await resolveLineageTip(ctx, decision, binding.root.lineageRootId!);
   if (tip.kind === "CORRUPT") {
     return { decision: "REFUSE", reason: `the deal's history is inconsistent (${tip.reason})` };
+  }
+  if (intent.kind === "SCRUM1170_CANCELLED_CASH_DEAL" &&
+      tip.root._id !== intent.rootId &&
+      (!tip.isOpen || tip.root.restoredFromRootId !== intent.rootId)) {
+    return { decision: "REFUSE", reason: "the released cash deal is no longer the predecessor" };
   }
   if (String(tip.root.vehicleId) !== String(vehicleId)) {
     return { decision: "REFUSE", reason: "that evidence belongs to a different vehicle's deal" };
@@ -180,6 +204,13 @@ export async function resolveRestorationDecision(
         return { ok: false, reason: "that sale is not the one this deal was completed into" };
       }
       return { ok: true };
+    }
+    if (intent.kind === "SCRUM1170_CANCELLED_CASH_DEAL") {
+      return root._id === intent.rootId && root.status === "RELEASED" &&
+        root.closedAt === intent.cancelledAt && root.closedReason === "finance application cancelled" &&
+        claim.status === "ACTIVE"
+        ? { ok: true }
+        : { ok: false, reason: "the cancelled cash-deal predecessor does not match" };
     }
     if (claim.status !== "RELEASED") {
       return { ok: false, reason: "that evidence was not released" };

@@ -130,6 +130,7 @@ import type * as bankBalanceBackfill from "../bankBalanceBackfill.js";
 import type * as bankReconciliation from "../bankReconciliation.js";
 import type * as bankTransfers from "../bankTransfers.js";
 import type * as branches from "../branches.js";
+import type * as cancelledCashDepositRecovery from "../cancelledCashDepositRecovery.js";
 import type * as cashBalanceViews from "../cashBalanceViews.js";
 import type * as cashDealCloseout from "../cashDealCloseout.js";
 import type * as cashDrawer from "../cashDrawer.js";
@@ -378,6 +379,9 @@ import type * as utils_cashCloseoutTriggers from "../utils/cashCloseoutTriggers.
 import type * as utils_cashCompletionTerms from "../utils/cashCompletionTerms.js";
 import type * as utils_cashDealApplication from "../utils/cashDealApplication.js";
 import type * as utils_cashDealFigures from "../utils/cashDealFigures.js";
+import type * as utils_cashDepositRecoveryBalances from "../utils/cashDepositRecoveryBalances.js";
+import type * as utils_cashDepositRecoveryCase from "../utils/cashDepositRecoveryCase.js";
+import type * as utils_cashDepositRecoveryLedger from "../utils/cashDepositRecoveryLedger.js";
 import type * as utils_cashDraftCorrection from "../utils/cashDraftCorrection.js";
 import type * as utils_cashSalePilotGate from "../utils/cashSalePilotGate.js";
 import type * as utils_cashSaleRecognition from "../utils/cashSaleRecognition.js";
@@ -899,6 +903,7 @@ declare const fullApi: ApiFromModules<{
   bankReconciliation: typeof bankReconciliation;
   bankTransfers: typeof bankTransfers;
   branches: typeof branches;
+  cancelledCashDepositRecovery: typeof cancelledCashDepositRecovery;
   cashBalanceViews: typeof cashBalanceViews;
   cashDealCloseout: typeof cashDealCloseout;
   cashDrawer: typeof cashDrawer;
@@ -1147,6 +1152,9 @@ declare const fullApi: ApiFromModules<{
   "utils/cashCompletionTerms": typeof utils_cashCompletionTerms;
   "utils/cashDealApplication": typeof utils_cashDealApplication;
   "utils/cashDealFigures": typeof utils_cashDealFigures;
+  "utils/cashDepositRecoveryBalances": typeof utils_cashDepositRecoveryBalances;
+  "utils/cashDepositRecoveryCase": typeof utils_cashDepositRecoveryCase;
+  "utils/cashDepositRecoveryLedger": typeof utils_cashDepositRecoveryLedger;
   "utils/cashDraftCorrection": typeof utils_cashDraftCorrection;
   "utils/cashSalePilotGate": typeof utils_cashSalePilotGate;
   "utils/cashSaleRecognition": typeof utils_cashSaleRecognition;
