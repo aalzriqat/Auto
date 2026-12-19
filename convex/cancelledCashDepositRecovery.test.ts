@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { convexTestWithComponents } from "../test-utils/convexTest";
+import { dbSnapshot } from "../test-utils/dbSnapshot";
+import { refusalDataOf } from "../test-utils/financedDealFixture";
 import { seedOrgWithMember } from "../test-utils/seedOrg";
 import { seedVehicle } from "../test-utils/seedFinanceFixtures";
 import { api } from "./_generated/api";
@@ -9,17 +11,6 @@ import { readRecoveryBalanceProof } from "./utils/cashDepositRecoveryBalances";
 import schema from "./schema";
 
 afterEach(() => vi.useRealTimers());
-
-test("refuses the registered recovery when no case is configured", async () => {
-  const t = convexTestWithComponents(schema, import.meta.glob("./**/*.ts"));
-  vi.stubEnv("SCRUM1170_RECOVERY_CASE", undefined);
-  try {
-    await expect(t.mutation(api.cancelledCashDepositRecovery.recover, { confirm: "SCRUM-1170" }))
-      .rejects.toThrow(/recovery evidence has changed or could not be verified/i);
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
 
 test("recovers the original records once and lets ordinary recancellation forfeit under a new sequence", async () => {
   vi.useFakeTimers();
@@ -213,6 +204,22 @@ test("recovers the original records once and lets ordinary recancellation forfei
     };
   });
   vi.setSystemTime(new Date("2026-12-19T12:00:00Z"));
+  const snapshot = async () => ({
+    tables: await dbSnapshot(t, Object.keys(schema.tables)),
+    scheduled: await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+  });
+  const beforeDisabledRecovery = await snapshot();
+  vi.stubEnv("SCRUM1170_RECOVERY_CASE", undefined);
+  try {
+    const refusal = await refusalDataOf(
+      identity.mutation(api.cancelledCashDepositRecovery.recover, { confirm: "SCRUM-1170" }),
+    );
+    expect(refusal?.code).toBe("RECOVERY_CASE_NOT_CONFIGURED");
+    expect(await snapshot()).toEqual(beforeDisabledRecovery);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+
   const recover = () =>
     identity.run((ctx) => recoverReviewedCashDeal(aggregateTriggers.wrapDB(ctx), target.spec));
   await t.run((ctx) => ctx.db.patch(ownerRole.membership, { roleId: ownerRole.foreignRole }));

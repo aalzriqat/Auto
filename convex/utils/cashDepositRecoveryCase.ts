@@ -8,6 +8,7 @@ import { beginUserRun, requireDecisionContext } from "./commitmentKernel";
 import { requireOwnedRow, requireOwner } from "./tenancy";
 import { requireCommercialVehicle } from "./vehicleLiveness";
 import { fromMinorUnits } from "./money";
+import { throwAppError } from "./errors";
 
 const recordId = z.string().min(8).max(128);
 const safePositive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -34,7 +35,8 @@ export type RecoverySpec = z.infer<typeof recoverySpec>;
 
 export function readConfiguredRecovery(): RecoverySpec {
   const setting = env.SCRUM1170_RECOVERY_CASE;
-  requireCase(setting && setting.length <= 4096);
+  if (!setting) throw new RecoveryConfigurationError();
+  requireCase(setting.length <= 4096);
   let manifest: unknown;
   try {
     manifest = JSON.parse(setting);
@@ -51,6 +53,7 @@ export const LIABILITY = { code: "2100", systemKey: "CUSTOMER_DEPOSITS_LIABILITY
 export const INCOME = { code: "4200", systemKey: "DEPOSIT_FORFEITURE_INCOME" };
 
 class RecoveryEvidenceError extends Error {}
+class RecoveryConfigurationError extends Error {}
 
 export function requireCase(condition: unknown): asserts condition {
   if (!condition)
@@ -58,6 +61,9 @@ export function requireCase(condition: unknown): asserts condition {
 }
 
 export function refuseRecovery(error: unknown): never {
+  if (error instanceof RecoveryConfigurationError) {
+    throwAppError("RECOVERY_CASE_NOT_CONFIGURED", "This recovery is unavailable. Nothing has been changed.");
+  }
   if (error instanceof RecoveryEvidenceError) {
     throw new ConvexError(error.message);
   }

@@ -714,7 +714,7 @@
    {
     "guardFile": "convex/utils/cashDepositRecoveryCase.ts",
     "guard": "readConfiguredRecovery",
-    "code": "Recovery evidence unavailable without the server-side case",
+    "code": "RECOVERY_CASE_NOT_CONFIGURED",
     "test": "convex/cancelledCashDepositRecovery.test.ts"
    }
   ],
