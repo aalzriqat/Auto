@@ -212,6 +212,12 @@ export function clerkJwtPemFromJwks(value, activeKid) {
 }
 
 /**
+ * Clerk's Backend API OpenAPI spec (clerk/openapi-specs, bapi/2025-04-10.yml)
+ * declares `application/json` as the only media type of POST
+ * /sessions/{session_id}/tokens (optional `{ expires_in_seconds }` object). A
+ * POST with no body and no Content-Type is answered with HTTP 415, so every
+ * POST passes a JSON object (`{}` when it has no fields).
+ *
  * @param {string} method
  * @param {string} secretKey
  * @param {string} urlPath
@@ -331,7 +337,7 @@ export async function fetchActiveClerkKid({ secretKey: rawSecretKey, loginUser, 
     }
     sessionId = createdId;
     const token = await backendCall(
-      "POST", secretKey, "/sessions/" + sessionId + "/tokens", undefined, fetchImpl,
+      "POST", secretKey, "/sessions/" + sessionId + "/tokens", {}, fetchImpl,
       "session token creation",
     );
     return jwtHeaderKid(token?.jwt);
@@ -339,7 +345,7 @@ export async function fetchActiveClerkKid({ secretKey: rawSecretKey, loginUser, 
     if (sessionId) {
       try {
         await backendCall(
-          "POST", secretKey, "/sessions/" + sessionId + "/revoke", undefined, fetchImpl,
+          "POST", secretKey, "/sessions/" + sessionId + "/revoke", {}, fetchImpl,
           "session revoke",
         );
       } catch (error) {
