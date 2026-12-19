@@ -2,9 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   ensurePublishedDealerWebsite,
   ensureTurnstileToken,
-  expectVisibleTableCell,
   gotoOrgRoute,
-  searchCurrentTable,
   type PublishedDealerWebsite,
 } from "../utils";
 
@@ -91,8 +89,19 @@ test.describe("public dealer website", () => {
         page.off("console", onConsole);
       }
       await gotoOrgRoute(page, "leads");
-      await searchCurrentTable(page, submission.lastName);
-      await expectVisibleTableCell(page, submission.lastName);
+      await page
+        .getByRole("searchbox", { name: "Search by customer, vehicle, or salesperson..." })
+        .fill(submission.lastName);
+
+      await expect(page.getByText("Counts and filters cover loaded leads only.", { exact: true })).toBeHidden();
+      const results = page.locator("#lead-results");
+      await expect(results.getByRole("listitem")).toHaveCount(1);
+      await expect(
+        results.getByRole("button", {
+          name: `Open ${submission.firstName} ${submission.lastName}`,
+          exact: true,
+        }),
+      ).toBeVisible();
     });
   }
 });
