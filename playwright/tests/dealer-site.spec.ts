@@ -93,6 +93,7 @@ test.describe("public dealer website", () => {
         .getByRole("searchbox", { name: "Search by customer, vehicle, or salesperson..." })
         .fill(submission.lastName);
 
+      await expect(page.getByText("Counts and filters cover loaded leads only.", { exact: true })).toBeHidden();
       const results = page.locator("#lead-results");
       await expect(results.getByRole("listitem")).toHaveCount(1);
       await expect(
