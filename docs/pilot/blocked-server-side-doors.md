@@ -24,9 +24,9 @@ test that calls the public door and asserts a coded refusal with nothing written
 - **No policy is decided here.** A door classed UNCLASSIFIED is one that no ruling places. It stays as it is and
   needs an owner ruling, whatever it looks like.
 
-## Inventory: 461 public mutations
+## Inventory: 462 public mutations
 
-EXCLUDED_GUARDED 26 · ENABLED_CERTIFIED 74 · ENABLED_UNCERTIFIED 7 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
+EXCLUDED_GUARDED 27 · ENABLED_CERTIFIED 74 · ENABLED_UNCERTIFIED 7 · UNCLASSIFIED 178 · NON_FINANCIAL 176.
 
 SCRUM-1068 records the three finance-company forward set-off commands (`requestFinanceCompanyForwardSetOff`, `approveFinanceCompanyForwardSetOff`, `cancelFinanceCompanyForwardSetOffRequest`) as ENABLED_CERTIFIED against the named backend tests in `convex/financeCompanyForwardSetOff.scrum1068.test.ts`: two different people, one transaction, a coded refusal for every precondition. Five existing doors change behaviour for a set-off and their rows say so: `applications.confirmDisbursement` (the receipt is exactly G - F), `dealUnwind.startDealUnwind` (refused while a set-off is live), `financeCompanyForward.reverseFinanceCompanyForward` (void is proven or refused), `financeCompanyForward.reportFinanceCompanyForwardReturned` (a set-off is never returnable) and `applications.correctExpectedPayment` (refused while the set-off allocation exists). The last three stay UNCLASSIFIED: only their effect text changed, because no owner ruling places them. This is serial convex-test evidence, not pilot or production certification.
 

@@ -61,7 +61,7 @@ import {
   pendingBlocksRestoration,
   resolveRestorationDecision,
 } from "./utils/commitments/restoration";
-import type { RestorationOutcome } from "./utils/commitments/restoration";
+import type { CancelledCashDealRecoveryIntent, RestorationOutcome } from "./utils/commitments/restoration";
 import { COMMITMENT_MESSAGES } from "./utils/commitments/messages";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,7 +102,8 @@ export type RestorationIntent =
    * "coverage that proves nothing about production" pattern that blocked the
    * previous head, isolated here to a dormant branch instead of the live one.)
    */
-  | { kind: "SOURCE_EPISODE_REINSTATED" };
+  | { kind: "SOURCE_EPISODE_REINSTATED" }
+  | CancelledCashDealRecoveryIntent;
 
 /**
  * How a root is being opened. **Server-derived, never caller-supplied.**
