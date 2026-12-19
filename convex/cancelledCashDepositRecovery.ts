@@ -189,8 +189,25 @@ async function requireUnbranchedPredecessor(
   );
 }
 
+const datedBalances = v.object({
+  cash: v.array(v.object({ currency: v.string(), balanceMinor: v.number() })),
+  banks: v.array(v.object({ bankId: v.id("bankAccounts"), balanceMinor: v.number() })),
+});
+
 export const plan = query({
   args: {},
+  returns: v.object({
+    dealNumber: v.number(),
+    receipt: v.string(),
+    recoveryJournal: v.union(v.string(), v.null()),
+    status: v.union(v.literal("RECOVERED"), v.literal("PREFLIGHT_PASSED")),
+    assessedAt: v.number(),
+    liquidity: v.object({
+      historicalDate: v.string(),
+      historical: datedBalances,
+      current: datedBalances,
+    }),
+  }),
   handler: async (ctx) => {
     try {
       const now = Date.now();
@@ -214,6 +231,12 @@ export const plan = query({
 
 async function assertRecoveryAvailable(ctx: QueryCtx, state: RecoveryCase) {
   const { orgId, vehicle, decision, forfeitureJournal } = state;
+  // Multi-vehicle completion persists one sale row per vehicle.
+  const completedSales = await ctx.db
+    .query("sales")
+    .withIndex("by_org_status_live_saleDate", (q) => q.eq("orgId", orgId).eq("status", "COMPLETED"))
+    .take(257);
+  requireCase(completedSales.length <= 256 && !completedSales.some((sale) => sale.vehicleId === vehicle._id));
   requireCase(
     decision.now >= forfeitureJournal.accountingDate &&
       !(await hasLiveCommitmentBasis(ctx, {
@@ -358,6 +381,10 @@ export async function recoverReviewedCashDeal(ctx: MutationCtx, spec: RecoverySp
 
 export const recover = mutation({
   args: { confirm: v.literal("SCRUM-1170") },
+  returns: v.object({
+    status: v.union(v.literal("RECOVERED"), v.literal("ALREADY_RECOVERED")),
+    reversalNumber: v.string(),
+  }),
   handler: async (ctx) => {
     try {
       return await recoverReviewedCashDeal(ctx, readConfiguredRecovery());

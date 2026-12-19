@@ -1,9 +1,10 @@
 import { defineApp } from "convex/server";
+import { v } from "convex/values";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import aggregate from "@convex-dev/aggregate/convex.config.js";
 import workpool from "@convex-dev/workpool/convex.config.js";
 
-const app = defineApp();
+const app = defineApp({ env: { SCRUM1170_RECOVERY_CASE: v.optional(v.string()) } });
 app.use(rateLimiter);
 
 // Durable per-dealer jobs for the weekly marketplace proof report (SCRUM-807).

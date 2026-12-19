@@ -131,6 +131,16 @@ test("recovers the original records once and lets ordinary recancellation forfei
     resolution: "FORFEITED",
     idempotencyKey: "fixture-recovery-first-forfeiture",
   });
+  await identity.mutation(api.bankTransfers.record, {
+    orgId,
+    fromBankAccountId: bankId,
+    toBankAccountId: null,
+    currency: "JOD",
+    amountMinor: 2_500,
+    accountingDate: Date.now(),
+    reference: "December-only fixture withdrawal",
+    idempotencyKey: "fixture-december-withdrawal",
+  });
   await t.finishAllScheduledFunctions(() => vi.runOnlyPendingTimers());
   const target = await t.run(async (ctx) => {
     const app = await ctx.db.get(applicationId);
@@ -217,6 +227,19 @@ test("recovers the original records once and lets ordinary recancellation forfei
   });
   await expect(recover()).rejects.toThrow(/evidence/);
   await t.run((ctx) => ctx.db.patch(customerId, { isDeleted: false }));
+  const unlinkedSale = await t.run((ctx) =>
+    ctx.db.insert("sales", {
+      orgId,
+      vehicleId,
+      customerId,
+      salespersonId: userId,
+      salePrice: 20_000,
+      saleDate: Date.now(),
+      status: "COMPLETED",
+    }),
+  );
+  await expect(recover()).rejects.toThrow(/evidence/);
+  await t.run((ctx) => ctx.db.delete(unlinkedSale));
   await t.run((ctx) => ctx.db.patch(target.voucher._id, { amount: 49 }));
   await expect(recover()).rejects.toThrow(/evidence/);
   await t.run((ctx) => ctx.db.patch(target.voucher._id, { amount: 50 }));
@@ -279,16 +302,20 @@ test("recovers the original records once and lets ordinary recancellation forfei
     await ctx.db.delete(unexpectedSuccessor);
   });
 
-  const balances = {
+  const historicalBalances = {
     cash: [{ currency: "JOD", balanceMinor: 40_000 }],
     banks: [{ bankId, balanceMinor: 10_000 }],
+  };
+  const currentBalances = {
+    cash: [{ currency: "JOD", balanceMinor: 42_500 }],
+    banks: [{ bankId, balanceMinor: 7_500 }],
   };
   expect(
     await t.run((ctx) => readRecoveryBalanceProof(ctx, orgId, Date.now(), target.spec.historicalDate)),
   ).toEqual({
-    historical: balances,
+    historical: historicalBalances,
     historicalDate: target.spec.historicalDate,
-    current: balances,
+    current: currentBalances,
   });
 
   const recovered = await recover();
@@ -296,9 +323,9 @@ test("recovers the original records once and lets ordinary recancellation forfei
   expect(
     await t.run((ctx) => readRecoveryBalanceProof(ctx, orgId, Date.now(), target.spec.historicalDate)),
   ).toEqual({
-    historical: balances,
+    historical: historicalBalances,
     historicalDate: target.spec.historicalDate,
-    current: balances,
+    current: currentBalances,
   });
   expect(await recover()).toMatchObject({
     status: "ALREADY_RECOVERED",

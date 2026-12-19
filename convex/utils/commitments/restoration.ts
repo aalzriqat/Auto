@@ -16,6 +16,15 @@ import type { RestorationIntent } from "../../commitments";
 import { resolveOwnership } from "./ownership";
 import { cashDepositRecoveryKey } from "../cashDepositRecoveryLedger";
 
+export type CancelledCashDealRecoveryIntent = {
+  kind: "SCRUM1170_CANCELLED_CASH_DEAL";
+  applicationId: Id<"financeApplications">;
+  depositId: Id<"deposits">;
+  rootId: Id<"commitmentRoots">;
+  cancelledAt: number;
+  reversalId: Id<"accountingEvents">;
+};
+
 /**
  * What the authority decided about a restoration. **Writes nothing.**
  *

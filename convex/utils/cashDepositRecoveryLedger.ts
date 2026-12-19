@@ -94,7 +94,7 @@ export async function requireRecoveryJournal(
         (line.vehicleId !== undefined && line.vehicleId !== expected.vehicleId) ||
         line.bankAccountId ||
         line.financeCompanyId ||
-        line.supplierId ||
+        line.payerNameSnapshot ||
         line.accountingDate !== journal.accountingDate ||
         ![expected.debit, expected.credit].some(
           (a) => a.code === account.code && a.systemKey === account.systemKey,

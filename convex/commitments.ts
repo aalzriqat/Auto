@@ -61,7 +61,7 @@ import {
   pendingBlocksRestoration,
   resolveRestorationDecision,
 } from "./utils/commitments/restoration";
-import type { RestorationOutcome } from "./utils/commitments/restoration";
+import type { CancelledCashDealRecoveryIntent, RestorationOutcome } from "./utils/commitments/restoration";
 import { COMMITMENT_MESSAGES } from "./utils/commitments/messages";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -103,14 +103,7 @@ export type RestorationIntent =
    * previous head, isolated here to a dormant branch instead of the live one.)
    */
   | { kind: "SOURCE_EPISODE_REINSTATED" }
-  | {
-      kind: "SCRUM1170_CANCELLED_CASH_DEAL";
-      applicationId: Id<"financeApplications">;
-      depositId: Id<"deposits">;
-      rootId: Id<"commitmentRoots">;
-      cancelledAt: number;
-      reversalId: Id<"accountingEvents">;
-    };
+  | CancelledCashDealRecoveryIntent;
 
 /**
  * How a root is being opened. **Server-derived, never caller-supplied.**

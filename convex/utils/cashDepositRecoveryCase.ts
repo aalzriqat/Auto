@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 import type { QueryCtx } from "../_generated/server";
+import { env } from "../_generated/server";
 import { RECOVERY_CURRENCY, requireRecoveryJournal } from "./cashDepositRecoveryLedger";
 import { requireRecoveryCutoff } from "./cashDepositRecoveryBalances";
 import { beginUserRun, requireDecisionContext } from "./commitmentKernel";
@@ -32,7 +33,7 @@ const recoverySpec = z
 export type RecoverySpec = z.infer<typeof recoverySpec>;
 
 export function readConfiguredRecovery(): RecoverySpec {
-  const setting = process.env.SCRUM1170_RECOVERY_CASE;
+  const setting = env.SCRUM1170_RECOVERY_CASE;
   requireCase(setting && setting.length <= 4096);
   let manifest: unknown;
   try {
@@ -135,7 +136,6 @@ export async function readCase(ctx: QueryCtx, spec: RecoverySpec, now: number) {
   requireCase(paymentId === spec.payment && collectionId);
   const postingKey = `deposit_received_${depositId}`;
   const [
-    payment,
     mirror,
     matchingPayments,
     vouchers,
@@ -149,7 +149,6 @@ export async function readCase(ctx: QueryCtx, spec: RecoverySpec, now: number) {
     costs,
     custody,
   ] = await Promise.all([
-    requireOwnedRow(ctx, orgId, "canonicalPayments", deposit.canonicalPaymentId),
     requireOwnedRow(ctx, orgId, "collectionPayments", collectionId),
     ctx.db
       .query("canonicalPayments")
@@ -203,6 +202,7 @@ export async function readCase(ctx: QueryCtx, spec: RecoverySpec, now: number) {
       .first(),
   ]);
   const voucher = vouchers[0];
+  const payment = matchingPayments[0];
   requireCase(
     vouchers.length === 1 &&
       voucher?.orgId === orgId &&
@@ -223,7 +223,7 @@ export async function readCase(ctx: QueryCtx, spec: RecoverySpec, now: number) {
       !custody,
   );
   requireCase(
-    payment.customerId === app.customerId &&
+    payment?.customerId === app.customerId &&
       payment.status === "SETTLED" &&
       payment.method === "CASH" &&
       payment.direction === "IN" &&
