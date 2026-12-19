@@ -83,31 +83,53 @@ describe("parallel coverage workflow (SCRUM-359)", () => {
     expect(merge.env?.VITEST_COVERAGE_CONCURRENCY).toBeUndefined();
   });
 
-  test("slices and aggregator use separate unit and Sonar blob directories and the same modes", () => {
+  test("slices keep separate unit and Sonar blob directories; the aggregator merges both modes from the slice maps", () => {
     const run = step(slices, "Run unit + integration tests with coverage").run ?? "";
     const merge = step(aggregator, "Merge coverage from every slice");
-    for (const script of [run, merge.run ?? ""]) {
-      expect(script).toContain(
-        "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit",
-      );
-      expect(script).toContain(
-        "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar",
-      );
-    }
+    expect(run).toContain(
+      "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit",
+    );
+    expect(run).toContain(
+      "AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar",
+    );
+    // SCRUM-1149: the aggregator reads no blob directory at all.
+    expect(merge.run).toContain("node scripts/runVitestCoverageShards.mjs unit");
+    expect(merge.run).toContain("node scripts/runVitestCoverageShards.mjs sonar");
+    expect(merge.run).not.toContain("AUTOFLOW_COVERAGE_BLOB_DIR");
+    expect(merge.run).toContain("set -euo pipefail");
     expect(merge.env?.AUTOFLOW_COVERAGE_PHASE).toBe("merge");
     // Sonar merges last, so `coverage/` holds the Sonar LCOV exactly as before.
-    expect((merge.run ?? "").indexOf("unit")).toBeLessThan((merge.run ?? "").indexOf("sonar"));
+    expect((merge.run ?? "").indexOf("runVitestCoverageShards.mjs unit")).toBeLessThan(
+      (merge.run ?? "").indexOf("runVitestCoverageShards.mjs sonar"),
+    );
   });
 
-  test("every slice's blobs are uploaded and all of them are downloaded", () => {
-    const upload = step(slices, "Upload coverage blobs");
-    expect(upload.with?.name).toBe("coverage-blobs-${{ matrix.slice }}");
-    expect(upload.with?.path).toBe("coverage-blobs/");
+  test("every slice's merged map is uploaded, all of them are downloaded, and the merge plans the same slice count", () => {
+    const matrixLength = slices.strategy?.matrix?.slice?.length ?? 0;
+    const sliceEnv = step(slices, "Run unit + integration tests with coverage").env;
+    const merge = step(aggregator, "Merge coverage from every slice");
+    const upload = step(slices, "Upload coverage maps");
+    expect(upload.with?.name).toBe("coverage-maps-${{ matrix.slice }}");
+    expect(upload.with?.path).toBe("coverage-maps/");
     expect(upload.with?.["if-no-files-found"]).toBe("error");
-    const download = step(aggregator, "Download coverage blobs");
-    expect(download.with?.pattern).toBe("coverage-blobs-*");
-    expect(download.with?.path).toBe("coverage-blobs");
-    expect(download.with?.["merge-multiple"]).toBe(true);
+    expect(upload.if).toBe("env.PLAN_MODE != 'docs-only'");
+    const download = step(aggregator, "Download coverage maps");
+    expect(download.with?.pattern).toBe("coverage-maps-*");
+    expect(download.with?.path).toBe("coverage-maps");
+    // H3: flattening would let an extra artifact overwrite a slice map unseen.
+    expect(download.with?.["merge-multiple"]).toBeUndefined();
+    // SCRUM-1149: the run identity (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA) is read from the runner's own environment on both sides;
+    // the local override must never be set in the workflow, and the download must stay scoped to this run (no `run-id`, no token).
+    expect(JSON.stringify(sliceEnv)).not.toContain("LOCAL_IDENTITY");
+    expect(JSON.stringify(merge.env)).not.toContain("LOCAL_IDENTITY");
+    expect(download.with?.["run-id"]).toBeUndefined();
+    expect(download.with?.["github-token"]).toBeUndefined();
+    expect(download.if).toBe("env.PLAN_MODE != 'docs-only'");
+    // Both sides name the same directory; the raw blobs are never uploaded.
+    expect(sliceEnv?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");
+    expect(merge.env?.AUTOFLOW_COVERAGE_MAP_DIR).toBe("coverage-maps");
+    expect(merge.env?.AUTOFLOW_COVERAGE_SLICE_COUNT).toBe(String(matrixLength));
+    expect(JSON.stringify(slices.steps.map((s) => s.with?.path))).not.toContain("coverage-blobs");
   });
 
   test("the Sonar hand-off artifact keeps its name and is only produced after all slices passed", () => {
@@ -125,13 +147,33 @@ describe("shorter PR checks (SCRUM-1025)", () => {
   const plan = workflow.jobs["unit-plan"];
   const docsOnlyGuard = "env.PLAN_MODE != 'docs-only'";
 
-  test("the slice count is 12 and every required slice name still reports", () => {
-    expect(slices.strategy?.matrix?.slice).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    expect(slices.name).toBe("unit-and-integration slice ${{ matrix.slice }}/12");
+  test("the slice count is 24 and every required slice name still reports", () => {
+    expect(slices.strategy?.matrix?.slice).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(slices.name).toBe("unit-and-integration slice ${{ matrix.slice }}/24");
+    expect(step(slices, "Run unit + integration tests with coverage").env?.AUTOFLOW_COVERAGE_SLICE).toBe("${{ matrix.slice }}/24");
     expect(slices["fail-fast" as never]).toBeUndefined();
     expect(slices.strategy?.["fail-fast"]).toBe(false);
   });
 
+  // SCRUM-1149: a stuck slice held a run `in_progress` for 3 hours or more under the
+  // 360-minute job default. The slowest measured slice test step is 19.9 min, and
+  // balanced slices are expected to take well under 15, so 25 minutes stops a hang
+  // without cutting a healthy slice. GitHub: `jobs.<job_id>.timeout-minutes`.
+  test("a slice cannot hang for the 360-minute default", () => {
+    expect((slices as { "timeout-minutes"?: number })["timeout-minutes"]).toBe(25);
+  });
+
+  // GitHub: `concurrency.cancel-in-progress` accepts an expression. Only a pull
+  // request run is made stale by a newer commit. A push to main or a merge-queue
+  // run that is cancelled leaves no coverage report for the base commit, and the
+  // docs-only path re-uses that report.
+  test("only pull request runs are cancelled by a newer run, never a main push or a merge group", () => {
+    const concurrency = (workflow as unknown as { concurrency: { group: string; "cancel-in-progress": string } }).concurrency;
+    expect(concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}");
+    // GitHub replaces a pending run of a shared group even without cancel-in-progress,
+    // so a push or merge group (no pull_request number) takes its own run_id group.
+    expect(concurrency.group).toBe("tests-${{ github.event.pull_request.number || github.run_id }}");
+  });
   test("a slice runs even when the plan failed and its first step fails it", () => {
     expect(slices.needs).toBe("unit-plan");
     expect(slices.if).toBe("always()");
@@ -155,7 +197,7 @@ describe("shorter PR checks (SCRUM-1025)", () => {
     }
     const run = step(slices, "Run unit + integration tests with coverage");
     expect(run.if).toBe(docsOnlyGuard);
-    expect(step(slices, "Upload coverage blobs").if).toBe(docsOnlyGuard);
+    expect(step(slices, "Upload coverage maps").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Merge coverage from every slice").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Mobile coverage for Sonar").if).toBe(docsOnlyGuard);
     expect(step(aggregator, "Shared coverage for Sonar").if).toBe(docsOnlyGuard);
@@ -165,7 +207,7 @@ describe("shorter PR checks (SCRUM-1025)", () => {
     const raw = fs.readFileSync(path.resolve(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
     expect(raw).not.toMatch(/impacted|AUTOFLOW_COVERAGE_SELECTION|unit-selection|workflow_call|notify-nightly/);
     const triggers = (parseYaml(raw) as { on: Record<string, unknown> }).on;
-    expect(Object.keys(triggers).sort()).toEqual(["pull_request", "push"]);
+    expect(Object.keys(triggers).sort()).toEqual(["merge_group", "pull_request", "push"]);
   });
 
   test("the plan runs the selector on every event, with Node only and no install", () => {

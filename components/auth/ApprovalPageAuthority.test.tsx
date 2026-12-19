@@ -59,7 +59,15 @@ test("accountant resolved empty deposit queue has a truthful visible empty state
   expect(screen.queryByTestId("pending-deposit-loading")).toBeNull();
 });
 
+test("a manager sees a loading state until every authorized queue resolves", () => {
+  state.role = "MANAGER";
+  mount();
+  expect(screen.getByTestId("pending-deposit-loading")).toBeTruthy();
+  expect(screen.queryByText("No pending approvals")).toBeNull();
+});
+
 test("manager's independent profit approval queue remains available", () => {
+  state.pending = [];
   state.role = "MANAGER";
   mount();
   expect(screen.getByText("No pending approvals")).toBeTruthy();

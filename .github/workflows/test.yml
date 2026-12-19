@@ -5,6 +5,11 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  # Merge queue (docs/adr/2026-12-16-merge-queue-readiness.md): every required job must report on the queue's commit.
+  # The unit selector runs the FULL suite for any event but pull_request, so a merge group is never docs-only.
+  merge_group:
+    types: [checks_requested]
+    branches: [ "main" ]
 
 
 # Least-privilege default for every job here: this workflow only reads the
@@ -14,11 +19,16 @@ permissions:
   contents: read
 
 # A new commit makes every older PR test result stale. Keep only the newest
-# expensive test matrix alive for each PR/ref; this changes scheduling only,
-# never the test census or coverage thresholds.
+# expensive test matrix alive for each PR; this changes scheduling only, never
+# the test census or coverage thresholds. SCRUM-1149: a push to main or a merge
+# queue run is never cancelled by a newer one: the base coverage report the
+# docs-only path re-uses, and the queue's verdict, come from those runs. A
+# shared group would also replace a PENDING run with a newer one even without
+# cancel-in-progress, so every non-PR run takes its own run_id group (the same
+# pattern as security.yml and invariant-governance.yml).
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # SCRUM-1025: decides what the unit jobs below run. Not a required check; the
@@ -45,6 +55,8 @@ jobs:
       mode: ${{ steps.select.outputs.mode }}
       base_run_id: ${{ steps.select.outputs.base_run_id }}
       base_sha: ${{ steps.select.outputs.base_sha }}
+      # SCRUM-1149: off | shadow | on, parsed by the selector from the variable below.
+      affected_switch: ${{ steps.select.outputs.affected_switch }}
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
@@ -64,6 +76,79 @@ jobs:
       run: node scripts/ci/selectUnitTests.mjs --event "$GITHUB_EVENT_NAME" --out unit-plan.json
       env:
         GH_TOKEN: ${{ github.token }}
+        # SCRUM-1149 switch (repository variable, Settings > Secrets and variables > Actions > Variables;
+        # a pull request cannot edit it). Unset, `off` or any other value: exactly the behaviour above.
+        # `shadow`: also compute the affected set into the job summary and the unit-plan artifact, still
+        # run the full suite. `on` behaves as `shadow` until the reduced run exists (phases 2(d) and 2(e)).
+        AUTOFLOW_AFFECTED_UNIT_TESTS: ${{ vars.AUTOFLOW_AFFECTED_UNIT_TESTS }}
+
+    # Only for shadow and on, and best effort: an artifact-service failure must never fail unit-plan, which
+    # every slice and the required unit-and-integration check wait for. With the variable unset this step is skipped.
+    - name: Upload the unit plan
+      if: always() && (steps.select.outputs.affected_switch == 'shadow' || steps.select.outputs.affected_switch == 'on')
+      continue-on-error: true
+      # A stalled artifact service must not run into the job's 15-minute timeout, which would cancel unit-plan
+      # (the required guards fail on PLAN_RESULT=cancelled). `timeout-minutes` kills the step ("The maximum number
+      # of minutes to run the step before killing the process"); `continue-on-error` ("Prevents a job from failing
+      # when a step fails") absorbs that failure.
+      timeout-minutes: 2
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: unit-plan
+        # The shadow report is its own file: the required plan (unit-plan.json) is written once and never rewritten.
+        path: |
+          unit-plan.json
+          unit-plan.affected.json
+        if-no-files-found: warn
+        retention-days: 14
+
+  # SCRUM-1149 shadow check. NOT a required check, and nothing requires it. After the full
+  # run it lists the failing test files of the slices and reports a SELECTION MISS (red job,
+  # ::error:: annotation, job summary) when one of them is outside the set the affected
+  # selection would have run. It only runs when the switch is `shadow` or `on`, so with the
+  # variable unset this job is skipped. `continue-on-error: true` ("Prevents a workflow run from
+  # failing when a job fails", workflow syntax reference): a failed shadow check must never make the
+  # Tests workflow conclude failure, because sonar-pr-report.yml only scans a workflow_run whose
+  # conclusion is success, so the required SonarCloud check would never post.
+  affected-shadow-check:
+    name: affected-shadow-check
+    continue-on-error: true
+    needs: [unit-plan, unit-and-integration-slice]
+    if: >-
+      always() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (needs.unit-plan.outputs.affected_switch == 'shadow' || needs.unit-plan.outputs.affected_switch == 'on')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        persist-credentials: false
+
+    - name: Use Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22.21.1'
+
+    - name: Download the unit plan
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: unit-plan
+
+    - name: Compare the failing test files with the affected selection
+      run: node scripts/ci/shadowMissCheck.mjs --plan unit-plan.affected.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+
+    # The census of the selection against the REAL tree. It is NOT a vitest file: a required test must never read the
+    # real repository, because another pull request changing the repository could then fail it. The graph runs in a
+    # child process killed at 120 s; warnings and errors are annotations on this non-required job.
+    - name: Check the selection against the real tree
+      if: always()
+      run: node scripts/ci/affectedRealTreeCheck.mjs
 
   # SCRUM-359: the coverage pipeline (`pnpm test:coverage` then
   # `pnpm test:coverage:sonar`) used to run end to end on one runner, ~30 min.
@@ -71,21 +156,29 @@ jobs:
   # run across parallel slices; every unit is owned by exactly one slice and
   # batch contents come from the full census, so nothing is added or dropped.
   # The required check `unit-and-integration` is the aggregator below. It
-  # merges the blobs with the unchanged merge commands and fails closed on a
-  # failed, cancelled, skipped or missing slice.
+  # merges the slices' coverage maps and fails closed on a failed, cancelled,
+  # skipped or missing slice, and on a missing, extra or corrupt slice map.
   #
-  # SCRUM-1025: 12 slices, not 8. GitHub's Actions limits page lists 20 total
-  # concurrent jobs for the Free plan. Once `unit-plan` is done this workflow
-  # runs 12 slices beside its 8 other independent jobs, which is 20 at the peak.
-  # The page does not say whether the 20 is shared with other workflows or what
-  # happens beyond it, so queueing when other workflows run at the same time is
-  # not ruled out and was not measured. Only `unit-and-integration` is a
+  # SCRUM-1149: each slice writes its blobs' per-file shapes and hit vectors before it
+  # uploads (scripts/ci/coverageMaps.mjs), so the aggregator no longer parses
+  # 2.3 GB of blobs through a second Vitest run (283 s on the baseline run). The
+  # aggregator replays the same istanbul-lib-coverage `merge` Vitest runs, blob by blob; the equivalence
+  # on a real run is in docs/adr/2026-12-17-scrum1149-lcov-aggregate.md.
+  #
+  # SCRUM-1149: 24 slices, up from 12 (SCRUM-1025: 8 before that). The organization
+  # is on the GitHub Team plan, which allows 60 concurrent jobs (Actions limits page:
+  # Free 20, Pro 40, Team 60). Once `unit-plan` is done this workflow runs 24 slices
+  # beside its 9 other independent jobs, which is about 33 at the peak. The page does
+  # not say whether the 60 is shared with other workflows, so queueing when other
+  # workflows run at the same time is not ruled out and was not measured. The slice
+  # weights are rebuilt from measured runs (scripts/coverageWorkload.json,
+  # docs/adr/2026-12-17-scrum1149-slice-balance.md). Only `unit-and-integration` is a
   # required check; the slice names are not. Inside this workflow the count is
   # the matrix, the job name and `AUTOFLOW_COVERAGE_SLICE`, pinned by
   # scripts/parallelCoverageWorkflow.test.ts; the operator's re-run instruction in
   # AGENTS.md and the comment in sonar-main.yml state it too.
   unit-and-integration-slice:
-    name: unit-and-integration slice ${{ matrix.slice }}/12
+    name: unit-and-integration slice ${{ matrix.slice }}/24
     needs: unit-plan
     # Runs even when the plan failed or was cancelled. A job skipped because its
     # `needs` failed SATISFIES a required check, so without always() a failed
@@ -93,10 +186,13 @@ jobs:
     # into a real failure.
     if: always()
     runs-on: ubuntu-latest
+    # SCRUM-1149: slices hung for 3 hours or more under the 360-minute default; the
+    # slowest measured healthy slice test step is 19.9 min.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
 
     env:
       PLAN_MODE: ${{ needs.unit-plan.outputs.mode }}
@@ -155,7 +251,9 @@ jobs:
       env:
         NODE_ENV: test
         AUTOFLOW_COVERAGE_PHASE: run
-        AUTOFLOW_COVERAGE_SLICE: ${{ matrix.slice }}/12
+        AUTOFLOW_COVERAGE_SLICE: ${{ matrix.slice }}/24
+        # SCRUM-1149: the blobs stay on this runner; the merged map is uploaded.
+        AUTOFLOW_COVERAGE_MAP_DIR: coverage-maps
         AUTOFLOW_COVERAGE_REPORTS_DIR: coverage-slice
         AUTOFLOW_COVERAGE_TIMINGS: coverage-timings/slice-${{ matrix.slice }}.jsonl
         # SCRUM-752: two batch processes at a time on the 4-core runner. Each
@@ -169,17 +267,17 @@ jobs:
         # assertions, tracked files and coverage thresholds remain unchanged.
         NODE_OPTIONS: --max-old-space-size=5632
 
-    - name: Upload coverage blobs
+    - name: Upload coverage maps
       if: env.PLAN_MODE != 'docs-only'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
-        name: coverage-blobs-${{ matrix.slice }}
-        path: coverage-blobs/
+        name: coverage-maps-${{ matrix.slice }}
+        path: coverage-maps/
         if-no-files-found: error
         retention-days: 1
 
     # Diagnostics only: nothing downstream reads these, so a missing file is a
-    # warning and the gate stays the blob set above.
+    # warning and the gate stays the slice-map set above.
     - name: Upload coverage timings
       if: always() && env.PLAN_MODE != 'docs-only'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -252,26 +350,32 @@ jobs:
       with:
         node-version: '22.21.1'
 
-    - name: Download coverage blobs
+    - name: Download coverage maps
       if: env.PLAN_MODE != 'docs-only'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
-        pattern: coverage-blobs-*
-        path: coverage-blobs
-        merge-multiple: true
+        pattern: coverage-maps-*
+        path: coverage-maps
+        # No merge-multiple: each artifact lands in its own coverage-maps-<n>
+        # directory, so one cannot overwrite another and the merge can require
+        # exactly coverage-maps-1 .. coverage-maps-24 and nothing else.
 
-    # Each merge first refuses an incomplete or polluted blob set, then runs
-    # the same merge as before: unit with the repository thresholds, then
-    # Sonar with its zero-threshold scope, which leaves `coverage/` as it was.
+    # Each merge first refuses an incomplete, extra or mismatched slice-map set,
+    # then merges the maps: unit with the repository thresholds, then Sonar with
+    # its zero-threshold scope, which leaves `coverage/` as it was.
     - name: Merge coverage from every slice
       if: env.PLAN_MODE != 'docs-only'
       run: |
         set -euo pipefail
-        AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/unit node scripts/runVitestCoverageShards.mjs unit
-        AUTOFLOW_COVERAGE_BLOB_DIR=coverage-blobs/sonar node scripts/runVitestCoverageShards.mjs sonar
+        node scripts/runVitestCoverageShards.mjs unit
+        node scripts/runVitestCoverageShards.mjs sonar
       env:
         NODE_ENV: test
         AUTOFLOW_COVERAGE_PHASE: merge
+        AUTOFLOW_COVERAGE_MAP_DIR: coverage-maps
+        # The plan is recomputed here; the count must be the matrix's (pinned by
+        # scripts/parallelCoverageWorkflow.test.ts).
+        AUTOFLOW_COVERAGE_SLICE_COUNT: "24"
         # SCRUM-1025: both merges (unit, then Sonar) write only these reporters.
         # lcov.info is read by the trusted Sonar workflows; coverage-summary.json
         # is read by the "Coverage summary" step below and by nothing in the
@@ -617,8 +721,20 @@ jobs:
     - name: Verify generated Convex files are committed
       run: git diff --exit-code convex/_generated
 
-    - name: Convex tsconfig type check
-      run: pnpm typecheck:convex
+    # There is deliberately no separate `pnpm typecheck:convex` step here. The
+    # `convex dev --once --typecheck enable` run above already runs
+    # `tsc --project convex --listFiles` (convex/tsconfig.json sets noEmit), so
+    # a second `tsc -p convex/tsconfig.json --noEmit` re-checked the identical
+    # project (about 172 s). One gap: Convex 1.48.0 treats TS18003 ("No inputs
+    # were found") as a passing typecheck, whereas tsc exits 2. This guard (about
+    # 7 s, no typecheck) fails when the tsconfig matches no inputs or loses the
+    # schema or the backend tests. Evidence:
+    # docs/adr/2026-12-17-scrum1149-convex-typecheck-dedupe.md.
+    - name: Convex tsconfig still matches the backend and its tests
+      run: |
+        files=$(node node_modules/typescript/bin/tsc -p convex/tsconfig.json --listFilesOnly)
+        echo "$files" | grep -v /node_modules/ | grep -Eq '/convex/schema\.ts$'
+        [ "$(echo "$files" | grep -v /node_modules/ | grep -Ec '/convex/[^/]+\.test\.ts$')" -ge 1 ]
 
   # apps/** and packages/** are excluded from the root lint, typecheck and
   # vitest runs (see vitest.config.ts / eslint.config.mjs), and until now no

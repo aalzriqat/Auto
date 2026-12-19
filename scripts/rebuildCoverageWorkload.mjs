@@ -1,11 +1,16 @@
 // SCRUM-752: rebuild scripts/coverageWorkload.json from measured timings.
 //
 //   gh run download <tests-run-id> --pattern 'coverage-timings-*' --dir <dir>
-//   node scripts/rebuildCoverageWorkload.mjs <dir> [<dir> ...] [--median-of-runs] [--write]
+//   node scripts/rebuildCoverageWorkload.mjs <dir> [<dir> ...] [--median-of-runs | --median-processes] [--write]
 //
 // With --median-of-runs each <dir> is one CI run, fitted on its own, and a file
 // costs the median of its per-run costs (SCRUM-1010). Without it every line of
-// every directory is pooled into one fit.
+// every directory is pooled into one fit. With --median-processes (SCRUM-1149)
+// the directories are still pooled into one fit, but a process that several runs
+// measured (same mode, same files) is one equation at the median of its wall
+// times: robust to a slow runner like the median, yet batches that differ between
+// runs still tell the fit which file of a shared batch is the heavy one, which a
+// per-run fit cannot.
 //
 // Each slice of the Tests workflow uploads one JSON line per Vitest process
 // (`coverage-timings-N/slice-N.jsonl`: mode, unit, files, wallSeconds). A line
@@ -97,6 +102,20 @@ export function fitMedianFileSeconds(runs, processSeconds) {
   return cost;
 }
 
+// rows: parsed timing lines of any number of runs. A process measured more than
+// once (same mode, same set of files) becomes one row at the median of its wall
+// times (the mean of the middle two for an even count); the rest are unchanged.
+// Order follows each process's first appearance, so the result is deterministic.
+export function medianProcesses(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = `${row.mode}|${[...new Set(row.files)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(",")}`;
+    const group = groups.get(key) ?? { row, walls: [] };
+    group.walls.push(Number(row.wallSeconds));
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ row, walls }) => ({ ...row, wallSeconds: median(walls) }));
+}
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length >> 1;
@@ -138,9 +157,11 @@ export function timingFiles(directory) {
 export function main(argv, { cwd = process.cwd(), env = process.env, stdout = process.stdout, stderr = process.stderr } = {}) {
   const write = argv.includes("--write");
   const medianOfRuns = argv.includes("--median-of-runs");
+  const medianOfProcesses = argv.includes("--median-processes");
+  if (medianOfRuns && medianOfProcesses) throw new Error("Use only one of --median-of-runs and --median-processes.");
   const directories = argv.filter((arg) => !arg.startsWith("--")).map((arg) => path.resolve(cwd, arg));
   if (directories.length === 0 || directories.some((d) => !existsSync(d) || !statSync(d).isDirectory())) {
-    throw new Error("Usage: node scripts/rebuildCoverageWorkload.mjs <timings-dir> [<timings-dir> ...] [--median-of-runs] [--write]");
+    throw new Error("Usage: node scripts/rebuildCoverageWorkload.mjs <timings-dir> [<timings-dir> ...] [--median-of-runs | --median-processes] [--write]");
   }
   const workloadPath = path.resolve(cwd, env.AUTOFLOW_COVERAGE_WORKLOAD ?? "scripts/coverageWorkload.json");
   const previous = JSON.parse(readFileSync(workloadPath, "utf8"));
@@ -150,7 +171,7 @@ export function main(argv, { cwd = process.cwd(), env = process.env, stdout = pr
   if (rows.length === 0) throw new Error("No successful timing lines found.");
   const cost = medianOfRuns
     ? fitMedianFileSeconds(runs.filter((run) => run.length > 0), previous.processSeconds)
-    : fitFileSeconds(rows, previous.processSeconds);
+    : fitFileSeconds(medianOfProcesses ? medianProcesses(rows) : rows, previous.processSeconds);
   const next = buildWorkload(previous, cost, (file) => existsSync(path.resolve(cwd, file)));
   const text = `${JSON.stringify(next, null, 2)}\n`;
   if (write) writeFileSync(workloadPath, text);

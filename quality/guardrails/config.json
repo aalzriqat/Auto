@@ -15,6 +15,10 @@
       "reason": "One reviewed literal inventory ties every private audit module to its statement and source hashes, with separate lines for each hash."
     },
     {
+      "path": "scripts/skillEnforcement/checkPrSkillEvidence.mjs",
+      "reason": "Owner accepted 604 lines on 2026-12-17 (SCRUM-753, PR #1019). Splitting the complexity hot spots to clear Sonar's cognitive-complexity rule added 7 lines to this protected gate entry point. Moving the certificate-carry proofs into their own module is follow-up work."
+    },
+    {
       "path": "scripts/zeroState.ts",
       "reason": "Keeps the deployment evidence parsers and fail-closed verdict in one pure, independently testable module for the protected launch check."
     },
@@ -163,10 +167,6 @@
     {
       "path": "convex/utils/supplierNames.test.ts",
       "reason": "The 249 ISO 3166-1 alpha-2 codes are a fixed external standard, not a collection this repository grows."
-    },
-    {
-      "path": "scripts/contractSkew/clientPaths.test.ts",
-      "reason": "The 128-arm budget is a deliberate fixed limit under test, not a count of a growing set."
     },
     {
       "path": "scripts/contractSkew/convexInventory.test.ts",

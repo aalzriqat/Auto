@@ -32,6 +32,15 @@ vi.mock("next/navigation", () => ({ useParams: () => ({ orgId: "org-a" }),
   usePathname: () => "/org-a/accounting", useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 beforeEach(() => { state.members = []; vi.stubGlobal("localStorage", { getItem: () => "en", setItem: () => {} }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+test.each([
+  ["reports only", ["view:reports"], "/reports"],
+  ["marketplace only", ["marketplace:respond"], "/marketplace/requests"],
+] as const)("desktop %s shows one direct link, including the brand check", (_, permissions, route) => {
+  state.membership = { isSystemOwnerRole: false, permissions };
+  const { container } = render(<OrgProvider><LanguageProvider><Sidebar /></LanguageProvider></OrgProvider>);
+  expect(Array.from(container.querySelectorAll("aside a"), a => a.getAttribute("href"))).toEqual(["/org-a" + route]);
+});
+
 test.each(["desktop", "mobile"] as const)("%s settings links follow qualified authority", (surface) => {
   const mount = () => render(<OrgProvider><LanguageProvider><MessengerProvider>{surface === "desktop" ? <Sidebar /> : <TopNav />}</MessengerProvider></LanguageProvider></OrgProvider>);
   state.membership = { roleName: "OWNER", isSystemOwnerRole: false, permissions: ["view:finance"] };

@@ -1,5 +1,7 @@
 "use client";
 
+import {leadSource} from "./leadDisplay";
+import {leadDate} from "./leadDates";
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { Bot, PlusCircle, ArrowRightLeft, UserCheck, UserMinus, Pencil, Trash2, RotateCcw, MessageSquare, Loader2 } from "lucide-react";
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { translatePipelineStageLabel } from "@/lib/i18n/defaultLabels";
 import { cn } from "@/lib/utils";
-import { getErrorMessage } from "@/lib/errors";
+import { getCodedErrorMessage } from "@/lib/errors";
 
 interface LeadActivityTrailProps {
   orgId: Id<"organizations">;
@@ -85,54 +87,49 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
     try {
       await addNote({ orgId, leadId, note });
       setDraft("");
-      toast.success(t("UpdateAdded" as any) || "Update added");
+      toast.success(t("UpdateAdded") || "Update added");
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(getCodedErrorMessage(error,t)??t("LeadSaveError"));
     } finally {
       setSaving(false);
     }
   };
 
-  const formatTimestamp = (ts: number) =>
-    new Date(ts).toLocaleString(locale === "ar" ? "ar" : "en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+  const formatTimestamp = (ts:number)=>leadDate(ts,locale,true);
 
   // Stage is stored as a raw key ("NEGOTIATION"); every other field was already
   // rendered to a display string when the row was written.
   const renderValue = (field: string | undefined, value: string | undefined) => {
-    if (!value) return t("ActivityEmptyValue" as any) || "(none)";
+    if (!value) return t("ActivityEmptyValue") || "(none)";
+    if(field==="source")return leadSource(value,locale);
     return field === "stage" ? translatePipelineStageLabel(value, locale) : value;
   };
 
   const composer = canAddUpdates ? (
-    <div className="space-y-2 mb-4">
+    <div className="space-y-1.5 mb-1 rounded-xl bg-muted/40 p-2">
+      <p className="text-xs font-semibold text-muted-foreground">{t("LeadPrivate")}</p>
       <Textarea
-        value={draft}
+        value={draft} dir={draft?"auto":isRtl?"rtl":"ltr"} aria-label={t("AddUpdatePlaceholder")}
         onChange={(e) => setDraft(e.target.value.slice(0, MAX_NOTE_LENGTH))}
         placeholder={
-          t("AddUpdatePlaceholder" as any) ||
+          t("AddUpdatePlaceholder") ||
           "Log an update — what you did and what happens next"
         }
         rows={2}
-        className="resize-none"
+        className="min-h-11 field-sizing-content max-h-40 resize-none bg-card"
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-muted-foreground">
-          {t("UpdatesArePermanent" as any) || "Updates are permanent and can't be edited."}
+        <span className="text-xs text-muted-foreground">
+          {t("UpdatesArePermanent") || "Updates are permanent and can't be edited."}
         </span>
         <Button
           type="button"
           size="sm"
-          onClick={handleAddNote}
+          className="h-10 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700" onClick={handleAddNote}
           disabled={saving || !draft.trim()}
         >
           {saving && <Loader2 className="h-3.5 w-3.5 me-1 animate-spin" />}
-          {t("AddUpdate" as any) || "Add update"}
+          {t("AddUpdate") || "Add update"}
         </Button>
       </div>
     </div>
@@ -151,12 +148,12 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
     );
   }
 
-  if (activities.length === 0) {
+  if (!activities?.length) {
     return (
       <div>
         {composer}
         <p className="text-sm text-muted-foreground py-1">
-          {t("NoActivityYet" as any) || "No activity recorded yet."}
+          {t("NoActivityYet") || "No activity recorded yet."}
         </p>
       </div>
     );
@@ -165,12 +162,12 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
   return (
     <div>
       {composer}
-      <ol className="space-y-3">
+      <ol className="divide-y [&>li]:py-2">
       {(activities ?? []).map((activity) => {
         const action = activity.action as TrailAction;
         const Icon = ACTION_ICONS[action] ?? Pencil;
         const fieldKey = activity.field ? FIELD_LABEL_KEYS[activity.field] : undefined;
-        const fieldLabel = fieldKey ? t(fieldKey as any) || activity.field : activity.field;
+        const fieldLabel = fieldKey ? t(fieldKey) || activity.field : activity.field;
 
         // A value pair only reads as a transition when there was a previous
         // value; a first-time set (or a creation row) shows just the new one.
@@ -192,7 +189,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
             <div className="min-w-0 flex-1">
               <p className="text-sm">
                 <span className="font-medium">
-                  {t(ACTION_LABEL_KEYS[action] as any) || action}
+                  {t(ACTION_LABEL_KEYS[action]) || action}
                 </span>
                 {action !== "CREATED" && action !== "DELETED" && action !== "RESTORED" && fieldLabel && (
                   <span className="text-muted-foreground"> · {fieldLabel}</span>
@@ -231,7 +228,7 @@ export function LeadActivityTrail({ orgId, leadId, canAddUpdates = true }: LeadA
 
               <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 flex-wrap">
                 {activity.isSystemActor && <Bot className="h-3 w-3 shrink-0" />}
-                <span>{activity.actorName}</span>
+                <bdi>{activity.actorName}</bdi>
                 <span aria-hidden="true">·</span>
                 <span>{formatTimestamp(activity.createdAt)}</span>
               </p>

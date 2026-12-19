@@ -8,26 +8,39 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { MoneySurfaceErrorBoundary } from "@/components/accounting/MoneySurfaceErrorBoundary";
 import { isRenderableMoment } from "@/components/applications/cockpit/dealCockpitDate";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatMoneyDisplay, moneyDisplayScale, type MoneyLocale } from "@/lib/moneyDisplay";
+import { OverviewPanel } from "@/components/ui/OverviewPanel";
 
-type HeldCommission = FunctionReturnType<typeof api.commissionHolds.listHeldCommissions>["held"][number];
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import type { MoneyLocale } from "@/lib/moneyDisplay";
+import { Money } from "./PayrollUI";
+
+type HeldCommission = FunctionReturnType<
+  typeof api.commissionHolds.listHeldCommissions
+>["held"][number];
 
 const DASH = "—";
 
-function money(minor: number | null | undefined, currency: string, locale: MoneyLocale): string {
-  if (typeof minor !== "number") return DASH;
-  return formatMoneyDisplay(minor / 10 ** moneyDisplayScale(currency), currency, locale);
-}
-
 function saleDate(value: number | undefined, locale: MoneyLocale): string {
   if (!isRenderableMoment(value)) return DASH;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-JO" : "en-GB", { dateStyle: "medium", numberingSystem: "latn" })
-    .format(new Date(value));
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-JO" : "en-GB", {
+    day: "numeric",
+    month: locale === "ar" ? "long" : "short",
+    year: "numeric",
+    numberingSystem: "latn",
+  }).format(new Date(value));
 }
 
-type PanelProps = Readonly<{ orgId: Id<"organizations">; canOpenSale: boolean }>;
+type PanelProps = Readonly<{
+  orgId: Id<"organizations">;
+  canOpenSale: boolean;
+}>;
 
 /**
  * SCRUM-968: commissions payroll holds until the customer settles the sale invoice. Read-only; the server decides which
@@ -42,44 +55,95 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
   const held: HeldCommission[] = result?.held ?? [];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("HeldCommissionsTitle")}</CardTitle>
-        <p className="text-sm text-muted-foreground">{t("HeldCommissionsDesc")}</p>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <OverviewPanel>
+      <div className="mb-5 space-y-1">
+        <h2 className="text-lg font-semibold">{t("HeldCommissionsTitle")}</h2>
+        <p className="text-sm text-muted-foreground">
+          {t("HeldCommissionsDesc")}
+        </p>
+      </div>
+      <div className="space-y-3">
         {result === undefined ? (
-          <p role="status" className="text-sm text-muted-foreground">{t("HeldCommissionsLoading")}</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("HeldCommissionsLoading")}
+          </p>
         ) : held.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("HeldCommissionsEmpty")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t("HeldCommissionsEmpty")}
+          </p>
         ) : (
           <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+            <Table
+              aria-label={t("HeldCommissionsTitle")}
+              className="max-lg:block max-lg:[&_tbody]:block max-lg:[&_tr]:grid max-lg:[&_tr]:grid-cols-2 max-lg:[&_td]:text-start max-lg:[&_td]:px-0 max-lg:[&_tr]:gap-x-3 max-lg:[&_td:nth-child(5)]:col-span-2"
+            >
+              <TableHeader className="max-lg:sr-only bg-muted/50">
                 <TableRow>
                   <TableHead>{t("HeldCommissionsSalesperson")}</TableHead>
                   <TableHead>{t("HeldCommissionsSaleDate")}</TableHead>
-                  <TableHead className="text-end">{t("HeldCommissionsAmount")}</TableHead>
-                  <TableHead className="text-end">{t("HeldCommissionsOutstanding")}</TableHead>
+                  <TableHead className="text-end">
+                    {t("HeldCommissionsAmount")}
+                  </TableHead>
+                  <TableHead className="text-end">
+                    {t("HeldCommissionsOutstanding")}
+                  </TableHead>
                   <TableHead>{t("HeldCommissionsReason")}</TableHead>
-                  {canOpenSale && <TableHead><span className="sr-only">{t("HeldCommissionsOpenSale")}</span></TableHead>}
+                  {canOpenSale && (
+                    <TableHead>
+                      <span className="sr-only">
+                        {t("HeldCommissionsOpenSale")}
+                      </span>
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {held.map((row) => (
                   <TableRow key={`${row.saleId}:${row.salespersonId}`}>
                     <TableCell>{row?.salespersonName || DASH}</TableCell>
-                    <TableCell><bdi dir="ltr" className="tabular-nums">{saleDate(row?.saleDate, locale)}</bdi></TableCell>
-                    <TableCell className="text-end">
-                      <bdi dir="ltr" className="tabular-nums">{money(row?.commissionMinor, row?.currency ?? "", locale)}</bdi>
+                    <TableCell>
+                      <bdi
+                        dir={locale === "ar" ? "rtl" : "ltr"}
+                        className="tabular-nums"
+                      >
+                        {saleDate(row?.saleDate, locale)}
+                      </bdi>
                     </TableCell>
                     <TableCell className="text-end">
-                      <bdi dir="ltr" className="tabular-nums">{money(row?.invoiceOutstandingMinor, row?.currency ?? "", locale)}</bdi>
+                      <span
+                        className="block text-xs text-muted-foreground lg:hidden"
+                        aria-hidden
+                      >
+                        {t("HeldCommissionsAmount")}
+                      </span>
+                      <Money
+                        p={{ locale, code: row?.currency ?? "" }}
+                        minor
+                        value={row?.commissionMinor}
+                      />
                     </TableCell>
-                    <TableCell className="text-sm">{t(`HeldCommissionReason_${row.reason}`)}</TableCell>
+                    <TableCell className="text-end">
+                      <span
+                        className="block text-xs text-muted-foreground lg:hidden"
+                        aria-hidden
+                      >
+                        {t("HeldCommissionsOutstanding")}
+                      </span>
+                      <Money
+                        p={{ locale, code: row?.currency ?? "" }}
+                        minor
+                        value={row?.invoiceOutstandingMinor}
+                      />
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {t(`HeldCommissionReason_${row.reason}`)}
+                    </TableCell>
                     {canOpenSale && (
                       <TableCell>
-                        <Link className="text-sm text-primary underline-offset-4 hover:underline" href={`/${orgId}/sales/${row.saleId}/deal`}>
+                        <Link
+                          className="text-sm text-primary dark:text-indigo-300 underline-offset-4 hover:underline"
+                          href={`/${orgId}/sales/${row.saleId}/deal`}
+                        >
                           {t("HeldCommissionsOpenSale")}
                         </Link>
                       </TableCell>
@@ -90,9 +154,13 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
             </Table>
           </div>
         )}
-        {result?.truncated ? <p role="note" className="text-sm text-muted-foreground">{t("HeldCommissionsTruncated")}</p> : null}
-      </CardContent>
-    </Card>
+        {result?.truncated ? (
+          <p role="note" className="text-sm text-muted-foreground">
+            {t("HeldCommissionsTruncated")}
+          </p>
+        ) : null}
+      </div>
+    </OverviewPanel>
   );
 }
 
@@ -100,7 +168,14 @@ export function HeldCommissionsPanel({ orgId, canOpenSale }: PanelProps) {
 export function HeldCommissionsSection({ orgId, canOpenSale }: PanelProps) {
   const { t } = useLanguage();
   return (
-    <MoneySurfaceErrorBoundary key={orgId} fallback={<p role="alert" className="text-sm text-destructive">{t("HeldCommissionsLoadFailed")}</p>}>
+    <MoneySurfaceErrorBoundary
+      key={orgId}
+      fallback={
+        <p role="alert" className="text-sm text-destructive">
+          {t("HeldCommissionsLoadFailed")}
+        </p>
+      }
+    >
       <HeldCommissionsPanel orgId={orgId} canOpenSale={canOpenSale} />
     </MoneySurfaceErrorBoundary>
   );

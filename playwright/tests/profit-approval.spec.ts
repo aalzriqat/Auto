@@ -94,7 +94,11 @@ async function respondOnApprovalsPage(page: Page, model: string, action: "Approv
   const card = page.getByTestId("approval-card").filter({ hasText: model });
   await expect(card).toBeVisible();
 
-  await card.getByRole("button", { name: action }).click();
+  // The inbox is a queue of rows: the decision is made in the row's Review dialog.
+  await card.getByRole("button", { name: /^Review/ }).click();
+  const review = page.getByRole("dialog");
+  await review.getByRole("button", { name: action, exact: true }).click();
+  await review.getByTestId("commit-decision").click();
   await expect(card).not.toBeVisible();
 }
 

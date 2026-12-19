@@ -87,7 +87,7 @@ export function formatMinorAmount(minor: number, factor: number): string {
 }
 
 /** Formats an authoritative integer without a lossy conversion through major-unit Number. */
-export function formatExactMinorAmount(minor: number, currency: string): string {
+export function formatExactMinorAmount(minor: number, currency: string, precision: "natural" | "fixed" = "natural"): string {
   const scale = supportedCurrencyScale(currency);
   if (scale === null || !Number.isSafeInteger(minor)) return "—";
   const absolute = BigInt(minor < 0 ? -minor : minor);
@@ -95,7 +95,7 @@ export function formatExactMinorAmount(minor: number, currency: string): string 
   const whole = new Intl.NumberFormat("en-US", { numberingSystem: "latn", maximumFractionDigits: 0 })
     .format(absolute / factor);
   const remainder = absolute % factor;
-  const fraction = remainder === 0n ? "" : `.${remainder.toString().padStart(scale, "0")}`;
+  const fraction = scale === 0 || (remainder === 0n && precision === "natural") ? "" : `.${remainder.toString().padStart(scale, "0")}`;
   return `${minor < 0 ? "-" : ""}${whole}${fraction}`;
 }
 

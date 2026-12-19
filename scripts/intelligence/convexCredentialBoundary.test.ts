@@ -474,7 +474,7 @@ describe("Convex credential boundary across every workflow (SCRUM-350)", () => {
     expect(workflowFingerprint(scenario?.workflow)).toBe("63d090942cc45ce4034742957101188d1bdfc1b18b62b4f9a9b722b6ca523df7");
     const completion = workflows.find(({ name }) => name === "scenario-completion.yml");
     expect(completion).toBeDefined();
-    expect(workflowFingerprint(completion?.workflow)).toBe("6cd0bd85aee7dca098be907014f9fda0da2e587ee790007d8ca655d6f3214b2c");
+    expect(workflowFingerprint(completion?.workflow)).toBe("00e288b9dfd164858fd3c3b4b8f5476fd7287c5d12f73f8fd9ea82279e0da864");
   });
 
   it("only immutable base readers get read-only tokens and candidate jobs remain credential-free", () => {
