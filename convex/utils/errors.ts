@@ -1,6 +1,5 @@
 import { ConvexError } from "convex/values";
 import { FINANCE_SET_OFF_CODES } from "./financeSetOffCodes";
-
 export const AppErrorCode = {
   CUTOVER_UNSAFE_TOTAL: "CUTOVER_UNSAFE_TOTAL",
   ACCOUNT_SNAPSHOT_UNSAFE_TOTAL: "ACCOUNT_SNAPSHOT_UNSAFE_TOTAL",
